@@ -189,9 +189,8 @@ function observationOf(row: MilestoneRow): Observation {
 }
 
 function stagesOf(book: Book, byReader: Map<string, Book[]>): Stages {
-  // A started row can be written after the stages it began, so a stage is checked against the week's end only: every observation
-  // here belongs to this story.
-  const inFirstWeek = (at: number | undefined): boolean => at !== undefined && at <= book.start + WEEK;
+  // started is stamped with the story's creation time, so a real stage never comes before it: one that does is not this book's.
+  const inFirstWeek = (at: number | undefined): boolean => at !== undefined && at >= book.start && at <= book.start + WEEK;
   const ended = book.observations.find((o) => o.kind === "finished")?.at;
   const finish = ended !== undefined && inFirstWeek(ended) ? ended : null;
   const returned =

@@ -6,6 +6,7 @@ import { ROMANCE_SETTINGS, ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import type { Db } from "@/src/db";
 import { readingReport, RETENTION_DAYS, reportWindow, type MilestoneKind, type MilestoneRow, type ReadingReport } from "@/src/story/reading-report";
 import { appendStoryOperations } from "@/src/story/store";
+import { pruneTarget } from "@/scripts/prune-milestones";
 import { createTestDb } from "./test-db";
 
 const run = promisify(execFile);
@@ -173,6 +174,28 @@ describe("the reader cohort report", () => {
       },
     });
   });
+
+  it.each<[string, MilestoneRow[], Partial<ReadingReport>]>([
+    [
+      "stages written before the started row, each at its own time, still count",
+      [row("w1", "W", "page_seen", at(D0, 1), 1), row("w1", "W", "chosen", at(D0, 2), 1), row("w1", "W", "finished", at(D0, 3)), row("w1", "W", "started", D0)],
+      { firstPage: { n: 1, of: 1 }, firstChoice: { n: 1, of: 1 }, finished: { n: 1, of: 1 } },
+    ],
+    [
+      "a page before its started row is not this book's, and a later choice still counts",
+      [row("g1", "G", "page_seen", at(D0, -1), 1), row("g1", "G", "started", D0), row("g1", "G", "chosen", at(D0, 2), 1)],
+      { firstPage: { n: 0, of: 1 }, firstChoice: { n: 1, of: 1 } },
+    ],
+    ["a page at the started instant counts", [row("s1", "S", "started", D0), row("s1", "S", "page_seen", D0, 1)], { firstPage: { n: 1, of: 1 } }],
+    ["a page at the end of the first week counts", [row("e1", "E", "started", D0), row("e1", "E", "page_seen", at(D0, 168), 1)], { firstPage: { n: 1, of: 1 } }],
+    [
+      "a page a minute after the first week does not",
+      [row("l1", "L", "started", D0), row("l1", "L", "page_seen", new Date(D0.getTime() + 168 * HOUR + 60_000), 1)],
+      { firstPage: { n: 0, of: 1 } },
+    ],
+  ])("first-week stages: %s", (_name, rows, expected) => {
+    expect(report(rows)).toMatchObject(expected);
+  });
 });
 
 describe("the report's dates", () => {
@@ -190,6 +213,56 @@ describe("the report's dates", () => {
       { from: "2026-12-01", to: "2026-12-17", asOf: "2026-12-16" },
     ];
     for (const args of refused) expect(() => reportWindow(args), JSON.stringify(args)).toThrow();
+  });
+});
+
+const LOCAL = "postgres://eoo:eoo@localhost:54391/eoo";
+const CLOUD_HOST = "ep-cool-darkness-123456.eu-central-1.aws.neon.tech";
+const CLOUD = `postgres://owner:secret@${CLOUD_HOST}/neondb`;
+const PRUNE_USAGE = "prune:milestones takes only --confirm-host <host>";
+
+describe("the prune guard", () => {
+  // The environment names no cloud database, so the URL and the arguments decide.
+  const alone = {};
+
+  it("runs on a local database with no flag, and names it by host, port and database only", () => {
+    expect(pruneTarget(LOCAL, [], alone)).toEqual({ ok: true, target: "localhost:54391/eoo" });
+  });
+
+  it("refuses a cloud database without the flag, names the host the flag must repeat, and prints no credentials", () => {
+    const decision = pruneTarget(CLOUD, [], alone);
+    expect(decision).toMatchObject({ ok: false, target: `${CLOUD_HOST}:5432/neondb`, message: expect.stringContaining(`--confirm-host ${CLOUD_HOST}`) });
+    expect(JSON.stringify(decision)).not.toMatch(/secret|owner:/);
+  });
+
+  it("passes a cloud database only when --confirm-host names its host exactly", () => {
+    expect(pruneTarget(CLOUD, ["--confirm-host", CLOUD_HOST], alone)).toEqual({ ok: true, target: `${CLOUD_HOST}:5432/neondb` });
+    for (const wrong of [`${CLOUD_HOST}.`, "localhost", ""]) expect(pruneTarget(CLOUD, ["--confirm-host", wrong], alone)).toMatchObject({ ok: false });
+  });
+
+  it("refuses a local database that is also CLOUD_DATABASE_URL unless the flag names its host", () => {
+    const tunnel = { CLOUD_DATABASE_URL: LOCAL };
+    expect(pruneTarget(LOCAL, [], tunnel)).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
+    expect(pruneTarget(LOCAL, ["--confirm-host", "localhost"], tunnel)).toEqual({ ok: true, target: "localhost:54391/eoo" });
+  });
+
+  it("refuses a flag that names another host, even on a local database", () => {
+    expect(pruneTarget(LOCAL, ["--confirm-host", CLOUD_HOST], alone)).toMatchObject({ ok: false, message: "--confirm-host does not match the target host" });
+  });
+
+  it.each([
+    ["an extra argument", ["--dry-run"]],
+    ["a literal --", ["--"]],
+    ["the flag without its host", ["--confirm-host"]],
+    ["the flag and host joined", ["--confirm-host=localhost"]],
+    ["the flag twice", ["--confirm-host", "localhost", "--confirm-host", "localhost"]],
+  ])("rejects %s with the usage line, and does not echo it", (_name, args) => {
+    expect(pruneTarget(LOCAL, args, alone)).toEqual({ ok: false, target: "localhost:54391/eoo", message: PRUNE_USAGE });
+  });
+
+  it("refuses a DATABASE_URL that is not a postgres URL, including an empty one, and echoes none of it", () => {
+    expect(pruneTarget("not a url", [], alone)).toEqual({ ok: false, target: null, message: "DATABASE_URL is not a postgres:// URL" });
+    expect(pruneTarget("", [], alone)).toMatchObject({ ok: false, target: null });
   });
 });
 
@@ -225,6 +298,15 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     run("npx", ["tsx", `scripts/${file}.ts`, ...args], { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", DATABASE_URL: url, NODE_ENV: "test" } });
   const script = (args: string[], url: string) => cli("report-reading", args, url);
   const pruneScript = (args: string[], url: string) => cli("prune-milestones", args, url);
+  /** The error of a run that must fail; fails the test when the run succeeds. */
+  const refusal = async (pending: Promise<unknown>) => {
+    try {
+      await pending;
+    } catch (error) {
+      return error as { code: number; stderr: string };
+    }
+    throw new Error("the script ran, and was expected to refuse");
+  };
 
   it("prints the card's fixture reconciled, and no identifiers", async () => {
     const { stdout } = await script(WINDOW, testDb.url);
@@ -253,7 +335,7 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     }
   }, 60_000);
 
-  it("prunes only observations older than the retention, prints only how many it removed, and takes no arguments", async () => {
+  it("prunes only observations older than the retention, prints only how many it removed, and refuses an extra argument without echoing it", async () => {
     const pruned = await createTestDb();
     try {
       const world = randomUUID();
@@ -267,7 +349,9 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
           { story_id: story, kind: "page_seen", chapter: 1, created_at: new Date() },
         ])
         .execute();
-      await expect(pruneScript(["--dry-run"], pruned.url)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("takes no arguments") });
+      const refused = await refusal(pruneScript(["--dry-run"], pruned.url));
+      expect(refused).toMatchObject({ code: 1, stderr: expect.stringContaining(PRUNE_USAGE) });
+      expect(refused.stderr).not.toContain("--dry-run");
       const { stdout } = await pruneScript([], pruned.url);
       expect(stdout).toBe("1\n");
       expect(await pruned.db.selectFrom("reading_milestone").select("kind").execute()).toEqual([{ kind: "page_seen" }]);
@@ -276,30 +360,9 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     }
   }, 60_000);
 
-  it("counts the first page and first choice whatever order the rows were written in", async () => {
-    // Rows inserted in this order, each with its created_at. L1's started row is written late, after the stages it began. L2's
-    // started row is inserted last, but is the earliest in time.
-    const cases: { reader: string; rows: [MilestoneKind, number, Date][] }[] = [
-      { reader: "L1", rows: [["page_seen", 1, at(D0, 1)], ["chosen", 1, at(D0, 2)], ["started", 0, at(D0, 3)]] },
-      { reader: "L2", rows: [["page_seen", 1, at(D0, 1)], ["chosen", 1, at(D0, 2)], ["started", 0, D0]] },
-    ];
-    const late = await createTestDb();
-    try {
-      const world = randomUUID();
-      await late.db.insertInto("world").values({ id: world, name: "Late start fixture" }).execute();
-      for (const { reader, rows } of cases) {
-        const story = randomUUID();
-        await late.db.insertInto("story").values({ id: story, world_id: world, reader_id: reader }).execute();
-        await appendStoryOperations(late.db, story, [{ kind: "story.start", plan: ROMANCE_SHORT, settings: { ...ROMANCE_SETTINGS, length: "short" } }], "reader");
-        for (const [kind, chapter, when] of rows) {
-          await late.db.insertInto("reading_milestone").values({ story_id: story, kind, chapter, created_at: when, elapsed_ms: null, answer: null }).execute();
-        }
-      }
-      const { stdout } = await script(WINDOW, late.url);
-      expect(stdout).toMatch(/first page\s+2\/2 \(100%\)/);
-      expect(stdout).toMatch(/first accepted choice\s+2\/2 \(100%\)/);
-    } finally {
-      await late.drop();
-    }
+  it("refuses a cloud target before it opens a pool, and names the host the flag must repeat", async () => {
+    const error = await refusal(pruneScript([], CLOUD));
+    expect(error).toMatchObject({ code: 1, stderr: expect.stringContaining(`--confirm-host ${CLOUD_HOST}`) });
+    expect(error.stderr).not.toMatch(/ENOTFOUND|ECONNREFUSED|getaddrinfo|secret/);
   }, 60_000);
 });

@@ -43,7 +43,9 @@ The latest migration in the repository is `0041_reading_milestone.sql` (before i
 
 ## Recovery drill (O2)
 
-This runbook is for the operator. The live drill has not been run. Section 3 is a local rehearsal on the local Compose Postgres. It shows the procedure on scratch data. It does not show the provider's restore window, restore speed or escrow custody. Provider facts are **UNVERIFIED: operator to confirm with the provider**.
+**Status: draft for the operator to review before use.** The live drill has not been run, and the local rehearsal's scripts were tested only by their author. Two independent reviews fixed several faults; the last one still found the open issues listed in section 7 ("Known open issues"). Read them before running anything, and do not run section 6 as written.
+
+This runbook is for the operator. Section 3 is a local rehearsal on the local Compose Postgres. It shows the procedure on scratch data. It does not show the provider's restore window, restore speed or escrow custody. Provider facts are **UNVERIFIED: operator to confirm with the provider**.
 
 **`npm run cloud:copy` is never a restore rehearsal.** It wipes its target and loads the local database into it (see "Rolling back"). Never source `scripts/cloud/env.sh` during the rehearsal: it writes any missing secret into the file it reads.
 
@@ -280,12 +282,22 @@ Nothing here is part of the rehearsal. Every step changes the production queue, 
 3. Establish quiescence with the provider: no delivery in progress and no new sends. UNVERIFIED: the provider's signal. `npx wrangler tail` shows logs only. Record each message's kind and id before anything is removed. Do not run a consumer to clear the backlog: it executes the messages, and story work calls paid models.
 4. Purge after step 3: `npx wrangler queues purge ifstori-work`, and type the queue name to confirm.
 5. Verify the backlog is empty. UNVERIFIED: how; `info` will not show it.
-6. Reconcile restored pending work before any consumer resumes: on the restored database, list the `build_job`, `story` and `author_story` rows that were queued or running at the restore point (`src/db/types.ts`) and decide each one.
-7. Switch the database, if needed, while the consumer is still paused: `npx wrangler hyperdrive update <config id> --connection-string <original>`. Check the site before anything resumes.
+6. Reconcile restored pending work before any consumer resumes: on the restored database, list the rows that record pending work and decide each one: `build_job`, `author_story` and `story_plan_pool` rows (`src/db/types.ts`) and chapters holding a lease (`story_chapter.lease_until`). `story` has no status of its own.
+7. Switch the database, if needed, while the consumer is still paused: `npx wrangler hyperdrive update <config id> --connection-string <the restored target's string, from the operator's record>`. A site that answers does not show which database it reads: before anything resumes, make a read that only the restored target can answer (for example a synthetic record that exists only there).
 8. Resume only after steps 5 to 7: `npx wrangler queues resume-delivery ifstori-work`, re-enable the producers, then watch `npx wrangler tail`.
-9. To switch back, repeat steps 2 to 5 (pause, quiescence, empty backlog) before running `hyperdrive update` with the original string. Code rollback is separate: `npx wrangler rollback` changes code, never data.
+9. To switch back, repeat steps 1 to 5 (stop producers, pause, quiescence, empty backlog) before running `hyperdrive update` with the original string, then repeat the target-specific read of step 7 against the original. Code rollback is separate: `npx wrangler rollback` changes code, never data.
 
-### 7. Not covered by this drill
+### 7. Known open issues and what is not covered
+
+Known open issues in the rehearsal (found by the last review, not fixed; the operator reviews these before running section 3):
+
+- The `drill` wrapper checks the URL it generates, not every connection. A leading `VAR=value` among its arguments could replace the checked URL, it reads the names file as shell code, `psql` is not run with `-X`, and the Docker commands follow whichever Docker context is active. Validate the names file as data, run `psql -X`, and confirm that the port and the container are the same local Compose instance.
+- The restore filter drops lines by substring, so an extension whose name begins with `vector` would also be dropped; match the exact `COMMENT - EXTENSION vector` entry, count the lines removed and stop on every failed step (the copy, the list, the filter, the restore); use a fresh container path per run.
+- `env -i` does not stop the app reading `.env*` files in the checkout (provider and Google credentials). Run the app from a checkout with none, and keep egress blocked.
+- The evidence step records counts, not the key lists the data-loss computation needs, and cleans up before recording. Capture the incident and target key lists, compare them and write the result down before cleanup.
+- Section 6 is an outline for an operator with separate authorisation, not a tested procedure. Which database a deployment reads, and whether the queue is quiet, cannot be established from the commands named there.
+
+Not covered by this drill:
 
 - Browser checks (section 3, steps 10 and 11): not run here.
 - Picture rendering after restoring art: a title's picture needs a place entity created through the world's edit log, matched on the opening line at the plan's sequence (`src/plates/index.ts`, `plateFor`), with the file keyed by the plan id and the resolved style. Not exact here, so not claimed.

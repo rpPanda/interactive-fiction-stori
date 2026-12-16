@@ -115,6 +115,19 @@ export function shouldRecordFinished(endingReceived: boolean, endLineVisible: bo
   return endingReceived && endLineVisible;
 }
 
+/**
+ * Whether a Space press turns the page. Only the reading surface answers it (`onSurface` is false on a control, a field, a link
+ * or inside a dialog), and a text selection, a modifier, a repeat or a press another handler has taken is left alone, so a focused
+ * control's own activation never turns a second passage.
+ */
+export function spaceContinues(
+  e: Pick<KeyboardEvent, "key" | "repeat" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "defaultPrevented">,
+  onSurface: boolean,
+  selection: string,
+): boolean {
+  return e.key === " " && onSurface && selection === "" && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented;
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
 
 function observeVisible(target: Element, onVisible: () => void) {
@@ -339,6 +352,7 @@ function Book({
   const [localNight, setLocalNight] = useState<NightChoice | null>(null);
   const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [settingsAsk, setSettingsAsk] = useState(0); // bumped by the reading settings control: the journal opens at its type and lighting
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
   // Continue pressed past this point, in this chapter of this edition; a reload or another
@@ -364,7 +378,7 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
-  const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
+  const followFocusRef = useRef(false); // an explicit continuation is under way, so focus follows the reading
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
@@ -865,17 +879,11 @@ function Book({
     }
   }, [newest, newestLast, reduced]);
 
-  // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
-  // whatever took its place instead of falling back to the page. The choices take focus (at
-  // their legend) when the offer appears while the reader is here, whether paging or reading
-  // whole chapters, and focus is on the page itself; not when the page opens on them.
-  const wasChoosing = useRef(false);
-  const sawNoOffer = useRef(false);
+  // After an explicit continuation (Continue, or Space), focus moves with the reading when the control it came from goes away
+  // (a wait, the choices, the end): to whatever took its place, the choices at their legend. Background polling never moves
+  // focus; an offer that arrives on its own leaves the reader's focus where it is.
   useEffect(() => {
-    const arrivedAtChoices = choosing && !wasChoosing.current && sawNoOffer.current;
-    wasChoosing.current = choosing;
-    if (offerPending) sawNoOffer.current = true;
-    if (!followFocusRef.current && !arrivedAtChoices) return;
+    if (!followFocusRef.current) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const next = finished ? boundRef.current : followRef.current;
@@ -908,6 +916,7 @@ function Book({
   function advance() {
     if (!canContinue) return;
     pendingReading.current = null;
+    followFocusRef.current = true;
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -1024,10 +1033,17 @@ function Book({
     router.push(`${root}/${t.slug}/title-page`);
   }
 
-  const openJournal = useCallback(() => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // The control that opened the journal takes focus back when it closes; a press that names none (the J key) keeps what had focus.
+  const openJournal = useCallback((from?: HTMLElement) => {
+    openerRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setJournalOpen(true);
   }, []);
+
+  // The reading settings open the journal at its type and lighting controls, or move an open journal to them.
+  const openSettings = (from: HTMLElement) => {
+    if (!journalOpen) openJournal(from);
+    setSettingsAsk((n) => n + 1);
+  };
 
   // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page.
   const openWho = useCallback(
@@ -1062,9 +1078,9 @@ function Book({
     };
   }, [look, night]);
 
-  // Space continues and J opens the journal. Typing is left alone; a focused control keeps
-  // its own Space. The journal as a sheet is modal and takes every key; as a leaf beside the
-  // column it leaves the page alive, so Space goes on continuing.
+  // Space continues and J opens the journal. Typing is left alone; a focused control keeps its own Space (spaceContinues).
+  // The journal as a sheet is modal and takes every key; as a leaf beside the column it leaves the page alive, so Space
+  // goes on continuing from the page itself.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1077,7 +1093,7 @@ function Book({
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         openJournal();
-      } else if (e.key === " " && canContinue && !el.closest("button, a")) {
+      } else if (canContinue && spaceContinues(e, !el.closest("button, a, summary, [role], dialog"), window.getSelection()?.toString() ?? "")) {
         e.preventDefault();
         document.getElementById("continue")?.click();
       }
@@ -1334,20 +1350,11 @@ function Book({
         ) : null}
 
         {isCurrent && canContinue ? (
-          <button
-            type="button"
-            id="continue"
-            ref={follow}
-            className={styles.continue}
-            aria-keyshortcuts="Space"
-            onClick={(e) => {
-              followFocusRef.current = document.activeElement === e.currentTarget;
-              advance();
-            }}
-          >
+          <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
+        {isCurrent && canContinue && ch.number === 1 && !live ? <p className={styles.cue}>At the end of the chapter, you choose what happens next.</p> : null}
 
         {isCurrent && awaitingOffer ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
@@ -1441,17 +1448,30 @@ function Book({
         <p className={styles.runningTitle}>
           {runningHead(g.words.runningHead, { title: t.title, world: worldName, chapter: current?.title ?? null })}
         </p>
-        <button
-          type="button"
-          className={styles.journalButton}
-          aria-expanded={journalOpen}
-          aria-controls="journal"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="J"
-          onClick={() => (journalOpen ? closeJournal() : openJournal())}
-        >
-          {words.journal}
-        </button>
+        <div className={styles.runningControls}>
+          <button
+            type="button"
+            className={styles.settingsButton}
+            aria-label="Reading settings"
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            onClick={(e) => openSettings(e.currentTarget)}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            className={styles.journalButton}
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="J"
+            onClick={(e) => (journalOpen ? closeJournal() : openJournal(e.currentTarget))}
+          >
+            {words.journal}
+          </button>
+        </div>
       </header>
 
       <article className={styles.column} aria-label={t.title}>
@@ -1628,6 +1648,7 @@ function Book({
         onTextStep={persist ? setTextStep : setLocalStep}
         world={world}
         ask={whoAsk}
+        settingsAsk={settingsAsk}
       />
     </main>
   );

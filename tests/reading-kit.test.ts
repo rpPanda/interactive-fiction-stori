@@ -270,6 +270,24 @@ describe("text size", () => {
   });
 });
 
+describe("the reader's keys and the Space hint", () => {
+  it("turns the page on a Space press only on the reading surface, never a repeat, a selection, a modifier or a prevented press", async () => {
+    const { spaceContinues } = await import("@/app/t/[slug]/read/Reader");
+    const press = { key: " ", repeat: false, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false };
+    expect(spaceContinues(press, true, "")).toBe(true);
+    expect(spaceContinues(press, false, "")).toBe(false); // a focused control, a field, a link or a dialog keeps its own Space
+    expect(spaceContinues(press, true, "a passage")).toBe(false); // selected text is not turned over
+    for (const change of [{ repeat: true }, { shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { defaultPrevented: true }, { key: "j" }]) {
+      expect(spaceContinues({ ...press, ...change }, true, ""), JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it("shows the Space hint only where a keyboard is likely, and hides it everywhere else", () => {
+    expect(css).toMatch(/\.key \{\s*display: none;/);
+    expect(blockOf(css, "@media (any-hover: hover) and (any-pointer: fine)")).toContain(".key {");
+  });
+});
+
 describe("motion has a reduced form for every value", () => {
   const reduced = blockOf(css, "@media (prefers-reduced-motion: reduce)");
 

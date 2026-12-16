@@ -191,7 +191,8 @@
 }
 
 .wayOut,
-.journalButton {
+.journalButton,
+.settingsButton {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -205,16 +206,33 @@
   justify-self: start;
 }
 
-.journalButton {
+.runningControls {
+  display: flex;
+  align-items: center;
   justify-self: end;
+  gap: 1.25rem;
+}
+
+.journalButton,
+.settingsButton {
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
 
+.settingsButton {
+  min-width: 2.75rem;
+  justify-content: center;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.125rem;
+  letter-spacing: var(--head-tracking);
+}
+
 .wayOut:hover,
-.journalButton:hover {
+.journalButton:hover,
+.settingsButton:hover {
   text-decoration-thickness: 2px;
 }
 
@@ -851,7 +869,9 @@
   text-underline-offset: 0.3em;
 }
 
+/* The Space hint is for a layout with a keyboard: a fine pointer and a hover, not a phone or a tablet held in the hand. */
 .key {
+  display: none;
   font-family: var(--body);
   font-weight: 400;
   font-size: 0.875rem;
@@ -860,10 +880,18 @@
   letter-spacing: 0;
 }
 
-@media (hover: none) {
+@media (any-hover: hover) and (any-pointer: fine) {
   .key {
-    display: none;
+    display: inline;
   }
+}
+
+/* One brief cue at the first pause of a story, under its Continue. */
+.cue {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
 }
 
 /* Choices */
@@ -1871,7 +1899,7 @@
     grid-area: out;
   }
 
-  .journalButton {
+  .runningControls {
     grid-area: journal;
   }
 

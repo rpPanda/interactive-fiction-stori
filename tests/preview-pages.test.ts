@@ -20,8 +20,10 @@ import { pinFor } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
-import BackCover from "@/app/t/[slug]/page";
-import FirstChapter from "@/app/t/[slug]/first/page";
+import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page";
+import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
+import { GET as coverPng, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
+import { sendSample } from "@/app/t/[slug]/CopySampleLink";
 
 const mocked = vi.hoisted(() => ({
   reader: null as unknown,
@@ -227,6 +229,114 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("gives a shared title's pages their own address, title, world line and cover on the configured origin, the same for every viewer", async () => {
+    const origin = "https://ifstori.example";
+    const configured = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = origin;
+    try {
+      signedOut();
+      const outside = await backMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never);
+      expect(outside).toMatchObject({
+        title: "The Lamp Room",
+        description: "A harbour town and its lamps.",
+        alternates: { canonical: `${origin}/t/${listedSlug}` },
+        openGraph: { title: "The Lamp Room", url: `${origin}/t/${listedSlug}`, images: [{ url: `${origin}/t/${listedSlug}/cover.png`, width: 1200, height: 630 }] },
+        twitter: { card: "summary_large_image", images: [`${origin}/t/${listedSlug}/cover.png`] },
+      });
+      expect(await firstMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never)).toMatchObject({
+        alternates: { canonical: `${origin}/t/${listedSlug}/first` },
+        openGraph: { url: `${origin}/t/${listedSlug}/first` },
+      });
+      signedIn();
+      expect(await backMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never)).toEqual(outside);
+    } finally {
+      if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = configured;
+    }
+  });
+
+  it("gives a title that is not shared, and a site with no usable origin, the generic metadata only", async () => {
+    const configured = process.env.BETTER_AUTH_URL;
+    const generic = { back: { title: "The back cover" }, first: { title: "The first chapter" } };
+    const backOf = (slug: string) => backMetadata({ params: Promise.resolve({ slug }) } as never);
+    const firstOf = (slug: string) => firstMetadata({ params: Promise.resolve({ slug }) } as never);
+    try {
+      process.env.BETTER_AUTH_URL = "https://ifstori.example";
+      signedOut();
+      for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) {
+        expect(await backOf(slug), slug).toEqual(generic.back);
+        expect(await firstOf(slug), slug).toEqual(generic.first);
+      }
+      signedIn();
+      expect(await backOf(ownAskSlug)).toEqual(generic.back);
+      await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", w.worldId).execute();
+      try {
+        expect(await backOf(listedSlug)).toEqual(generic.back);
+        expect(await firstOf(listedSlug)).toEqual(generic.first);
+      } finally {
+        await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+      }
+      delete process.env.BETTER_AUTH_URL;
+      expect(await backOf(listedSlug)).toEqual(generic.back);
+      process.env.BETTER_AUTH_URL = "not a web address";
+      expect(await firstOf(listedSlug)).toEqual(generic.first);
+    } finally {
+      if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = configured;
+    }
+  });
+
+  it("draws a shared title's cover at 1200 by 630, never cached, and answers every other address with the same 404", async () => {
+    signedOut();
+    const cover = (slug: string, handler = coverPng) => handler(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
+    const drawn = await cover(listedSlug);
+    expect(drawn.status).toBe(200);
+    expect(drawn.headers.get("content-type")).toBe("image/png");
+    expect(drawn.headers.get("cache-control")).toBe("no-store");
+    const view = new DataView(await drawn.arrayBuffer());
+    expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
+    expect((await cover(listedSlug, coverHead)).status).toBe(200);
+
+    const refusal = async (slug: string) => {
+      const response = await cover(slug);
+      return [response.status, response.headers.get("cache-control"), response.headers.get("content-type"), await response.text()];
+    };
+    const missing = await refusal("no-such-title-00000000");
+    expect(missing[0]).toBe(404);
+    for (const slug of [askSlug, shutSlug, leakySlug, ownAskSlug]) expect(await refusal(slug), slug).toEqual(missing);
+    await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", w.worldId).execute();
+    try {
+      expect(await refusal(listedSlug)).toEqual(missing);
+    } finally {
+      await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    }
+  });
+});
+
+describe("the copy sample link", () => {
+  const url = "https://ifstori.example/t/the-lamp-room-1a2b3c4d";
+  const closed = () => Object.assign(new Error("Share canceled"), { name: "AbortError" });
+
+  it("hands the link and its title to the share sheet, and copies nothing", async () => {
+    const share = vi.fn(async () => {});
+    const writeText = vi.fn(async () => {});
+    expect(await sendSample(url, "The Lamp Room", { share, writeText })).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ title: "The Lamp Room", url });
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("treats a share sheet the reader closes as a choice, not a failure", async () => {
+    const writeText = vi.fn(async () => {});
+    expect(await sendSample(url, "The Lamp Room", { share: async () => Promise.reject(closed()), writeText })).toBe("dismissed");
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("copies when the share sheet fails otherwise, and offers the address to select when the clipboard refuses or is missing", async () => {
+    expect(await sendSample(url, "The Lamp Room", { share: async () => Promise.reject(new Error("no")), writeText: async () => {} })).toBe("copied");
+    expect(await sendSample(url, "The Lamp Room", { writeText: async () => Promise.reject(new Error("denied")) })).toBe("selectable");
+    expect(await sendSample(url, "The Lamp Room", {})).toBe("selectable");
   });
 });
 

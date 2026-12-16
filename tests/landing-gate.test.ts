@@ -39,6 +39,15 @@ describe("the front page with the sign-in gate on", () => {
     expect(await outcome("/t/some-title/first/more")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Ffirst%2Fmore");
   });
 
+  it("lets a visitor without a session read a shared title's cover picture by GET or HEAD, and no other path under it", async () => {
+    process.env.SITE_SIGNIN_REQUIRED = "on";
+    expect(await outcome("/t/some-title/cover.png")).toBe("next");
+    expect(await outcome("/t/some-title/cover.png", "HEAD")).toBe("next");
+    expect(await outcome("/t/some-title/cover")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover");
+    expect(await outcome("/t/some-title/cover.png/more")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover.png%2Fmore");
+    expect(await outcome("/t/some-title/cover.png", "POST")).toBe("refused 401");
+  });
+
   it("refuses a write to a title or its first chapter with no session: 401, not a page", async () => {
     process.env.SITE_SIGNIN_REQUIRED = "on";
     expect(await outcome("/t/some-title", "POST")).toBe("refused 401");

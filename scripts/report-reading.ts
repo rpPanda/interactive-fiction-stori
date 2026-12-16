@@ -1,32 +1,17 @@
-// The weekly reader cohort report (M3). Read-only: it reads reading_milestone and each story's plan and prints counts, ratios and
+// The weekly reader cohort report (M3). Read-only: every query runs in one read-only transaction, and it prints counts, ratios and
 // medians, never identifiers or answers. Dates are UTC days; --to and --as-of mean the start of their day, so --as-of 2026-12-18
-// includes all of the 17th. `--prune` removes observations older than the retention and prints only how many it removed.
-// npm run report:reading -- --from 2026-12-01 --to 2026-12-17 --as-of 2026-12-17
-// npm run report:reading -- --prune
-import { lockToLocalDatabase } from "@/src/db/local-only";
+// includes all of the 17th. It reads DATABASE_URL, the local database when that is unset. Deleting old observations is
+// scripts/prune-milestones.ts, not this script.
+//   npm run report:reading -- --from 2026-12-01 --to 2026-12-17 --as-of 2026-12-17
+//   bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from 2026-12-01 --to 2026-12-17 --as-of 2026-12-17'
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
-import { pruneMilestones } from "@/src/story/milestones";
 import { readingReport, RETENTION_DAYS, reportWindow, type Answer, type MilestoneKind, type ReadingReport, type Ratio, type WaitSummary } from "@/src/story/reading-report";
 import type { StoryOperationBody } from "@/src/story/state";
 
 async function main() {
-  // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
-  lockToLocalDatabase();
-  const { values } = parseArgs({
-    options: { from: { type: "string" }, to: { type: "string" }, "as-of": { type: "string" }, prune: { type: "boolean", default: false } },
-  });
-  if (values.prune) {
-    if (values.from !== undefined || values.to !== undefined || values["as-of"] !== undefined) throw new Error("--prune runs alone: give it no --from, --to or --as-of");
-    const db = createDb();
-    try {
-      console.log(await pruneMilestones(db, { olderThanDays: RETENTION_DAYS }));
-    } finally {
-      await db.destroy();
-    }
-    return;
-  }
+  const { values } = parseArgs({ options: { from: { type: "string" }, to: { type: "string" }, "as-of": { type: "string" } } });
   const range = reportWindow({ from: values.from, to: values.to, asOf: values["as-of"] });
   const db = createDb();
   try {

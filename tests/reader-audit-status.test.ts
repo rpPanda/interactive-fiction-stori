@@ -29,6 +29,9 @@ describe("reader polling errors", () => {
   it("gives a missing edition a neutral Your books exit", () => {
     const html = renderToStaticMarkup(createElement(UnavailableEdition));
     expect(html).toContain(READ_MISSING_STORY_NOTICE);
+    expect(html).toContain("<main");
+    expect(html).not.toContain("<header");
+    expect(html).not.toContain("<h1");
     expect(html).toContain('href="/books"');
     expect(html).toContain(">Your books</a>");
     expect(html).not.toContain("owner");

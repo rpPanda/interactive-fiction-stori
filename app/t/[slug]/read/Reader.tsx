@@ -339,14 +339,18 @@ function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   );
 }
 
-export function UnavailableEdition() {
+export function UnavailableEdition({ style }: { style?: CSSProperties } = {}) {
   return (
-    <div className={styles.unavailable} role="status">
-      <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
-      <Link href="/books" className={styles.textControl}>
-        Your books
-      </Link>
-    </div>
+    <main className={styles.page} style={style}>
+      <article className={styles.column} aria-label="Unavailable edition">
+        <div className={styles.unavailable} role="status">
+          <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
+          <Link href="/books" className={styles.textControl}>
+            Your books
+          </Link>
+        </div>
+      </article>
+    </main>
   );
 }
 
@@ -397,11 +401,15 @@ function Book({
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
   const [missingStory, setMissingStory] = useState<string | null>(null);
+  const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
+  const [choicePending, setChoicePending] = useState<string | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
   const choosingLive = useRef(false);
+  const choiceReconcileAfter = useRef<{ storyId: string; read: number } | null>(null);
+  const missingRecheckStarted = useRef<string | null>(null);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -751,7 +759,9 @@ function Book({
   }, []);
   useEffect(() => {
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
-    if (!storyId || missingStory === storyId || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
+    const missing = missingStory === storyId;
+    const recheckingMissing = missing && missingRecheck === storyId;
+    if (!storyId || (missing && !recheckingMissing) || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
     let stop = false;
     const tick = async () => {
       if (document.hidden) return;
@@ -765,20 +775,29 @@ function Book({
           pendingReading.current = null;
           setReadIssue(storyId);
         }
+        if (!stop && recheckingMissing) setMissingRecheck(null);
         return;
       }
       if (stop || turn < reads.current.applied) return;
       reads.current.applied = turn;
       setReadIssue((current) => (current === storyId ? null : current));
+      if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
+        choiceReconcileAfter.current = null;
+        setChoicePending((pending) => (pending === storyId ? null : pending));
+      }
       if (!next) {
         pendingReading.current = null;
         setMissingStory(storyId);
+        if (recheckingMissing) setMissingRecheck(null);
         return;
       }
       setMissingStory(null);
+      if (recheckingMissing) setMissingRecheck(null);
+      if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
       // Only a story has chapters; the other answer says its world is closed.
       if (!("chapters" in next)) {
         pendingReading.current = null;
+        setChoicePending((pending) => (pending === storyId ? null : pending));
         return setClosedStory(storyId);
       }
       if (next.failed) pendingReading.current = null;
@@ -788,14 +807,36 @@ function Book({
     // A hidden tab reads nothing; coming back reads at once.
     const back = () => void tick();
     void tick();
-    const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
-    document.addEventListener("visibilitychange", back);
+    const every = missing ? null : window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    if (!missing) document.addEventListener("visibilitychange", back);
     return () => {
       stop = true;
-      window.clearInterval(every);
-      document.removeEventListener("visibilitychange", back);
+      if (every !== null) window.clearInterval(every);
+      if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+
+  // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.
+  useEffect(() => {
+    if (!storyId || missingStory !== storyId) return;
+    const recheck = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        !navigator.onLine ||
+        missingRecheckStarted.current === storyId
+      ) {
+        return;
+      }
+      missingRecheckStarted.current = storyId;
+      setMissingRecheck(storyId);
+    };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("online", recheck);
+    return () => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("online", recheck);
+    };
+  }, [storyId, missingStory]);
 
   // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
@@ -975,6 +1016,7 @@ function Book({
   async function chooseLiveStory(id: string, at: number) {
     if (!storyId || !current || choosingLive.current) return;
     choosingLive.current = true;
+    setChoicePending(storyId);
     setLive(true);
     const timingAttempt = ++readingAttempt.current;
     if (readingEligible && document.visibilityState === "visible") {
@@ -988,17 +1030,26 @@ function Book({
     }
     let applied = false;
     try {
-      const result = await chooseLive(storyId, id, readingEligible).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
+      const expectedPosition = {
+        chapter: current.number,
+        branch: liveView?.chapters.find((chapter) => chapter.number === current.number - 1)?.chosen?.id ?? "",
+      };
+      const result = await chooseLive(storyId, id, expectedPosition, readingEligible).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
       if ("error" in result) {
         if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
+        choiceReconcileAfter.current = { storyId, read: reads.current.asked };
         setRefresh((n) => n + 1);
         return;
       }
       // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
       const now = readEdition(ek);
-      if (now?.storyId !== storyId) return;
+      if (now?.storyId !== storyId) {
+        if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
+        setChoicePending((pending) => (pending === storyId ? null : pending));
+        return;
+      }
       const choiceAccepted = result.story.chapters.find((part) => part.number === current.number)?.chosen?.id === id;
       const timing = pendingReading.current;
       if (
@@ -1012,6 +1063,8 @@ function Book({
         pendingReading.current = { ...timing, confirmed: true };
       }
       setLiveNote(null);
+      if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
+      setChoicePending((pending) => (pending === storyId ? null : pending));
       reads.current.applied = ++reads.current.asked;
       holdLive(storyId, result.story);
       const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
@@ -1411,7 +1464,12 @@ function Book({
         ) : null}
 
         {isCurrent && choosing ? (
-          <fieldset className={styles.choices} ref={follow}>
+          <fieldset
+            className={styles.choices}
+            ref={follow}
+            disabled={isLive && choicePending === storyId}
+            aria-busy={isLive && choicePending === storyId}
+          >
             <legend id="reading-choices" className={styles.choicesLegend} tabIndex={-1}>
               {legend === question ? (
                 question
@@ -1474,6 +1532,14 @@ function Book({
           </div>
         ) : null}
       </section>
+    );
+  }
+
+  if (storyId && missingStory === storyId) {
+    return (
+      <UnavailableEdition
+        style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
+      />
     );
   }
 
@@ -1544,9 +1610,7 @@ function Book({
           </p>
         ) : null}
 
-        {storyId && missingStory === storyId ? (
-          <UnavailableEdition />
-        ) : view ? (
+        {view ? (
           view.chapters.length || !closed ? (
             view.chapters.map(renderChapter)
           ) : (

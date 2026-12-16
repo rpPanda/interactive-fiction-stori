@@ -21,6 +21,8 @@ import { titleChapter, wordChoices } from "./telling/choices";
 import { writeChapter } from "./telling/write";
 import { givenUp, remember } from "./memory/record";
 
+export type StoryPosition = { chapter: number; branch: string };
+
 async function planChapter(db: Db, storyId: string, number: number, branch: string, state: StoryState, title: string, intentions: ReadIntentions | null) {
   await db
     .insertInto("story_chapter")
@@ -102,13 +104,25 @@ export async function startStory(db: Db, worldId: string, plan: StoryPlan, setti
  * (null: the choosing reader has no key), an accepted choice makes it the story's key owner in the same transaction, so
  * a rejected choice changes nothing.
  */
-export async function makeChoice(db: Db, storyId: string, action: string, opts: { models?: boolean; keyOwner?: string | null } = {}): Promise<StoryState> {
+export async function makeChoice(
+  db: Db,
+  storyId: string,
+  action: string,
+  opts: { models?: boolean; keyOwner?: string | null; expectedPosition?: StoryPosition } = {},
+): Promise<StoryState> {
   const before = await loadStory(db, storyId);
+  const chapter = opts.expectedPosition?.chapter ?? before.chapter;
   // A choice at the end of an act crosses its gate: the gate opens in the same batch, so a story with a spine never stands in an act whose gate is shut.
-  const crossing = before.plan?.spine ? breakOf(before.plan, before.chapter) : null;
-  const ops: StoryOperationBody[] = [{ kind: "choice.make", after: before.chapter, action }, ...(crossing !== null ? [{ kind: "gate.open" as const, act: crossing + 1 }] : [])];
+  const crossing = before.plan?.spine ? breakOf(before.plan, chapter) : null;
+  const ops: StoryOperationBody[] = [{ kind: "choice.make", after: chapter, action }, ...(crossing !== null ? [{ kind: "gate.open" as const, act: crossing + 1 }] : [])];
   const after = await appendStoryOperations(db, storyId, ops, "reader", async (trx, state) => {
     const branch = state.chosen.at(-1)?.action ?? "";
+    if (
+      opts.expectedPosition &&
+      (state.chapter !== opts.expectedPosition.chapter || branch !== opts.expectedPosition.branch)
+    ) {
+      throw new StoryOperationRejected("the story moved since this choice was shown");
+    }
     const current = await trx
       .selectFrom("story_chapter")
       .select("complete")

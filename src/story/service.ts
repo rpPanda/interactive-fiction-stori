@@ -30,7 +30,7 @@ import { LONGEST_CHAPTER_WORDS } from "./chapter-size";
 import { EMBED_MAX_USD } from "./memory/embed";
 import { CHECKS, givenUp, MEMORY_CALLS, memoryCaps, NARROW_CHECKS } from "./memory/record";
 import { repairCaps } from "./memory/repair";
-import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare } from "./play";
+import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare, type StoryPosition } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
 import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, releaseCandidate, startTry, writeCandidate } from "./author-story";
@@ -768,7 +768,12 @@ export async function read(storyId: string): Promise<ReaderStory | null> {
  * key owner, so the story's later chapters are paid by the chooser's key, or by the site (under the chooser's own limits)
  * when they have none, and never by the key of whoever paid for the earlier ones. A rejected choice changes nothing.
  */
-export async function choose(storyId: string, action: string, keyOwner: string | null = null): Promise<ReaderStory | null> {
+export async function choose(
+  storyId: string,
+  action: string,
+  keyOwner: string | null = null,
+  expectedPosition?: StoryPosition,
+): Promise<ReaderStory | null> {
   const db = storyDb();
   const story = await storyWho(db, storyId);
   const payer = await payerOf(db, { readerId: story.readerId, keyOwner });
@@ -777,7 +782,7 @@ export async function choose(storyId: string, action: string, keyOwner: string |
   await preparing(payer, (models) => {
     if (chosen) return prepare(db, storyId, { models });
     chosen = true;
-    return makeChoice(db, storyId, action, { models, keyOwner });
+    return makeChoice(db, storyId, action, { models, keyOwner, expectedPosition });
   });
   return storyView(db, storyId);
 }

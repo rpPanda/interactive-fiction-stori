@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateCostReport,
+  formatCostReport,
   parseCostWindow,
   type CostCall,
   type CostChapter,
   type CostChoice,
+  type CostMilestone,
   type CostPoolLink,
   type CostStory,
 } from "@/src/story/cost-report";
@@ -64,7 +66,19 @@ describe("cost report", () => {
     const choices: CostChoice[] = [{ storyId: "read-1", after: 1, action: "left", createdAt: at(3) }];
     const poolLinks: CostPoolLink[] = [{ storyId: "shelf-1", sharedShelf: true, ask: false }];
 
-    const report = aggregateCostReport({ from, to, calls, cohortCalls: calls, stories, chapters, choices, poolLinks });
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      completionCalls: calls,
+      stories,
+      milestones: [],
+      milestoneTablePresent: true,
+      chapters,
+      choices,
+      poolLinks,
+    });
 
     expect(report).toMatchObject({
       calls: 8,
@@ -87,45 +101,154 @@ describe("cost report", () => {
     expect(report.retries).toMatchObject({ calls: 1, knownUsdMicros: 60_000 });
     expect(report.unknownAttribution).toMatchObject({ calls: 2, unpricedCalls: 1 });
     expect(report.unallocatedOverhead).toMatchObject({ knownUsdMicros: 20_000, unpricedCalls: 1 });
-    expect(report.lengths.short).toMatchObject({
+    expect(report.readerObservedLengths.short.starts).toBe(0);
+    expect(report.scriptedOrUnknownLengths.short).toMatchObject({
       starts: 1,
       engineOnlyCompletions: 0,
       incompleteAtTo: 1,
       knownUsdMicros: 200_000,
       usdPerStartMicros: 200_000,
-      usdPerCompletionMicros: null,
+      usdPerEngineCompletionMicros: null,
     });
   });
 
-  it("includes abandoned starts in spend per engine-only completion", () => {
+  it("includes abandoned starts and leaves post-cutoff engine completion unknown", () => {
     const stories: CostStory[] = [
       { storyId: "finished", createdAt: at(2), actor: "reader", length: "medium", targetChapters: 2 },
       { storyId: "abandoned", createdAt: at(3), actor: "reader", length: "medium", targetChapters: 2 },
+      { storyId: "late", createdAt: at(4), actor: "reader", length: "medium", targetChapters: 2 },
     ];
     const calls = [
       call({ id: "finished-start", unit: "story/finished/1/start", costUsd: "0.100000" }),
       // "start" is a valid action key on later chapters; only chapter one uses it as the empty-branch marker.
       call({ id: "finished-end", unit: "story/finished/2/start", costUsd: "0.020000" }),
       call({ id: "abandoned-start", unit: "story/abandoned/1/start", costUsd: "0.030000" }),
+      call({ id: "late-start", unit: "story/late/1/start", costUsd: "0.050000" }),
+      call({ id: "late-finish", unit: "story/late/2/exit", costUsd: "0.070000", createdAt: at(16) }),
     ];
     const chapters: CostChapter[] = [
       { storyId: "finished", number: 1, branch: "", complete: true, createdAt: at(2) },
       { storyId: "finished", number: 2, branch: "start", complete: true, createdAt: at(4) },
       { storyId: "abandoned", number: 1, branch: "", complete: true, createdAt: at(3) },
+      { storyId: "late", number: 1, branch: "", complete: true, createdAt: at(4) },
+      // The current complete flag is not historical evidence: the final branch's billed call is after --to.
+      { storyId: "late", number: 2, branch: "exit", complete: true, createdAt: at(14) },
     ];
-    const choices: CostChoice[] = [{ storyId: "finished", after: 1, action: "start", createdAt: at(4) }];
+    const choices: CostChoice[] = [
+      { storyId: "finished", after: 1, action: "start", createdAt: at(4) },
+      { storyId: "late", after: 1, action: "exit", createdAt: at(14) },
+    ];
 
-    const report = aggregateCostReport({ from, to, calls, cohortCalls: calls, stories, chapters, choices, poolLinks: [] });
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      completionCalls: calls,
+      stories,
+      milestones: [],
+      milestoneTablePresent: true,
+      chapters,
+      choices,
+      poolLinks: [],
+    });
 
-    expect(report.lengths.medium).toMatchObject({
-      starts: 2,
+    expect(report.scriptedOrUnknownLengths.medium).toMatchObject({
+      starts: 3,
       engineOnlyCompletions: 1,
       incompleteAtTo: 1,
-      knownUsdMicros: 150_000,
-      usdPerStartMicros: 75_000,
-      usdPerCompletionMicros: 150_000,
+      unknownAsOfTo: 1,
+      knownUsdMicros: 200_000,
+      usdPerStartMicros: 66_667,
+      usdPerEngineCompletionMicros: 200_000,
     });
-    expect(report.buckets.chosen.knownUsdMicros).toBe(150_000);
+    expect(report.buckets.chosen.knownUsdMicros).toBe(200_000);
+  });
+
+  it("keeps reader-observed finishes separate from stories with no started milestone", () => {
+    const stories: CostStory[] = [
+      { storyId: "observed-finished", createdAt: at(1), actor: "reader", length: "short", targetChapters: 2 },
+      { storyId: "observed-open", createdAt: at(2), actor: "reader", length: "short", targetChapters: 2 },
+      // Eval runs can also create stories, with a different actor but no reader-observed milestone.
+      { storyId: "unobserved", createdAt: at(3), actor: "eval", length: "short", targetChapters: 2 },
+    ];
+    const milestones: CostMilestone[] = [
+      { storyId: "observed-finished", kind: "started", createdAt: at(2) },
+      { storyId: "observed-finished", kind: "finished", createdAt: at(10) },
+      { storyId: "observed-open", kind: "started", createdAt: at(4) },
+      // A finish exactly at the exclusive cutoff is not observed in this report.
+      { storyId: "observed-open", kind: "finished", createdAt: to },
+    ];
+    const calls = [
+      call({ id: "observed-first", unit: "story/observed-finished/1/start", costUsd: "0.050000" }),
+      call({ id: "observed-last", unit: "story/observed-finished/2/end", costUsd: "0.020000" }),
+      call({ id: "observed-open-first", unit: "story/observed-open/1/start", costUsd: "0.030000" }),
+      call({ id: "unobserved-first", unit: "story/unobserved/1/start", costUsd: "0.040000" }),
+    ];
+    const chapters: CostChapter[] = [
+      { storyId: "observed-finished", number: 1, branch: "", complete: true, createdAt: at(1) },
+      { storyId: "observed-finished", number: 2, branch: "end", complete: true, createdAt: at(3) },
+      { storyId: "observed-open", number: 1, branch: "", complete: true, createdAt: at(2) },
+      { storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(3) },
+    ];
+
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      completionCalls: calls,
+      stories,
+      milestones,
+      milestoneTablePresent: true,
+      chapters,
+      choices: [],
+      poolLinks: [],
+    });
+
+    expect(report.readerObservedLengths.short).toMatchObject({
+      starts: 2,
+      readerObservedFinishes: 1,
+      withoutFinishedMilestone: 1,
+      knownUsdMicros: 100_000,
+      usdPerStartMicros: 50_000,
+      usdPerFinishMicros: 100_000,
+    });
+    expect(report.scriptedOrUnknownLengths.short).toMatchObject({
+      starts: 1,
+      engineOnlyCompletions: 0,
+      incompleteAtTo: 1,
+      unknownAsOfTo: 0,
+      knownUsdMicros: 40_000,
+    });
+  });
+
+  it("reconciles with every start unobserved when the milestone table is absent", () => {
+    const calls = [call({ id: "unobserved-first", unit: "story/unobserved/1/start", costUsd: "0.100000" })];
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      completionCalls: [],
+      stories: [{ storyId: "unobserved", createdAt: at(2), actor: "eval", length: "short", targetChapters: 2 }],
+      milestones: [],
+      milestoneTablePresent: false,
+      chapters: [{ storyId: "unobserved", number: 1, branch: "", complete: true, createdAt: at(2) }],
+      choices: [],
+      poolLinks: [],
+    });
+
+    expect(report).toMatchObject({
+      milestoneTablePresent: false,
+      knownUsdMicros: 100_000,
+      reconciliationDifferenceMicros: 0,
+    });
+    expect(report.readerObservedLengths.short.starts).toBe(0);
+    expect(report.scriptedOrUnknownLengths.short).toMatchObject({ starts: 1, engineOnlyCompletions: 0 });
+    expect(formatCostReport(report)).toContain(
+      "reading_milestone is not present in this database (migration 0041 not applied): reader-observed starts and finishes are unavailable; every start below is engine-only or scripted/unknown.",
+    );
   });
 
   it("requires real UTC dates and a non-empty half-open window", () => {

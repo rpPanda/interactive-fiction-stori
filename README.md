@@ -38,7 +38,7 @@ The database starts empty. Model-powered features need a provider key in your lo
 | `npm test` | Run the Vitest suite |
 | `npm run build` | Build the app |
 
-CI runs the same checks on every pull request and on pushes to `main` ([`.github/workflows/checks.yml`](.github/workflows/checks.yml)), with no secrets and no cloud database. To reproduce them locally on Node.js 24, run `npm ci` and `npm run db:up`, then `npm run lint`, `npm run typecheck`, `npm run db:migrate`, `npm test` and `npm run build`, in that order. CI migrates a new, empty database, so for the migration step set `DATABASE_URL` to a new database on the same server.
+CI runs the same checks on every pull request and on pushes to `main` ([`.github/workflows/checks.yml`](.github/workflows/checks.yml)), with no secrets and no cloud database. To reproduce them locally on Node.js 24, run `npm ci` and `npm run db:up`, then `npm run lint`, `npm run typecheck`, `npm run db:migrate`, `OPENAI_API_KEY=placeholder-not-a-key npm test` (a dummy key: tests never call the network) and `npm run build`, in that order. CI migrates a new, empty database, so for the migration step set `DATABASE_URL` to a new database on the same server.
 
 ## Documentation
 

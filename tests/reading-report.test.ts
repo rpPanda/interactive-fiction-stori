@@ -316,6 +316,35 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     expect(stdout).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   }, 60_000);
 
+  it("counts a corrected feedback answer once, at its latest answer, and the fixture still reconciles", async () => {
+    const corrected = await createTestDb();
+    try {
+      await seedCard(corrected.db);
+      const { story_id } = await corrected.db
+        .selectFrom("reading_milestone")
+        .innerJoin("story", "story.id", "reading_milestone.story_id")
+        .select("reading_milestone.story_id")
+        .where("reading_milestone.kind", "=", "finished")
+        .where("story.reader_id", "=", "A")
+        .executeTakeFirstOrThrow();
+      const answer = (value: "yes" | "maybe" | "no") =>
+        corrected.db
+          .insertInto("reading_milestone")
+          .values({ story_id, kind: "feedback", chapter: 0, answer: value })
+          .onConflict((conflict) => conflict.columns(["story_id", "kind", "chapter"]).doUpdateSet({ answer: value }))
+          .execute();
+      await answer("yes");
+      await answer("no");
+      expect(await corrected.db.selectFrom("reading_milestone").select("answer").where("kind", "=", "feedback").execute()).toEqual([{ answer: "no" }]);
+
+      const { stdout } = await script(WINDOW, corrected.url);
+      expect(stdout).toMatch(/Feedback from finishers: yes 0, maybe 0, no 1; answered 1\//);
+      expect(stdout).toMatch(/first-book ending\s+2\/4 \(50%\)/);
+    } finally {
+      await corrected.drop();
+    }
+  }, 60_000);
+
   it("refuses a malformed date, and any deletion, with a non-zero exit: the report is read-only", async () => {
     await expect(script(["--from", "2026-02-30", "--to", "2026-12-17", "--as-of", "2026-12-17"], testDb.url)).rejects.toMatchObject({
       code: 1,

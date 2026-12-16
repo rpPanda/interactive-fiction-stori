@@ -43,6 +43,7 @@ import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
+import { authClient } from "@/src/auth/client";
 import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
@@ -101,18 +102,59 @@ const paused = (why: string, failed: boolean) =>
 // turn on arrival. Undefined once the chapter is wholly set.
 type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: number };
 
+const READING_ANSWERS = ["yes", "maybe", "no"] as const;
+export type ReadingAnswer = (typeof READING_ANSWERS)[number];
+export type AnswerStatus = "saving" | "saved" | "failed";
+
 type ClientReadingMilestone =
   | { storyId: string; kind: "page_seen"; chapter: number; elapsedMs?: number }
-  | { storyId: string; kind: "finished"; chapter: 0 };
+  | { storyId: string; kind: "finished"; chapter: 0 }
+  | { storyId: string; kind: "feedback"; chapter: 0; answer: ReadingAnswer };
 
-function sendReadingMilestone(input: ClientReadingMilestone) {
-  void fetch("/api/reading-milestone", {
+/** False only when the request fails or the route answers with an error: the route answers 204 whether or not it kept the observation. */
+function sendReadingMilestone(input: ClientReadingMilestone): Promise<boolean> {
+  return fetch("/api/reading-milestone", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
     keepalive: true,
     credentials: "same-origin",
-  }).catch(() => {});
+  }).then(
+    (response) => response.ok,
+    () => false,
+  );
+}
+
+/**
+ * Saves a reader's answer after the ending, one request at a time. A press made while a request is in flight is sent once that
+ * request is through, so the server is left with the answer pressed last; pressing the answer already kept sends nothing.
+ */
+export function answerSaver(send: (answer: ReadingAnswer) => Promise<boolean>, report: (status: AnswerStatus) => void) {
+  let wanted: ReadingAnswer | null = null;
+  let kept: ReadingAnswer | null = null;
+  let sending = false;
+  const save = async () => {
+    if (sending || wanted === null) return;
+    if (wanted === kept) return report("saved");
+    sending = true;
+    report("saving");
+    while (wanted !== null && wanted !== kept) {
+      const answer: ReadingAnswer = wanted;
+      if (!(await send(answer))) {
+        sending = false;
+        return report("failed");
+      }
+      kept = answer;
+    }
+    sending = false;
+    report("saved");
+  };
+  return {
+    choose(answer: ReadingAnswer) {
+      wanted = answer;
+      return save();
+    },
+  };
 }
 
 export function shouldRecordFinished(endingReceived: boolean, endLineVisible: boolean): boolean {
@@ -379,6 +421,7 @@ function Book({
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const edition = useEdition(ek);
+  const signedIn = Boolean(authClient.useSession().data);
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
@@ -1726,6 +1769,7 @@ function Book({
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
             after={after}
+            askAnother={readingEligible && signedIn && !samples ? storyId : undefined}
             headingRef={boundRef}
             endLineRef={boundEndLineRef}
           />
@@ -1814,8 +1858,51 @@ const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-/** After the bound edition, a pause, then one title to read next in the same world, and the ways on. */
-function Onward({ after }: { after?: After }) {
+const ANSWER_LABEL: Record<ReadingAnswer, string> = { yes: "Yes", maybe: "Maybe", no: "No" };
+const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
+  idle: "",
+  saving: "Saving your answer…",
+  saved: "Thank you, noted.",
+  failed: "Your answer didn’t save. Choose it again to retry.",
+};
+
+/** Would you read another? A press saves that answer; a press of another answer corrects it in the same row. */
+function Another({ storyId }: { storyId: string }) {
+  const [chosen, setChosen] = useState<ReadingAnswer | null>(null);
+  const [status, setStatus] = useState<AnswerStatus | "idle">("idle");
+  const saver = useMemo(
+    () => answerSaver((answer) => sendReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer }), setStatus),
+    [storyId],
+  );
+  return (
+    <div className={styles.another}>
+      <p className={styles.anotherQuestion} id="another-question">
+        Would you read another?
+      </p>
+      <div className={styles.anotherChoices} role="group" aria-labelledby="another-question" aria-busy={status === "saving" || undefined}>
+        {READING_ANSWERS.map((answer) => (
+          <button
+            key={answer}
+            type="button"
+            aria-pressed={chosen === answer}
+            onClick={() => {
+              setChosen(answer);
+              void saver.choose(answer);
+            }}
+          >
+            {ANSWER_LABEL[answer]}
+          </button>
+        ))}
+      </div>
+      <p className={styles.anotherStatus} role="status">
+        {ANSWER_NOTE[status]}
+      </p>
+    </div>
+  );
+}
+
+/** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
+function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
   const next = after?.next;
   return (
     <div className={styles.onward}>
@@ -1832,17 +1919,18 @@ function Onward({ after }: { after?: After }) {
               <p className={styles.featureTitle}>{next.cover.title}</p>
               <p className={styles.featureLead}>{next.lead}</p>
               <Link href={`/t/${next.slug}`} className={styles.textControl}>
-                Read its back cover
+                Read next: {next.cover.title}
               </Link>
             </div>
           </div>
         </section>
       ) : null}
       <p className={styles.ways}>
-        <Link href="/">Or choose from tonight’s titles</Link>
+        <Link href="/">Browse tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
         {after?.yours ? <Link href={after.yours.href}>Your world in {after.yours.world}, as this story left it</Link> : null}
       </p>
+      {askAnother ? <Another storyId={askAnother} /> : null}
     </div>
   );
 }
@@ -1862,6 +1950,7 @@ export function BoundEdition({
   endedOn,
   onNewEdition,
   after,
+  askAnother,
   headingRef,
   endLineRef,
 }: {
@@ -1869,6 +1958,8 @@ export function BoundEdition({
   samples: boolean;
   samplePaths: SamplePaths;
   after?: After;
+  /** The story whose ending may be asked about: an owner's own live edition, read for the first time. */
+  askAnother?: string;
   view: StoryView;
   ending: EndingView;
   name: string;
@@ -1963,7 +2054,7 @@ export function BoundEdition({
         )}
       </div>
       ) : (
-        <Onward after={after} />
+        <Onward after={after} askAnother={askAnother} />
       )}
     </section>
   );

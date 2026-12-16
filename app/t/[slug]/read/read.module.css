@@ -1521,6 +1521,11 @@
   animation: fade 900ms var(--ease-out) 4500ms both;
 }
 
+/* The pause is for the eye: an action that takes focus is shown at once, and the fade does not restart when focus leaves. */
+.onward:focus-within {
+  animation-delay: 0s;
+}
+
 .nextHeading {
   font-family: var(--head);
   font-weight: var(--head-weight);
@@ -1573,6 +1578,51 @@
   font-size: 1.0625rem;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
+}
+
+/* Would you read another? One row of underlined answers, corrected in place; the pressed answer is the heavier underline. */
+.another {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--hair);
+}
+
+.anotherQuestion {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+  letter-spacing: var(--head-tracking);
+}
+
+.anotherChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 0.25rem;
+}
+
+.anotherChoices button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.0625rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.anotherChoices button[aria-pressed="true"] {
+  text-decoration-thickness: 3px;
+}
+
+.anotherStatus {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--ink-2);
 }
 
 @media (max-width: 700px) {

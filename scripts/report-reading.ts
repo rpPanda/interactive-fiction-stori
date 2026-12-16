@@ -1,9 +1,9 @@
 // The weekly reader cohort report (M3). Read-only: every query runs in one read-only transaction, and it prints counts, ratios and
-// medians, never identifiers or answers. Dates are UTC days; --to and --as-of mean the start of their day, so --as-of 2026-12-18
-// includes all of the 17th. It reads DATABASE_URL, the local database when that is unset. Deleting old observations is
-// scripts/prune-milestones.ts, not this script.
-//   npm run report:reading -- --from 2026-12-01 --to 2026-12-17 --as-of 2026-12-17
-//   bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from 2026-12-01 --to 2026-12-17 --as-of 2026-12-17'
+// medians, never identifiers or answers. Dates are UTC days; --to and --as-of mean the start of their day, so --as-of 2026-12-15
+// includes all of the 14th, and an --as-of after now is refused before any query. It reads DATABASE_URL, the local database when
+// that is unset. Deleting old observations is scripts/prune-milestones.ts, not this script.
+//   npm run report:reading -- --from 2026-12-01 --to 2026-12-08 --as-of 2026-12-15
+//   bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from 2026-12-01 --to 2026-12-08 --as-of 2026-12-15'
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";

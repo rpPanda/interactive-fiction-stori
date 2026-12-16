@@ -69,12 +69,13 @@ export interface ReadingReport {
   wait: { opening: WaitSummary; later: WaitSummary };
 }
 
-/** The report's window from its three dates, each a UTC day: `from` is in, `to` is out, and `asOf` is not before `to`. */
-export function reportWindow(args: { from?: string; to?: string; asOf?: string }): { from: Date; to: Date; asOf: Date } {
+/** The report's window from its three dates, each a UTC day: `from` is in, `to` is out, and `asOf` is not before `to` nor after `now`. */
+export function reportWindow(args: { from?: string; to?: string; asOf?: string }, now = new Date()): { from: Date; to: Date; asOf: Date } {
   if (args.from === undefined || args.to === undefined || args.asOf === undefined) throw new Error("--from, --to and --as-of are all required, each a UTC date written YYYY-MM-DD");
   const window = { from: utcDay("--from", args.from), to: utcDay("--to", args.to), asOf: utcDay("--as-of", args.asOf) };
   if (window.from.getTime() >= window.to.getTime()) throw new Error("--from must be before --to, which is excluded");
   if (window.asOf.getTime() < window.to.getTime()) throw new Error("--as-of must be on or after --to, so the window is closed when it is reported");
+  if (window.asOf.getTime() > now.getTime()) throw new Error("--as-of must not be later than now (UTC): readers would count as mature before their observation windows close");
   return window;
 }
 

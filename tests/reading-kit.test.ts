@@ -293,12 +293,12 @@ describe("the reader's keys and the Space hint", () => {
 
   it("decides focus from the render an explicit continuation caused, and a poll never moves it", async () => {
     const { focusMove } = await import("@/app/t/[slug]/read/Reader");
-    const reading = { onBody: true, ending: false, choices: false, continues: false };
+    const reading = { free: true, ending: false, choices: false, continues: false };
     expect(focusMove({ continued: true }, { ...reading, choices: true })).toBe("legend"); // the press reveals the choices
     expect(focusMove({ continued: true }, { ...reading, ending: true })).toBe("ending"); // the press reveals the ending
     expect(focusMove({ continued: true }, reading)).toBe("anchor"); // the press leaves the reader waiting where Continue was
     expect(focusMove({ continued: true }, { ...reading, continues: true })).toBeNull(); // Continue is still there: focus stays where it is
-    expect(focusMove({ continued: true }, { ...reading, onBody: false, choices: true })).toBeNull(); // focus is on another element
+    expect(focusMove({ continued: true }, { ...reading, free: false, choices: true })).toBeNull(); // focus is on another element (free: on the body or the anchor)
     for (const shows of [reading, { ...reading, choices: true }, { ...reading, ending: true }, { ...reading, continues: true }]) {
       expect(focusMove({ continued: false }, shows)).toBeNull(); // a poll brings what it brings: focus is left alone
     }

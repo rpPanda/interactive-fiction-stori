@@ -135,13 +135,14 @@ export const SPACE_OWNERS =
 /**
  * Where focus moves after the render an explicit continuation (Continue, or Space) caused: to the choices' legend when the press
  * revealed them, to the bound edition when it revealed the ending, to the page's anchor when it left the reader waiting, and nowhere
- * while Continue is still there. Focus moves only from the body, and no render a continuation did not cause moves it.
+ * while Continue is still there. Focus moves only from the body or from the anchor (`free`: nothing of the reader's own has it), and
+ * no render a continuation did not cause moves it.
  */
 export function focusMove(
   press: { continued: boolean },
-  shows: { onBody: boolean; ending: boolean; choices: boolean; continues: boolean },
+  shows: { free: boolean; ending: boolean; choices: boolean; continues: boolean },
 ): "ending" | "legend" | "anchor" | null {
-  if (!press.continued || !shows.onBody) return null;
+  if (!press.continued || !shows.free) return null;
   if (shows.ending) return "ending";
   if (shows.choices) return "legend";
   return shows.continues ? null : "anchor";
@@ -908,7 +909,7 @@ function Book({
     const active = document.activeElement;
     const move = focusMove(
       { continued: answering },
-      { onBody: !active || active === document.body, ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
+      { free: !active || active === document.body || active.id === "reading-anchor", ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
     );
     const target =
       move === "ending"

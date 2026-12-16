@@ -57,7 +57,7 @@
 
 ## C1
 
-**Luna · Find the real cost envelope.** Own a read-only local `report:cost` script and tests. Trace `src/llm/call.ts`, `src/llm/prices.ts`, `src/story/{service,play,pool}.ts`, `model_call`, `story_chapter`, `story_act_plan`, and the existing script reports.
+**Luna · Find the real cost envelope.** Own a read-only `report:cost` script and tests (it runs in one read-only transaction and, like `spike:report`, can read the production ledger through `DATABASE_URL`). Trace `src/llm/call.ts`, `src/llm/prices.ts`, `src/story/{service,play,pool}.ts`, `model_call`, `story_chapter`, `story_act_plan`, and the existing script reports.
 
 1. Map stage/unit/run identifiers to a story and chapter branch from actual call sites. Document one example per category using fixtures. Never infer ownership from timestamps alone or select raw requests/outputs. If attribution is impossible show `unknown`, then propose a minimal forward-only attribution change separately.
 2. Reconcile a fixed UTC window to the sum of non-null ledger costs, counting each call ID once. Separate site and reader key spend, retries, unknown prices, shared shelf preparation, planning, current/chosen prose, confirmed unused branches, still undecided branches, other work and unattributed calls. Retries are a breakdown, not an extra charge. Never sum reservations or act summaries into billed calls.

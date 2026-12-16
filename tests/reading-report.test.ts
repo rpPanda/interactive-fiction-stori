@@ -213,7 +213,7 @@ async function seedCard(db: Db): Promise<void> {
     .execute();
 }
 
-describe("scripts/report-reading.ts", () => {
+describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
   let testDb: Awaited<ReturnType<typeof createTestDb>>;
   beforeAll(async () => {
     testDb = await createTestDb();
@@ -221,8 +221,10 @@ describe("scripts/report-reading.ts", () => {
   });
   afterAll(() => testDb.drop());
 
-  const script = (args: string[], url: string) =>
-    run("npx", ["tsx", "scripts/report-reading.ts", ...args], { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", DATABASE_URL: url, NODE_ENV: "test" } });
+  const cli = (file: string, args: string[], url: string) =>
+    run("npx", ["tsx", `scripts/${file}.ts`, ...args], { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", DATABASE_URL: url, NODE_ENV: "test" } });
+  const script = (args: string[], url: string) => cli("report-reading", args, url);
+  const pruneScript = (args: string[], url: string) => cli("prune-milestones", args, url);
 
   it("prints the card's fixture reconciled, and no identifiers", async () => {
     const { stdout } = await script(WINDOW, testDb.url);
@@ -232,12 +234,12 @@ describe("scripts/report-reading.ts", () => {
     expect(stdout).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   }, 60_000);
 
-  it("refuses a malformed date, and --prune with a window, with a non-zero exit", async () => {
+  it("refuses a malformed date, and any deletion, with a non-zero exit: the report is read-only", async () => {
     await expect(script(["--from", "2026-02-30", "--to", "2026-12-17", "--as-of", "2026-12-17"], testDb.url)).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("--from"),
     });
-    await expect(script(["--prune", "--from", "2026-12-01"], testDb.url)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("--prune") });
+    await expect(script(["--prune"], testDb.url)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("--prune") });
   }, 60_000);
 
   it("reports an empty database as nothing observed", async () => {
@@ -251,7 +253,7 @@ describe("scripts/report-reading.ts", () => {
     }
   }, 60_000);
 
-  it("prunes only observations older than the retention, and prints only how many it removed", async () => {
+  it("prunes only observations older than the retention, prints only how many it removed, and takes no arguments", async () => {
     const pruned = await createTestDb();
     try {
       const world = randomUUID();
@@ -265,11 +267,39 @@ describe("scripts/report-reading.ts", () => {
           { story_id: story, kind: "page_seen", chapter: 1, created_at: new Date() },
         ])
         .execute();
-      const { stdout } = await script(["--prune"], pruned.url);
+      await expect(pruneScript(["--dry-run"], pruned.url)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("takes no arguments") });
+      const { stdout } = await pruneScript([], pruned.url);
       expect(stdout).toBe("1\n");
       expect(await pruned.db.selectFrom("reading_milestone").select("kind").execute()).toEqual([{ kind: "page_seen" }]);
     } finally {
       await pruned.drop();
+    }
+  }, 60_000);
+
+  it("counts the first page and first choice whatever order the rows were written in", async () => {
+    // Rows inserted in this order, each with its created_at. L1's started row is written late, after the stages it began. L2's
+    // started row is inserted last, but is the earliest in time.
+    const cases: { reader: string; rows: [MilestoneKind, number, Date][] }[] = [
+      { reader: "L1", rows: [["page_seen", 1, at(D0, 1)], ["chosen", 1, at(D0, 2)], ["started", 0, at(D0, 3)]] },
+      { reader: "L2", rows: [["page_seen", 1, at(D0, 1)], ["chosen", 1, at(D0, 2)], ["started", 0, D0]] },
+    ];
+    const late = await createTestDb();
+    try {
+      const world = randomUUID();
+      await late.db.insertInto("world").values({ id: world, name: "Late start fixture" }).execute();
+      for (const { reader, rows } of cases) {
+        const story = randomUUID();
+        await late.db.insertInto("story").values({ id: story, world_id: world, reader_id: reader }).execute();
+        await appendStoryOperations(late.db, story, [{ kind: "story.start", plan: ROMANCE_SHORT, settings: { ...ROMANCE_SETTINGS, length: "short" } }], "reader");
+        for (const [kind, chapter, when] of rows) {
+          await late.db.insertInto("reading_milestone").values({ story_id: story, kind, chapter, created_at: when, elapsed_ms: null, answer: null }).execute();
+        }
+      }
+      const { stdout } = await script(WINDOW, late.url);
+      expect(stdout).toMatch(/first page\s+2\/2 \(100%\)/);
+      expect(stdout).toMatch(/first accepted choice\s+2\/2 \(100%\)/);
+    } finally {
+      await late.drop();
     }
   }, 60_000);
 });

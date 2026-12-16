@@ -111,6 +111,10 @@ function sendReadingMilestone(input: ClientReadingMilestone) {
   }).catch(() => {});
 }
 
+export function shouldRecordFinished(endingReceived: boolean, endLineVisible: boolean): boolean {
+  return endingReceived && endLineVisible;
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
 
 function observeVisible(target: Element, onVisible: () => void) {
@@ -351,7 +355,9 @@ function Book({
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
   const choosingLive = useRef(false);
-  const pendingReading = useRef<{ storyId: string | null; chapter: number; startedAt: number; attempt: number } | null>(null);
+  const pendingReading = useRef<
+    { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
+  >(null);
   const readingAttempt = useRef(0);
   const seenPages = useRef(new Set<string>());
   const seenFinishes = useRef(new Set<string>());
@@ -367,6 +373,7 @@ function Book({
   const toldRef = useRef<HTMLParagraphElement | null>(null);
   const keptRef = useRef<HTMLParagraphElement>(null);
   const boundRef = useRef<HTMLHeadingElement | null>(null);
+  const boundEndLineRef = useRef<HTMLParagraphElement | null>(null);
   const [firstProseNode, setFirstProseNode] = useState<HTMLParagraphElement | null>(null);
   const firstProseRef = useCallback((node: HTMLParagraphElement | null) => setFirstProseNode(node), []);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -590,12 +597,16 @@ function Book({
         firstProseIsFirstPassage &&
         pending?.storyId === measuredStoryId &&
         pending.chapter === pageChapter &&
+        pending.confirmed &&
         pending.attempt === readingAttempt.current
       ) {
         const elapsed = Math.round(performance.now() - pending.startedAt);
         if (elapsed >= 0 && elapsed <= 600_000) elapsedMs = elapsed;
       }
-      if (pending?.storyId === measuredStoryId && pending.chapter === pageChapter) {
+      if (
+        pending?.chapter === pageChapter &&
+        (pending.storyId === null || pending.storyId === measuredStoryId)
+      ) {
         pendingReading.current = null;
       }
       sendReadingMilestone({
@@ -609,11 +620,16 @@ function Book({
 
   useEffect(() => {
     if (!measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
-    const target = boundRef.current;
+    const target = boundEndLineRef.current;
     if (!target) return;
 
     return observeVisible(target, () => {
-      if (seenFinishes.current.has(measuredStoryId)) return;
+      if (
+        seenFinishes.current.has(measuredStoryId) ||
+        !shouldRecordFinished(Boolean(ending), target.isConnected && document.visibilityState === "visible")
+      ) {
+        return;
+      }
       seenFinishes.current.add(measuredStoryId);
       sendReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 });
     });
@@ -634,7 +650,7 @@ function Book({
     const timingAttempt = ++readingAttempt.current;
     const startedAt = performance.now();
     if (readingEligible && document.visibilityState === "visible") {
-      pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt };
+      pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt, confirmed: false };
     }
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
     const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
@@ -650,7 +666,7 @@ function Book({
           readingAttempt.current === timingAttempt &&
           pendingReading.current?.attempt === timingAttempt
         ) {
-          pendingReading.current = { storyId: result.storyId, chapter: 1, startedAt, attempt: timingAttempt };
+          pendingReading.current = { storyId: result.storyId, chapter: 1, startedAt, attempt: timingAttempt, confirmed: true };
         }
         saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
@@ -909,7 +925,13 @@ function Book({
     followFocusRef.current = false;
     const timingAttempt = ++readingAttempt.current;
     if (readingEligible && document.visibilityState === "visible") {
-      pendingReading.current = { storyId, chapter: current.number + 1, startedAt: performance.now(), attempt: timingAttempt };
+      pendingReading.current = {
+        storyId,
+        chapter: current.number + 1,
+        startedAt: performance.now(),
+        attempt: timingAttempt,
+        confirmed: false,
+      };
     }
     let applied = false;
     try {
@@ -924,6 +946,18 @@ function Book({
       // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
       const now = readEdition(ek);
       if (now?.storyId !== storyId) return;
+      const choiceAccepted = result.story.chapters.find((part) => part.number === current.number)?.chosen?.id === id;
+      const timing = pendingReading.current;
+      if (
+        readingEligible &&
+        choiceAccepted &&
+        timing?.storyId === storyId &&
+        timing.chapter === current.number + 1 &&
+        timing.attempt === timingAttempt &&
+        timing.attempt === readingAttempt.current
+      ) {
+        pendingReading.current = { ...timing, confirmed: true };
+      }
       setLiveNote(null);
       reads.current.applied = ++reads.current.asked;
       holdLive(storyId, result.story);
@@ -1517,6 +1551,7 @@ function Book({
             onNewEdition={persist ? newEdition : undefined}
             after={after}
             headingRef={boundRef}
+            endLineRef={boundEndLineRef}
           />
         ) : null}
 
@@ -1651,6 +1686,7 @@ export function BoundEdition({
   onNewEdition,
   after,
   headingRef,
+  endLineRef,
 }: {
   title: ReadTitle;
   samples: boolean;
@@ -1666,6 +1702,7 @@ export function BoundEdition({
   endedOn?: string;
   onNewEdition?: () => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  endLineRef?: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const root = samples ? "/samples" : "/t";
   const chapters = view.chapters.length;
@@ -1678,7 +1715,7 @@ export function BoundEdition({
 
   return (
     <section className={styles.bound} aria-labelledby="bound-heading">
-      <p className={styles.endLine} style={step()}>
+      <p className={styles.endLine} style={step()} ref={endLineRef}>
         {end}
       </p>
 

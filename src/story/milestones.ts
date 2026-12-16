@@ -4,6 +4,9 @@ import type { Db } from "@/src/db";
 import { loadStoryOperations } from "./store";
 import { replayStory, StoryOperationRejected, type StoryState } from "./state";
 
+export const MILESTONE_RETENTION_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const StoryId = z.uuid();
 
 const MilestoneInput = z.discriminatedUnion("kind", [
@@ -65,6 +68,21 @@ async function hasReadablePage(db: Db, storyId: string, state: StoryState, chapt
   return Array.isArray(row?.paragraphs) && row.paragraphs.some((paragraph) => typeof paragraph === "string" && paragraph.trim().length > 0);
 }
 
+async function hasCompletedFinalChapter(db: Db, storyId: string, state: StoryState): Promise<boolean> {
+  if (!state.ending) return false;
+  const choice = state.chosen.find((item) => item.after === state.chapter - 1);
+  if (!choice) return false;
+
+  const chapter = await db
+    .selectFrom("story_chapter")
+    .select(["complete", "error"])
+    .where("story_id", "=", storyId)
+    .where("number", "=", state.chapter)
+    .where("branch", "=", choice.action)
+    .executeTakeFirst();
+  return Boolean(chapter?.complete && chapter.error === null);
+}
+
 export async function recordMilestone(db: Db, storyId: string, milestone: ReadingMilestone): Promise<boolean> {
   let state: StoryState;
   try {
@@ -75,12 +93,24 @@ export async function recordMilestone(db: Db, storyId: string, milestone: Readin
   }
 
   if (!reachable(state, milestone)) return false;
+  if (
+    (milestone.kind === "finished" || milestone.kind === "feedback") &&
+    !(await hasCompletedFinalChapter(db, storyId, state))
+  ) {
+    return false;
+  }
   if (milestone.kind === "page_seen" && !(await hasReadablePage(db, storyId, state, milestone.chapter))) return false;
 
   const story = milestone.kind === "started"
     ? await db.selectFrom("story").select("created_at").where("id", "=", storyId).executeTakeFirst()
     : undefined;
   if (milestone.kind === "started" && !story) return false;
+  if (
+    story &&
+    story.created_at.getTime() < Date.now() - MILESTONE_RETENTION_DAYS * DAY_MS
+  ) {
+    return false;
+  }
 
   const values = {
     story_id: storyId,
@@ -105,9 +135,9 @@ export async function recordMilestone(db: Db, storyId: string, milestone: Readin
 
 export async function pruneMilestones(
   db: Db,
-  { olderThanDays = 90, now = new Date() }: { olderThanDays?: number; now?: Date } = {},
+  { olderThanDays = MILESTONE_RETENTION_DAYS, now = new Date() }: { olderThanDays?: number; now?: Date } = {},
 ): Promise<number> {
-  const cutoff = new Date(now.getTime() - olderThanDays * 24 * 60 * 60 * 1000);
+  const cutoff = new Date(now.getTime() - olderThanDays * DAY_MS);
   const deleted = await db.deleteFrom("reading_milestone").where("created_at", "<", cutoff).executeTakeFirst();
   return Number(deleted.numDeletedRows);
 }

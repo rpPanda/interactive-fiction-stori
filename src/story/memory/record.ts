@@ -18,8 +18,12 @@ import { evidenceLine, recall, type RecalledFact } from "./recall";
 const SMALL = () => roleChoice("small", "medium");
 /** The model a remember step calls: the small one at medium effort. */
 export const memoryChoice = SMALL;
-/** The recorder's and checker's caps for a chapter of the reference length (chapter-size.ts); `memoryCaps` is what a chapter's own calls have. */
-export const MEMORY_CAPS = { maxOutputTokens: 8_000, maxInputTokens: 120_000 };
+/**
+ * The recorder's and checker's caps for a chapter of the reference length (chapter-size.ts); `memoryCaps` is what a
+ * chapter's own calls have. The output cap leaves room for the small model's reasoning: on 16 December 2026 one check in
+ * eleven spent all of 8,000 tokens reasoning and returned nothing, and a check that returns nothing fails the chapter's.
+ */
+export const MEMORY_CAPS = { maxOutputTokens: 16_000, maxInputTokens: 120_000 };
 export const memoryCaps = (words: number) => ({ maxOutputTokens: outputCapFor(MEMORY_CAPS.maxOutputTokens, words), maxInputTokens: inputCapFor(MEMORY_CAPS.maxInputTokens, words) });
 /** Independent contradiction checks per chapter; a contradiction counts if any of them flags it. */
 export const CHECKS = 2;

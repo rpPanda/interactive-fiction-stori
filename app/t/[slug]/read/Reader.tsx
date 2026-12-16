@@ -47,7 +47,7 @@ import { authClient } from "@/src/auth/client";
 import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -111,8 +111,14 @@ type ClientReadingMilestone =
   | { storyId: string; kind: "finished"; chapter: 0 }
   | { storyId: string; kind: "feedback"; chapter: 0; answer: ReadingAnswer };
 
-/** False only when the request fails or the route answers with an error: the route answers 204 whether or not it kept the observation. */
-function sendReadingMilestone(input: ClientReadingMilestone): Promise<boolean> {
+/**
+ * What a milestone request came to: `ok` when the route answered without error (its 204 does not say the observation was kept),
+ * `rejected` when the route refused the request, so nothing was kept, and `unknown` when it failed in transit or on the server, so
+ * the write may or may not have been kept.
+ */
+export type MilestoneSend = "ok" | "rejected" | "unknown";
+
+function sendReadingMilestone(input: ClientReadingMilestone): Promise<MilestoneSend> {
   return fetch("/api/reading-milestone", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -120,18 +126,20 @@ function sendReadingMilestone(input: ClientReadingMilestone): Promise<boolean> {
     keepalive: true,
     credentials: "same-origin",
   }).then(
-    (response) => response.ok,
-    () => false,
+    (response): MilestoneSend => (response.ok ? "ok" : response.status < 500 ? "rejected" : "unknown"),
+    (): MilestoneSend => "unknown",
   );
 }
 
 /**
  * Saves a reader's answer after the ending, one request at a time. A press made while a request is in flight is sent once that
- * request is through, so the server is left with the answer pressed last; pressing the answer already kept sends nothing.
+ * request is through, even when it failed, so the server is left with the answer pressed last. `kept` is the answer the server
+ * last acknowledged; after an uncertain failure it is forgotten, so the next press is always sent.
  */
-export function answerSaver(send: (answer: ReadingAnswer) => Promise<boolean>, report: (status: AnswerStatus) => void) {
+export function answerSaver(send: (answer: ReadingAnswer) => Promise<MilestoneSend>, report: (status: AnswerStatus) => void) {
   let wanted: ReadingAnswer | null = null;
   let kept: ReadingAnswer | null = null;
+  let presses = 0;
   let sending = false;
   const save = async () => {
     if (sending || wanted === null) return;
@@ -140,18 +148,19 @@ export function answerSaver(send: (answer: ReadingAnswer) => Promise<boolean>, r
     report("saving");
     while (wanted !== null && wanted !== kept) {
       const answer: ReadingAnswer = wanted;
-      if (!(await send(answer))) {
-        sending = false;
-        return report("failed");
-      }
-      kept = answer;
+      const pressedBefore = presses;
+      const result = await send(answer);
+      if (result === "ok") kept = answer;
+      if (result === "unknown") kept = null;
+      if (result !== "ok" && presses === pressedBefore) break;
     }
     sending = false;
-    report("saved");
+    report(wanted === kept ? "saved" : "failed");
   };
   return {
     choose(answer: ReadingAnswer) {
       wanted = answer;
+      presses += 1;
       return save();
     },
   };
@@ -159,6 +168,18 @@ export function answerSaver(send: (answer: ReadingAnswer) => Promise<boolean>, r
 
 export function shouldRecordFinished(endingReceived: boolean, endLineVisible: boolean): boolean {
   return endingReceived && endLineVisible;
+}
+
+/**
+ * The story the question may name: only when the server has confirmed, for this story and this signed-in account, that the viewer
+ * owns it. Signing in asks nothing by itself, and a confirmation for another story or account does not carry over.
+ */
+export function askedStory(
+  confirmed: { storyId: string; viewer: string } | null,
+  now: { storyId: string | undefined; viewer: string | null; eligible: boolean },
+): string | undefined {
+  if (!confirmed || !now.eligible || !now.storyId || !now.viewer) return undefined;
+  return confirmed.storyId === now.storyId && confirmed.viewer === now.viewer ? now.storyId : undefined;
 }
 
 /**
@@ -363,10 +384,20 @@ export function Reader(props: Props) {
   const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
   const preview = Boolean(props.samples) && params.get("preview") === "draft";
   const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
+  const copied = params.has("copy"); // a copy named in the address, valid or not: the question is not asked of it
   const title = props.title ?? keptReadTitle(props.slug, stored);
   if (!title) return stored === undefined ? <ReaderShell look={props.look} first={props.first} /> : <Gone look={props.look} first={props.first} />;
   return (
-    <Book key={`${editionKey}-${sample ?? "reading"}-${preview}`} {...props} title={title} editionKey={editionKey} sample={sample} preview={preview} again={again} />
+    <Book
+      key={`${editionKey}-${sample ?? "reading"}-${preview}`}
+      {...props}
+      title={title}
+      editionKey={editionKey}
+      sample={sample}
+      preview={preview}
+      again={again}
+      copied={copied}
+    />
   );
 }
 
@@ -406,11 +437,12 @@ function Book({
   sample,
   preview,
   again,
+  copied,
   after,
   comfort,
   first,
   editionKey: ek,
-}: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
+}: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean; copied: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
   const places = sampleData?.places ?? NO_PLACES;
@@ -421,7 +453,7 @@ function Book({
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const edition = useEdition(ek);
-  const signedIn = Boolean(authClient.useSession().data);
+  const sessionUser = authClient.useSession().data?.user.id ?? null;
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
@@ -627,6 +659,24 @@ function Book({
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
   const readingEligible = isLive && !again && ek === t.slug;
+  const askable = readingEligible && !samples && !copied;
+  // Whether the server confirms that the signed-in viewer owns this story. The browser's copy of the edition proves nothing about
+  // whose it is, so the question waits for an answer naming this story and this account.
+  const [owned, setOwned] = useState<{ storyId: string; viewer: string } | null>(null);
+  useEffect(() => {
+    if (!askable || !finished || !storyId || !sessionUser) return;
+    let stop = false;
+    void readOwnership(storyId)
+      .then((answer) => {
+        if (!stop) setOwned(answer ? { storyId, viewer: answer.viewer } : null);
+      })
+      .catch(() => {
+        if (!stop) setOwned(null);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [askable, finished, storyId, sessionUser]);
   const measuredStoryId = readingEligible ? storyId : undefined;
   const pageChapter = current?.number;
   const firstProseIndex =
@@ -1769,7 +1819,7 @@ function Book({
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
             after={after}
-            askAnother={readingEligible && signedIn && !samples ? storyId : undefined}
+            askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: askable && finished })}
             headingRef={boundRef}
             endLineRef={boundEndLineRef}
           />
@@ -1862,7 +1912,7 @@ const ANSWER_LABEL: Record<ReadingAnswer, string> = { yes: "Yes", maybe: "Maybe"
 const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
   idle: "",
   saving: "Saving your answer…",
-  saved: "Thank you, noted.",
+  saved: "Thank you for answering.",
   failed: "Your answer didn’t save. Choose it again to retry.",
 };
 
@@ -1904,8 +1954,10 @@ function Another({ storyId }: { storyId: string }) {
 /** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
 function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
   const next = after?.next;
+  // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
+  const [revealed, setRevealed] = useState(false);
   return (
-    <div className={styles.onward}>
+    <div className={revealed ? `${styles.onward} ${styles.revealed}` : styles.onward} onFocus={() => setRevealed(true)}>
       {next ? (
         <section aria-labelledby="next-heading">
           <h2 className={styles.nextHeading} id="next-heading">

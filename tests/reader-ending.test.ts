@@ -4,7 +4,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { answerSaver, BoundEdition, type AnswerStatus, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { answerSaver, askedStory, BoundEdition, type AnswerStatus, type MilestoneSend, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
 
@@ -57,13 +57,13 @@ function endScreen(props: { after?: After; askAnother?: string; samples?: boolea
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function recordingSaver(results: boolean[] = []) {
+function recordingSaver(results: MilestoneSend[] = []) {
   const sent: ReadingAnswer[] = [];
   const statuses: AnswerStatus[] = [];
   const answers = answerSaver(
     async (answer) => {
       sent.push(answer);
-      return results.shift() ?? true;
+      return results.shift() ?? "ok";
     },
     (status) => statuses.push(status),
   );
@@ -113,27 +113,66 @@ describe("saving an answer", () => {
   it("sends a correction made while an answer is in flight after it, so the last press is the one kept", async () => {
     const sent: ReadingAnswer[] = [];
     const statuses: AnswerStatus[] = [];
-    const waiting: Array<(saved: boolean) => void> = [];
+    const waiting: Array<(result: MilestoneSend) => void> = [];
     const answers = answerSaver(
       (answer) => {
         sent.push(answer);
-        return new Promise<boolean>((resolve) => waiting.push(resolve));
+        return new Promise<MilestoneSend>((resolve) => waiting.push(resolve));
       },
       (status) => statuses.push(status),
     );
     const first = answers.choose("yes");
     void answers.choose("no");
     expect(sent).toEqual(["yes"]);
-    waiting.shift()?.(true);
+    waiting.shift()?.("ok");
     await settle();
     expect(sent).toEqual(["yes", "no"]);
-    waiting.shift()?.(true);
+    waiting.shift()?.("ok");
     await first;
     expect(statuses).toEqual(["saving", "saved"]);
   });
 
+  it("sends a press queued behind an answer that fails in flight, so the last press is still sent", async () => {
+    const sent: ReadingAnswer[] = [];
+    const statuses: AnswerStatus[] = [];
+    const waiting: Array<(result: MilestoneSend) => void> = [];
+    const answers = answerSaver(
+      (answer) => {
+        sent.push(answer);
+        return new Promise<MilestoneSend>((resolve) => waiting.push(resolve));
+      },
+      (status) => statuses.push(status),
+    );
+    const first = answers.choose("yes");
+    void answers.choose("no");
+    waiting.shift()?.("unknown");
+    await settle();
+    expect(sent).toEqual(["yes", "no"]);
+    waiting.shift()?.("ok");
+    await first;
+    expect(statuses).toEqual(["saving", "saved"]);
+  });
+
+  it("sends the next press even of the answer kept before an uncertain failure", async () => {
+    const { answers, sent, statuses } = recordingSaver(["ok", "unknown"]);
+    await answers.choose("yes");
+    await answers.choose("no");
+    await answers.choose("yes");
+    expect(sent).toEqual(["yes", "no", "yes"]);
+    expect(statuses).toEqual(["saving", "saved", "saving", "failed", "saving", "saved"]);
+  });
+
+  it("keeps the answer already held when a later one is refused, so pressing that one sends nothing", async () => {
+    const { answers, sent, statuses } = recordingSaver(["ok", "rejected"]);
+    await answers.choose("yes");
+    await answers.choose("no");
+    await answers.choose("yes");
+    expect(sent).toEqual(["yes", "no"]);
+    expect(statuses).toEqual(["saving", "saved", "saving", "failed", "saved"]);
+  });
+
   it("reports a failed save, and choosing the same answer again sends it again", async () => {
-    const { answers, sent, statuses } = recordingSaver([false, true]);
+    const { answers, sent, statuses } = recordingSaver(["unknown", "ok"]);
     await answers.choose("maybe");
     expect(statuses).toEqual(["saving", "failed"]);
     await answers.choose("maybe");
@@ -147,5 +186,22 @@ describe("saving an answer", () => {
     await answers.choose("no");
     expect(sent).toEqual(["yes", "no"]);
     expect(statuses.at(-1)).toBe("saved");
+  });
+});
+
+describe("the question names only a story the server confirms this viewer owns", () => {
+  const asking = { storyId: STORY, viewer: "account-b", eligible: true };
+
+  it("asks nothing of a signed-in viewer on sign-in alone, nor for an edition another account's ownership was confirmed for", () => {
+    expect(askedStory(null, asking)).toBeUndefined();
+    expect(askedStory({ storyId: STORY, viewer: "account-a" }, asking)).toBeUndefined();
+    expect(askedStory({ storyId: STORY, viewer: "account-b" }, asking)).toBe(STORY);
+  });
+
+  it("stops asking when the story, the account or the page's eligibility changes", () => {
+    const confirmed = { storyId: STORY, viewer: "account-b" };
+    expect(askedStory(confirmed, { ...asking, storyId: "019b1234-5678-7abc-8def-0123456789ac" })).toBeUndefined();
+    expect(askedStory(confirmed, { ...asking, viewer: null })).toBeUndefined();
+    expect(askedStory(confirmed, { ...asking, eligible: false })).toBeUndefined();
   });
 });

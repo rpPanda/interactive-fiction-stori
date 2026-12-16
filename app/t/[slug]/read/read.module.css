@@ -1521,9 +1521,9 @@
   animation: fade 900ms var(--ease-out) 4500ms both;
 }
 
-/* The pause is for the eye: an action that takes focus is shown at once, and the fade does not restart when focus leaves. */
-.onward:focus-within {
-  animation-delay: 0s;
+/* The pause is for the eye. Once a control in the actions has taken focus, the group is shown at once and stays shown. */
+.onward.revealed {
+  animation: none;
 }
 
 .nextHeading {

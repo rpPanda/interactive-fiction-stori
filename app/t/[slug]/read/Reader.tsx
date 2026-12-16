@@ -47,7 +47,6 @@ import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
-import { recordReadingMilestone } from "./milestone-actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -97,6 +96,20 @@ const paused = (why: string, failed: boolean) =>
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
 type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: number };
+
+type ClientReadingMilestone =
+  | { storyId: string; kind: "page_seen"; chapter: number; elapsedMs?: number }
+  | { storyId: string; kind: "finished"; chapter: 0 };
+
+function sendReadingMilestone(input: ClientReadingMilestone) {
+  void fetch("/api/reading-milestone", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+    keepalive: true,
+    credentials: "same-origin",
+  }).catch(() => {});
+}
 
 const ALL = Number.MAX_SAFE_INTEGER;
 
@@ -338,7 +351,8 @@ function Book({
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
   const choosingLive = useRef(false);
-  const pendingReading = useRef<{ storyId: string; chapter: number; startedAt: number } | null>(null);
+  const pendingReading = useRef<{ storyId: string | null; chapter: number; startedAt: number; attempt: number } | null>(null);
+  const readingAttempt = useRef(0);
   const seenPages = useRef(new Set<string>());
   const seenFinishes = useRef(new Set<string>());
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
@@ -353,7 +367,8 @@ function Book({
   const toldRef = useRef<HTMLParagraphElement | null>(null);
   const keptRef = useRef<HTMLParagraphElement>(null);
   const boundRef = useRef<HTMLHeadingElement | null>(null);
-  const firstProseRef = useRef<HTMLParagraphElement | null>(null);
+  const [firstProseNode, setFirstProseNode] = useState<HTMLParagraphElement | null>(null);
+  const firstProseRef = useCallback((node: HTMLParagraphElement | null) => setFirstProseNode(node), []);
   const openerRef = useRef<HTMLElement | null>(null);
   const landedRef = useRef<string | null>(null); // the place the page last landed on
 
@@ -510,6 +525,10 @@ function Book({
         paragraph.text.trim().length > 0,
     ) ?? -1;
   const firstProseId = firstProseIndex >= 0 ? current?.paragraphs[firstProseIndex]?.id : undefined;
+  const hasOpeningEpigraph = Boolean(
+    current && g.openings.epigraph !== "none" && epigraphOf(current as ChapterView & ChapterExtras),
+  );
+  const firstProseIsFirstPassage = firstProseIndex === 0 && !hasOpeningEpigraph;
   const pageSeenKey =
     measuredStoryId && pageChapter !== undefined && firstProseId && firstProseIndex < shown ? `${measuredStoryId}:${pageChapter}` : null;
 
@@ -532,57 +551,73 @@ function Book({
 
   useEffect(() => {
     const hide = () => {
-      if (document.visibilityState !== "visible") pendingReading.current = null;
+      if (document.visibilityState !== "visible") {
+        readingAttempt.current += 1;
+        pendingReading.current = null;
+      }
     };
     document.addEventListener("visibilitychange", hide);
     return () => {
       document.removeEventListener("visibilitychange", hide);
+      readingAttempt.current += 1;
       pendingReading.current = null;
     };
   }, []);
 
   useEffect(() => {
     const pending = pendingReading.current;
-    if (!readingEligible || (pending && (pending.storyId !== storyId || (pageChapter !== undefined && pageChapter > pending.chapter)))) {
+    if (
+      !readingEligible ||
+      (pending &&
+        ((pending.storyId !== null && pending.storyId !== storyId) ||
+          (pageChapter !== undefined && pageChapter > pending.chapter)))
+    ) {
       pendingReading.current = null;
     }
   }, [readingEligible, storyId, pageChapter]);
 
   useEffect(() => {
     if (!pageSeenKey || !measuredStoryId || pageChapter === undefined || !firstProseId || seenPages.current.has(pageSeenKey)) return;
-    const target = firstProseRef.current;
-    if (!target) return;
+    const target = firstProseNode;
+    if (!target?.isConnected) return;
 
     return observeVisible(target, () => {
       if (document.visibilityState !== "visible" || seenPages.current.has(pageSeenKey)) return;
       seenPages.current.add(pageSeenKey);
       const pending = pendingReading.current;
       let elapsedMs: number | undefined;
-      if (pending?.storyId === measuredStoryId && pending.chapter === pageChapter) {
+      if (
+        firstProseIsFirstPassage &&
+        pending?.storyId === measuredStoryId &&
+        pending.chapter === pageChapter &&
+        pending.attempt === readingAttempt.current
+      ) {
         const elapsed = Math.round(performance.now() - pending.startedAt);
         if (elapsed >= 0 && elapsed <= 600_000) elapsedMs = elapsed;
+      }
+      if (pending?.storyId === measuredStoryId && pending.chapter === pageChapter) {
         pendingReading.current = null;
       }
-      void recordReadingMilestone({
+      sendReadingMilestone({
         storyId: measuredStoryId,
         kind: "page_seen",
         chapter: pageChapter,
         ...(elapsedMs === undefined ? {} : { elapsedMs }),
-      }).catch(() => {});
+      });
     });
-  }, [pageSeenKey, measuredStoryId, pageChapter, firstProseId]);
+  }, [pageSeenKey, measuredStoryId, pageChapter, firstProseId, firstProseNode, firstProseIsFirstPassage]);
 
   useEffect(() => {
-    if (!measuredStoryId || !finished || !ending || !live || !fresh.length || seenFinishes.current.has(measuredStoryId)) return;
+    if (!measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
     const target = boundRef.current;
     if (!target) return;
 
     return observeVisible(target, () => {
       if (seenFinishes.current.has(measuredStoryId)) return;
       seenFinishes.current.add(measuredStoryId);
-      void recordReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 }).catch(() => {});
+      sendReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 });
     });
-  }, [measuredStoryId, finished, ending, live, fresh.length]);
+  }, [measuredStoryId, finished, ending]);
 
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
@@ -596,6 +631,11 @@ function Book({
     if (beginning.current) return;
     beginning.current = true;
     let gone = false;
+    const timingAttempt = ++readingAttempt.current;
+    const startedAt = performance.now();
+    if (readingEligible && document.visibilityState === "visible") {
+      pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt };
+    }
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
     const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
     const attempt = async () => {
@@ -604,11 +644,19 @@ function Book({
       // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
       if (readEdition(ek)?.beginKey !== beginKey) return;
       if ("storyId" in result) {
-        if (readingEligible) pendingReading.current = { storyId: result.storyId, chapter: 1, startedAt: performance.now() };
+        if (
+          readingEligible &&
+          document.visibilityState === "visible" &&
+          readingAttempt.current === timingAttempt &&
+          pendingReading.current?.attempt === timingAttempt
+        ) {
+          pendingReading.current = { storyId: result.storyId, chapter: 1, startedAt, attempt: timingAttempt };
+        }
         saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
         setBeginStuck(false);
       } else {
+        if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
         setLiveNote("busy" in result ? "The press is busy just now." : result.error);
         setBeginStuck(true);
@@ -843,6 +891,7 @@ function Book({
 
   function advance() {
     if (!canContinue) return;
+    pendingReading.current = null;
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -858,12 +907,15 @@ function Book({
     choosingLive.current = true;
     setLive(true);
     followFocusRef.current = false;
-    if (readingEligible) pendingReading.current = { storyId, chapter: current.number + 1, startedAt: performance.now() };
+    const timingAttempt = ++readingAttempt.current;
+    if (readingEligible && document.visibilityState === "visible") {
+      pendingReading.current = { storyId, chapter: current.number + 1, startedAt: performance.now(), attempt: timingAttempt };
+    }
     let applied = false;
     try {
       const result = await chooseLive(storyId, id, readingEligible).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
       if ("error" in result) {
-        pendingReading.current = null;
+        if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         setRefresh((n) => n + 1);
@@ -887,7 +939,7 @@ function Book({
         told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
       });
     } finally {
-      if (!applied) pendingReading.current = null;
+      if (!applied && pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
       choosingLive.current = false;
     }
   }

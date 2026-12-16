@@ -77,12 +77,18 @@ export async function recordMilestone(db: Db, storyId: string, milestone: Readin
   if (!reachable(state, milestone)) return false;
   if (milestone.kind === "page_seen" && !(await hasReadablePage(db, storyId, state, milestone.chapter))) return false;
 
+  const story = milestone.kind === "started"
+    ? await db.selectFrom("story").select("created_at").where("id", "=", storyId).executeTakeFirst()
+    : undefined;
+  if (milestone.kind === "started" && !story) return false;
+
   const values = {
     story_id: storyId,
     kind: milestone.kind,
     chapter: milestone.chapter,
     elapsed_ms: milestone.kind === "page_seen" ? (milestone.elapsedMs ?? null) : null,
     answer: milestone.kind === "feedback" ? milestone.answer : null,
+    ...(story ? { created_at: story.created_at } : {}),
   };
   const insert = db.insertInto("reading_milestone").values(values);
   if (milestone.kind === "feedback") {

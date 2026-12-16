@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const savedDatabaseUrl = process.env.DATABASE_URL;
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
-let recordReadingMilestone: typeof import("@/app/t/[slug]/read/milestone-actions").recordReadingMilestone;
+let recordOwnedReadingMilestone: typeof import("@/app/t/[slug]/read/record-milestone").recordOwnedReadingMilestone;
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -39,7 +39,7 @@ beforeAll(async () => {
       { id: OTHER_ID, email: "other@example.test", name: "Other" },
     ])
     .execute();
-  ({ recordReadingMilestone } = await import("@/app/t/[slug]/read/milestone-actions"));
+  ({ recordOwnedReadingMilestone } = await import("@/app/t/[slug]/read/record-milestone"));
 });
 
 afterAll(async () => {
@@ -132,12 +132,29 @@ describe("reading milestone input", () => {
 describe("private reading milestones", () => {
   it("stores an owner-authorized start with a database-assigned time", async () => {
     const storyId = await liveStory();
-    expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
-    expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
     const row = await db().selectFrom("reading_milestone").select(["kind", "chapter", "created_at"]).where("story_id", "=", storyId).executeTakeFirstOrThrow();
+    const story = await db().selectFrom("story").select("created_at").where("id", "=", storyId).executeTakeFirstOrThrow();
     expect(row).toMatchObject({ kind: "started", chapter: 0 });
-    expect(row.created_at).toBeInstanceOf(Date);
+    expect(row.created_at).toEqual(story.created_at);
     expect(await db().selectFrom("reading_milestone").where("story_id", "=", storyId).execute()).toHaveLength(1);
+  });
+
+  it("replays a pruned start with the story's original creation time", async () => {
+    const storyId = await liveStory();
+    const story = await db().selectFrom("story").select("created_at").where("id", "=", storyId).executeTakeFirstOrThrow();
+
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    await db().deleteFrom("reading_milestone").where("story_id", "=", storyId).execute();
+
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    const replayed = await db()
+      .selectFrom("reading_milestone")
+      .select("created_at")
+      .where("story_id", "=", storyId)
+      .executeTakeFirstOrThrow();
+    expect(replayed.created_at).toEqual(story.created_at);
   });
 
   it.each([
@@ -146,9 +163,9 @@ describe("private reading milestones", () => {
   ])("refuses %s story for a signed-in reader, even if the request forges an owner field", async (_description, storyOwnerId) => {
     const storyId = await liveStory(storyOwnerId);
     const forged = { storyId, kind: "started", chapter: 0, readerId: storyOwnerId } as unknown as ReadingMilestoneInput;
-    expect(await recordReadingMilestone(forged)).toBe(false);
-    const refused = await recordReadingMilestone({ storyId, kind: "started", chapter: 0 });
-    const missing = await recordReadingMilestone({ storyId: randomUUID(), kind: "started", chapter: 0 });
+    expect(await recordOwnedReadingMilestone(forged)).toBe(false);
+    const refused = await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 });
+    const missing = await recordOwnedReadingMilestone({ storyId: randomUUID(), kind: "started", chapter: 0 });
     expect(refused).toBe(false);
     expect(refused).toBe(missing);
     expect(await db().selectFrom("reading_milestone").where("story_id", "=", storyId).execute()).toHaveLength(0);
@@ -158,14 +175,14 @@ describe("private reading milestones", () => {
     const storyId = await liveStory();
     await addPage(storyId, 1, "");
     const results = await Promise.all([
-      recordReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 500 }),
-      recordReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 700 }),
+      recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 500 }),
+      recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 700 }),
     ]);
     expect(results).toEqual([true, true]);
 
     const before = await db().selectFrom("reading_milestone").selectAll().where("story_id", "=", storyId).executeTakeFirstOrThrow();
     expect(before.elapsed_ms).toBeOneOf([500, 700]);
-    await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 900 });
+    await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 900 });
     const after = await db().selectFrom("reading_milestone").selectAll().where("story_id", "=", storyId).executeTakeFirstOrThrow();
     expect(after.elapsed_ms).toBe(before.elapsed_ms);
     expect(after.created_at).toEqual(before.created_at);
@@ -174,16 +191,16 @@ describe("private reading milestones", () => {
   it("accepts only reached choices and pages on the chosen path", async () => {
     const storyId = await liveStory();
     await addPage(storyId, 1, "");
-    expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(false);
-    expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 3 })).toBe(false);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(false);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 3 })).toBe(false);
 
     const { action, unchosen } = await acceptChoice(storyId);
     await addPage(storyId, 2, unchosen);
-    expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 2 })).toBe(false);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 2 })).toBe(false);
     await addPage(storyId, 2, action);
-    expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 2 })).toBe(true);
-    expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
-    expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 2 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "chosen", chapter: 1 })).toBe(true);
     expect(
       await db()
         .selectFrom("reading_milestone")
@@ -197,25 +214,25 @@ describe("private reading milestones", () => {
     const storyId = await liveStory();
     const expected: Array<[string, number]> = [];
     await addPage(storyId, 1, "");
-    expect(await recordReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "started", chapter: 0 })).toBe(true);
     expected.push(["started", 0]);
-    expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 800 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: 1, elapsedMs: 800 })).toBe(true);
     expected.push(["page_seen", 1]);
 
     let state = replayStory(await loadStoryOperations(db(), storyId));
     while (!state.ending) {
       const source = state.chapter;
       const { action } = await acceptChoice(storyId);
-      expect(await recordReadingMilestone({ storyId, kind: "chosen", chapter: source })).toBe(true);
+      expect(await recordOwnedReadingMilestone({ storyId, kind: "chosen", chapter: source })).toBe(true);
       expected.push(["chosen", source]);
       state = replayStory(await loadStoryOperations(db(), storyId));
       if (state.ending) break;
 
       await addPage(storyId, state.chapter, action);
-      expect(await recordReadingMilestone({ storyId, kind: "page_seen", chapter: state.chapter })).toBe(true);
+      expect(await recordOwnedReadingMilestone({ storyId, kind: "page_seen", chapter: state.chapter })).toBe(true);
       expected.push(["page_seen", state.chapter]);
     }
-    expect(await recordReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(true);
     expected.push(["finished", 0]);
 
     const rows = await db()
@@ -231,10 +248,10 @@ describe("private reading milestones", () => {
 
   it("records an ending and corrects feedback without adding a second row", async () => {
     const storyId = await liveStory();
-    expect(await recordReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(false);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(false);
     await finishStory(storyId);
-    expect(await recordReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(true);
-    expect(await recordReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer: "maybe" })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "finished", chapter: 0 })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer: "maybe" })).toBe(true);
     const first = await db()
       .selectFrom("reading_milestone")
       .select(["answer", "created_at"])
@@ -242,7 +259,7 @@ describe("private reading milestones", () => {
       .where("kind", "=", "feedback")
       .executeTakeFirstOrThrow();
 
-    expect(await recordReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer: "no" })).toBe(true);
+    expect(await recordOwnedReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer: "no" })).toBe(true);
     const rows = await db()
       .selectFrom("reading_milestone")
       .select(["answer", "created_at"])

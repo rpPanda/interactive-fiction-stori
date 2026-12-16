@@ -1,10 +1,8 @@
-"use server";
-
 import { authorizeStoryOwner } from "@/src/auth/access";
-import { parseReadingMilestone, recordMilestone, type ReadingMilestoneInput } from "@/src/story/milestones";
+import { parseReadingMilestone, recordMilestone } from "@/src/story/milestones";
 import { viewerDb } from "@/src/viewer/queries";
 
-export async function recordReadingMilestone(input: ReadingMilestoneInput): Promise<boolean> {
+export async function recordOwnedReadingMilestone(input: unknown): Promise<boolean> {
   const milestone = parseReadingMilestone(input);
   if (!milestone) return false;
 

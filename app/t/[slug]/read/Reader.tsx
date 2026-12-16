@@ -783,8 +783,9 @@ function Book({
     });
   }, [pageSeenKey, measuredStoryId, pageChapter, firstProseId, firstProseNode, firstProseIsFirstPassage]);
 
+  // Watched again when the missing-story screen goes: that screen unmounts the bound page, and the page that returns has a new end line.
   useEffect(() => {
-    if (!measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
+    if (unavailableEdition || !measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
     const target = boundEndLineRef.current;
     if (!target) return;
 
@@ -798,7 +799,7 @@ function Book({
       seenFinishes.current.add(measuredStoryId);
       sendReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 });
     });
-  }, [measuredStoryId, finished, ending]);
+  }, [unavailableEdition, measuredStoryId, finished, ending]);
 
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.

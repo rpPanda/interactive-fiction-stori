@@ -10,7 +10,7 @@ import { GENRES } from "@/lib/catalogue";
 import { AGES, coverOf, defaultsLine } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
-import { siteSigninRequired } from "@/src/auth/site";
+import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
@@ -120,9 +120,11 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                 <Link href={`/t/${t.slug}/first`} className="button">
                   Read the first chapter
                 </Link>
-                <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
-                  Sign up to open the book
-                </Link>
+                {signupOpen() ? (
+                  <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
+                    Sign up to open the book
+                  </Link>
+                ) : null}
                 <Link href={`/sign-in?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
                   Sign in
                 </Link>

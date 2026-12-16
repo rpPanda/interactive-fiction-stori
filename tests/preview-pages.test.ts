@@ -2,13 +2,17 @@
 // no account is shown a title only as previewOf allows, and anything else (missing, private, taken off the shelf, not theirs, a chapter
 // withheld) gets the same sign-in redirect. A signed-in owner of an ask still gets the back cover of their own title.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Landing } from "@/components/Landing";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { askForTitle } from "@/src/story/ask";
+import { landingData } from "@/src/story/front";
 import { PROTAGONIST } from "@/src/story/pool";
-import { titleSlug } from "@/src/story/titles";
+import { titleSlug, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
@@ -23,6 +27,7 @@ const mocked = vi.hoisted(() => ({
   reader: null as unknown,
   user: null as unknown,
   jar: new Map<string, string>(),
+  failing: new Set<string>(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -43,6 +48,17 @@ vi.mock("next/headers", async (original) => ({
 }));
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => mocked.user }));
+vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
+vi.mock("@/src/story/prepared", async (original) => {
+  const real = await original<typeof import("@/src/story/prepared")>();
+  return {
+    ...real,
+    previewOf: (...args: Parameters<typeof real.previewOf>) => {
+      if (mocked.failing.has(args[1])) throw new Error("a preview check the test made fail");
+      return real.previewOf(...args);
+    },
+  };
+});
 
 const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
 const shelfPlan = (title: string, surname: string) => ({
@@ -175,5 +191,121 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   it("answers a signed-in visitor to a missing title with not found, as before", async () => {
     signedIn();
     await expect(answer(BackCover, "no-such-title-00000000")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown, as slug and title only", async () => {
+    expect((await landingData(db, new Date())).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
+  });
+
+  it("gives the front page no first chapter when no title tonight can be read by a visitor with no account", async () => {
+    const lamp = await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", w.worldId).where("plan", "@>", JSON.stringify({ title: "The Lamp Room" })).executeTakeFirstOrThrow();
+    const desk = async (value: { status: "unlisted" } | null) =>
+      expect((await applyEdits(db, w.worldId, [{ kind: "title.desk.set", planId: lamp.id, desk: value }], w.actor)).rejected).toEqual([]);
+    await desk({ status: "unlisted" });
+    try {
+      expect((await landingData(db, new Date())).preview).toBeNull();
+    } finally {
+      await desk(null);
+    }
+  });
+
+  it("tells the front page whether sign-up is open, and the first chapter and back cover offer sign-up only where it is", async () => {
+    signedOut();
+    try {
+      vi.stubEnv("SIGNUP", "on");
+      expect((await landingData(db, new Date())).signUpOpen).toBe(true);
+      expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
+      expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
+
+      vi.stubEnv("SIGNUP", "off");
+      expect((await landingData(db, new Date())).signUpOpen).toBe(false);
+      const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
+      expect(chapter).not.toContain("Sign up to go on");
+      expect(chapter).toContain("Sign in");
+      expect(chapter).toContain("Back to the back cover");
+      expect((await answer(BackCover, listedSlug)).join(" ")).not.toContain("Sign up to open the book");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("the front page's first title for a visitor with no account", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let w: Awaited<ReturnType<typeof buildWorld>>;
+  const LEAKY = [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`];
+  const tonight = () => tonightsTitles(db, new Date());
+
+  async function setChapter(planId: string, paragraphs: string[]) {
+    const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(paragraphs) }).where("story_id", "=", row.story_id).where("number", "=", 1).execute();
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    w = await buildWorld(db);
+    const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => expect((await applyEdits(db, w.worldId, bodies, w.actor)).rejected).toEqual([]);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await edit({ kind: "world.profile.set", field: "summary", text: "A harbour town and its lamps.", passages: [] });
+    await markReady(db, w.worldId, w.actor);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    for (const title of ["The Unsafe Room", "The Readable Room", "The Last Room"]) {
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(shelfPlan(title, "Quill")), world_seq: await pinFor(db, w.worldId) }).execute();
+      await writeTemplate(db, id, SENTENCE);
+    }
+    expect(await tonight()).toHaveLength(3);
+  });
+  afterAll(() => drop());
+  afterEach(() => {
+    mocked.failing.clear();
+    vi.unstubAllEnvs();
+  });
+
+  it("skips a first title whose chapter may not be shown, and takes the first readable one after it", async () => {
+    const [unsafe, readable] = await tonight();
+    await setChapter(unsafe.planId, LEAKY);
+    try {
+      expect((await tonight())[0].planId).toBe(unsafe.planId);
+      const data = await landingData(db, new Date());
+      expect(data.preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect(JSON.stringify({ worlds: data.worlds, preview: data.preview })).not.toContain(unsafe.slug);
+      const html = renderToStaticMarkup(createElement(Landing, data));
+      expect(html).toContain(`href="/t/${readable.slug}/first"`);
+      expect(html).not.toContain(`/t/${unsafe.slug}/first`);
+      expect(html).not.toContain(`Chapter one of <b>${unsafe.title}</b>`);
+    } finally {
+      await setChapter(unsafe.planId, [SENTENCE]);
+    }
+  });
+
+  it("takes the next title when the check for the first one throws, and its warning names no title", async () => {
+    const [thrown, readable] = await tonight();
+    mocked.failing.add(thrown.slug);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect((await landingData(db, new Date())).preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect(warn).toHaveBeenCalled();
+      expect(warn.mock.calls.flat().join(" ")).not.toContain(thrown.slug);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the front page's account action, and promises no chapter, when no title can be checked", async () => {
+    vi.stubEnv("SIGNUP", "on");
+    for (const t of await tonight()) mocked.failing.add(t.slug);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const data = await landingData(db, new Date());
+      expect(data.preview).toBeNull();
+      const html = renderToStaticMarkup(createElement(Landing, data));
+      expect(html).toContain('href="/sign-up"');
+      expect(html).not.toContain("Read chapter one");
+      expect(html).not.toContain("disabled");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

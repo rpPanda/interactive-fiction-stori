@@ -7,6 +7,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { askForTitle } from "@/src/story/ask";
+import { landingData } from "@/src/story/front";
 import { PROTAGONIST } from "@/src/story/pool";
 import { titleSlug } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
@@ -175,5 +176,41 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   it("answers a signed-in visitor to a missing title with not found, as before", async () => {
     signedIn();
     await expect(answer(BackCover, "no-such-title-00000000")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown, as slug and title only", async () => {
+    expect((await landingData(db, new Date())).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
+  });
+
+  it("gives the front page no first chapter when no title tonight can be read by a visitor with no account", async () => {
+    const lamp = await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", w.worldId).where("plan", "@>", JSON.stringify({ title: "The Lamp Room" })).executeTakeFirstOrThrow();
+    const desk = async (value: { status: "unlisted" } | null) =>
+      expect((await applyEdits(db, w.worldId, [{ kind: "title.desk.set", planId: lamp.id, desk: value }], w.actor)).rejected).toEqual([]);
+    await desk({ status: "unlisted" });
+    try {
+      expect((await landingData(db, new Date())).preview).toBeNull();
+    } finally {
+      await desk(null);
+    }
+  });
+
+  it("tells the front page whether sign-up is open, and the first chapter and back cover offer sign-up only where it is", async () => {
+    signedOut();
+    try {
+      vi.stubEnv("SIGNUP", "on");
+      expect((await landingData(db, new Date())).signUpOpen).toBe(true);
+      expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
+      expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
+
+      vi.stubEnv("SIGNUP", "off");
+      expect((await landingData(db, new Date())).signUpOpen).toBe(false);
+      const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
+      expect(chapter).not.toContain("Sign up to go on");
+      expect(chapter).toContain("Sign in");
+      expect(chapter).toContain("Back to the back cover");
+      expect((await answer(BackCover, listedSlug)).join(" ")).not.toContain("Sign up to open the book");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

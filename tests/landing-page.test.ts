@@ -2,17 +2,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Landing } from "@/components/Landing";
+import { Landing, type LandingCover } from "@/components/Landing";
 
 // The masthead holds the client-side account menu; this test is about the page's own words and links.
 vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
 
-const html = renderToStaticMarkup(
-  createElement(Landing, {
-    covers: [{ title: { slug: "a-title-1234abcd", title: "A Title", hook: "A hook.", question: "A question?", genre: "mystery" }, href: "/t/a-title-1234abcd", kind: "Mystery · A World" }],
-    worlds: [],
-  }),
-);
+const cover: LandingCover = { title: { slug: "a-title-1234abcd", title: "A Title", hook: "A hook.", question: "A question?", genre: "mystery" }, href: "/t/a-title-1234abcd", kind: "Mystery · A World" };
+const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) =>
+  renderToStaticMarkup(createElement(Landing, { covers: [cover], worlds: [], preview: null, signUpOpen: true, ...props }));
+
+const html = page();
 
 describe("the signed-out front page", () => {
   it("sends Start reading to sign-up, and a cover to its back cover, where it can be read before an account", () => {
@@ -30,5 +29,38 @@ describe("the signed-out front page", () => {
 
   it("never says that signing up makes someone an author", () => {
     expect(html).not.toMatch(/sign up to (become|be) an author/i);
+  });
+});
+
+describe("the signed-out front page's first action", () => {
+  const preview = { slug: "a-title-1234abcd", title: "A Title" };
+
+  it("reads chapter one of the title it is given, with the title beside the link and an account action", () => {
+    const html = page({ preview });
+    expect(html).toContain('href="/t/a-title-1234abcd/first"');
+    expect(html).toContain("Read chapter one");
+    expect(html).toContain("Chapter one of <b>A Title</b> needs no account.");
+    expect(html).toContain('href="/sign-up"');
+  });
+
+  it("offers sign-in in place of sign-up when registration is closed, and links to sign-up nowhere", () => {
+    const html = page({ preview, signUpOpen: false });
+    expect(html).toContain('href="/t/a-title-1234abcd/first"');
+    expect(html).toContain('href="/sign-in"');
+    expect(html).not.toContain("/sign-up");
+    expect(html).not.toContain("Make an account");
+  });
+
+  it("keeps an account action and makes no promise to read when there is nothing to read, with no disabled control", () => {
+    const html = page({ covers: [], preview: null });
+    expect(html).toContain('href="/sign-up"');
+    expect(html).not.toContain("Read chapter one");
+    expect(html).not.toContain("disabled");
+  });
+
+  it("says sign-in is the way on, and links to sign-up nowhere, when nothing is shown and registration is closed", () => {
+    const html = page({ covers: [], preview: null, signUpOpen: false });
+    expect(html).toContain("Sign-up is closed for now. Sign in to begin.");
+    expect(html).not.toContain("/sign-up");
   });
 });

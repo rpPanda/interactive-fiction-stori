@@ -7,7 +7,7 @@ import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
-import { siteSigninRequired } from "@/src/auth/site";
+import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 import { previewOf, type Preview } from "@/src/story/prepared";
 import { storyDb } from "@/src/story/service";
 import styles from "./first.module.css";
@@ -38,6 +38,7 @@ export default async function FirstChapter({ params }: PageProps<"/t/[slug]/firs
 
 function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: string; preview: Preview; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
+  const open = signupOpen();
   return (
     <>
       <Masthead aside={<YourBooksLink />}>
@@ -56,10 +57,12 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
             <>
               <p>The next chapter is written as you choose, so it needs an account.</p>
               <div className={styles.actions}>
-                <Link href={`/sign-up?next=${encodeURIComponent(backCover)}`} className="button">
-                  Sign up to go on
-                </Link>
-                <Link href={`/sign-in?next=${encodeURIComponent(backCover)}`} className="textlink">
+                {open ? (
+                  <Link href={`/sign-up?next=${encodeURIComponent(backCover)}`} className="button">
+                    Sign up to go on
+                  </Link>
+                ) : null}
+                <Link href={`/sign-in?next=${encodeURIComponent(backCover)}`} className={open ? "textlink" : "button"}>
                   Sign in
                 </Link>
                 <Link href={backCover} className="textlink">

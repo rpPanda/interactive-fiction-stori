@@ -1,7 +1,8 @@
 // Downloads the curated font list into public/fonts and writes lib/font-faces.css
 // and lib/font-catalog.json. Run once when the list changes: node scripts/fetch-fonts.mjs
-// Latin subset only. Every face is under the SIL Open Font License or Apache 2.0.
+// Latin subset only. Each listed family was verified against Google Fonts' upstream OFL-1.1 metadata.
 
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const BODY = [400, "400i", 700];
@@ -55,6 +56,7 @@ const LIST = [
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const googleFontsSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 function axisSpec(styles) {
   const tuples = styles
@@ -75,7 +77,13 @@ for (const [family, category, roles, styles] of LIST) {
   const blocks = [...text.matchAll(/\/\* latin \*\/\s*@font-face \{([^}]*)\}/g)].map((m) => m[1]);
   const dir = `public/fonts/${slug(family)}`;
   await mkdir(dir, { recursive: true });
+  const upstream = `https://github.com/google/fonts/tree/main/ofl/${googleFontsSlug(family)}`;
+  const licenceResponse = await fetch(`https://raw.githubusercontent.com/google/fonts/main/ofl/${googleFontsSlug(family)}/OFL.txt`);
+  if (!licenceResponse.ok) throw new Error(`${family}: upstream OFL.txt ${licenceResponse.status}`);
+  const licence = (await licenceResponse.text()).replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "");
+  await writeFile(`${dir}/OFL.txt`, licence);
   const faces = [];
+  const canonical = new Map();
   for (const b of blocks) {
     const style = /font-style: (\w+)/.exec(b)[1];
     const weight = /font-weight: (\d+)/.exec(b)[1];
@@ -83,14 +91,26 @@ for (const [family, category, roles, styles] of LIST) {
     const file = `${weight}${style === "italic" ? "i" : ""}.woff2`;
     const buf = Buffer.from(await (await fetch(src)).arrayBuffer());
     await writeFile(`${dir}/${file}`, buf);
+    const sha256 = createHash("sha256").update(buf).digest("hex");
+    const canonicalFile = canonical.get(sha256) ?? file;
+    canonical.set(sha256, canonicalFile);
     const range = /unicode-range: ([^;]+);/.exec(b)?.[1];
     css.push(
-      `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(/fonts/${slug(family)}/${file}) format("woff2");${range ? `unicode-range:${range};` : ""}}`,
+      `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:swap;src:url(/fonts/${slug(family)}/${canonicalFile}) format("woff2");${range ? `unicode-range:${range};` : ""}}`,
     );
-    faces.push({ weight: Number(weight), italic: style === "italic", file: `/fonts/${slug(family)}/${file}` });
+    faces.push({ weight: Number(weight), italic: style === "italic", file: `/fonts/${slug(family)}/${canonicalFile}`, bytes: buf.length, sha256 });
   }
   if (!faces.length) throw new Error(`${family}: no latin faces`);
-  catalog.push({ family, category, roles, faces });
+  catalog.push({
+    family,
+    category,
+    roles,
+    licence: "OFL-1.1",
+    licenceSource: upstream,
+    licenceFile: `/fonts/${slug(family)}/OFL.txt`,
+    retired: false,
+    faces,
+  });
   console.log(family, faces.map((f) => `${f.weight}${f.italic ? "i" : ""}`).join(" "));
 }
 

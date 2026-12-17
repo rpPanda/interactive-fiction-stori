@@ -6,15 +6,17 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import SOURCES from "@/lib/look-drafts/sources.json";
-import { checkKit, type Kit } from "@/lib/kit";
+import { checkKit, checkKitForSave, type Kit } from "@/lib/kit";
 import { applyMood } from "@/lib/kit-mood";
-import { lookData, lookStyle } from "@/lib/look";
+import { FONTS, lookData, lookFontFiles, lookStyle } from "@/lib/look";
 import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
 import { currentKit, currentKitForWorld, loggedKit, NEUTRAL_KIT, NEUTRAL_LOOK } from "@/src/looks/current";
 import { moodFor } from "@/src/story/mood";
 import { createStoryIn } from "@/src/story/store";
 import { applyEdits } from "@/src/world/edits";
+import { loadOperations } from "@/src/world/log";
+import { OPERATION_SCHEMA_VERSION } from "@/src/world/operations";
 import { publishedPin } from "@/src/world/snapshot";
 import { worldLook } from "@/app/w/[world]/look";
 import { createTestDb } from "./test-db";
@@ -168,5 +170,54 @@ describe("the kit the reading page wears", () => {
     expect(later.locks).toEqual({});
     expect(applyMood(later, mood)).toBe(later);
     expect(await moodFor(db, worldId, seqs.later, { tone: "dark", genre: "mystery" })).toBeNull();
+  });
+
+  it("keeps a pinned kit in its font after that family is retired from new saves", async () => {
+    const kit = withName("Retired type", {
+      heading: { ...austen().heading, family: "Literata", weight: 700 },
+    });
+    const seq = await edit({ kind: "kit.set", kit, source: "by hand" });
+    const story = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, actor, seq);
+    const font = FONTS.find((candidate) => candidate.family === "Literata")!;
+    const wasRetired = font.retired;
+    font.retired = true;
+    try {
+      const { readStoryKit } = await import("@/app/t/[slug]/read/actions");
+      const worn = await readStoryKit(story);
+      expect(worn).toMatchObject({ name: "Retired type", heading: { family: "Literata", weight: 700 } });
+      expect(checkKit(worn).problems).toEqual([]);
+      expect(checkKitForSave(worn).problems.map((problem) => problem.field)).toContain("heading.family");
+      expect(lookStyle(worn!)["--head" as never]).toContain("Literata");
+      expect(lookFontFiles(worn!)).toContain("/fonts/literata/400.woff2");
+    } finally {
+      font.retired = wasRetired;
+    }
+  });
+
+  it("replays a pre-floor dark-day kit and keeps it on the pinned reading page", async () => {
+    const dark = {
+      ...withName("Old dark page"),
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    expect(checkKit(dark).problems).toEqual([]);
+    expect(checkKitForSave(dark).problems.map((problem) => problem.field)).toContain("colors.ground");
+
+    const seq = (await loadOperations(db, worldId)).at(-1)!.seq + 1;
+    const body = { kind: "kit.set" as const, kit: dark, source: "before the save floor" };
+    await db.insertInto("operation").values({
+      world_id: worldId,
+      seq,
+      id: randomUUID(),
+      kind: body.kind,
+      schema_version: OPERATION_SCHEMA_VERSION,
+      payload: JSON.stringify(body),
+      layer: "curator",
+      actor,
+      proposal_id: null,
+    }).execute();
+
+    const story = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, actor, seq);
+    const { readStoryKit } = await import("@/app/t/[slug]/read/actions");
+    expect(await readStoryKit(story)).toMatchObject({ name: "Old dark page", colors: dark.colors });
   });
 });

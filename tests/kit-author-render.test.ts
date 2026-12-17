@@ -108,6 +108,17 @@ describe("the kit editor, rendered", () => {
     expect(out.html.match(/<a href="#group-paper"[^>]*>colors\.ink2<\/a>: Secondary ink on the page is [\d.]+:1; it needs 4\.5:1/)).not.toBeNull();
   });
 
+  it("shows the save-only light rule in the editor's live check", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const dark = {
+      ...holmesKit(),
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    const out = page(renderToString(createElement(KitEditor, props(dark))));
+    out.has("Not readable enough to save yet");
+    out.has("By day, the page must be lighter than its ink.");
+  });
+
   it("can be looked at with editing off, but not saved", async () => {
     const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
     const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { canEdit: false }))));

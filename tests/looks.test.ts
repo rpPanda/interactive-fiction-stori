@@ -28,6 +28,21 @@ describe("drafted looks", () => {
     expect(dropped).toEqual([{ name: "Heavy", problems: [expect.stringMatching(/heading\.weight: Zilla Slab has no weight 800/)] }]);
   });
 
+  it("repairs a new draft that passes the old floor but has a dark day page", async () => {
+    const dark: Candidate = {
+      ...good,
+      name: "Dark page",
+      colors: { ...good.colors, ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    const repair = vi.fn(async (candidate: Candidate) => ({ ...candidate, colors: good.colors }));
+
+    const { kept, dropped } = await settleCandidates([dark], repair);
+
+    expect(repair).toHaveBeenCalledOnce();
+    expect(kept).toMatchObject([{ look: { name: "Dark page", colors: { ground: good.colors.ground } }, repaired: true }]);
+    expect(dropped).toEqual([]);
+  });
+
   it("never reads back a stored candidate that breaks the floor", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "look-drafts-"));
     vi.spyOn(process, "cwd").mockReturnValue(dir);

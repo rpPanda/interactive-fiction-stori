@@ -397,6 +397,26 @@ describe("drafting three kits", () => {
     const offered = await looksFor(db, worlds.A);
     expect(offered.choices.map((c) => c.source)).toEqual(["draft: Lamp-black", "draft: Laid and lettered", "draft: Slow ink"]);
     expect(offered.choices[0].reasons?.motion).toBeTruthy();
+
+    const run = await db.selectFrom("builder_run").select("report").where("id", "=", drafts.runId).executeTakeFirstOrThrow();
+    const originalReport = run.report;
+    const report = structuredClone(run.report) as { drafts: { candidates: unknown[] } };
+    const originalKit = drafts.candidates[0].look as Kit;
+    const dark = {
+      ...originalKit,
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    expect(checkKit(dark).problems).toEqual([]);
+    report.drafts.candidates = [{ look: dark, rationale: "Stored before the save rule.", reasons: {}, repaired: false }];
+    await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", drafts.runId).execute();
+    try {
+      const { parseLookDrafts } = await import("@/src/looks/store");
+      expect(parseLookDrafts(report.drafts).candidates).toHaveLength(1);
+      const { editorData } = await import("@/src/looks/author");
+      expect((await editorData(db, worlds.A)).drafts).toEqual([]);
+    } finally {
+      await db.updateTable("builder_run").set({ report: JSON.stringify(originalReport) }).where("id", "=", drafts.runId).execute();
+    }
   });
 
   it("repairs a failing kit once, and drops one that is still not readable, never showing either", async () => {
@@ -723,6 +743,12 @@ describe("the kit editor's actions", () => {
     const result = await save(withPath(holmesKit(), "colors.ink2", "#b0a590"));
     expect(result).toMatchObject({ ok: false, problems: expect.arrayContaining([{ field: "colors.ink2", message: expect.stringMatching(/Secondary ink on the page is [\d.]+:1; it needs 4\.5:1/) }]) });
     expect((result as { error: string }).error).toMatch(/^Not saved\. colors\.ink2: /);
+    const dark = {
+      ...holmesKit(),
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    expect(checkKit(dark).problems).toEqual([]);
+    expect(await save(dark)).toMatchObject({ ok: false, problems: expect.arrayContaining([{ field: "colors.ground", message: "By day, the page must be lighter than its ink." }]) });
     const tempo = await save(withPath({ ...holmesKit(), locks: { "motion.tempo": { open: ["slow", "brisk"] } } } as Kit, "motion.tempo", "measured"));
     expect(tempo).toMatchObject({ ok: false });
     expect((await operations(worlds.A)).length).toBe(before);

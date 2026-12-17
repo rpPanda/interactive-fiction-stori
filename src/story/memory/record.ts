@@ -4,8 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
 import { callStructured, type CallResult, type PromptModule } from "@/src/llm/call";
-import { namedChoice, roleChoice, siteModelFor } from "@/src/llm/providers";
-import { currentKeyScope } from "@/src/llm/scope";
+import { roleChoice, roleChoiceAt } from "@/src/llm/providers";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
@@ -22,11 +21,11 @@ export const memoryChoice = SMALL;
 /**
  * The recorder asked one step below the checks. The site's keys send the small role's own effort (xhigh) whatever a call site
  * asks (providers.ts, SITE_EFFORTS), and at xhigh the recorder's median answer was 9,000 tokens and 60 s, so a slow one
- * passed the 120 s memory deadline (3 of 93 chapters in the run of 17 December). This asks "high" for the recorder alone, on
- * the site's model; a reader's key in scope is chosen as roleChoice does.
+ * passed the 120 s memory deadline (3 of 93 chapters in the run of 17 December). This asks "high" for the recorder alone,
+ * on the role's model, also in a scope that mirrors the site's efforts (an eval, a bot run); the checks keep theirs.
  */
 export const RECORDER_EFFORT = "high";
-export const recorderChoice = () => (currentKeyScope() ? roleChoice("small", RECORDER_EFFORT) : namedChoice("openai", siteModelFor("small"), RECORDER_EFFORT));
+export const recorderChoice = () => roleChoiceAt("small", RECORDER_EFFORT);
 /**
  * The recorder's and checker's caps for a chapter of the reference length (chapter-size.ts); `memoryCaps` is what a
  * chapter's own calls have. The output cap leaves room for the small model's reasoning: on 16 December 2026 one check in

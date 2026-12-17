@@ -208,4 +208,10 @@ describe("the recorder's reasoning effort", () => {
     expect(RECORDER_EFFORT).toBe("high");
     expect(recorderChoice()).toMatchObject({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "high" });
   });
+
+  it("holds in a scope that mirrors the site's efforts (an eval, a bot run), and keeps that scope's model and billing owner", async () => {
+    const { withKeyScope } = await import("@/src/llm/scope");
+    const scope = { owner: "reader-1", provider: "openai" as const, apiKey: "test-key", models: { strong: "gpt-6.1-terra", prose: "gpt-6-luna", small: "gpt-6-luna" }, efforts: { small: "xhigh" } };
+    await expect(withKeyScope(scope, async () => recorderChoice())).resolves.toMatchObject({ model: "gpt-6-luna", reasoningEffort: "high", keyOwner: "reader-1" });
+  });
 });

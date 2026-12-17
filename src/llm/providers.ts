@@ -139,6 +139,15 @@ export function roleChoice(role: Role, reasoningEffort: string | null): ModelCho
   return scope ? scopedChoice(scope, scope.models[role], scope.efforts?.[role] ?? reasoningEffort) : namedChoice("openai", SITE_MODELS[role], SITE_EFFORTS[role]);
 }
 
+/**
+ * A role's choice at a stated effort in place of the site's own or a scope's: for one call that must run lower than its
+ * role (the memory recorder). The model, key and billing owner are the role's, as roleChoice gives them.
+ */
+export function roleChoiceAt(role: Role, reasoningEffort: string): ModelChoice {
+  const scope = currentKeyScope();
+  return scope ? scopedChoice(scope, scope.models[role], reasoningEffort) : namedChoice("openai", SITE_MODELS[role], reasoningEffort);
+}
+
 /** OpenAI's small embedding model, for ranking story memories by relevance. */
 export const EMBEDDING_MODEL = "text-embedding-3-small";
 /** The embedding model and who pays: a reader's OpenAI key when one is in scope, else the site's key. */

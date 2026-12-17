@@ -43,7 +43,7 @@ The latest migration is `0041_reading_milestone.sql`: additive (one new table an
 
 ## Recovery drill (O2)
 
-**Status: local rehearsal written but not run as a recorded drill; cloud drill run on 17 December 2026 with gaps.** The operator's evidence is in section 4; owner sign-off is pending. Two independent reviews fixed several rehearsal faults; the remaining issues are listed in section 7 ("Known open issues"). Section 6 is still an untested outline and must not be run without separate authorisation.
+**Status: local rehearsal written but not run as a recorded drill; cloud drill run on 17 December 2026 with gaps.** The operator's evidence is in section 4; the owner accepted the RPO and RTO targets on 2026-12-17; escrow custody, who may switch traffic and the next rehearsal date are still open. Two independent reviews fixed several rehearsal faults; the remaining issues are listed in section 7 ("Known open issues"). Section 6 is still an untested outline and must not be run without separate authorisation.
 
 This runbook is for the operator. Section 3 is a local rehearsal on the local Compose Postgres; it shows the procedure on scratch data. The cloud drill verified Neon point-in-time branch creation and read-only checks, but not full service recovery, independent snapshots, R2 restore, traffic switching or secret escrow. Section 4 records the verified provider facts and remaining gaps.
 
@@ -78,8 +78,8 @@ Record a custodian and a recovery method for each row. Never record a value.
 
 | Target | Value | Agreed by | Date |
 | --- | --- | --- | --- |
-| Maximum acceptable data loss (RPO) | **PROPOSAL ONLY:** at most 1 hour. This is within the verified 6-hour Neon history window; the drill restored to a point 31 min 10 s before the create request, but did not quantify post-point missing records. With no independent snapshot, an incident discovered more than 6 hours after the damage cannot be restored from Neon history: that data is lost (UNVERIFIED alternatives: none). | | |
-| Recovery time (RTO) | **PROPOSAL ONLY:** at most 5 minutes to a queryable Neon target. The measured first successful query took 118.224 s; full Worker, queue and traffic recovery was not tested. | | |
+| Maximum acceptable data loss (RPO) | **ACCEPTED:** at most 1 hour. This is within the verified 6-hour Neon history window; the drill restored to a point 31 min 10 s before the create request, but did not quantify post-point missing records. With no independent snapshot, an incident discovered more than 6 hours after the damage cannot be restored from Neon history: that data is lost (UNVERIFIED alternatives: none). | Owner | 2026-12-17 |
+| Recovery time (RTO) | **ACCEPTED:** at most 5 minutes to a queryable Neon target. The measured first successful query took 118.224 s; full Worker, queue and traffic recovery was not tested. | Owner | 2026-12-17 |
 
 ### 3. Local rehearsal
 
@@ -294,7 +294,7 @@ This section records only non-sensitive cloud-drill evidence. Never record a con
 - **Cleanup proof:** deleted only branch id `br-icy-cell-biued76z`; a subsequent `neonctl branches list` showed only `production`.
 - **Other inventory:** Neon history retention 21,600 seconds (6 hours); organization plan `free` / project subscription `free_v3`; one of 10 allowed branches; 1 GiB branch logical-size limit; production compute active, read/write, 0.25–2 CU in `aws-ap-southeast-1`, pooler disabled (`suspend_timeout_seconds=0`, Neon global default). Cloudflare reported deployment version 40 at 100%. R2 reported 28 objects / 25.7 MB and an incomplete-multipart-abort rule after 7 days. Queue settings and remaining gaps are recorded in sections 1 and 6.
 - **Still unverified:** independent snapshots; R2 versioning, durability evidence and object restoration; missing-art fallback; live route attachment; queue backlog/in-flight state, quiescence and universal duplicate prevention; Hyperdrive target switch and return; escrow custody and full-service recovery time; on the cloud target, synthetic accounts, ownership, progress, an authorised app read and an unauthorised app refusal (the wrong-password check is database-level only). Synthetic-value decryption is described in section 3 but has no recorded run; UNVERIFIED. No live saved key was decrypted.
-- **Operator outcome:** pass with gaps. **Owner questions / sign-off pending:** accept or revise the proposed RPO/RTO; identify the `KEY_ENCRYPTION_KEY` escrow location and custodian; name who may switch traffic; choose the next rehearsal date; how to return to the original target (section 6, step 9, untested). No owner sign-off is recorded here.
+- **Operator outcome:** pass with gaps. **Owner accepted the RPO and RTO targets on 2026-12-17 (recorded at the owner's word in chat). Still open:** identify the `KEY_ENCRYPTION_KEY` escrow location and custodian; name who may switch traffic; choose the next rehearsal date; how to return to the original target (section 6, step 9, untested). Full sign-off of the drill stays open until those are answered.
 
 ### 5. Production key check (optional, read-only)
 

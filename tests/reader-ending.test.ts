@@ -6,9 +6,12 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, EditionShare, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import type { ShareState } from "@/app/t/[slug]/read/actions";
+import { CopySampleLink } from "@/app/t/[slug]/CopySampleLink";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
+import { editionAudience } from "@/src/publishing/messages";
 
 const STORY = "019b1234-5678-7abc-8def-0123456789ab";
 const TITLE: ReadTitle = {
@@ -247,6 +250,60 @@ describe("the page hands the question only what that check allows", () => {
     expect(reader).toContain("askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk })}");
     expect(reader).toContain("const stillConfirmed = keepOwnership(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk });");
     expect(reader).toContain("if (stillConfirmed !== owned) setOwned(stillConfirmed);");
+  });
+});
+
+const PUBLIC_ID = "Xq7Rk2mVd9cLw4Ht8Ns3Ab";
+const audience = (state: Partial<ShareState> = {}): ShareState => ({ publicId: null, visibility: "public", worldOpen: true, takenDown: false, webReaders: false, ...state });
+
+describe("the owner's share line at the ending", () => {
+  const states: [string, Partial<ShareState>, string][] = [
+    ["only the owner, while it is private", { visibility: "private" }, "Only you can open it."],
+    ["signed-in readers with the link", { visibility: "unlisted" }, "Signed-in readers with the link can open it. It is listed nowhere."],
+    ["any signed-in reader, while it is public", { visibility: "public" }, "Any signed-in reader can open it. It is listed under the stories set in its world."],
+    ["anyone with the link, once signed-out readers are allowed", { webReaders: true }, "Anyone with the link can read it, signed in or not. You have allowed this."],
+    ["the owner only, once taken down", { takenDown: true }, "It has been taken down, so only you can open it."],
+    ["the owner only, while its world is private", { worldOpen: false }, "Its world is private, so this stays yours."],
+  ];
+
+  it.each(states)("says who can open it for %s", (_name, state, text) => {
+    expect(editionAudience(audience(state))).toBe(text);
+  });
+
+  it("says anyone only where signed-out readers are allowed", () => {
+    for (const visibility of ["private", "unlisted", "public"] as const) {
+      for (const worldOpen of [true, false]) {
+        for (const takenDown of [true, false]) expect(editionAudience(audience({ visibility, worldOpen, takenDown }))).not.toMatch(/anyone/i);
+      }
+    }
+    expect(editionAudience(audience({ webReaders: true }))).toMatch(/^Anyone with the link/);
+  });
+
+  it("names a shared edition by its public address, and never by its story id", () => {
+    const html = renderToStaticMarkup(createElement(EditionShare, { storyId: STORY, state: audience({ publicId: PUBLIC_ID }) }));
+    expect(html).toContain("Share this edition");
+    expect(html).toContain(`href="/e/${PUBLIC_ID}"`);
+    expect(html).not.toContain(STORY);
+  });
+
+  it("names the owner's own edition by its story id only until it has a public address", () => {
+    expect(renderToStaticMarkup(createElement(EditionShare, { storyId: STORY, state: audience() }))).toContain(`href="/e/${STORY}"`);
+  });
+
+  it("offers a title's sample under its own label, and keeps the back cover's label", () => {
+    const url = "https://ifstori.example/t/the-fog-ledger-1a2b3c4d";
+    expect(renderToStaticMarkup(createElement(CopySampleLink, { url, title: TITLE.title, label: "Share a sample instead" }))).toContain("Share a sample instead");
+    expect(renderToStaticMarkup(createElement(CopySampleLink, { url, title: TITLE.title }))).toContain("Copy sample link");
+  });
+
+  it("sets the share line under the next-read action, the sample after it, and both ahead of the ways on", () => {
+    const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+    const nextRead = reader.indexOf("Read next: {next.cover.title}");
+    const share = reader.indexOf("{askAnother ? <ShareEdition storyId={askAnother} /> : null}");
+    const sample = reader.indexOf("<ShareSample slug={slug} title={title} />");
+    expect(share).toBeGreaterThan(nextRead);
+    expect(sample).toBeGreaterThan(share);
+    expect(sample).toBeLessThan(reader.indexOf("<p className={styles.ways}>"));
   });
 });
 

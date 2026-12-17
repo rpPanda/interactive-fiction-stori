@@ -2,9 +2,11 @@
 // columns the 0017 migration added, and what a shared edition shows. The visitor is whoever the test says.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Suspense, type ReactElement } from "react";
+import { createElement, Suspense, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
+import { ShareControl } from "@/app/e/forms";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
@@ -404,6 +406,20 @@ describe("a shared edition's page", () => {
 
 describe("signed-out edition permission", () => {
   const grant = async (storyId: string) => (await import("@/app/e/actions")).setGuestEditionAccess(storyId, true, true);
+  const origin = "https://ifstori.example";
+  const metadataOf = async (id: string) => (await import("@/app/e/[id]/page")).generateMetadata({ params: Promise.resolve({ id }) });
+  /** Asks with the site's origin set as given (none when undefined), and puts the setting back as it was. */
+  async function underOrigin<T>(configured: string | undefined, ask: () => Promise<T>): Promise<T> {
+    const before = process.env.BETTER_AUTH_URL;
+    if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = configured;
+    try {
+      return await ask();
+    } finally {
+      if (before === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = before;
+    }
+  }
 
   async function prepared(name: string) {
     const made = await setup(name);
@@ -582,8 +598,102 @@ describe("signed-out edition permission", () => {
     expect(props).not.toContain('"/w/');
     expect(props).toContain('"name":"robots"');
     expect(props).toContain('"content":"noindex"');
-    const page = await import("@/app/e/[id]/page");
-    expect(page.metadata).toMatchObject({ title: "An edition" });
+    expect(await underOrigin(undefined, () => metadataOf(publicId))).toMatchObject({ title: "An edition" });
+  });
+
+  it("gives an offered edition its approved title, a generic line and the brand's cover at its public address, and nothing of the story", async () => {
+    const { storyId, publicId } = await prepared("Offered metadata");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    const title = "Tale of Offered metadata";
+    const description = "A finished story from ifstori. What would you have done?";
+    const image = `${origin}/covers/ifstori-share.png`;
+    const meta = await underOrigin(origin, () => metadataOf(publicId));
+    expect(meta).toEqual({
+      title,
+      description,
+      openGraph: { title, description, url: `${origin}/e/${publicId}`, siteName: "ifstori", type: "website", images: [{ url: image, width: 1200, height: 630, alt: "ifstori" }] },
+      twitter: { card: "summary_large_image", title, description, images: [image] },
+    });
+    expect(() => readFileSync("public/covers/ifstori-share.png")).not.toThrow();
+    for (const hidden of [storyId, ids.reader, "Ada Lovelace", "The case was settled.", "Agnes did accuse-hurd."]) expect(JSON.stringify(meta)).not.toContain(hidden);
+  });
+
+  it("gives an edition that is not offered the generic metadata, as before", async () => {
+    const { storyId, worldId, publicId } = await prepared("Not offered");
+    const generic = { title: "An edition" };
+    const asked = () => underOrigin(origin, () => metadataOf(publicId));
+    expect(await asked()).toEqual(generic);
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    expect(await asked()).toMatchObject({ title: "Tale of Not offered" });
+    await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
+    expect(await asked()).toEqual(generic);
+    await (await import("@/app/e/actions")).shareEdition(storyId, "public");
+    expect(await asked()).toEqual(generic);
+    expect(await grant(storyId)).toEqual({ ok: true });
+    await db.updateTable("world").set({ visibility: "private" }).where("id", "=", worldId).execute();
+    expect(await asked()).toEqual(generic);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
+    expect(await asked()).toEqual(generic);
+    as("owner");
+    expect(await (await import("@/app/e/actions")).takeDownEdition(publicId)).toEqual({ ok: true });
+    expect(await asked()).toEqual(generic);
+  });
+
+  it("gives the generic metadata to an unknown, malformed or internal address, even to its owner", async () => {
+    const { storyId, publicId } = await prepared("Unknown addresses");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    expect(await underOrigin(origin, () => metadataOf(publicId))).toMatchObject({ title: "Tale of Unknown addresses" });
+    for (const address of [newShareKey(), "bad", storyId, randomUUID()]) expect(await underOrigin(origin, () => metadataOf(address)), address).toEqual({ title: "An edition" });
+  });
+
+  it("gives an offered edition the same metadata to every visitor", async () => {
+    const { storyId, publicId } = await prepared("Same for everyone");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    const offered = await underOrigin(origin, () => metadataOf(publicId));
+    for (const who of ["reader", "other", "admin", "signed out"] as const) {
+      as(who);
+      expect(await underOrigin(origin, () => metadataOf(publicId)), who).toEqual(offered);
+    }
+    asAnonymous(`anon_${"e".repeat(32)}`);
+    expect(await underOrigin(origin, () => metadataOf(publicId))).toEqual(offered);
+  });
+
+  it("keeps the generic metadata for an offered edition while the site has no configured origin", async () => {
+    const { storyId, publicId } = await prepared("No origin");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    expect(await underOrigin(undefined, () => metadataOf(publicId))).toEqual({ title: "An edition" });
+  });
+
+  it("tells the owner who can open the edition now, for the share line under its ending, and tells nobody else", async () => {
+    const { storyId, publicId } = await prepared("Share line");
+    const { readShare } = await import("@/app/t/[slug]/read/actions");
+    as("reader");
+    expect(await readShare(storyId)).toEqual({ publicId, visibility: "public", worldOpen: true, takenDown: false, webReaders: false });
+    expect(await grant(storyId)).toEqual({ ok: true });
+    expect(await readShare(storyId)).toMatchObject({ webReaders: true });
+    as("other");
+    expect(await readShare(storyId)).toBeNull();
+    as("signed out");
+    expect(await readShare(storyId)).toBeNull();
+  });
+});
+
+describe("the owner's edition controls", () => {
+  const controls = (optedIn: boolean) =>
+    renderToStaticMarkup(createElement(ShareControl, { storyId: ids.owner, current: "public", publicId: "Xq7Rk2mVd9cLw4Ht8Ns3Ab", worldOpen: true, title: "The Fog Ledger", optedIn }));
+
+  it("names signed-in readers and never anyone, and offers the share sheet only once signed-out readers are allowed", () => {
+    const html = controls(false);
+    expect(html).toContain("Any signed-in reader");
+    expect(html).toContain(">Copy<");
+    expect(html).not.toMatch(/anyone|everyone/i);
+    expect(controls(true)).toContain("Share link");
+    expect(controls(true)).not.toContain(">Copy<");
   });
 });
 

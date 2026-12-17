@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { sendSample, type Sent } from "@/app/t/[slug]/CopySampleLink";
+import { EDITION_WHO_CAN_READ } from "@/src/publishing/messages";
 import { REPORT_LABEL, REPORT_NOTE_MAX, REPORT_REASONS } from "@/src/publishing/visibility";
 import { reportEdition, restoreEdition, setGuestEditionAccess, shareEdition, takeDownEdition, type EditionResult } from "./actions";
 import styles from "./edition.module.css";
@@ -17,14 +19,22 @@ function Problem({ state }: { state: EditionResult | null }) {
   ) : null;
 }
 
-const CHOICES = [
-  { value: "private", label: "Only you", note: "Nobody else can open it." },
-  { value: "unlisted", label: "People you send a link to", note: "Anyone with the link can read it. It is listed nowhere." },
-  { value: "public", label: "Everyone", note: "Listed under the stories set in its world." },
-] as const;
-
 /** The owner's choice of who can read the edition, and the link to send once it is open. */
-export function ShareControl({ storyId, current, publicId, worldOpen }: { storyId: string; current: string; publicId: string | null; worldOpen: boolean }) {
+export function ShareControl({
+  storyId,
+  current,
+  publicId,
+  worldOpen,
+  title,
+  optedIn,
+}: {
+  storyId: string;
+  current: string;
+  publicId: string | null;
+  worldOpen: boolean;
+  title: string | null;
+  optedIn: boolean;
+}) {
   const origin = useOrigin();
   const [state, setState] = useState<EditionResult | null>(null);
   const [saved, setSaved] = useState(publicId);
@@ -47,7 +57,7 @@ export function ShareControl({ storyId, current, publicId, worldOpen }: { storyI
       <fieldset>
         <legend>Who can read this edition</legend>
         <div className={styles.choices}>
-          {CHOICES.map((o) => (
+          {EDITION_WHO_CAN_READ.map((o) => (
             <label key={o.value} className={styles.choice}>
               <input type="radio" name="visibility" value={o.value} defaultChecked={current === o.value} required />
               <b>{o.label}</b>
@@ -68,14 +78,44 @@ export function ShareControl({ storyId, current, publicId, worldOpen }: { storyI
             <span>Link to send</span>
             <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button type="button" className="textlink" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false))}>
-            {copied ? "Copied" : "Copy"}
-          </button>
+          {optedIn ? (
+            <ShareLink link={link} title={title ?? "this story"} />
+          ) : (
+            <button type="button" className="textlink" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false))}>
+              {copied ? "Copied" : "Copy"}
+            </button>
+          )}
         </div>
       ) : null}
       <p className={styles.note}>It shows your chapters and the turns you took. It never shows your name.</p>
       <Problem state={state} />
     </form>
+  );
+}
+
+/**
+ * An offered edition's link, sent the G1 way: the share sheet with the suggested words where the device has one, else a copy, else
+ * the address to select. Opening the sheet is not a share delivered, so nothing here says one was.
+ */
+function ShareLink({ link, title }: { link: string; title: string }) {
+  const [sent, setSent] = useState<Sent | null>(null);
+  const press = async () =>
+    setSent(
+      await sendSample(
+        link,
+        title,
+        { share: navigator.share?.bind(navigator), writeText: navigator.clipboard?.writeText.bind(navigator.clipboard) },
+        `I finished ${title}. What would you have done?`,
+      ),
+    );
+  return (
+    <span>
+      <button type="button" className="textlink" onClick={() => void press()}>
+        Share link
+      </button>
+      {sent === "copied" ? <span role="status">Link copied.</span> : null}
+      {sent === "selectable" ? <span role="status">Select the link above to copy it.</span> : null}
+    </span>
   );
 }
 

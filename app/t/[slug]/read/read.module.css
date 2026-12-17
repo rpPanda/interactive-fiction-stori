@@ -1593,6 +1593,18 @@
   text-underline-offset: 0.25em;
 }
 
+/* After the ending: the owner's way to the edition's page, and a sample to send instead, each set under the next title. */
+.shareEnding {
+  margin-top: 1.25rem;
+}
+
+.shareAudience {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
 /* Would you read another? One row of underlined answers, corrected in place; the pressed answer is the heavier underline. */
 .another {
   margin-top: 2.5rem;

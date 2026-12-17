@@ -300,6 +300,22 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     }
   });
 
+  it("offers a sample link only for a title a visitor with no account may sample, on the configured origin", async () => {
+    const configured = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = "https://ifstori.example";
+    try {
+      signedOut();
+      const { readSampleLink } = await import("@/app/t/[slug]/read/actions");
+      expect(await readSampleLink(listedSlug)).toBe(`https://ifstori.example/t/${listedSlug}`);
+      for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) expect(await readSampleLink(slug), slug).toBeNull();
+      delete process.env.BETTER_AUTH_URL;
+      expect(await readSampleLink(listedSlug)).toBeNull();
+    } finally {
+      if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = configured;
+    }
+  });
+
   it("draws a shared title's cover at 1200 by 630, never cached, and answers every other address with the same 404", async () => {
     signedOut();
     const cover = (slug: string, handler = coverPng) => handler(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
@@ -428,6 +444,13 @@ describe("the copy sample link", () => {
     expect(await sendSample(url, "The Lamp Room", { share, writeText })).toBe("shared");
     expect(share).toHaveBeenCalledWith({ title: "The Lamp Room", url });
     expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("gives the share sheet the words that go with the link, where it takes them", async () => {
+    const share = vi.fn(async () => {});
+    const words = "I finished The Lamp Room. What would you have done?";
+    expect(await sendSample(url, "The Lamp Room", { share }, words)).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ title: "The Lamp Room", url, text: words });
   });
 
   it("treats a share sheet the reader closes as a choice, not a failure", async () => {

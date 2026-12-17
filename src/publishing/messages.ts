@@ -10,3 +10,23 @@ export const WHO_CAN_READ = [
   { value: "unlisted", label: "People you send a link to", note: "Anyone with the link can begin. It isn’t listed anywhere." },
   { value: "public", label: "Everyone on ifstori", note: "Listed on the front page for every reader." },
 ] as const;
+
+/** The three choices of who can read an edition, as its owner sees them. A signed-out reader is named only once the owner allows it (editionAudience). */
+export const EDITION_WHO_CAN_READ = [
+  { value: "private", label: "Only you", note: "Nobody else can open it." },
+  { value: "unlisted", label: "Signed-in readers with the link", note: "Only signed-in readers with the link can open it. It is listed nowhere." },
+  { value: "public", label: "Any signed-in reader", note: "Listed under the stories set in its world." },
+] as const;
+
+/**
+ * Who can open an edition now, in the words its owner sees beside it. "Anyone" is said only where the owner has allowed signed-out
+ * readers (webReaders: G2's consent, which holds only for a public edition in a world open to others).
+ */
+export function editionAudience(edition: { visibility: "private" | "unlisted" | "public"; webReaders: boolean; worldOpen: boolean; takenDown: boolean }): string {
+  if (edition.takenDown) return "It has been taken down, so only you can open it.";
+  if (!edition.worldOpen) return "Its world is private, so this stays yours.";
+  if (edition.webReaders) return "Anyone with the link can read it, signed in or not. You have allowed this.";
+  if (edition.visibility === "public") return "Any signed-in reader can open it. It is listed under the stories set in its world.";
+  if (edition.visibility === "unlisted") return "Signed-in readers with the link can open it. It is listed nowhere.";
+  return "Only you can open it.";
+}

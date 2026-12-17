@@ -6,7 +6,9 @@ import type { Db } from "@/src/db";
 import { firstSentence } from "@/lib/titles";
 import { plateFor } from "@/src/plates";
 import { parsePlateName, readPlate } from "@/src/plates/files";
+import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import type { Viewer } from "@/src/publishing/visibility";
+import { editionOf } from "./edition";
 import { previewOf } from "./prepared";
 import { titlesInWorld, worldLine, type Title } from "./titles";
 
@@ -93,6 +95,46 @@ export async function sampleMetadata(db: Db, slug: string, page: string, generic
     },
     twitter: { card: "summary_large_image", title: title.title, description, images: [image] },
   };
+}
+
+/** The brand's own cover as a static file (public/covers): every offered edition shares it, and it carries no title or story. */
+export const EDITION_IMAGE = "/covers/ifstori-share.png";
+const EDITION_DESCRIPTION = "A finished story from ifstori. What would you have done?";
+
+/**
+ * The metadata of an edition the owner offers to signed-out readers (G2): its approved title, a generic line and the brand's cover, at
+ * its public address. Any other address, a site with no usable origin and a failed check get `generic`, unchanged.
+ */
+export async function editionMetadata(db: Db, publicId: string, generic: Metadata): Promise<Metadata> {
+  const origin = publicOrigin();
+  const title = origin ? await offeredTitle(db, publicId) : null;
+  if (!origin || !title) return generic;
+  const url = `${origin}/e/${publicId}`;
+  const image = `${origin}${EDITION_IMAGE}`;
+  return {
+    title,
+    description: EDITION_DESCRIPTION,
+    openGraph: {
+      title,
+      description: EDITION_DESCRIPTION,
+      url,
+      siteName: "ifstori",
+      type: "website",
+      images: [{ url: image, width: 1200, height: 630, alt: "ifstori" }],
+    },
+    twitter: { card: "summary_large_image", title, description: EDITION_DESCRIPTION, images: [image] },
+  };
+}
+
+/** The approved title of an edition offered to signed-out readers now (G2's check), or null for any other address or a failed check. */
+async function offeredTitle(db: Db, publicId: string): Promise<string | null> {
+  try {
+    const offered = await guestEditionStatus(db, { publicId });
+    if (!offered?.allowed) return null;
+    return (await editionOf(db, offered.story.id, { passive: true }))?.title ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The title's drawn picture as bytes, read from the store the /plates route serves; null when it has none, cannot be read, or is too big to draw. */

@@ -46,7 +46,9 @@ describe("the front page with the sign-in gate on", () => {
     expect(await outcome("/t/some-title/cover")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover");
     expect(await outcome("/t/some-title/cover.png/more")).toBe("redirect /sign-in?next=%2Ft%2Fsome-title%2Fcover.png%2Fmore");
     expect(await outcome("/t/some-title/cover.png", "POST")).toBe("refused 401");
-    expect(await outcome("/t/some-title/cover.png/")).toMatch(/^redirect /);
+    // Not a cover address: the gate sends a signed-out visitor to sign in, with the slash kept. Next's built-in trailing-slash redirect
+    // answers this address with a 308 to the path without the slash, which is admitted above, so the picture is the cover handler's own answer.
+    expect(await outcome("/t/some-title/cover.png/")).toBe("redirect /sign-in/?next=%2Ft%2Fsome-title%2Fcover.png%2F");
     expect(await outcome("/t/some-title/COVER.PNG")).toMatch(/^redirect /);
     expect(await outcome("/t/some-title/cover%2Epng")).toMatch(/^redirect /);
   });

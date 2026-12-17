@@ -275,6 +275,7 @@ const CLOUD_TOOLS: Record<string, string> = {
   "cloud-copy": "cloud:copy is given its own source and target",
   "spike-report": "spike:report reads the cloud's heartbeats, read-only, from CLOUD_DATABASE_URL",
   "report-reading": "report:reading reads the cloud's reading milestones, read-only, from DATABASE_URL",
+  "report-style": "report:style reads the cloud's reading milestones and the kits they were pinned to, read-only, from DATABASE_URL",
   "report-cost": "report:cost reads the cloud's model-call ledger, read-only, from DATABASE_URL",
   "prune-milestones": "prune:milestones deletes the cloud's reading observations older than the retention (docs/MEASUREMENT.md), from DATABASE_URL",
 };

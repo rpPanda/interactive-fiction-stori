@@ -39,4 +39,9 @@ const HOUSE: { id: string; character: string }[] = [
 /** The pack ids of the house kits: starting points in the kit editor, not looks a world's readers are shown (the Ready page's list leaves them out). */
 export const HOUSE_PACK_IDS: ReadonlySet<string> = new Set(HOUSE.map(({ id }) => id));
 
-export const HOUSE_KITS: { kit: Kit; character: string }[] = HOUSE.map(({ id, character }) => ({ kit: load(id, "house"), character }));
+let houses: { kit: Kit; character: string }[] | undefined;
+
+/** Loaded on first use, by the editor only, so a starter pack that fails its check cannot stop the reading pages that import this module. */
+export function houseKits(): { kit: Kit; character: string }[] {
+  return (houses ??= HOUSE.map(({ id, character }) => ({ kit: load(id, "house"), character })));
+}

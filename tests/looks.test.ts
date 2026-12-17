@@ -6,7 +6,7 @@ import { checkKitForSave } from "@/lib/kit";
 import { BANDS, checkLook, fontByFamily, lookFontFiles } from "@/lib/look";
 import { PLATE_FORMAT, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
 import { PACK_CHOICES } from "@/app/worlds/controls-data";
-import { HOUSE_KITS, HOUSE_PACK_IDS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
+import { houseKits, HOUSE_PACK_IDS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
 import { candidateOf, holmesKit } from "./kit-author-fixture";
@@ -89,8 +89,8 @@ describe("the readability floor", () => {
 
 describe("the house kits", () => {
   it("are five look packs, each a whole kit that passes the save check, with every lock fixed and faces that are licensed and not retired", () => {
-    expect(HOUSE_KITS.map((h) => h.kit.name)).toEqual(["Plain proof", "Commonplace", "Woodcut", "Inscription", "Field notes"]);
-    for (const { kit, character } of HOUSE_KITS) {
+    expect(houseKits().map((h) => h.kit.name)).toEqual(["Plain proof", "Commonplace", "Woodcut", "Inscription", "Field notes"]);
+    for (const { kit, character } of houseKits()) {
       expect(checkKitForSave(kit).problems, kit.name).toEqual([]);
       expect(kit.locks, kit.name).toEqual({});
       expect(kit.night, kit.name).toBeDefined();

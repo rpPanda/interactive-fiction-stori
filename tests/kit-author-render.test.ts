@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { VARIABLES, type Kit } from "@/lib/kit";
 import { GROUP_LABELS } from "@/lib/kit-vocab";
-import { HOUSE_KITS, PUBLISHED_KITS } from "@/lib/published-looks";
+import { houseKits, PUBLISHED_KITS } from "@/lib/published-looks";
 import { VARIABLE_INFO } from "@/src/looks/variables";
 import type { DraftKit } from "@/src/looks/author";
 import { faintKit, holmesKit, withPath } from "./kit-author-fixture";
@@ -42,7 +42,7 @@ const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/
   ...extra,
 });
 
-const houses: DraftKit[] = HOUSE_KITS.map(({ kit, character }) => ({ name: kit.name, from: "house", kit, rationale: character, reasons: {} }));
+const houses: DraftKit[] = houseKits().map(({ kit, character }) => ({ name: kit.name, from: "house", kit, rationale: character, reasons: {} }));
 
 describe("the preview's page, rendered", () => {
   const preview = async (night: "day" | "night", look: Kit = holmesKit()) => {
@@ -69,7 +69,7 @@ describe("the preview's page, rendered", () => {
   });
 
   it("renders each house kit in its own inks and faces, by day and at night", async () => {
-    for (const { kit } of HOUSE_KITS) {
+    for (const { kit } of houseKits()) {
       const day = await preview("day", kit);
       expect(day.includes(kit.heading.family), kit.name).toBe(true);
       expect(day.includes(kit.body.family), kit.name).toBe(true);
@@ -161,7 +161,7 @@ describe("the kit editor, rendered", () => {
     const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
     const noKey = page(renderToString(createElement(KitEditor, props(holmesKit(), { drafts: houses, draftingOffer: { available: false, message: "Add your own model key in Settings to draft kits." } }))));
     noKey.has("Start from a house kit");
-    for (const { kit } of HOUSE_KITS) noKey.has(kit.name);
+    for (const { kit } of houseKits()) noKey.has(kit.name);
     noKey.has("Add your own model key in Settings to draft kits.");
     noKey.lacks("Draft three kits");
 

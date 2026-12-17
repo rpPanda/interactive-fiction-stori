@@ -8,7 +8,7 @@ import { checkKit, checkKitForSave, VARIABLES, type Kit } from "@/lib/kit";
 import { WORLDS } from "@/lib/catalogue";
 import { GROUP_SHAPES } from "@/lib/kit-vocab";
 import SOURCES from "@/lib/look-drafts/sources.json";
-import { HOUSE_KITS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
+import { houseKits, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { briefFromForm, VibeBrief } from "@/lib/vibe";
 import { NEEDS_KEY } from "@/src/auth/access";
 import type { PromptModule } from "@/src/llm/call";
@@ -1082,7 +1082,7 @@ describe("the house kits", () => {
   it("are saved as house: <name>, and the log replays each one as it was saved", async () => {
     const { saveKitAction } = await import("@/app/looks/[world]/actions");
     as(user(ids.A));
-    for (const { kit } of HOUSE_KITS) {
+    for (const { kit } of houseKits()) {
       const source = `house: ${kit.name}`;
       expect(await saveKitAction(null, form({ worldId: worlds.A, kit: JSON.stringify(kit), source })), kit.name).toMatchObject({ ok: true });
       expect((await operations(worlds.A)).at(-1), kit.name).toEqual({ kind: "kit.set", kit, source });
@@ -1094,8 +1094,8 @@ describe("the house kits", () => {
     const { editorData } = await import("@/src/looks/author");
     for (const worldId of [worlds.A, worlds.copy]) {
       const offered = (await editorData(db, worldId)).drafts.filter((d) => d.from === "house");
-      expect(offered.map((d) => d.name), worldId).toEqual(HOUSE_KITS.map((h) => h.kit.name));
-      expect(offered.map((d) => d.rationale), worldId).toEqual(HOUSE_KITS.map((h) => h.character));
+      expect(offered.map((d) => d.name), worldId).toEqual(houseKits().map((h) => h.kit.name));
+      expect(offered.map((d) => d.rationale), worldId).toEqual(houseKits().map((h) => h.character));
       expect(offered.every((d) => checkKitForSave(d.kit).problems.length === 0), worldId).toBe(true);
     }
   });

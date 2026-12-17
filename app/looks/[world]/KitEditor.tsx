@@ -402,7 +402,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
                   </li>
                   {lettered.map((d) => (
                     <li key={d.letter}>
-                      <button type="button" className={styles.tile} aria-pressed={previewing?.name === d.name} onClick={() => setPreviewing(d)}>
+                      <button type="button" className={styles.tile} aria-pressed={previewing?.from === "draft" && previewing.name === d.name} onClick={() => setPreviewing(d)}>
                         <Specimen look={d.kit} />
                         <span className={styles.tileName}>
                           {d.letter}: {d.name}

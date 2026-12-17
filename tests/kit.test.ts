@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { checkKit, directorMay, kitAssets, kitFromLook, KitSchema, kitOf, kitTexts, lookOfKit, LookOrKit, VARIABLES, type Kit } from "@/lib/kit";
+import { checkKit, checkKitForSave, checkLookForSave, directorMay, kitAssets, kitFromLook, KitSchema, kitOf, kitTexts, lookOfKit, LookOrKit, VARIABLES, type Kit } from "@/lib/kit";
 import { kitData, kitWords } from "@/lib/kit-style";
 import {
   ARRIVALS,
@@ -26,9 +26,9 @@ import {
   forbiddenWord,
   motionMs,
 } from "@/lib/kit-vocab";
-import { checkLook, CONTRAST_PAIRS, contrast, lookFontFiles, lookStyle, LookSchema, MIN_CONTRAST } from "@/lib/look";
+import { checkLook, CONTRAST_PAIRS, contrast, FONTS, lookFontFiles, lookStyle, LookSchema, MIN_CONTRAST } from "@/lib/look";
 import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
-import { apply, emptyWorld } from "@/src/world/reducer";
+import { apply, applyNew, emptyWorld, replay } from "@/src/world/reducer";
 
 const holmes = () => structuredClone(PUBLISHED_KITS.holmes);
 
@@ -90,6 +90,7 @@ describe("checkKit", () => {
   it("passes the two published kits, which hold today's page: every new variable at its default, every lock fixed", () => {
     for (const kit of Object.values(PUBLISHED_KITS)) {
       expect(checkKit(kit).problems).toEqual([]);
+      expect(checkKitForSave(kit).problems).toEqual([]);
       expect(KitSchema.parse(kit)).toEqual(kit);
       expect({ paper: kit.paper, type: kit.type, openings: kit.openings, breaks: kit.breaks, choices: kit.choices, documents: kit.documents, motion: kit.motion, pictures: kit.pictures, words: kit.words, marginalia: kit.marginalia }).toEqual(DEFAULT_GROUPS);
       expect(kit.locks).toEqual({});
@@ -122,6 +123,94 @@ describe("checkKit", () => {
     expect(fields(withValue(holmes(), "heading.family", "Comic Sans"))).toContain("heading.family");
     expect(fields(withValue(holmes(), "heading.weight", 800))).toContain("heading.weight");
     expect(fields(withValue(holmes(), "body.family", "Zilla Slab"))).toContain("body.family");
+  });
+
+  it("records each served font's upstream licence, text, file size and hash, and points repeated faces at one URL", () => {
+    expect(FONTS).toHaveLength(42);
+    const css = readFileSync("lib/font-faces.css", "utf8").split("\n");
+    for (const font of FONTS) {
+      if (!font.licence) {
+        expect(font.ownerException, font.family).toBeTruthy();
+        continue;
+      }
+      expect(font.licence).toMatch(/^(OFL-1\.1|Apache-2\.0)$/);
+      expect(font.licenceSource).toContain("github.com/google/fonts/tree/main/");
+      const licence = readFileSync(path.join("public", font.licenceFile!.slice(1)), "utf8");
+      expect(licence).toContain(font.licence === "OFL-1.1" ? "SIL OPEN FONT LICENSE Version 1.1" : "Apache License");
+
+      const folder = path.dirname(font.faces[0].file.slice(1));
+      const canonicalByHash = new Map<string, string>();
+      for (const face of font.faces) {
+        const filename = `${face.weight}${face.italic ? "i" : ""}.woff2`;
+        const original = readFileSync(path.join("public", folder, filename));
+        const canonical = readFileSync(path.join("public", face.file.slice(1)));
+        const hash = createHash("sha256").update(original).digest("hex");
+        expect(face.bytes, `${font.family} ${filename}`).toBe(original.length);
+        expect(face.sha256, `${font.family} ${filename}`).toBe(hash);
+        expect(canonical).toEqual(original);
+        if (canonicalByHash.has(hash)) expect(face.file).toBe(canonicalByHash.get(hash));
+        else canonicalByHash.set(hash, face.file);
+        const rule = css.find((line) =>
+          line.includes(`font-family:"${font.family}"`) &&
+          line.includes(`font-style:${face.italic ? "italic" : "normal"}`) &&
+          line.includes(`font-weight:${face.weight};`),
+        );
+        expect(rule).toContain(`src:url(${face.file})`);
+      }
+    }
+  });
+
+  it("adds save-only font retirement and light-polarity rules without changing the floor for stored kits", () => {
+    const kit = holmes();
+    const darkDay = {
+      ...kit,
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    expect(checkKit(darkDay).problems).toEqual([]);
+    expect(checkKitForSave(darkDay).problems).toContainEqual({
+      field: "colors.ground",
+      message: "By day, the page must be lighter than its ink.",
+    });
+    expect(checkLookForSave(lookOfKit(darkDay)).problems).toContainEqual({
+      field: "colors.ground",
+      message: "By day, the page must be lighter than its ink.",
+    });
+
+    const invertedNight = {
+      ...kit,
+      night: {
+        ...kit.night!,
+        colors: { ground: "#f4efe4", leaf: "#ebe3d2", ink: "#1f1b16", ink2: "#4a4036", hair: "#cfc6b4" },
+      },
+    };
+    expect(checkKit(invertedNight).problems).toEqual([]);
+    expect(checkKitForSave(invertedNight).problems.map((problem) => problem.field)).toContain("night.colors.ground");
+
+    const body = FONTS.find((font) => font.family === kit.body.family)!;
+    const wasRetired = body.retired;
+    body.retired = true;
+    try {
+      expect(checkKit(kit).problems).toEqual([]);
+      expect(checkKitForSave(kit).problems).toContainEqual({
+        field: "body.family",
+        message: `${body.family} has been retired and cannot be saved in a new kit.`,
+      });
+      expect(lookFontFiles(kit)).toContain(body.faces.find((face) => face.weight === 400 && !face.italic)!.file);
+    } finally {
+      body.retired = wasRetired;
+    }
+  });
+
+  it("preloads each font URL once, including Merriweather used as both heading and body", () => {
+    const kit = holmes();
+    const merriweather = {
+      ...kit,
+      heading: { ...kit.heading, family: "Merriweather", weight: 700 },
+      body: { ...kit.body, family: "Merriweather" },
+    };
+    const files = lookFontFiles(merriweather);
+    expect(files).toEqual(["/fonts/merriweather/400.woff2", "/fonts/merriweather/400i.woff2"]);
+    expect(checkKitForSave(merriweather).problems).toEqual([]);
   });
 
   it("bounds motion at every tempo and gives every value a reduced-motion form", () => {
@@ -254,5 +343,28 @@ describe("look.set", () => {
     expect(() => set(withValue(kit, "words.end", "Finis, your score"))).toThrow(/score/);
     expect(() => set({ ...PUBLISHED.holmes, colors: { ...PUBLISHED.holmes.colors, ink: PUBLISHED.holmes.colors.ground } })).toThrow(/fails its checks/);
     expect(kitTexts(kit)).toContain("Journal");
+  });
+
+  it("uses the new save floor for live kit operations, while old kit.set entries still replay", () => {
+    const base = holmes();
+    const dark = {
+      ...base,
+      colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+    };
+    const operation = { ...at, body: { kind: "kit.set" as const, kit: dark, source: "by hand" } };
+
+    expect(checkKit(dark).problems).toEqual([]);
+    expect(() => applyNew(emptyWorld(), operation)).toThrow(/By day, the page must be lighter than its ink/);
+    expect(replay([operation]).look.look?.look).toEqual(dark);
+
+    const oldState = apply(emptyWorld(), operation);
+    expect(() =>
+      applyNew(oldState, {
+        ...at,
+        id: randomUUID(),
+        seq: 2,
+        body: { kind: "kit.lock", path: "motion.tempo", lock: { open: ["slow", "brisk"] } },
+      }),
+    ).toThrow(/By day, the page must be lighter than its ink/);
   });
 });

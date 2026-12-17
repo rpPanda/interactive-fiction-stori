@@ -173,7 +173,7 @@ As of main, 9 December 2026. Covers the two approved designs, [reader.md](reader
   - Retry happens per chapter, not per unit, and Derive does not refresh sheets after an upstream retry.
   - A suffixed world slug could collide with another world's natural slug.
   - Publishing or rolling back takes the shelf titles planned against another version off the shelf (they open no new edition), and the refill plans new ones against the version in use. Editions already begun keep their version.
-  - The reading page's look and its font links (`app/w/[world]/look.ts`) are still read live, so a look changed after a story began shows at once.
+  - A pinned story's reading page and font links wear the kit at its version pin, so a later save does not change it (`tests/reading-first-paint.test.ts`). Stories begun without a pin still read the live look.
   - Whether a world is on the shelf, and the rating a title shows and a cover picture is checked against, are read live, by design: taking a world off the shelf or tightening its rating takes effect at once. The writer reads the rating at the story's pin.
   - The no-romance rule is enforced only from S7, when plans can have romantic roles.
 

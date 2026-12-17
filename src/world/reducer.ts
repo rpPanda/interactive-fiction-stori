@@ -1,7 +1,7 @@
 // The world as a pure function of its log. No clock, no randomness, no I/O.
 
 import { createHash } from "node:crypto";
-import { checkKit, isKit, kitFromLook, kitTexts, VARIABLES, type Kit } from "@/lib/kit";
+import { checkKit, checkKitForSave, checkLookForSave, isKit, kitFromLook, kitTexts, VARIABLES, type Kit } from "@/lib/kit";
 import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
 import {
@@ -170,6 +170,15 @@ function activeEntity(state: WorldState, id: string): EntityState {
 
 /** Applies one operation. Throws OperationRejected when it is invalid in this state. Does not mutate its input. */
 export function apply(state: WorldState, op: Operation): WorldState {
+  return applyWithFloor(state, op, false);
+}
+
+/** Applies a new operation with the current save floor. Replay deliberately uses `apply` and its original floor. */
+export function applyNew(state: WorldState, op: Operation): WorldState {
+  return applyWithFloor(state, op, true);
+}
+
+function applyWithFloor(state: WorldState, op: Operation, saveFloor: boolean): WorldState {
   if (op.seq !== state.seq + 1) throw new OperationRejected(`expected seq ${state.seq + 1}, got ${op.seq}`);
   const parsed = OperationBody.safeParse(op.body);
   if (!parsed.success) throw new OperationRejected(`invalid operation: ${parsed.error.message}`);
@@ -377,7 +386,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "batch": {
       // Each part applies in turn to the state the one before left; one refusal refuses the whole decision.
       let inner: WorldState = { ...next({}), seq: state.seq };
-      for (const part of body.bodies) inner = apply(inner, { ...op, seq: inner.seq + 1, body: part });
+      for (const part of body.bodies) inner = applyWithFloor(inner, { ...op, seq: inner.seq + 1, body: part }, saveFloor);
       return { ...inner, seq: op.seq };
     }
     case "sheet.set": {
@@ -496,7 +505,13 @@ export function apply(state: WorldState, op: Operation): WorldState {
     case "world.invariant.remove":
       return next({ invariants: dropRecord(state.invariants, body.invariantId, "invariant") });
     case "look.set": {
-      const { problems } = isKit(body.look) ? checkKit(body.look) : checkLook(body.look);
+      const { problems } = isKit(body.look)
+        ? saveFloor
+          ? checkKitForSave(body.look)
+          : checkKit(body.look)
+        : saveFloor
+          ? checkLookForSave(body.look)
+          : checkLook(body.look);
       if (problems.length) throw new OperationRejected(`the look fails its checks: ${problems.map((p) => p.message).join("; ")}`);
       checkText(...(isKit(body.look) ? kitTexts(body.look) : [body.look.name, body.look.plate.direction]), body.source);
       const value = { look: body.look, source: body.source };
@@ -504,7 +519,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
       return next({ look: { look: value } });
     }
     case "kit.set": {
-      const problems = checkKit(body.kit).problems;
+      const problems = (saveFloor ? checkKitForSave(body.kit) : checkKit(body.kit)).problems;
       if (problems.length) throw new OperationRejected(`the kit fails its checks: ${problems.map((p) => `${p.field}: ${p.message}`).join("; ")}`);
       checkText(...kitTexts(body.kit), body.source);
       const value = { look: body.kit, source: body.source };
@@ -521,7 +536,7 @@ export function apply(state: WorldState, op: Operation): WorldState {
       if (body.lock === "fixed") delete locks[body.path];
       else locks[body.path] = body.lock;
       const locked = { ...kit, locks };
-      const problems = checkKit(locked).problems;
+      const problems = (saveFloor ? checkKitForSave(locked) : checkKit(locked)).problems;
       if (problems.length) throw new OperationRejected(`the lock fails its checks: ${problems.map((p) => `${p.field}: ${p.message}`).join("; ")}`);
       const value = { look: locked, source: current.source };
       if (same(current, value)) throw new OperationRejected("nothing changed");

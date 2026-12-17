@@ -3,7 +3,7 @@
 import { sql } from "kysely";
 import SOURCES from "@/lib/look-drafts/sources.json";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
-import type { Kit } from "@/lib/kit";
+import { checkKitForSave, kitOf, type Kit } from "@/lib/kit";
 import type { Look } from "@/lib/look";
 import { PUBLISHED } from "@/lib/published-looks";
 import { parseLookDrafts, readLookDrafts, type LookDrafts } from "@/src/looks/store";
@@ -30,6 +30,12 @@ const choiceOf = (c: LookDrafts["candidates"][number]): LookChoice => ({
   rationale: c.rationale,
   ...(c.reasons ? { reasons: c.reasons } : {}),
 });
+
+const saveableChoices = (choices: LookChoice[]) =>
+  choices.filter((choice) => {
+    const offered = kitOf(choice.look);
+    return offered !== null && checkKitForSave(offered).problems.length === 0;
+  });
 
 /** The latest kits a drafting run kept for a world: the run's own report holds them, so an author's world needs no file. */
 export async function latestRunDrafts(db: Db, worldId: string): Promise<LookDrafts | null> {
@@ -64,10 +70,10 @@ export async function looksFor(db: Db, worldId: string): Promise<{ current: Worl
     const drafts = newer(run, filed);
     return {
       current,
-      choices: [
+      choices: saveableChoices([
         { choice: snapshotToken(PUBLISHED[world]), source: "published", look: PUBLISHED[world], rationale: "The look the owner chose for this world." },
         ...(drafts?.candidates ?? []).map(choiceOf),
-      ],
+      ]),
     };
   }
   const job = await db
@@ -78,5 +84,5 @@ export async function looksFor(db: Db, worldId: string): Promise<{ current: Worl
     .orderBy("created_at", "desc")
     .executeTakeFirst();
   const drafts = newer(run, job?.looks ? parseLookDrafts(job.looks) : null);
-  return { current, choices: (drafts?.candidates ?? []).map(choiceOf) };
+  return { current, choices: saveableChoices((drafts?.candidates ?? []).map(choiceOf)) };
 }

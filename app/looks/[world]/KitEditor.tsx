@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { edit } from "@/app/worlds/actions";
-import { checkKit, VARIABLES, type Kit, type Lock } from "@/lib/kit";
+import { checkKitForSave, VARIABLES, type Kit, type Lock } from "@/lib/kit";
 import { GROUP_LABELS } from "@/lib/kit-vocab";
 import { contrast, CONTRAST_PAIRS, fontByFamily, FONTS, MIN_CONTRAST, type Look } from "@/lib/look";
 import { plateInstruction, type Era, type PlateSubject } from "@/lib/plate-prompt";
@@ -98,7 +98,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
   const [undoState, undo, undoing] = useActionState(edit, null);
 
   const dirty = !sameKit(kit, saved);
-  const checked = useMemo(() => checkKit(kit), [kit]);
+  const checked = useMemo(() => checkKitForSave(kit), [kit]);
   const problems = checked.problems;
   const lettered = useMemo(() => drafts.filter((d) => d.from === "draft").map((d, i) => ({ ...d, letter: LETTERS[i] ?? "?" })), [drafts]);
   const choices = useMemo(() => lettered.map((d) => ({ letter: d.letter, kit: d.kit })), [lettered]);

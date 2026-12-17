@@ -6,21 +6,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/literata",
+    "licenceFile": "/fonts/literata/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/literata/400i.woff2"
+        "file": "/fonts/literata/400i.woff2",
+        "bytes": 21224,
+        "sha256": "0b90f02d39195f0fef7d6e9b2d4e871c9b4058dd63b74cc2780ba327e29de2be"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/literata/400.woff2"
+        "file": "/fonts/literata/400.woff2",
+        "bytes": 39260,
+        "sha256": "c614760279d75a6fdededaef709d39d23a3d1d271b84adb18c7774e9aee5cfc4"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/literata/700.woff2"
+        "file": "/fonts/literata/400.woff2",
+        "bytes": 39260,
+        "sha256": "c614760279d75a6fdededaef709d39d23a3d1d271b84adb18c7774e9aee5cfc4"
       }
     ]
   },
@@ -31,21 +41,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/ebgaramond",
+    "licenceFile": "/fonts/eb-garamond/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/eb-garamond/400i.woff2"
+        "file": "/fonts/eb-garamond/400i.woff2",
+        "bytes": 25412,
+        "sha256": "078bb1c082255b93ded45a05e4009221edb4727f64a77d4f19c9d4715d02e297"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/eb-garamond/400.woff2"
+        "file": "/fonts/eb-garamond/400.woff2",
+        "bytes": 44172,
+        "sha256": "68fd4b247dde89984ee835d99953d235e4927be2b1b732ad81173b519869cee8"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/eb-garamond/700.woff2"
+        "file": "/fonts/eb-garamond/400.woff2",
+        "bytes": 44172,
+        "sha256": "68fd4b247dde89984ee835d99953d235e4927be2b1b732ad81173b519869cee8"
       }
     ]
   },
@@ -56,21 +76,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/sourceserif4",
+    "licenceFile": "/fonts/source-serif-4/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/source-serif-4/400i.woff2"
+        "file": "/fonts/source-serif-4/400i.woff2",
+        "bytes": 20132,
+        "sha256": "bdd0e2a056f9d959782ca58fe25611076c77680cba409708f2d700876eedb81d"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/source-serif-4/400.woff2"
+        "file": "/fonts/source-serif-4/400.woff2",
+        "bytes": 50952,
+        "sha256": "8e38e3fbd74dea20aabe0831ffef04c9f30bf6fc5b99b7a2649be0dd8c6d859c"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/source-serif-4/700.woff2"
+        "file": "/fonts/source-serif-4/400.woff2",
+        "bytes": 50952,
+        "sha256": "8e38e3fbd74dea20aabe0831ffef04c9f30bf6fc5b99b7a2649be0dd8c6d859c"
       }
     ]
   },
@@ -81,21 +111,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/librecaslontext",
+    "licenceFile": "/fonts/libre-caslon-text/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/libre-caslon-text/400i.woff2"
+        "file": "/fonts/libre-caslon-text/400i.woff2",
+        "bytes": 19576,
+        "sha256": "33a3280b9c3adb725a9e4199a0ed10403eb0378f334cb6aea066dc2d4ba938a2"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/libre-caslon-text/400.woff2"
+        "file": "/fonts/libre-caslon-text/400.woff2",
+        "bytes": 16984,
+        "sha256": "1471d8a9f22ba5c42c597c2dc582030297027d3e4c3b59a55aec81678f80485b"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/libre-caslon-text/700.woff2"
+        "file": "/fonts/libre-caslon-text/700.woff2",
+        "bytes": 17292,
+        "sha256": "7dc7dc90fb6e140dcdfbfd85aae2bab1f368a448be129fecb953a8290501cef8"
       }
     ]
   },
@@ -106,21 +146,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/spectral",
+    "licenceFile": "/fonts/spectral/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/spectral/400i.woff2"
+        "file": "/fonts/spectral/400i.woff2",
+        "bytes": 14988,
+        "sha256": "7cfafd3583aecfe216f860d7a1c5689e86f7f92681946ca582d042c1c96b37d7"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/spectral/400.woff2"
+        "file": "/fonts/spectral/400.woff2",
+        "bytes": 14028,
+        "sha256": "bcb83e9c56d40c5111a2bdbc3d8bdabf66bd31337e968f1c223b61879b8d3cad"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/spectral/700.woff2"
+        "file": "/fonts/spectral/700.woff2",
+        "bytes": 15180,
+        "sha256": "1125ec621f11c8669efc3a86cc05d9e9e221853d2b1c9658d9e30de9d3b90bba"
       }
     ]
   },
@@ -131,21 +181,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/vollkorn",
+    "licenceFile": "/fonts/vollkorn/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/vollkorn/400i.woff2"
+        "file": "/fonts/vollkorn/400i.woff2",
+        "bytes": 25768,
+        "sha256": "6fb26f224bc903a9ef7418b3c00ea414fe0b686e76085c63e17d97b9b971e2fb"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/vollkorn/400.woff2"
+        "file": "/fonts/vollkorn/400.woff2",
+        "bytes": 46348,
+        "sha256": "9378262a1abcdfc33f742dc59ee336e7d572f453f17437839ab7f1149c99e1a5"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/vollkorn/700.woff2"
+        "file": "/fonts/vollkorn/400.woff2",
+        "bytes": 46348,
+        "sha256": "9378262a1abcdfc33f742dc59ee336e7d572f453f17437839ab7f1149c99e1a5"
       }
     ]
   },
@@ -156,21 +216,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/alegreya",
+    "licenceFile": "/fonts/alegreya/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/alegreya/400i.woff2"
+        "file": "/fonts/alegreya/400i.woff2",
+        "bytes": 23236,
+        "sha256": "2dd266b19ecf7611a63ac97d35b71b7cd1d8c042ecd51fdd11bcf45f23a8c93b"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/alegreya/400.woff2"
+        "file": "/fonts/alegreya/400.woff2",
+        "bytes": 43420,
+        "sha256": "34d902fd33b23ea3205daf8dd7696e6c49b50165e70165655e361f243dd3e083"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/alegreya/700.woff2"
+        "file": "/fonts/alegreya/400.woff2",
+        "bytes": 43420,
+        "sha256": "34d902fd33b23ea3205daf8dd7696e6c49b50165e70165655e361f243dd3e083"
       }
     ]
   },
@@ -181,21 +251,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/cardo",
+    "licenceFile": "/fonts/cardo/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/cardo/400i.woff2"
+        "file": "/fonts/cardo/400i.woff2",
+        "bytes": 18956,
+        "sha256": "bc802f41dcc8a73610b107af50373231bdc8dee8c0106a46be8efda44ea336b2"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/cardo/400.woff2"
+        "file": "/fonts/cardo/400.woff2",
+        "bytes": 15476,
+        "sha256": "c0a8e24244241209f450c50f86a0dfcb5a891806184095b31abdbb136e9b38cc"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/cardo/700.woff2"
+        "file": "/fonts/cardo/700.woff2",
+        "bytes": 19220,
+        "sha256": "6985e79e5078958897e276228b9838c3bd5bb7bbaad662cb3f742e87c39e6e4c"
       }
     ]
   },
@@ -206,21 +286,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/gentiumbookplus",
+    "licenceFile": "/fonts/gentium-book-plus/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/gentium-book-plus/400i.woff2"
+        "file": "/fonts/gentium-book-plus/400i.woff2",
+        "bytes": 16908,
+        "sha256": "aa2fa4067930cc3bd3d6b573796562c5825fca3e8d26affa68764f46f2d54226"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/gentium-book-plus/400.woff2"
+        "file": "/fonts/gentium-book-plus/400.woff2",
+        "bytes": 14916,
+        "sha256": "51139696ba2e2ff03c044142fe59acf88fffe7319e6b5d28cd4a9dd08fd2e268"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/gentium-book-plus/700.woff2"
+        "file": "/fonts/gentium-book-plus/700.woff2",
+        "bytes": 14692,
+        "sha256": "f7c88101ff65369774c87f7d4d22bdb7bd58a95cafce3ec5a05f7d2cd70a9e67"
       }
     ]
   },
@@ -231,21 +321,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/merriweather",
+    "licenceFile": "/fonts/merriweather/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/merriweather/400i.woff2"
+        "file": "/fonts/merriweather/400i.woff2",
+        "bytes": 51864,
+        "sha256": "cf59331e7719702f752b4b9166bda3b425f34213906f7ede0dec0137669d11cd"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/merriweather/400.woff2"
+        "file": "/fonts/merriweather/400.woff2",
+        "bytes": 97608,
+        "sha256": "af1be39e2ff60ede976bc3a93b9aceb3ac7103207b21a62d1971e3ea8cf95b97"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/merriweather/700.woff2"
+        "file": "/fonts/merriweather/400.woff2",
+        "bytes": 97608,
+        "sha256": "af1be39e2ff60ede976bc3a93b9aceb3ac7103207b21a62d1971e3ea8cf95b97"
       }
     ]
   },
@@ -256,21 +356,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/ptserif",
+    "licenceFile": "/fonts/pt-serif/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/pt-serif/400i.woff2"
+        "file": "/fonts/pt-serif/400i.woff2",
+        "bytes": 14236,
+        "sha256": "219a8e6238f7f0b4bbd73b68ee78d0211d44c7808510fa5b9da6a1621bf63e6d"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/pt-serif/400.woff2"
+        "file": "/fonts/pt-serif/400.woff2",
+        "bytes": 13400,
+        "sha256": "202b8aa6108ec44ba8f3d717b0c9f7f94c7f4d76f01943104eaadaf6cf3da602"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/pt-serif/700.woff2"
+        "file": "/fonts/pt-serif/700.woff2",
+        "bytes": 13540,
+        "sha256": "57d3ae6c4b78cc2d5b568212e1fcd75e5a0be45e6249e55750ba77d22e22bc3b"
       }
     ]
   },
@@ -281,21 +391,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/librebaskerville",
+    "licenceFile": "/fonts/libre-baskerville/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/libre-baskerville/400i.woff2"
+        "file": "/fonts/libre-baskerville/400i.woff2",
+        "bytes": 21564,
+        "sha256": "f1eeeb479c5f256eeb17fc24709d8dccee6dea59e987f5b46507cbed0daed32e"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/libre-baskerville/400.woff2"
+        "file": "/fonts/libre-baskerville/400.woff2",
+        "bytes": 33852,
+        "sha256": "b62b98ef69e6e55b28b9bcac84513eb1bdd1d312a344b1c76e979219923224a5"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/libre-baskerville/700.woff2"
+        "file": "/fonts/libre-baskerville/400.woff2",
+        "bytes": 33852,
+        "sha256": "b62b98ef69e6e55b28b9bcac84513eb1bdd1d312a344b1c76e979219923224a5"
       }
     ]
   },
@@ -306,21 +426,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/oldstandardtt",
+    "licenceFile": "/fonts/old-standard-tt/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/old-standard-tt/400i.woff2"
+        "file": "/fonts/old-standard-tt/400i.woff2",
+        "bytes": 15036,
+        "sha256": "37de00fad3261e45a435d970110440bc4b7e65d125f72add993f63f9fc9f4083"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/old-standard-tt/400.woff2"
+        "file": "/fonts/old-standard-tt/400.woff2",
+        "bytes": 13932,
+        "sha256": "48f9f02f3deb51cb7e21f7941a7082af78784d3bef2b5e607a717e5a6b6a6d68"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/old-standard-tt/700.woff2"
+        "file": "/fonts/old-standard-tt/700.woff2",
+        "bytes": 13820,
+        "sha256": "b57915f2b753b4dc8d5b5be206b160d75bf9f911dbadc3f0c779b9ee8b78566d"
       }
     ]
   },
@@ -331,21 +461,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/charissil",
+    "licenceFile": "/fonts/charis-sil/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/charis-sil/400i.woff2"
+        "file": "/fonts/charis-sil/400i.woff2",
+        "bytes": 15512,
+        "sha256": "b786ebf8ad9578e649c79e1aaf40b271350d54798c7d6102c5c2f3815ae383c8"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/charis-sil/400.woff2"
+        "file": "/fonts/charis-sil/400.woff2",
+        "bytes": 14196,
+        "sha256": "3c8fa875bfeb3ca1adf52972961f184267c26316c88b7720e48060eb1e99bd54"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/charis-sil/700.woff2"
+        "file": "/fonts/charis-sil/700.woff2",
+        "bytes": 14488,
+        "sha256": "b74180e80da234f3d59b3032ed18533f3de0b43bc1aac6451cb48e62b3f1a296"
       }
     ]
   },
@@ -356,21 +496,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/bitter",
+    "licenceFile": "/fonts/bitter/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/bitter/400i.woff2"
+        "file": "/fonts/bitter/400i.woff2",
+        "bytes": 18760,
+        "sha256": "51f8f2eecb45722f64760ea741e949ab8984bcf5b06391d98db8b38cd7183765"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/bitter/400.woff2"
+        "file": "/fonts/bitter/400.woff2",
+        "bytes": 34156,
+        "sha256": "261cfc4d27941b2774efba0a2b03872ddc001dca4423aa3ce278e80301423c1b"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/bitter/700.woff2"
+        "file": "/fonts/bitter/400.woff2",
+        "bytes": 34156,
+        "sha256": "261cfc4d27941b2774efba0a2b03872ddc001dca4423aa3ce278e80301423c1b"
       }
     ]
   },
@@ -381,26 +531,38 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/librefranklin",
+    "licenceFile": "/fonts/libre-franklin/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/libre-franklin/400i.woff2"
+        "file": "/fonts/libre-franklin/400i.woff2",
+        "bytes": 17372,
+        "sha256": "a40a8a19cf9916f4d308979be30472247fe5a1598ea7aaf46a892020c16f272a"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/libre-franklin/400.woff2"
+        "file": "/fonts/libre-franklin/400.woff2",
+        "bytes": 29336,
+        "sha256": "d21d1545591ddfa2ce9c208879298e9086b1a8dba7c81d50b686c70a259e91e8"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/libre-franklin/700.woff2"
+        "file": "/fonts/libre-franklin/400.woff2",
+        "bytes": 29336,
+        "sha256": "d21d1545591ddfa2ce9c208879298e9086b1a8dba7c81d50b686c70a259e91e8"
       },
       {
         "weight": 800,
         "italic": false,
-        "file": "/fonts/libre-franklin/800.woff2"
+        "file": "/fonts/libre-franklin/400.woff2",
+        "bytes": 29336,
+        "sha256": "d21d1545591ddfa2ce9c208879298e9086b1a8dba7c81d50b686c70a259e91e8"
       }
     ]
   },
@@ -411,21 +573,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/publicsans",
+    "licenceFile": "/fonts/public-sans/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/public-sans/400i.woff2"
+        "file": "/fonts/public-sans/400i.woff2",
+        "bytes": 15684,
+        "sha256": "c99d04e392655742e958cff960b0afcb9e9d6cab430daedd20662320159e1dfe"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/public-sans/400.woff2"
+        "file": "/fonts/public-sans/400.woff2",
+        "bytes": 26636,
+        "sha256": "c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/public-sans/700.woff2"
+        "file": "/fonts/public-sans/400.woff2",
+        "bytes": 26636,
+        "sha256": "c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d"
       }
     ]
   },
@@ -436,21 +608,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible",
+    "licenceFile": "/fonts/atkinson-hyperlegible/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/atkinson-hyperlegible/400i.woff2"
+        "file": "/fonts/atkinson-hyperlegible/400i.woff2",
+        "bytes": 12068,
+        "sha256": "5ee711c886e479406e0ef239f5cc6db7cae99906af00e774950d96189113ed9d"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/atkinson-hyperlegible/400.woff2"
+        "file": "/fonts/atkinson-hyperlegible/400.woff2",
+        "bytes": 11208,
+        "sha256": "a60206dd4793eb886952e48dc3e1c1d59942c004b2ab1e0086e7ccd156a7852d"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/atkinson-hyperlegible/700.woff2"
+        "file": "/fonts/atkinson-hyperlegible/700.woff2",
+        "bytes": 11364,
+        "sha256": "1cc7c0c5fbf16d1be3cb6d95c89fc0afd0e11f264e239ac97c64a326c5d88fe4"
       }
     ]
   },
@@ -461,21 +643,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/sourcesans3",
+    "licenceFile": "/fonts/source-sans-3/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/source-sans-3/400i.woff2"
+        "file": "/fonts/source-sans-3/400i.woff2",
+        "bytes": 15812,
+        "sha256": "b9b0f6feec1c0386ed03cc9a118fcfea00ee05b4ccb7654400000fb5b3010d98"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/source-sans-3/400.woff2"
+        "file": "/fonts/source-sans-3/400.woff2",
+        "bytes": 28804,
+        "sha256": "587435ca9d90732b8c1ce4958222c6ad3ade2b875500188e1d318efbcb61f4c5"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/source-sans-3/700.woff2"
+        "file": "/fonts/source-sans-3/400.woff2",
+        "bytes": 28804,
+        "sha256": "587435ca9d90732b8c1ce4958222c6ad3ade2b875500188e1d318efbcb61f4c5"
       }
     ]
   },
@@ -486,21 +678,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/worksans",
+    "licenceFile": "/fonts/work-sans/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/work-sans/400i.woff2"
+        "file": "/fonts/work-sans/400i.woff2",
+        "bytes": 19120,
+        "sha256": "a7c15aef0adfa8db0b36b40baed690054da4b2e2f2e835298e4eea7802a89e52"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/work-sans/400.woff2"
+        "file": "/fonts/work-sans/400.woff2",
+        "bytes": 50524,
+        "sha256": "72cd8f67849cc714f3364eeeb378df9a49f4aff00e6a3640fad36c9c93a9b197"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/work-sans/700.woff2"
+        "file": "/fonts/work-sans/400.woff2",
+        "bytes": 50524,
+        "sha256": "72cd8f67849cc714f3364eeeb378df9a49f4aff00e6a3640fad36c9c93a9b197"
       }
     ]
   },
@@ -511,21 +713,31 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/karla",
+    "licenceFile": "/fonts/karla/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/karla/400i.woff2"
+        "file": "/fonts/karla/400i.woff2",
+        "bytes": 13520,
+        "sha256": "84a90a0d815bc4b7772253e9151491bfdc9c644286387faac6e6a16d65b89708"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/karla/400.woff2"
+        "file": "/fonts/karla/400.woff2",
+        "bytes": 24264,
+        "sha256": "690fabf2f17b4a9833e86103153cc497d3d6c4e8bf2d5fb8ade6a005f5fd731e"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/karla/700.woff2"
+        "file": "/fonts/karla/400.woff2",
+        "bytes": 24264,
+        "sha256": "690fabf2f17b4a9833e86103153cc497d3d6c4e8bf2d5fb8ade6a005f5fd731e"
       }
     ]
   },
@@ -536,26 +748,38 @@
       "body",
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/archivo",
+    "licenceFile": "/fonts/archivo/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/archivo/400i.woff2"
+        "file": "/fonts/archivo/400i.woff2",
+        "bytes": 15812,
+        "sha256": "8cb0b0b3477030958c55b226c2cf389504421a9b007eaaaf6351b4d7caa2a608"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/archivo/400.woff2"
+        "file": "/fonts/archivo/400.woff2",
+        "bytes": 34940,
+        "sha256": "7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/archivo/700.woff2"
+        "file": "/fonts/archivo/400.woff2",
+        "bytes": 34940,
+        "sha256": "7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4"
       },
       {
         "weight": 800,
         "italic": false,
-        "file": "/fonts/archivo/800.woff2"
+        "file": "/fonts/archivo/400.woff2",
+        "bytes": 34940,
+        "sha256": "7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4"
       }
     ]
   },
@@ -565,16 +789,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/zillaslab",
+    "licenceFile": "/fonts/zilla-slab/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 600,
         "italic": false,
-        "file": "/fonts/zilla-slab/600.woff2"
+        "file": "/fonts/zilla-slab/600.woff2",
+        "bytes": 17148,
+        "sha256": "afeeae1f7ce9f9a419c958fea3f99e86e268ab8b5d9ed50c0bcc9cfaf21f1c50"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/zilla-slab/700.woff2"
+        "file": "/fonts/zilla-slab/700.woff2",
+        "bytes": 16788,
+        "sha256": "6d5ec30c781ce44aef71e9ea386f861a6a74db5dc162fbbc126fb522519c38a3"
       }
     ]
   },
@@ -584,11 +816,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/gildadisplay",
+    "licenceFile": "/fonts/gilda-display/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/gilda-display/400.woff2"
+        "file": "/fonts/gilda-display/400.woff2",
+        "bytes": 13224,
+        "sha256": "f65c1ccd9034f577bd966befb45920532ef59507d21e6e652e551a16b3455ac2"
       }
     ]
   },
@@ -598,26 +836,38 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/bodonimoda",
+    "licenceFile": "/fonts/bodoni-moda/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/bodoni-moda/400i.woff2"
+        "file": "/fonts/bodoni-moda/400i.woff2",
+        "bytes": 16572,
+        "sha256": "068e05ed09c93380583f8a61fd0a640aab30cfb464fc3ba7c94b09eb124574fb"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/bodoni-moda/400.woff2"
+        "file": "/fonts/bodoni-moda/400.woff2",
+        "bytes": 25804,
+        "sha256": "c1de3473cec36815a9cfb203f3b6202971e26ac642017d08f097df2368cfe195"
       },
       {
         "weight": 600,
         "italic": false,
-        "file": "/fonts/bodoni-moda/600.woff2"
+        "file": "/fonts/bodoni-moda/400.woff2",
+        "bytes": 25804,
+        "sha256": "c1de3473cec36815a9cfb203f3b6202971e26ac642017d08f097df2368cfe195"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/bodoni-moda/700.woff2"
+        "file": "/fonts/bodoni-moda/400.woff2",
+        "bytes": 25804,
+        "sha256": "c1de3473cec36815a9cfb203f3b6202971e26ac642017d08f097df2368cfe195"
       }
     ]
   },
@@ -627,11 +877,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/abrilfatface",
+    "licenceFile": "/fonts/abril-fatface/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/abril-fatface/400.woff2"
+        "file": "/fonts/abril-fatface/400.woff2",
+        "bytes": 13128,
+        "sha256": "804040b2e060e7ed0a1fbddadf8b1abbdab085b1e66b4523714c7e26839e9ed4"
       }
     ]
   },
@@ -641,11 +897,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/alfaslabone",
+    "licenceFile": "/fonts/alfa-slab-one/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/alfa-slab-one/400.woff2"
+        "file": "/fonts/alfa-slab-one/400.woff2",
+        "bytes": 11580,
+        "sha256": "8835f53d4e16899bbe66799b5f9275ca07d897dcf9f4db4131449bde5eee6fbf"
       }
     ]
   },
@@ -655,11 +917,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/rozhaone",
+    "licenceFile": "/fonts/rozha-one/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/rozha-one/400.woff2"
+        "file": "/fonts/rozha-one/400.woff2",
+        "bytes": 10136,
+        "sha256": "34bee9547f0804454bf7ca3444aa59b99329b5bd0e297ac095f9c51f1f0d87b8"
       }
     ]
   },
@@ -669,16 +937,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/cinzel",
+    "licenceFile": "/fonts/cinzel/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/cinzel/400.woff2"
+        "file": "/fonts/cinzel/400.woff2",
+        "bytes": 25888,
+        "sha256": "ef95296c778719c3d658a8284d65078100450948851b9114485ada01d9d3d3f8"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/cinzel/700.woff2"
+        "file": "/fonts/cinzel/400.woff2",
+        "bytes": 25888,
+        "sha256": "ef95296c778719c3d658a8284d65078100450948851b9114485ada01d9d3d3f8"
       }
     ]
   },
@@ -688,16 +964,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/imfellenglish",
+    "licenceFile": "/fonts/im-fell-english/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/im-fell-english/400i.woff2"
+        "file": "/fonts/im-fell-english/400i.woff2",
+        "bytes": 57808,
+        "sha256": "8fc678575e83868f82ce5aa6e023f056ea68d480e16dd108b3e14bc375c8fdea"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/im-fell-english/400.woff2"
+        "file": "/fonts/im-fell-english/400.woff2",
+        "bytes": 59880,
+        "sha256": "248300df1647bec49155a5cada1d65f719ae633ef48564d1f19b135a8a5b7f5f"
       }
     ]
   },
@@ -707,16 +991,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/sortsmillgoudy",
+    "licenceFile": "/fonts/sorts-mill-goudy/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": true,
-        "file": "/fonts/sorts-mill-goudy/400i.woff2"
+        "file": "/fonts/sorts-mill-goudy/400i.woff2",
+        "bytes": 24664,
+        "sha256": "69cd7caaab814290dcd2cfc6e8c216da2daff5b7007b31bf47b97a116ba47499"
       },
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/sorts-mill-goudy/400.woff2"
+        "file": "/fonts/sorts-mill-goudy/400.woff2",
+        "bytes": 22816,
+        "sha256": "68061519970e17225cf4968a229500eea9203f0dd44757514aaae22f3627b95a"
       }
     ]
   },
@@ -726,11 +1018,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/unifrakturmaguntia",
+    "licenceFile": "/fonts/unifrakturmaguntia/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/unifrakturmaguntia/400.woff2"
+        "file": "/fonts/unifrakturmaguntia/400.woff2",
+        "bytes": 22372,
+        "sha256": "d98f10104192ccb3faa10f9b56d21ccc1ac88a7769e78a847926243fb018e216"
       }
     ]
   },
@@ -740,11 +1038,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/uncialantiqua",
+    "licenceFile": "/fonts/uncial-antiqua/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/uncial-antiqua/400.woff2"
+        "file": "/fonts/uncial-antiqua/400.woff2",
+        "bytes": 19552,
+        "sha256": "18fd59d8e4108336b721b549fefd6a6105e09392e6924e863a2c82cc5215488f"
       }
     ]
   },
@@ -754,16 +1058,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/oswald",
+    "licenceFile": "/fonts/oswald/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 500,
         "italic": false,
-        "file": "/fonts/oswald/500.woff2"
+        "file": "/fonts/oswald/500.woff2",
+        "bytes": 21412,
+        "sha256": "9dde3797547520f762f4ba3a822d417a0872b962bc78753a7ee9f955382b6b85"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/oswald/700.woff2"
+        "file": "/fonts/oswald/500.woff2",
+        "bytes": 21412,
+        "sha256": "9dde3797547520f762f4ba3a822d417a0872b962bc78753a7ee9f955382b6b85"
       }
     ]
   },
@@ -773,11 +1085,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/rye",
+    "licenceFile": "/fonts/rye/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/rye/400.woff2"
+        "file": "/fonts/rye/400.woff2",
+        "bytes": 22880,
+        "sha256": "213b4683d65efe68c64d461fb8874d349c725282d840503b14f93642d826ef92"
       }
     ]
   },
@@ -787,11 +1105,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/poiretone",
+    "licenceFile": "/fonts/poiret-one/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/poiret-one/400.woff2"
+        "file": "/fonts/poiret-one/400.woff2",
+        "bytes": 7820,
+        "sha256": "ccb57541581cc10695a57eac39429769cc1110ab31e62e70fa3c6056b8ac6756"
       }
     ]
   },
@@ -801,11 +1125,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/limelight",
+    "licenceFile": "/fonts/limelight/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/limelight/400.woff2"
+        "file": "/fonts/limelight/400.woff2",
+        "bytes": 13340,
+        "sha256": "90a42567c2bb01f2b5da344c36bc2fa16279d983dbc271ba8d39e80ec4477c0f"
       }
     ]
   },
@@ -815,16 +1145,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/josefinsans",
+    "licenceFile": "/fonts/josefin-sans/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 600,
         "italic": false,
-        "file": "/fonts/josefin-sans/600.woff2"
+        "file": "/fonts/josefin-sans/600.woff2",
+        "bytes": 28676,
+        "sha256": "444f5c461acc0dd1f5c4636c7e27c976a08ca62818717855bbe709b3ae04d086"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/josefin-sans/700.woff2"
+        "file": "/fonts/josefin-sans/600.woff2",
+        "bytes": 28676,
+        "sha256": "444f5c461acc0dd1f5c4636c7e27c976a08ca62818717855bbe709b3ae04d086"
       }
     ]
   },
@@ -834,16 +1172,24 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/eczar",
+    "licenceFile": "/fonts/eczar/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 600,
         "italic": false,
-        "file": "/fonts/eczar/600.woff2"
+        "file": "/fonts/eczar/600.woff2",
+        "bytes": 26324,
+        "sha256": "043c8b0b2d35baf4ed66940625bcb1164aae6b0e9179b2a8fd3370bb9b37cacb"
       },
       {
         "weight": 700,
         "italic": false,
-        "file": "/fonts/eczar/700.woff2"
+        "file": "/fonts/eczar/600.woff2",
+        "bytes": 26324,
+        "sha256": "043c8b0b2d35baf4ed66940625bcb1164aae6b0e9179b2a8fd3370bb9b37cacb"
       }
     ]
   },
@@ -853,11 +1199,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/yesevaone",
+    "licenceFile": "/fonts/yeseva-one/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/yeseva-one/400.woff2"
+        "file": "/fonts/yeseva-one/400.woff2",
+        "bytes": 10940,
+        "sha256": "0d4e9b9006711830cd022937fff816720833de4f5be1307480d881b2a2f9ab76"
       }
     ]
   },
@@ -867,11 +1219,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/marcellus",
+    "licenceFile": "/fonts/marcellus/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/marcellus/400.woff2"
+        "file": "/fonts/marcellus/400.woff2",
+        "bytes": 14272,
+        "sha256": "be9d4883e7f45ed729a83c255d68ea7329fa84fefe84ce44cf1668792a628c3a"
       }
     ]
   },
@@ -881,11 +1239,17 @@
     "roles": [
       "heading"
     ],
+    "licence": "OFL-1.1",
+    "licenceSource": "https://github.com/google/fonts/tree/main/ofl/dellarespira",
+    "licenceFile": "/fonts/della-respira/OFL.txt",
+    "retired": false,
     "faces": [
       {
         "weight": 400,
         "italic": false,
-        "file": "/fonts/della-respira/400.woff2"
+        "file": "/fonts/della-respira/400.woff2",
+        "bytes": 16292,
+        "sha256": "c3b4d43c6f0096a5b42f94545b638abb9c9936fdce554d2b5356dd2a6a324a13"
       }
     ]
   }

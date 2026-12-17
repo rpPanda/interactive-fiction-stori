@@ -8,6 +8,7 @@ import { embeddingModel, modelsFor, roleChoice } from "@/src/llm/providers";
 import { hasPrice } from "@/src/llm/prices";
 import { redactSecrets } from "@/src/llm/redact";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
+import { strictSchema } from "@/src/llm/strict-schema";
 import { EMBED_MAX_USD, embedTexts } from "@/src/story/memory/embed";
 import { streamProse } from "@/src/story/telling/stream";
 import { createTestDb } from "./test-db";
@@ -132,6 +133,9 @@ describe("the fallback provider", () => {
     expect(story.ok).toBe(true);
     expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com", "api.anthropic.com"]);
     expect(await lastRow()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", fallback_used: true, attempt: 3, key_owner: null });
+    // The fallback is sent the same strict schema as OpenAI: the wire that src/llm/strict-schema.ts makes for the prompt.
+    const sent = { type: "json_schema", json_schema: expect.objectContaining({ strict: true, schema: strictSchema(prompt.schema).wire }) };
+    expect(seen.map((r) => r.body.response_format)).toEqual([sent, sent, sent]);
 
     seen.length = 0;
     const other = await callStructured({ db, stage: "t", tier: "small", choice: roleChoice("small", "low"), maxOutputTokens: 300 }, prompt, { n: 9 });

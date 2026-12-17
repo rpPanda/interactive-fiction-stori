@@ -88,6 +88,29 @@ function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
 
 const prompts = allPrompts();
 
+// The subset Anthropic's structured outputs take, by its documented limitations (platform.claude.com/docs/en/build-with-claude/structured-outputs,
+// "JSON Schema limitations"). The Anthropic fallback is sent the same wire as OpenAI, so every prompt's wire is checked against it.
+const ANTHROPIC_UNSUPPORTED = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "maxItems", "uniqueItems", "oneOf", "not"];
+const ANTHROPIC_FORMATS = ["date-time", "time", "date", "duration", "email", "hostname", "uri", "ipv4", "ipv6", "uuid"];
+const ANNOTATIONS = ["$schema", "$comment", "title", "description", "default"];
+
+function anthropicProblems(node: unknown, at = "schema"): string[] {
+  if (typeof node !== "object" || node === null || Array.isArray(node)) return [`${at}: not a schema`];
+  const s = node as Record<string, unknown>;
+  const problems = ANTHROPIC_UNSUPPORTED.filter((k) => k in s).map((k) => `${at}: ${k} is not supported`);
+  if (typeof s.minItems === "number" && s.minItems > 1) problems.push(`${at}: minItems ${s.minItems} is not supported (0 or 1 only)`);
+  if (typeof s.format === "string" && !ANTHROPIC_FORMATS.includes(s.format)) problems.push(`${at}: format ${s.format} is not supported`);
+  if (typeof s.pattern === "string" && /\\[bB1-9]|\(\?[=!<]/.test(s.pattern)) problems.push(`${at}: pattern ${s.pattern} uses a feature not supported`);
+  if (Array.isArray(s.anyOf) && Object.keys(s).some((k) => k !== "anyOf" && !ANNOTATIONS.includes(k))) problems.push(`${at}: anyOf beside other keywords`);
+  const values = [...(Array.isArray(s.enum) ? s.enum : []), ...("const" in s ? [s.const] : [])];
+  if (values.some((v) => typeof v === "object" && v !== null)) problems.push(`${at}: enum or const of a complex value`);
+  if (s.type === "object" && s.additionalProperties !== false) problems.push(`${at}: an object must set additionalProperties to false`);
+  for (const [name, child] of Object.entries((s.properties ?? {}) as Record<string, unknown>)) problems.push(...anthropicProblems(child, `${at}.${name}`));
+  if ("items" in s) problems.push(...anthropicProblems(s.items, `${at}[]`));
+  if (Array.isArray(s.anyOf)) s.anyOf.forEach((branch, i) => problems.push(...anthropicProblems(branch, `${at}.anyOf[${i}]`)));
+  return problems;
+}
+
 describe("a numeric bound is not sent, yet the answer is still checked against it", () => {
   it("leaves minimum and maximum out of the wire schema, and refuses an answer outside them", async () => {
     const { wire, schema } = strictSchema(z.object({ n: z.number().int().min(1).max(6) }));
@@ -112,6 +135,14 @@ describe("the schema every prompt sends", () => {
       for (const problem of strictProblems(wire)) bad.push(`${name}: ${problem}`);
     }
     expect(bad).toEqual([]);
+  });
+
+  it("is in the subset Anthropic's structured outputs take for each story check its fallback can send, and refuses the integer bounds it refused on 10 December", () => {
+    const checks = [...prompts].filter(([name]) => /^(leaks|leaksTold)\.|^invariants\.fixedFactsPrompt /.test(name));
+    expect(checks.length).toBeGreaterThan(4);
+    const bad = checks.flatMap(([name, p]) => anthropicProblems(strictSchema(p.schema).wire).map((problem) => `${name}: ${problem}`));
+    expect(bad).toEqual([]);
+    expect(anthropicProblems(z.toJSONSchema(z.object({ n: z.number().int() }), { target: "draft-7", io: "input", reused: "inline" }))).toContain("schema.n: minimum is not supported");
   });
 
   it("is built for every prompt in the repository: a file that defines one is listed here", () => {

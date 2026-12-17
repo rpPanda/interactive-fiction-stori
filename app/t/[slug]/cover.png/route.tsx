@@ -1,29 +1,35 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { GENRES, type Genre } from "@/lib/catalogue";
+import { COVER_FALLBACK_PNG } from "@/src/story/cover-fallback";
 import { storyDb } from "@/src/story/service";
 import { drawable, pictureOf, sharedSample } from "@/src/story/share";
 import type { Title } from "@/src/story/titles";
 
 // A title's cover for a shared link: 1200 × 630, the book at its own ratio (1 : 1.55) with its title and world printed beside it.
-// Only a title a visitor with no account may sample has one (sharedSample). Every other address, and a picture that cannot be
-// drawn at all, gets the same 404. Nothing is cached: a sample can be taken off the shelf at any time.
+// Only a title a visitor with no account may sample has one (sharedSample). Every other address gets the same 404. A sample whose
+// drawing fails gets the static cover instead, and the failure is logged once. Nothing is cached: a sample can be taken off the
+// shelf at any time.
 const NO_STORE = { "cache-control": "no-store" };
 
 const missing = () => new Response("Not found", { status: 404, headers: { ...NO_STORE, "content-type": "text/plain; charset=utf-8" } });
+const png = (bytes: BodyInit) => new Response(bytes, { headers: { ...NO_STORE, "content-type": "image/png" } });
 
 export async function GET(_request: Request, { params }: RouteContext<"/t/[slug]/cover.png">) {
   await connection();
   const db = storyDb();
-  const title = await sharedSample(db, (await params).slug);
+  const slug = (await params).slug;
+  const title = await sharedSample(db, slug);
   if (!title) return missing();
-  const png = await draw(title, await pictureOf(db, title));
-  return png ? new Response(png, { headers: { ...NO_STORE, "content-type": "image/png" } }) : missing();
+  const drawn = await draw(title, await pictureOf(db, title));
+  if (drawn) return png(drawn);
+  console.error(`cover of ${slug}: drawing failed, sent the static cover`);
+  return png(COVER_FALLBACK_PNG);
 }
 
 export const HEAD = GET;
 
-/** The cover as PNG bytes. A picture that will not draw is replaced by the type-only cover. */
+/** The cover as PNG bytes. A picture that will not draw is replaced by the type-only cover; null when that will not draw either. */
 async function draw(title: Title, picture: Uint8Array | null): Promise<ArrayBuffer | null> {
   try {
     return await new ImageResponse(<Sheet title={title} picture={picture} />, { width: 1200, height: 630 }).arrayBuffer();

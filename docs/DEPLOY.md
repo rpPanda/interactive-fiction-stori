@@ -30,7 +30,7 @@ Run from a checkout whose gates pass (`npm run typecheck`, `npm run lint`, `npm 
 2. `npm run deploy` builds with OpenNext and uploads the Worker and its static assets. It does not touch the database, R2 or secrets.
 3. Check the site, then `npx wrangler tail` for the consumer's log.
 
-`npm run cf:preview` builds and runs the Worker locally on port 3461 (Hyperdrive points at the local Postgres on 54391).
+`npm run cf:preview` builds and runs the Worker locally on port 3461 as `localhost` (Hyperdrive points at the local Postgres on 54391). A local run needs a `.dev.vars` beside `wrangler.jsonc` with a random `BETTER_AUTH_SECRET` of at least 32 characters (`openssl rand -hex 32`), never a production value; without it every page that reads the session fails to render.
 
 The latest migration is `0041_reading_milestone.sql`: additive (one new table and one index), so the Worker still serving can ignore it. Run the migrate step (step 1) before the deploy (step 2). Migrations 0004 and 0031 are not in the repository (0031 was never used). Migration 0039 closes no existing public world, and its rollout list (`db/rollout/0039-close-unconfirmed-worlds.sql`) is read-only; the migrator does not run it. On 2026-12-16 the cloud database was at 0040 and step 1 applied 0041 for the Phase 0 deploy; step 1 always reports what it applied. Apply 0040 before deploying code that reads its indexing reservation table.
 

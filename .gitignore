@@ -57,4 +57,7 @@ next-env.d.ts
 /.open-next/
 /.wrangler/
 
+# Local Worker secrets for npm run cf:preview (docs/DEPLOY.md); never committed
+.dev.vars*
+
 /.vitest/

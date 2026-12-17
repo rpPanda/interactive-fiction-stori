@@ -49,7 +49,11 @@ export const DRAFT_WORLD_DAILY_RUNS = 4;
 
 const DRAFT_RUN_LOCK = "edition-of-one:look-draft-daily-runs";
 const MODEL_CANNOT_DRAFT = "This model cannot draft within the $0.60 limit. Choose another model for planning in Settings.";
+const MODEL_PRICE_MISSING = "The planning model has no listed price, so drafting cannot be offered. Choose a priced model in Settings.";
 const SITE_LIMIT_REACHED = "Drafting is paused because the site's daily or monthly writing limit has been reached.";
+const NO_MODEL_PROVIDER = "No model provider configured: set OPENAI_API_KEY or LLM_PRIMARY_API_KEY";
+
+class MissingWorldProfile extends Error {}
 
 export type StoppedBy = "deadline" | "budget";
 
@@ -169,7 +173,7 @@ async function inputFor(
   const vibe = given ? VibeBrief.parse(given) : null;
   const world = await worldBrief(db, source.id, source.name);
   if (!world.profile.length && !world.voice.length) {
-    throw new Error(`${source.name} has no profile or voice yet; draft them under /worlds first.`);
+    throw new MissingWorldProfile(`${source.name} has no profile or voice yet; draft them under /worlds first.`);
   }
   return { ...world, steer, brief: vibe };
 }
@@ -192,9 +196,25 @@ export async function draftOffer(
     const reservation = draftCallReservation(selected.model, input);
     if (reservation !== null && reservation > DRAFT_BUDGET_USD) return { available: false, message: MODEL_CANNOT_DRAFT };
     const expectedCost = expectedDraftCost(selected.model);
-    if (reservation === null || expectedCost === null) return { available: false, message: "Drafting is not available for the model set for planning in Settings." };
+    if (reservation === null || expectedCost === null) return { available: false, message: MODEL_PRICE_MISSING };
     return { available: true, model: `${selected.provider}/${selected.model}`, expectedCost };
-  } catch {
+  } catch (error) {
+    if (error instanceof MissingWorldProfile) return { available: false, message: error.message };
+    if (error instanceof Error && error.message === NO_MODEL_PROVIDER) {
+      return {
+        available: false,
+        message: payer.readerPaid
+          ? "Your model key could not be used for drafting. Check your key and planning model in Settings."
+          : "The site's model key is not configured for drafting. Ask an administrator to configure it.",
+      };
+    }
+    if (error instanceof Error && error.message.includes(" is not offered on ")) {
+      return {
+        available: false,
+        message: "The planning model in your key's Settings is not supported for drafting. Choose another model in Settings.",
+      };
+    }
+    console.error("[looks/draft] Could not prepare the drafting offer.", error);
     return { available: false, message: "Drafting is not available here." };
   }
 }
@@ -305,20 +325,38 @@ export interface DraftOptions {
   deadlineMs?: number;
   /** Set only for an author-started draft; the row is then claimed atomically against the daily author and world limits. */
   admission?: DraftAdmission;
+  /** Runs after the paid reservation and counted run claim succeed, but before any model call. */
+  onAdmitted?: () => Promise<void>;
   log?: (message: string) => void;
 }
 
 export async function draftLooks(db: Db, options: DraftOptions): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const source = await builderWorldFor(db, options.world, options.builderWorldId);
   if (!source) throw new Error(`No live built world with a profile is made from the source book of ${WORLDS[options.world].name}${options.builderWorldId ? ` with id ${options.builderWorldId}` : ""}.`);
-  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, brief: options.brief, deadlineMs: options.deadlineMs, admission: options.admission, log: options.log });
+  return draftLooksFrom(db, source, {
+    label: options.world,
+    steer: options.steer,
+    brief: options.brief,
+    deadlineMs: options.deadlineMs,
+    admission: options.admission,
+    onAdmitted: options.onAdmitted,
+    log: options.log,
+  });
 }
 
 /** Drafts for any builder world, such as one built from an author's book. The drafts belong to the caller to keep. */
 export async function draftWorldLooks(
   db: Db,
   worldId: string,
-  options: { steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; admission?: DraftAdmission; log?: (message: string) => void } = {},
+  options: {
+    steer?: string | null;
+    brief?: VibeBrief | null;
+    reuseRunIds?: string[];
+    deadlineMs?: number;
+    admission?: DraftAdmission;
+    onAdmitted?: () => Promise<void>;
+    log?: (message: string) => void;
+  } = {},
 ) {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
   if (!world) throw new Error(`No world ${worldId}.`);
@@ -369,7 +407,16 @@ export async function draftKits(
 async function draftLooksFrom(
   db: Db,
   source: { id: string; name: string },
-  options: { label: string; steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; admission?: DraftAdmission; log?: (message: string) => void },
+  options: {
+    label: string;
+    steer?: string | null;
+    brief?: VibeBrief | null;
+    reuseRunIds?: string[];
+    deadlineMs?: number;
+    admission?: DraftAdmission;
+    onAdmitted?: () => Promise<void>;
+    log?: (message: string) => void;
+  },
 ): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const log = options.log ?? (() => {});
   const input = await inputFor(db, source, options);
@@ -396,6 +443,7 @@ async function draftLooksFrom(
       { world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] },
       options.admission,
     );
+    if (options.admission) await options.onAdmitted?.();
     log(`run ${runId}: drafting for ${source.name} (${source.id}), within ${limits.deadlineMs / 1000}s and $${limits.budgetUsd.toFixed(2)}`);
 
     const started = performance.now();

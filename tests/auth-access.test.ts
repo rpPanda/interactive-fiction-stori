@@ -50,10 +50,12 @@ vi.mock("@/src/looks/draft", () => ({
     mocked.drafted++;
     return { drafts: { candidates: [], dropped: [] } };
   },
-  draftWorldLooks: async () => {
+  draftWorldLooks: async (_db: unknown, _worldId: string, options?: { onAdmitted?: () => Promise<void> }) => {
+    await options?.onAdmitted?.();
     mocked.drafted++;
     return { drafts: { candidates: [], dropped: [] } };
   },
+  draftOffer: async () => ({ available: true, model: "openai/gpt-6-luna", expectedCost: "about half a cent" }),
   DRAFT_INTERACTIVE_MS: 120_000,
 }));
 vi.mock("@/src/looks/store", async (original) => ({ ...(await original<typeof import("@/src/looks/store")>()), writeLookDrafts: async () => {} }));

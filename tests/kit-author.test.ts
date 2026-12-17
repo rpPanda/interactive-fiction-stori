@@ -606,15 +606,17 @@ describe("drafting's deadline and budget", () => {
     const { DRAFT_INTERACTIVE_MS, DraftStopped } = await import("@/src/looks/draft");
     expect(DRAFT_INTERACTIVE_MS).toBe(120_000);
     as(user(ids.ADM, { isSuperadmin: true, canBuildOnSiteKeys: true }));
-    const ask = () => {
+    const ask = (text = "rain on gaslit cobbles") => {
       const f = new FormData();
       f.set("worldId", worlds.A);
-      f.set("text", "");
+      f.set("text", text);
       return draftKitsAction(null, f);
     };
     mocked.drafts = three();
     expect(await ask()).toMatchObject({ ok: true });
     expect((await lastRun(worlds.A)).params).toMatchObject({ limits: { deadlineMs: DRAFT_INTERACTIVE_MS } });
+    const { briefOf } = await import("@/src/looks/draft");
+    expect(await briefOf(db, worlds.A)).toMatchObject({ text: "rain on gaslit cobbles" });
     // Stopped by the budget, it says so and that nothing was kept.
     mocked.overspend = "looks.draft";
     expect(await ask()).toMatchObject({ ok: false, error: expect.stringMatching(/spending limit of \$0\.60 and was stopped; nothing was kept/) });
@@ -646,12 +648,78 @@ describe("draft admission", () => {
       expect(await db.selectFrom("builder_run").where("world_id", "=", worlds.admissionA).where("stage", "=", "look.draft").execute()).toEqual([]);
 
       process.env.LLM_PRIMARY_MODEL_STRONG = "offline-unpriced-model";
-      expect((await draftOffer(db, worlds.admissionA, payer)).available).toBe(false);
+      expect(await draftOffer(db, worlds.admissionA, payer)).toEqual({
+        available: false,
+        message: "The planning model has no listed price, so drafting cannot be offered. Choose a priced model in Settings.",
+      });
       expect(DRAFT_BUDGET_USD).toBe(0.6);
+
+      const openaiKey = process.env.OPENAI_API_KEY;
+      const primaryKey = process.env.LLM_PRIMARY_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+      delete process.env.LLM_PRIMARY_API_KEY;
+      try {
+        expect(await draftOffer(db, worlds.admissionA, payer)).toEqual({
+          available: false,
+          message: "The site's model key is not configured for drafting. Ask an administrator to configure it.",
+        });
+      } finally {
+        if (openaiKey === undefined) delete process.env.OPENAI_API_KEY;
+        else process.env.OPENAI_API_KEY = openaiKey;
+        if (primaryKey === undefined) delete process.env.LLM_PRIMARY_API_KEY;
+        else process.env.LLM_PRIMARY_API_KEY = primaryKey;
+      }
     } finally {
       if (original === undefined) delete process.env.LLM_PRIMARY_MODEL_STRONG;
       else process.env.LLM_PRIMARY_MODEL_STRONG = original;
     }
+  });
+
+  it("explains that drafting needs a world profile or voice", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "An Empty World", owner_id: ids.A }).execute();
+    const { draftOffer } = await import("@/src/looks/draft");
+    const { payerFor } = await import("@/src/keys/run");
+    try {
+      expect(await draftOffer(db, worldId, await payerFor(db, null))).toEqual({
+        available: false,
+        message: "An Empty World has no profile or voice yet; draft them under /worlds first.",
+      });
+    } finally {
+      await db.deleteFrom("world").where("id", "=", worldId).execute();
+    }
+  });
+
+  it("logs an unexpected offer error and keeps the author's message general", async () => {
+    const { draftOffer } = await import("@/src/looks/draft");
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const payer = { readerPaid: false, run: async () => { throw new Error("unexpected fixture failure"); } } as never;
+      expect(await draftOffer(db, worlds.admissionA, payer, { brief: null })).toEqual({
+        available: false,
+        message: "Drafting is not available here.",
+      });
+      expect(report).toHaveBeenCalledWith("[looks/draft] Could not prepare the drafting offer.", expect.objectContaining({ message: "unexpected fixture failure" }));
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("does not save a submitted brief when the site's reservation refuses the draft", async () => {
+    const { draftKitsAction } = await import("@/app/looks/[world]/actions");
+    const { briefOf } = await import("@/src/looks/draft");
+    as(user(ids.ADM, { isSuperadmin: true, canBuildOnSiteKeys: true }));
+    const f = new FormData();
+    f.set("worldId", worlds.admissionB);
+    f.set("text", "blue evening under rain");
+    expect(await briefOf(db, worlds.admissionB)).toBeNull();
+
+    const result = await withSpendEnv("0", undefined, () => draftKitsAction(null, f));
+
+    expect(result).toMatchObject({ ok: false, error: "Drafting is paused because the site's daily or monthly writing limit has been reached." });
+    expect(await briefOf(db, worlds.admissionB)).toBeNull();
+    expect(await db.selectFrom("builder_run").where("world_id", "=", worlds.admissionB).where("stage", "=", "look.draft").execute()).toEqual([]);
+    expect(mocked.seen).toEqual([]);
   });
 
   it("counts eight runs across an author's worlds and refuses a ninth with the UTC reset time", async () => {

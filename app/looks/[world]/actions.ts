@@ -110,14 +110,18 @@ export async function draftKitsAction(_prev: DraftState, form: FormData): Promis
     const givenBrief = empty ? null : brief;
     const offer = await draftOffer(db, worldId, payer, { brief: givenBrief });
     if (!offer.available) return { ok: false, error: offer.message ?? "Drafting is not available here." };
-    // The brief is kept in the world's log first, so what the kits were drafted from is on record and can be undone.
-    const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: givenBrief }], "builder:form");
-    if (kept.rejected.length && kept.rejected[0].reason !== "nothing changed") return { ok: false, error: inWords(kept.rejected[0].reason, {}) };
     const { drafts } = await payer.run(() =>
       draftWorldLooks(db, worldId, {
         brief: givenBrief,
         deadlineMs: DRAFT_INTERACTIVE_MS,
         admission: { isSuperadmin: allowed.reader?.isSuperadmin ?? false, sitePaid: !payer.readerPaid, readerId: payer.readerId },
+        // Keep the successful operation order: persist the source brief once the run is admitted, before its first model call.
+        onAdmitted: async () => {
+          const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: givenBrief }], "builder:form");
+          if (kept.rejected.length && kept.rejected[0].reason !== "nothing changed") {
+            throw new Error(inWords(kept.rejected[0].reason, {}));
+          }
+        },
       }),
     );
     refresh();

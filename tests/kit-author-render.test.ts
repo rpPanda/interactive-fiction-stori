@@ -34,6 +34,7 @@ const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/
   brief: null,
   drafts: [] as DraftKit[],
   draftingOffer: { available: true, model: "openai/gpt-6-luna", expectedCost: "about half a cent" },
+  draftLimits: { budgetUsd: 0.6, authorDailyRuns: 8, worldDailyRuns: 4 },
   keyBudget: null,
   canEdit: true,
   plate: { rating: "teens" as const, era: { period: null, setting: null }, subjects: [{ name: "The rooms", details: ["A sitting room."] }], sample: true },
@@ -76,9 +77,10 @@ describe("the preview's page, rendered", () => {
 describe("the kit editor, rendered", () => {
   it("shows the expected price and limits before offering a draft, including the reader's monthly key budget", async () => {
     const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
-    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { keyBudget: { capUsd: 12, remainingUsd: 3.25 } }))));
-    out.has("Expected cost: about half a cent for openai/gpt-6-luna; never more than $0.60 per run.");
-    out.has("Up to 8 runs per author and 4 per world each UTC day.");
+    const { DRAFT_AUTHOR_DAILY_RUNS, DRAFT_BUDGET_USD, DRAFT_WORLD_DAILY_RUNS } = await import("@/src/looks/draft");
+    const draftLimits = { budgetUsd: DRAFT_BUDGET_USD, authorDailyRuns: DRAFT_AUTHOR_DAILY_RUNS, worldDailyRuns: DRAFT_WORLD_DAILY_RUNS };
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { draftLimits, keyBudget: { capUsd: 12, remainingUsd: 3.25 } }))));
+    out.has(`Expected cost: about half a cent for openai/gpt-6-luna; never more than $${DRAFT_BUDGET_USD.toFixed(2)} per run. Up to ${DRAFT_AUTHOR_DAILY_RUNS} runs per author and ${DRAFT_WORLD_DAILY_RUNS} per world each UTC day.`);
     out.has("Your key’s monthly limit is $12.00; $3.25 remains.");
   });
 

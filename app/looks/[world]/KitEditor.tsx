@@ -71,6 +71,7 @@ type Props = {
   brief: VibeBrief | null;
   drafts: DraftKit[];
   draftingOffer: DraftOffer;
+  draftLimits: { budgetUsd: number; authorDailyRuns: number; worldDailyRuns: number };
   keyBudget: { capUsd: number; remainingUsd: number } | null;
   /** Editing is on and this reader may edit the world. */
   canEdit: boolean;
@@ -78,7 +79,7 @@ type Props = {
   previewNote: string;
 };
 
-export function KitEditor({ worldId, routeId, worldName, saved, source: savedSource, brief, drafts, draftingOffer, keyBudget, canEdit, plate, previewNote }: Props) {
+export function KitEditor({ worldId, routeId, worldName, saved, source: savedSource, brief, drafts, draftingOffer, draftLimits, keyBudget, canEdit, plate, previewNote }: Props) {
   const [kit, setKit] = useState<Kit>(saved);
   const [source, setSource] = useState(savedSource ?? "by hand");
   // The saved kit changed (a save, or an undo): the editor starts again from it. A change in the draft is not a change in the saved kit.
@@ -301,7 +302,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
             {draftingOffer.available ? (
               <>
                 <p className={styles.note}>
-                  Expected cost: {draftingOffer.expectedCost} for {draftingOffer.model}; never more than $0.60 per run. Up to 8 runs per author and 4 per world each UTC day.
+                  {`Expected cost: ${draftingOffer.expectedCost} for ${draftingOffer.model}; never more than $${draftLimits.budgetUsd.toFixed(2)} per run. Up to ${draftLimits.authorDailyRuns} runs per author and ${draftLimits.worldDailyRuns} per world each UTC day.`}
                   {keyBudget ? ` Your key’s monthly limit is $${keyBudget.capUsd.toFixed(2)}; $${keyBudget.remainingUsd.toFixed(2)} remains.` : ""}
                 </p>
                 <form action={draft} className={styles.draftForm}>

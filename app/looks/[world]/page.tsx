@@ -12,7 +12,7 @@ import { payerFor } from "@/src/keys/run";
 import { readerKeySettings } from "@/src/keys/store";
 import { readerMonthSpend } from "@/src/llm/spend";
 import { editorData } from "@/src/looks/author";
-import { draftOffer, type DraftOffer } from "@/src/looks/draft";
+import { DRAFT_AUTHOR_DAILY_RUNS, DRAFT_BUDGET_USD, DRAFT_WORLD_DAILY_RUNS, draftOffer, type DraftOffer } from "@/src/looks/draft";
 import { plateContextForWorld } from "@/src/looks/preview";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
@@ -102,6 +102,11 @@ async function Editor({ id }: { id: string }) {
         brief={data.brief}
         drafts={data.drafts}
         draftingOffer={draftingOffer}
+        draftLimits={{
+          budgetUsd: DRAFT_BUDGET_USD,
+          authorDailyRuns: DRAFT_AUTHOR_DAILY_RUNS,
+          worldDailyRuns: DRAFT_WORLD_DAILY_RUNS,
+        }}
         keyBudget={keyBudget}
         canEdit={editingEnabled()}
         plate={{ rating: context.rating, era: context.era, subjects: context.subjects ?? sample, sample: !context.subjects }}

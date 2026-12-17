@@ -26,9 +26,10 @@ interface Row {
   stage?: string;
   site?: string | null;
   owner?: string | null;
+  reader?: string | null;
 }
 
-async function call({ at, usd, stage = "story-chapter", site = null, owner = null }: Row) {
+async function call({ at, usd, stage = "story-chapter", site = null, owner = null, reader = null }: Row) {
   await db
     .insertInto("model_call")
     .values({
@@ -48,6 +49,7 @@ async function call({ at, usd, stage = "story-chapter", site = null, owner = nul
       created_at: new Date(at),
       site,
       key_owner: owner,
+      reader_id: reader,
     })
     .execute();
 }
@@ -125,6 +127,13 @@ describe("the day", () => {
     await call({ at: hoursAgo(1), usd: 0.5, stage: "agent-showrunner" });
     await call({ at: hoursAgo(1), usd: 0.25, stage: "agent-research" });
     expect(await siteSpend(db, "day")).toBeCloseTo(0.75, 6);
+  });
+
+  it("counts site-paid kit drafts, but leaves the author's site-key share unchanged", async () => {
+    await call({ at: hoursAgo(1), usd: 0.2, stage: "look.draft", reader: "r1" });
+    await call({ at: hoursAgo(1), usd: 0.8, stage: "look.draft", owner: "r1", reader: "r1" });
+    expect(await siteSpend(db, "day")).toBe(0.2);
+    expect(await readerSiteSpend24h(db, "r1")).toBe(0);
   });
 });
 

@@ -21,7 +21,7 @@ import { listPacks } from "@/src/packs";
 import { raisedOutputCap } from "@/src/llm/raise";
 import { requestCeilingUsd } from "@/src/llm/prices";
 import { siteFallbackModelFor, siteModelFor } from "@/src/llm/providers";
-import { limitFromEnv, readerSiteSpend24h, reservedSpend, reserveSiteSpend, siteSpend, siteUserDailyUsd, UNKNOWN_CALL_USD } from "@/src/llm/spend";
+import { readerSiteSpend24h, reservedSpend, reserveSiteSpend, siteSpend, siteStorySpendLimits, siteUserDailyUsd, UNKNOWN_CALL_USD } from "@/src/llm/spend";
 import { drawFrontispiece } from "@/src/art/frontispiece";
 import { drawHeadpieces } from "@/src/art/headpiece";
 import { drawPlatesForTitle } from "@/src/plates/draw";
@@ -63,12 +63,9 @@ const running = () => (globalForDb.storyWork ??= new Set());
 
 /** Free titles kept ready for each slot of a world's shelf: each genre it offers, in each shelf length (genres.ts). */
 export const POOL_TARGET = 1;
-const monthlyUsd = limitFromEnv("STORY_MONTHLY_USD");
 export const LIMITS = {
-  /** Site-key model spend on stories in the last 24 hours, in US dollars: STORY_DAILY_USD, else 5 unless a monthly limit is set (null: no daily limit). */
-  dailyUsd: limitFromEnv("STORY_DAILY_USD") ?? (monthlyUsd === null ? 5 : null),
-  /** Site-key model spend in the current UTC calendar month, from STORY_MONTHLY_USD (null: no monthly limit). */
-  monthlyUsd,
+  /** Site-key model spend in the last 24 hours and current UTC month, shared with site-paid kit drafting. */
+  ...siteStorySpendLimits(),
   /** Stories begun in the last hour, across all readers. */
   beginsPerHour: Number(process.env.STORY_BEGINS_PER_HOUR ?? 12),
   /** Stories being written at once in this process. */

@@ -133,16 +133,18 @@ async function Shared({ params }: Pick<Props, "params">) {
         )}
 
         <footer className={styles.foot}>
-          {canManage ? (
+          {owns ? (
             <div className={styles.owner}>
               <p className={styles.status}>This is how others see it.</p>
               <ShareControl storyId={story.id} current={story.visibility} publicId={story.public_id} worldOpen={open && !downBy} />
-              <GuestEditionControl
-                storyId={story.id}
-                active={ownerGuestStatus?.allowed ?? false}
-                hasConsent={ownerGuestStatus?.hasConsent ?? false}
-                eligible={Boolean(ownerGuestStatus?.eligible && edition?.ending)}
-              />
+              {canManage ? (
+                <GuestEditionControl
+                  storyId={story.id}
+                  active={ownerGuestStatus?.allowed ?? false}
+                  hasConsent={ownerGuestStatus?.hasConsent ?? false}
+                  eligible={Boolean(ownerGuestStatus?.eligible && edition?.ending)}
+                />
+              ) : null}
             </div>
           ) : null}
           {guest ? (

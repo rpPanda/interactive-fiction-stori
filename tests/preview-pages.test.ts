@@ -21,7 +21,7 @@ import { markReady } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
-import { createTestDb } from "./test-db";
+import { createTestDb, databaseNow } from "./test-db";
 import { buildWorld } from "./world-fixture";
 import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page";
 import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
@@ -200,7 +200,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   });
 
   it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown, as slug and title only", async () => {
-    expect((await landingData(db, new Date())).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
+    expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
   });
 
   it("gives the front page no first chapter when no title tonight can be read by a visitor with no account", async () => {
@@ -209,7 +209,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       expect((await applyEdits(db, w.worldId, [{ kind: "title.desk.set", planId: lamp.id, desk: value }], w.actor)).rejected).toEqual([]);
     await desk({ status: "unlisted" });
     try {
-      expect((await landingData(db, new Date())).preview).toBeNull();
+      expect((await landingData(db, await databaseNow(db))).preview).toBeNull();
     } finally {
       await desk(null);
     }
@@ -219,12 +219,12 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     signedOut();
     try {
       vi.stubEnv("SIGNUP", "on");
-      expect((await landingData(db, new Date())).signUpOpen).toBe(true);
+      expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(true);
       expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
       expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
 
       vi.stubEnv("SIGNUP", "off");
-      expect((await landingData(db, new Date())).signUpOpen).toBe(false);
+      expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(false);
       const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
       expect(chapter).not.toContain("Sign up to go on");
       expect(chapter).toContain("Sign in");
@@ -437,7 +437,7 @@ describe("the front page's first title for a visitor with no account", () => {
   let drop: () => Promise<void>;
   let w: Awaited<ReturnType<typeof buildWorld>>;
   const LEAKY = [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`];
-  const tonight = () => tonightsTitles(db, new Date());
+  const tonight = async () => tonightsTitles(db, await databaseNow(db));
 
   async function setChapter(planId: string, paragraphs: string[]) {
     const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
@@ -470,7 +470,7 @@ describe("the front page's first title for a visitor with no account", () => {
     await setChapter(unsafe.planId, LEAKY);
     try {
       expect((await tonight())[0].planId).toBe(unsafe.planId);
-      const data = await landingData(db, new Date());
+      const data = await landingData(db, await databaseNow(db));
       expect(data.preview).toEqual({ slug: readable.slug, title: readable.title });
       expect(JSON.stringify({ worlds: data.worlds, preview: data.preview })).not.toContain(unsafe.slug);
       const html = renderToStaticMarkup(createElement(Landing, data));
@@ -487,7 +487,7 @@ describe("the front page's first title for a visitor with no account", () => {
     mocked.failing.add(thrown.slug);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect((await landingData(db, new Date())).preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: readable.slug, title: readable.title });
       expect(warn).toHaveBeenCalled();
       expect(warn.mock.calls.flat().join(" ")).not.toContain(thrown.slug);
     } finally {
@@ -500,7 +500,7 @@ describe("the front page's first title for a visitor with no account", () => {
     for (const t of await tonight()) mocked.failing.add(t.slug);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const data = await landingData(db, new Date());
+      const data = await landingData(db, await databaseNow(db));
       expect(data.preview).toBeNull();
       const html = renderToStaticMarkup(createElement(Landing, data));
       expect(html).toContain('href="/sign-up"');

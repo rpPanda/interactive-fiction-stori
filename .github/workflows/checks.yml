@@ -1,0 +1,60 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        # Same image and throwaway test credentials as docker-compose.yml. The health check uses TCP because the image
+        # accepts only socket connections while it initialises.
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: eoo
+          POSTGRES_PASSWORD: eoo
+          POSTGRES_DB: eoo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U eoo -d eoo"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # This run's own throwaway database. Never set a cloud or production URL here.
+      DATABASE_URL: postgres://eoo:eoo@localhost:5432/eoo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Migrate the CI database
+        run: npm run db:migrate
+      - name: Test
+        # Placeholder, not a secret: tests never call the network (tests/setup/no-network.ts) and CI holds no real keys.
+        env:
+          OPENAI_API_KEY: placeholder-not-a-key
+        run: npm test
+      - name: Build
+        run: npm run build

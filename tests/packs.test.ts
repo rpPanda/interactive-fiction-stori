@@ -207,6 +207,14 @@ describe("look and image packs", () => {
     const kit = pack.kit as { colors: { ink: string; ground: string } };
     const broken = LookPack.safeParse({ ...pack, kit: { ...kit, colors: { ...kit.colors, ink: kit.colors.ground } } });
     expect(broken.error?.issues.map((i) => i.path.join("."))).toContain("kit.colors.ink");
+    const dark = LookPack.safeParse({
+      ...pack,
+      kit: {
+        ...kit,
+        colors: { ground: "#171a1d", leaf: "#292e33", ink: "#f3efe8", ink2: "#c4cbd1", hair: "#535b63" },
+      },
+    });
+    expect(dark.error?.issues.map((i) => i.path.join("."))).toContain("kit.colors.ground");
   });
 });
 

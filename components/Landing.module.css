@@ -51,6 +51,11 @@
   color: var(--ink-2);
 }
 
+.entry b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 /* The open book: the one device. */
 .spreadWrap {
   margin-top: clamp(1.75rem, 5vh, 3rem);

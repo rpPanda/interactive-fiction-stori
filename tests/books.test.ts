@@ -1,9 +1,34 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BookSections } from "@/app/books/Books";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
 import { beginNewEdition, openBook, splitKey, type Edition } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
+
+describe("Your books section order", () => {
+  it("puts Reading now before planned and ready titles in the rendered shelf", () => {
+    const section = (id: string, title: string) =>
+      createElement("section", { "aria-labelledby": id }, createElement("h2", { id }, title));
+    const html = renderToStaticMarkup(
+      createElement(BookSections, {
+        reading: section("reading", "Reading now"),
+        planning: section("planning", "Being planned"),
+        ready: section("ready", "Ready for you"),
+        finished: section("finished", "Finished"),
+      }),
+    );
+
+    expect([...html.matchAll(/<h2 id="([^"]+)"/g)].map(([, id]) => id)).toEqual([
+      "reading",
+      "planning",
+      "ready",
+      "finished",
+    ]);
+  });
+});
 
 const opened = (title: string, rest: Edition = {}): Edition => ({
   storyId: `story-${title}`,

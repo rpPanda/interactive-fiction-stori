@@ -8,8 +8,10 @@ import styles from "./Landing.module.css";
 
 export type LandingCover = { title: CoverTitle; href: string; kind: string };
 export type LandingWorld = { name: string; from: string | null; about: string | null; picture: { src: string; alt: string } | null };
+/** The title a visitor with no account can read the first chapter of: its slug and the title as readers see it. */
+export type LandingPreview = { slug: string; title: string };
 
-type Props = { covers: LandingCover[]; worlds: LandingWorld[] };
+type Props = { covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean };
 
 const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
 
@@ -17,7 +19,9 @@ const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(ne
  * The signed-out front page: what ifstori does, said early and shown with a book beside the story written from it. It is
  * the way in's own look; the one new surface is the cream page a book is printed on, used for the two passages.
  */
-export function Landing({ covers, worlds }: Props) {
+export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
+  const account = signUpOpen ? { href: "/sign-up", label: "Make an account" } : { href: "/sign-in", label: "Sign in" };
+  const begin = signUpOpen ? "Make an account or sign in to begin." : "Sign-up is closed for now. Sign in to begin.";
   return (
     <>
       <Masthead
@@ -38,14 +42,34 @@ export function Landing({ covers, worlds }: Props) {
               <strong>Every story ends, and the world keeps it to the book’s people and places.</strong>
             </p>
             <div className={styles.actions}>
-              <Link className="button" href={signUp()}>
-                Start reading
-              </Link>
-              <a className="textlink" href="#authors">
-                Bring your book
-              </a>
+              {preview ? (
+                <Link className="button" href={`/t/${preview.slug}/first`}>
+                  Read chapter one
+                </Link>
+              ) : (
+                <Link className="button" href={account.href}>
+                  {account.label}
+                </Link>
+              )}
+              {preview ? (
+                <Link className="textlink" href={account.href}>
+                  {account.label}
+                </Link>
+              ) : (
+                <a className="textlink" href="#authors">
+                  Bring your book
+                </a>
+              )}
             </div>
-            <p className={styles.entry}>Make an account or sign in to begin.</p>
+            <p className={styles.entry}>
+              {preview ? (
+                <>
+                  Chapter one of <b>{preview.title}</b> needs no account. Going on needs an account.
+                </>
+              ) : (
+                begin
+              )}
+            </p>
           </div>
         </section>
 
@@ -91,13 +115,19 @@ export function Landing({ covers, worlds }: Props) {
               heading="A story is written there, for you."
               say={
                 <>
-                  The setting is the book’s and the plot is new. <strong>Each story is about three chapters,</strong> written as you read, for one reader.
+                  The setting is the book’s and the plot is new. <strong>Choose a short story, a longer read or a novel.</strong> Each is written as you read, for one reader.
                 </>
               }
               action={
-                <Link className="button" href={signUp()}>
-                  Start reading
-                </Link>
+                signUpOpen ? (
+                  <Link className="button" href={signUp()}>
+                    Start reading
+                  </Link>
+                ) : (
+                  <Link className="button" href="/sign-in">
+                    Sign in
+                  </Link>
+                )
               }
             >
               <ol className={styles.shelf}>
@@ -187,7 +217,7 @@ export function Landing({ covers, worlds }: Props) {
           </p>
           <nav aria-label="More">
             <Link href="/sign-in">Sign in</Link>
-            <Link href="/sign-up">Make an account</Link>
+            {signUpOpen ? <Link href="/sign-up">Make an account</Link> : null}
             <a href="#authors">Bring your book</a>
           </nav>
         </div>

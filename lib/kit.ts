@@ -16,7 +16,18 @@ import {
   motionMs,
   type Groups,
 } from "./kit-vocab";
-import { checkLook, CONTRAST_PAIRS, contrast, lookFontFiles, LookSchema, MIN_CONTRAST, type Look, type Problem } from "./look";
+import {
+  checkLook,
+  CONTRAST_PAIRS,
+  contrast,
+  fontByFamily,
+  lighterThan,
+  lookFontFiles,
+  LookSchema,
+  MIN_CONTRAST,
+  type Look,
+  type Problem,
+} from "./look";
 
 export const KIT_VERSION = 1;
 
@@ -174,7 +185,7 @@ function checkLock(kit: Kit, path: string, lock: Lock): Problem[] {
 }
 
 /**
- * The kit's floor: everything checkLook holds for the day inks, bands and fonts, plus the same ink floor for the night
+ * The floor held by kits already in the log: everything checkLook holds for the day inks, bands and fonts, plus the same ink floor for the night
  * variant, at most MAX_FONT_FILES font files on first load, motion within bounds at the kit's tempo, the textures and
  * ornaments within the asset budget, and locks that name real variables and open them only within their vocabulary.
  * The words of the page are already checked by the schema: short, plain, and never one of a score, risk or verdict.
@@ -212,4 +223,35 @@ export function checkKit(input: unknown): { kit: Kit | null; problems: Problem[]
   for (const [path, lock] of Object.entries(kit.locks)) problems.push(...checkLock(kit, path, lock));
 
   return { kit, problems };
+}
+
+function saveOnlyProblems(look: Look, night?: Kit["night"]): Problem[] {
+  const problems: Problem[] = [];
+  for (const [field, family] of [
+    ["heading.family", look.heading.family],
+    ["body.family", look.body.family],
+  ]) {
+    if (fontByFamily(family)?.retired) problems.push({ field, message: `${family} has been retired and cannot be saved in a new kit.` });
+  }
+  if (!lighterThan(look.colors.ground, look.colors.ink)) {
+    problems.push({ field: "colors.ground", message: "By day, the page must be lighter than its ink." });
+  }
+  if (night && lighterThan(night.colors.ground, night.colors.ink)) {
+    problems.push({ field: "night.colors.ground", message: "At night, the page must be darker than its ink." });
+  }
+  return problems;
+}
+
+/** A look that may be newly saved, in addition to the original floor kept for old log entries. */
+export function checkLookForSave(input: unknown): { look: Look | null; problems: Problem[] } {
+  const checked = checkLook(input);
+  return checked.look ? { ...checked, problems: [...checked.problems, ...saveOnlyProblems(checked.look)] } : checked;
+}
+
+/** A kit that may be newly saved, in addition to the original floor kept for old log entries. */
+export function checkKitForSave(input: unknown): { kit: Kit | null; problems: Problem[] } {
+  const checked = checkKit(input);
+  return checked.kit
+    ? { ...checked, problems: [...checked.problems, ...saveOnlyProblems(checked.kit, checked.kit.night)] }
+    : checked;
 }

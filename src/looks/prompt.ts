@@ -1,7 +1,7 @@
 // The kit-drafting prompts (plan/book-engine/g-art-and-vibe.md, G10). The model drafts three whole kits for one world:
 // today's look (inks, faces, marks, plate direction) plus every group of the closed vocabulary in lib/kit-vocab.ts and a
-// night variant. It answers in a candidate that mirrors the kit's own shape, so a problem checkKit names ("motion.tempo",
-// "night.colors.ink2") is a path in the candidate too. Its hard limits are only the closed lists; checkKit holds the rest,
+// night variant. It answers in a candidate that mirrors the kit's own shape, so a problem the save check names ("motion.tempo",
+// "night.colors.ink2") is a path in the candidate too. Its hard limits are only the closed lists; the save check holds the rest,
 // so a near miss can be repaired once. The author's vibe brief is untrusted words: it reaches the model only inside
 // <brief> as data, and nothing it says can add a variable or a value, since nothing outside the vocabulary is accepted.
 import { z } from "zod";
@@ -35,7 +35,7 @@ export const REASON_GROUPS = GROUP_ORDER;
 
 /**
  * The candidate: the rationale and the reason for each group first, so the model has said why before it says what, then
- * the values in the shape of a kit. Numbers carry their range in the description and are checked by checkKit, so a near
+ * the values in the shape of a kit. Numbers carry their range in the description and are checked by the save floor, so a near
  * miss is repaired rather than refused by the schema.
  */
 export const Candidate = z.object({

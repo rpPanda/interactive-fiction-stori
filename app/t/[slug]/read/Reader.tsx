@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
@@ -43,10 +43,11 @@ import type { SamplePaths } from "@/lib/reading";
 import { fill, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
+import { authClient } from "@/src/auth/client";
 import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -89,6 +90,7 @@ const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
+export const READ_MISSING_STORY_NOTICE = "This edition isn’t available.";
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
 const paused = (why: string, failed: boolean) =>
   `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
@@ -97,7 +99,180 @@ const paused = (why: string, failed: boolean) =>
 // turn on arrival. Undefined once the chapter is wholly set.
 type Progress = { made: string[]; beat: number; turnAt?: number; arrivedAt?: number };
 
+const READING_ANSWERS = ["yes", "maybe", "no"] as const;
+export type ReadingAnswer = (typeof READING_ANSWERS)[number];
+export type AnswerStatus = "saving" | "saved" | "failed" | "unconfirmed";
+
+type ClientReadingMilestone =
+  | { storyId: string; kind: "page_seen"; chapter: number; elapsedMs?: number }
+  | { storyId: string; kind: "finished"; chapter: 0 }
+  | { storyId: string; kind: "feedback"; chapter: 0; answer: ReadingAnswer };
+
+/**
+ * What a milestone request came to: `ok` only for a 2xx (an answer is stored), `rejected` for a refusal (a 4xx: nothing was kept), and
+ * `unknown` when the request failed in transit or the server failed (a 5xx): the write may or may not have been kept.
+ */
+export type MilestoneSend = "ok" | "rejected" | "unknown";
+
+export function sendOutcome(status: number): MilestoneSend {
+  if (status >= 200 && status < 300) return "ok";
+  return status >= 500 ? "unknown" : "rejected";
+}
+
+function sendReadingMilestone(input: ClientReadingMilestone): Promise<MilestoneSend> {
+  return fetch("/api/reading-milestone", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+    keepalive: true,
+    credentials: "same-origin",
+  }).then(
+    (response) => sendOutcome(response.status),
+    (): MilestoneSend => "unknown",
+  );
+}
+
+/**
+ * Saves a reader's answer after the ending, one request at a time. A press made while a request is in flight is sent once that
+ * request is through, even when it failed, so the server is left with the answer pressed last. `kept` is the answer the server
+ * last acknowledged; after an uncertain failure it is forgotten, so the next press is always sent.
+ */
+export function answerSaver(send: (answer: ReadingAnswer) => Promise<MilestoneSend>, report: (status: AnswerStatus) => void) {
+  let wanted: ReadingAnswer | null = null;
+  let kept: ReadingAnswer | null = null;
+  let presses = 0;
+  let sending = false;
+  const save = async () => {
+    if (sending || wanted === null) return;
+    if (wanted === kept) return report("saved");
+    sending = true;
+    report("saving");
+    let outcome: MilestoneSend = "ok";
+    while (wanted !== null && wanted !== kept) {
+      const answer: ReadingAnswer = wanted;
+      const pressedBefore = presses;
+      outcome = await send(answer);
+      if (outcome === "ok") kept = answer;
+      if (outcome === "unknown") kept = null;
+      if (outcome !== "ok" && presses === pressedBefore) break;
+    }
+    sending = false;
+    report(wanted === kept ? "saved" : outcome === "unknown" ? "unconfirmed" : "failed");
+  };
+  return {
+    choose(answer: ReadingAnswer) {
+      wanted = answer;
+      presses += 1;
+      return save();
+    },
+  };
+}
+
+export function shouldRecordFinished(endingReceived: boolean, endLineVisible: boolean): boolean {
+  return endingReceived && endLineVisible;
+}
+
+/** The server's confirmation that `viewer` owns `storyId`, kept with the inputs it answered. */
+export type Ownership = { storyId: string; viewer: string; eligible: boolean };
+/** The inputs the question depends on, as the page has them now. */
+export type AskInputs = { storyId: string | undefined; viewer: string | null; eligible: boolean };
+
+/** A confirmation is kept only while the inputs it answered are still the inputs now; any change leaves it unconfirmed. */
+export function keepOwnership(confirmed: Ownership | null, now: AskInputs): Ownership | null {
+  const same = confirmed !== null && confirmed.storyId === now.storyId && confirmed.viewer === now.viewer && confirmed.eligible === now.eligible;
+  return same ? confirmed : null;
+}
+
+/**
+ * The story the question may name: only the server's confirmation for these very inputs. Signing in asks nothing by itself, and a
+ * confirmation kept for another story, account or eligibility never names a story.
+ */
+export function askedStory(confirmed: Ownership | null, now: AskInputs): string | undefined {
+  return keepOwnership(confirmed, now) !== null && now.eligible ? now.storyId : undefined;
+}
+
+/**
+ * Whether a Space press turns the page. Only the reading surface answers it (`onSurface` is false on a control, a field, a link
+ * or inside a dialog), and a text selection, a modifier, a repeat or a press another handler has taken is left alone, so a focused
+ * control's own activation never turns a second passage.
+ */
+export function spaceContinues(
+  e: Pick<KeyboardEvent, "key" | "repeat" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "defaultPrevented">,
+  onSurface: boolean,
+  selection: string,
+): boolean {
+  return e.key === " " && onSurface && selection === "" && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented;
+}
+
+/** The controls that answer Space themselves: a press that lands on one of them is not the reading surface's. */
+export const SPACE_OWNERS =
+  "button, a, summary, dialog, [role~=button], [role~=link], [role~=checkbox], [role~=switch], [role~=radio], [role~=tab], [role~=menuitem], [role~=option], [role~=combobox], [role~=slider], [role~=spinbutton], [role~=textbox], [role~=dialog], [role~=alertdialog]";
+
+/**
+ * Where focus moves after the render an explicit continuation (Continue, or Space) caused: to the choices' legend when the press
+ * revealed them, to the bound edition when it revealed the ending, to the page's anchor when it left the reader waiting, and nowhere
+ * while Continue is still there. Focus moves only from the body or from the anchor (`free`: nothing of the reader's own has it), and
+ * no render a continuation did not cause moves it.
+ */
+export function focusMove(
+  press: { continued: boolean },
+  shows: { free: boolean; ending: boolean; choices: boolean; continues: boolean },
+): "ending" | "legend" | "anchor" | null {
+  if (!press.continued || !shows.free) return null;
+  if (shows.ending) return "ending";
+  if (shows.choices) return "legend";
+  return shows.continues ? null : "anchor";
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
+
+function observeVisible(target: Element, onVisible: () => void) {
+  let stop = () => {};
+  const report = () => {
+    if (document.visibilityState !== "visible" || !target.isConnected) return;
+    stop();
+    onVisible();
+  };
+
+  if (typeof IntersectionObserver !== "undefined") {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) report();
+    });
+    const visibility = () => {
+      if (document.visibilityState === "visible" && target.isConnected) {
+        observer.unobserve(target);
+        observer.observe(target);
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
+    observer.observe(target);
+    stop = () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+    };
+    return () => stop();
+  }
+
+  let frame = 0;
+  const check = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const bounds = target.getBoundingClientRect();
+      if (bounds.bottom > 0 && bounds.right > 0 && bounds.top < window.innerHeight && bounds.left < window.innerWidth) report();
+    });
+  };
+  window.addEventListener("scroll", check, { passive: true });
+  window.addEventListener("resize", check);
+  document.addEventListener("visibilitychange", check);
+  stop = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("scroll", check);
+    window.removeEventListener("resize", check);
+    document.removeEventListener("visibilitychange", check);
+  };
+  check();
+  return () => stop();
+}
 
 // What each sample state shows, fixed so the state reads the same for everyone.
 function sampleProgress(state: SampleState | undefined, slug: string, samplePaths: SamplePaths): Progress {
@@ -218,10 +393,20 @@ export function Reader(props: Props) {
   const sample = props.samples ? STATES.find((s) => s === params.get("state")) : undefined;
   const preview = Boolean(props.samples) && params.get("preview") === "draft";
   const again = params.get("again") === "1"; // Your books' "Read it again": the finished book, from its first page
+  const copied = params.has("copy"); // a copy named in the address, valid or not: the question is not asked of it
   const title = props.title ?? keptReadTitle(props.slug, stored);
   if (!title) return stored === undefined ? <ReaderShell look={props.look} first={props.first} /> : <Gone look={props.look} first={props.first} />;
   return (
-    <Book key={`${editionKey}-${sample ?? "reading"}-${preview}`} {...props} title={title} editionKey={editionKey} sample={sample} preview={preview} again={again} />
+    <Book
+      key={`${editionKey}-${sample ?? "reading"}-${preview}`}
+      {...props}
+      title={title}
+      editionKey={editionKey}
+      sample={sample}
+      preview={preview}
+      again={again}
+      copied={copied}
+    />
   );
 }
 
@@ -239,6 +424,19 @@ function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   );
 }
 
+export function UnavailableEdition() {
+  return (
+    <article className={styles.column} aria-label="Unavailable edition">
+      <div className={styles.unavailable}>
+        <p className={styles.waiting}>{READ_MISSING_STORY_NOTICE}</p>
+        <Link id="unavailable-edition-exit" href="/books" className={styles.textControl}>
+          Your books
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 function Book({
   title: t,
   story,
@@ -248,11 +446,12 @@ function Book({
   sample,
   preview,
   again,
+  copied,
   after,
   comfort,
   first,
   editionKey: ek,
-}: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean }) {
+}: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean; copied: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
   const places = sampleData?.places ?? NO_PLACES;
@@ -263,6 +462,7 @@ function Book({
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const edition = useEdition(ek);
+  const sessionUser = authClient.useSession().data?.user.id ?? null;
   const storedWhole = useWholeChapter();
   const reduced = useReducedMotion();
   const arriving = useArriving(t.slug);
@@ -273,6 +473,7 @@ function Book({
   const [localNight, setLocalNight] = useState<NightChoice | null>(null);
   const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [settingsAsk, setSettingsAsk] = useState(0); // bumped by the reading settings control: the journal opens at its type and lighting
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
   // Continue pressed past this point, in this chapter of this edition; a reload or another
@@ -284,14 +485,34 @@ function Book({
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
+  const [missingStory, setMissingStory] = useState<string | null>(null);
+  const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
+  const [choicePending, setChoicePending] = useState<string | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
+  const choosingLive = useRef(false);
+  const choiceReconcileAfter = useRef<{ storyId: string; read: number } | null>(null);
+  const missingRecheckStarted = useRef<string | null>(null);
+  // Only the newest recheck may release the guard.
+  const missingRecheckAttempt = useRef(0);
+  const readerPage = useRef<HTMLElement | null>(null);
+  const moveFocusToUnavailableExit = useRef(false);
+  const restoreFocusAfterRecovery = useRef(false);
+  const refusedChoice = useRef<{ storyId: string; chapter: number; held: boolean } | null>(null);
+  const pendingReading = useRef<
+    { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
+  >(null);
+  const readingAttempt = useRef(0);
+  const seenPages = useRef(new Set<string>());
+  const seenFinishes = useRef(new Set<string>());
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
-  const followFocusRef = useRef(false); // Continue had focus, so focus follows the reading
+  const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
+  const [questionSpoken, setQuestionSpoken] = useState(false); // the live region names the choices' question, unless focus has gone to the legend that names it
+  const decidedPress = useRef(0); // the last press whose focus was decided
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
@@ -300,6 +521,9 @@ function Book({
   const toldRef = useRef<HTMLParagraphElement | null>(null);
   const keptRef = useRef<HTMLParagraphElement>(null);
   const boundRef = useRef<HTMLHeadingElement | null>(null);
+  const boundEndLineRef = useRef<HTMLParagraphElement | null>(null);
+  const [firstProseNode, setFirstProseNode] = useState<HTMLParagraphElement | null>(null);
+  const firstProseRef = useCallback((node: HTMLParagraphElement | null) => setFirstProseNode(node), []);
   const openerRef = useRef<HTMLElement | null>(null);
   const landedRef = useRef<string | null>(null); // the place the page last landed on
 
@@ -308,6 +532,7 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
+  const unavailableEdition = Boolean(storyId && missingStory === storyId);
   const blockedWhy = liveView?.blocked ?? null;
   // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
   // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
@@ -445,6 +670,41 @@ function Book({
   // The passage that has just appeared, by the reader's Continue or by the writer.
   const fresh = current && (live || turnAt !== undefined) && shown > 0 ? seq.slice(passageStart, shown) : [];
   const newest = fresh[0]?.id;
+  const readingEligible = isLive && !again && ek === t.slug;
+  const eligibleToAsk = readingEligible && !samples && !copied && finished;
+  // Whether the server confirms that the signed-in viewer owns this story, kept only for the inputs it answered: the browser's copy of
+  // the edition proves nothing about whose it is. A change of story, account or eligibility drops it until the server answers again.
+  const [owned, setOwned] = useState<Ownership | null>(null);
+  const stillConfirmed = keepOwnership(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk });
+  if (stillConfirmed !== owned) setOwned(stillConfirmed);
+  useEffect(() => {
+    if (!eligibleToAsk || !storyId || !sessionUser) return;
+    let stop = false;
+    void readOwnership(storyId)
+      .then((answer) => {
+        if (!stop && answer) setOwned({ storyId, viewer: answer.viewer, eligible: true });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [eligibleToAsk, storyId, sessionUser]);
+  const measuredStoryId = readingEligible ? storyId : undefined;
+  const pageChapter = current?.number;
+  const firstProseIndex =
+    current?.paragraphs.findIndex(
+      (paragraph) =>
+        (paragraph.kind ?? "prose") === "prose" &&
+        (current.sections?.[paragraph.section ?? 0]?.form ?? "prose") === "prose" &&
+        paragraph.text.trim().length > 0,
+    ) ?? -1;
+  const firstProseId = firstProseIndex >= 0 ? current?.paragraphs[firstProseIndex]?.id : undefined;
+  const hasOpeningEpigraph = Boolean(
+    current && g.openings.epigraph !== "none" && epigraphOf(current as ChapterView & ChapterExtras),
+  );
+  const firstProseIsFirstPassage = firstProseIndex === 0 && !hasOpeningEpigraph;
+  const pageSeenKey =
+    measuredStoryId && pageChapter !== undefined && firstProseId && firstProseIndex < shown ? `${measuredStoryId}:${pageChapter}` : null;
 
   // Where the reader last was in this story, kept beside the edition (and, signed in, with the account): the paragraph
   // they had in view, as it was kept on this device or another.
@@ -463,6 +723,86 @@ function Book({
     if (persist && edition?.name && edition.set) markOpened(ek);
   }, [persist, edition?.name, edition?.set, ek]);
 
+  useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState !== "visible") {
+        readingAttempt.current += 1;
+        pendingReading.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      readingAttempt.current += 1;
+      pendingReading.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const pending = pendingReading.current;
+    if (
+      !readingEligible ||
+      (pending &&
+        ((pending.storyId !== null && pending.storyId !== storyId) ||
+          (pageChapter !== undefined && pageChapter > pending.chapter)))
+    ) {
+      pendingReading.current = null;
+    }
+  }, [readingEligible, storyId, pageChapter]);
+
+  useEffect(() => {
+    if (!pageSeenKey || !measuredStoryId || pageChapter === undefined || !firstProseId || seenPages.current.has(pageSeenKey)) return;
+    const target = firstProseNode;
+    if (!target?.isConnected) return;
+
+    return observeVisible(target, () => {
+      if (document.visibilityState !== "visible" || seenPages.current.has(pageSeenKey)) return;
+      seenPages.current.add(pageSeenKey);
+      const pending = pendingReading.current;
+      let elapsedMs: number | undefined;
+      if (
+        firstProseIsFirstPassage &&
+        pending?.storyId === measuredStoryId &&
+        pending.chapter === pageChapter &&
+        pending.confirmed &&
+        pending.attempt === readingAttempt.current
+      ) {
+        const elapsed = Math.round(performance.now() - pending.startedAt);
+        if (elapsed >= 0 && elapsed <= 600_000) elapsedMs = elapsed;
+      }
+      if (
+        pending?.chapter === pageChapter &&
+        (pending.storyId === null || pending.storyId === measuredStoryId)
+      ) {
+        pendingReading.current = null;
+      }
+      sendReadingMilestone({
+        storyId: measuredStoryId,
+        kind: "page_seen",
+        chapter: pageChapter,
+        ...(elapsedMs === undefined ? {} : { elapsedMs }),
+      });
+    });
+  }, [pageSeenKey, measuredStoryId, pageChapter, firstProseId, firstProseNode, firstProseIsFirstPassage]);
+
+  // Watched again when the missing-story screen goes: that screen unmounts the bound page, and the page that returns has a new end line.
+  useEffect(() => {
+    if (unavailableEdition || !measuredStoryId || !finished || !ending || seenFinishes.current.has(measuredStoryId)) return;
+    const target = boundEndLineRef.current;
+    if (!target) return;
+
+    return observeVisible(target, () => {
+      if (
+        seenFinishes.current.has(measuredStoryId) ||
+        !shouldRecordFinished(Boolean(ending), target.isConnected && document.visibilityState === "visible")
+      ) {
+        return;
+      }
+      seenFinishes.current.add(measuredStoryId);
+      sendReadingMilestone({ storyId: measuredStoryId, kind: "finished", chapter: 0 });
+    });
+  }, [unavailableEdition, measuredStoryId, finished, ending]);
+
   // A live title begins its story once the edition is set, on a plan made ahead; while none is ready, it asks again.
   // The edition carries one begin key, so two tabs, a reload or a retry all reach the same story.
   const beginKey = isLive ? edition?.beginKey : undefined;
@@ -475,18 +815,32 @@ function Book({
     if (beginning.current) return;
     beginning.current = true;
     let gone = false;
+    const timingAttempt = ++readingAttempt.current;
+    const startedAt = performance.now();
+    if (readingEligible && document.visibilityState === "visible") {
+      pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt, confirmed: false };
+    }
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
     const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
     const attempt = async () => {
-      const result: BeginResult = await beginLiveStory(terms).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
+      const result: BeginResult = await beginLiveStory(terms, readingEligible).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;
       // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
       if (readEdition(ek)?.beginKey !== beginKey) return;
       if ("storyId" in result) {
+        if (
+          readingEligible &&
+          document.visibilityState === "visible" &&
+          readingAttempt.current === timingAttempt &&
+          pendingReading.current?.attempt === timingAttempt
+        ) {
+          pendingReading.current = { storyId: result.storyId, chapter: 1, startedAt, attempt: timingAttempt, confirmed: true };
+        }
         saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
         setBeginStuck(false);
       } else {
+        if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
         setLiveNote("busy" in result ? "The press is busy just now." : result.error);
         setBeginStuck(true);
@@ -497,7 +851,7 @@ function Book({
       gone = true;
       beginning.current = false;
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired, beginTry]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired, beginTry, readingEligible]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -517,39 +871,138 @@ function Book({
   }, []);
   useEffect(() => {
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
-    if (!storyId || (liveView?.ending && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))) return;
+    const missing = missingStory === storyId;
+    const recheckingMissing = missing && missingRecheck === storyId;
+    if (
+      !storyId ||
+      (missing && !recheckingMissing) ||
+      (liveView?.ending && !recheckingMissing && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))
+    ) {
+      return;
+    }
     let stop = false;
     const tick = async () => {
-      if (document.hidden) return;
+      if (document.hidden && !recheckingMissing) return;
       const turn = ++reads.current.asked;
+      const attempt = recheckingMissing ? ++missingRecheckAttempt.current : 0;
       if (liveView?.ending) frontPolls.current += 1;
-      let next: Awaited<ReturnType<typeof readLiveStory>>;
       try {
-        next = await readLiveStory(storyId);
+        if (document.hidden) return;
+        const next = await readLiveStory(storyId);
+        if (stop || turn < reads.current.applied) return;
+        reads.current.applied = turn;
+        setReadIssue((current) => (current === storyId ? null : current));
+        if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
+          choiceReconcileAfter.current = null;
+          setChoicePending((pending) => (pending === storyId ? null : pending));
+        }
+        if (!next) {
+          pendingReading.current = null;
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && readerPage.current?.contains(active)) {
+            moveFocusToUnavailableExit.current = true;
+          }
+          setMissingStory(storyId);
+          return;
+        }
+        if (missing && document.activeElement?.id === "unavailable-edition-exit") restoreFocusAfterRecovery.current = true;
+        setMissingStory(null);
+        // Only a story has chapters; the other answer says its world is closed.
+        if (!("chapters" in next)) {
+          pendingReading.current = null;
+          setChoicePending((pending) => (pending === storyId ? null : pending));
+          return setClosedStory(storyId);
+        }
+        if (next.failed) pendingReading.current = null;
+        setClosedStory(null);
+        holdLive(storyId, next);
       } catch {
-        if (!stop && turn >= reads.current.applied) setReadIssue(storyId);
-        return;
+        if (!stop && turn >= reads.current.applied) {
+          pendingReading.current = null;
+          setReadIssue(storyId);
+        }
+      } finally {
+        if (recheckingMissing && attempt === missingRecheckAttempt.current) {
+          if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
+          setMissingRecheck((current) => (current === storyId ? null : current));
+        }
       }
-      if (stop || turn < reads.current.applied) return;
-      reads.current.applied = turn;
-      setReadIssue((current) => (current === storyId ? null : current));
-      if (!next) return;
-      // Only a story has chapters; the other answer says its world is closed.
-      if (!("chapters" in next)) return setClosedStory(storyId);
-      setClosedStory(null);
-      holdLive(storyId, next);
     };
     // A hidden tab reads nothing; coming back reads at once.
     const back = () => void tick();
     void tick();
-    const every = window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
-    document.addEventListener("visibilitychange", back);
+    const every = missing ? null : window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    if (!missing) document.addEventListener("visibilitychange", back);
     return () => {
       stop = true;
-      window.clearInterval(every);
-      document.removeEventListener("visibilitychange", back);
+      if (every !== null) window.clearInterval(every);
+      if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+
+  useLayoutEffect(() => {
+    if (unavailableEdition) {
+      if (!moveFocusToUnavailableExit.current) return;
+      moveFocusToUnavailableExit.current = false;
+      document.getElementById("unavailable-edition-exit")?.focus({ preventScroll: true });
+    } else if (restoreFocusAfterRecovery.current) {
+      // The exit link held focus and has left the page with the recovery: focus goes back into the reader, not to the body.
+      restoreFocusAfterRecovery.current = false;
+      if (!document.activeElement || document.activeElement === document.body) {
+        (document.getElementById("reading-anchor") ?? document.getElementById("continue"))?.focus({ preventScroll: true });
+      }
+    }
+  }, [unavailableEdition]);
+
+  // A pending choice disables the choices, which takes focus from the button that had it. A refused choice returns focus once its
+  // reconciling read has cleared that: to the choices (or the page's anchor if they have gone), but only if they held focus when the
+  // choice was made, the reader is still on that chapter of that story, and focus has fallen to the body. The record is used once.
+  useLayoutEffect(() => {
+    const refused = refusedChoice.current;
+    if (!refused) return;
+    if (refused.storyId !== storyId) {
+      refusedChoice.current = null;
+      return;
+    }
+    if (choicePending) return;
+    refusedChoice.current = null;
+    if (!refused.held || refused.chapter !== current?.number || document.activeElement !== document.body) return;
+    (document.getElementById("reading-choices") ?? document.getElementById("reading-anchor"))?.focus({ preventScroll: true });
+  }, [choicePending, storyId, current?.number]);
+
+  // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition,
+  // unless another title has been set since.
+  useEffect(() => {
+    if (!unavailableEdition) return;
+    const was = document.title;
+    const missingTitle = "Unavailable edition · ifstori";
+    document.title = missingTitle;
+    return () => {
+      if (document.title === missingTitle) document.title = was;
+    };
+  }, [unavailableEdition]);
+
+  // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.
+  useEffect(() => {
+    if (!storyId || missingStory !== storyId) return;
+    const recheck = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        !navigator.onLine ||
+        missingRecheckStarted.current === storyId
+      ) {
+        return;
+      }
+      missingRecheckStarted.current = storyId;
+      setMissingRecheck(storyId);
+    };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("online", recheck);
+    return () => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("online", recheck);
+    };
+  }, [storyId, missingStory]);
 
   // The kept place follows the engine: when the engine is ahead of the stored choices, they are brought up to it.
   // When the store is ahead (another tab chose), the effect above reads the story again instead.
@@ -669,24 +1122,30 @@ function Book({
     }
   }, [newest, newestLast, reduced]);
 
-  // When Continue had focus and goes away (a wait, the choices, the end), focus moves to
-  // whatever took its place instead of falling back to the page. The choices take focus (at
-  // their legend) when the offer appears while the reader is here, whether paging or reading
-  // whole chapters, and focus is on the page itself; not when the page opens on them.
-  const wasChoosing = useRef(false);
-  const sawNoOffer = useRef(false);
+  // Focus is decided once for each explicit continuation (Continue, or Space), in the commit that press causes: to the choices' legend,
+  // the bound edition, or the page's anchor, which stays mounted through every wait; and left where it is while Continue is still
+  // there. A poll never moves focus, so an anchor that holds focus keeps it while the choices, the next Continue or the ending arrive.
   useEffect(() => {
-    const arrivedAtChoices = choosing && !wasChoosing.current && sawNoOffer.current;
-    wasChoosing.current = choosing;
-    if (offerPending) sawNoOffer.current = true;
-    if (!followFocusRef.current && !arrivedAtChoices) return;
+    const answering = presses !== decidedPress.current;
+    decidedPress.current = presses;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
-    const next = finished ? boundRef.current : followRef.current;
-    if (!next?.isConnected) return;
-    const target = next.matches("fieldset") ? next.querySelector<HTMLElement>("legend") : next;
+    const move = focusMove(
+      { continued: answering },
+      { free: !active || active === document.body || active.id === "reading-anchor", ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
+    );
+    const target =
+      move === "ending"
+        ? boundRef.current
+        : move === "legend"
+          ? document.getElementById("reading-choices")
+          : move === "anchor"
+            ? document.getElementById("reading-anchor")
+            : null;
     target?.focus({ preventScroll: true });
-  }, [shown, blank, choosing, offerPending, finished, canContinue]);
+    // The question is named by the live region unless this effect has just moved focus to the legend that names it (the legend is
+    // rendered whenever the choices are). Decided again when the edition returns or the chapter changes.
+    setQuestionSpoken(choosing && move !== "legend");
+  }, [presses, finished, choosing, canContinue, unavailableEdition, ci]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -711,6 +1170,8 @@ function Book({
 
   function advance() {
     if (!canContinue) return;
+    pendingReading.current = null;
+    setPresses((n) => n + 1);
     setLive(true);
     const next = ends.find((e) => e > shown);
     if (next) {
@@ -722,32 +1183,77 @@ function Book({
   }
 
   async function chooseLiveStory(id: string, at: number) {
-    if (!storyId || !current) return;
+    if (!storyId || !current || choosingLive.current) return;
+    // Read before the choices are disabled: a refusal returns focus to them only if they held it when the choice was made.
+    const heldFocus = Boolean(document.getElementById("reading-choices")?.closest("fieldset")?.contains(document.activeElement));
+    choosingLive.current = true;
+    setChoicePending(storyId);
     setLive(true);
-    followFocusRef.current = false;
-    const result = await chooseLive(storyId, id).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
-    if ("error" in result) {
-      // Perhaps another tab chose first: say so beside the choices, and read the story again.
-      setLiveNote(result.error);
-      setRefresh((n) => n + 1);
-      return;
+    const timingAttempt = ++readingAttempt.current;
+    if (readingEligible && document.visibilityState === "visible") {
+      pendingReading.current = {
+        storyId,
+        chapter: current.number + 1,
+        startedAt: performance.now(),
+        attempt: timingAttempt,
+        confirmed: false,
+      };
     }
-    // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
-    const now = readEdition(ek);
-    if (now?.storyId !== storyId) return;
-    setLiveNote(null);
-    reads.current.applied = ++reads.current.asked;
-    holdLive(storyId, result.story);
-    const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
-    if (made.length <= readProgress(now).made.length) return;
-    saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
-    setAsked(null);
-    requestAnimationFrame(() => {
-      const told = toldRef.current;
-      if (!told) return;
-      told.focus({ preventScroll: true });
-      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-    });
+    let applied = false;
+    try {
+      const expectedPosition = {
+        chapter: current.number,
+        branch: liveView?.chapters.find((chapter) => chapter.number === current.number - 1)?.chosen?.id ?? "",
+      };
+      const result = await chooseLive(storyId, id, expectedPosition, readingEligible).catch(() => ({ error: "That choice could not be made. Try again in a moment." }));
+      if ("error" in result) {
+        if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
+        // Perhaps another tab chose first: say so beside the choices, and read the story again.
+        setLiveNote(result.error);
+        choiceReconcileAfter.current = { storyId, read: reads.current.asked };
+        refusedChoice.current = { storyId, chapter: current.number, held: heldFocus };
+        setRefresh((n) => n + 1);
+        return;
+      }
+      // A slow answer may come after another tab moved on or began a new edition: apply it only where it still fits.
+      const now = readEdition(ek);
+      if (now?.storyId !== storyId) {
+        if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
+        setChoicePending((pending) => (pending === storyId ? null : pending));
+        return;
+      }
+      const choiceAccepted = result.story.chapters.find((part) => part.number === current.number)?.chosen?.id === id;
+      const timing = pendingReading.current;
+      if (
+        readingEligible &&
+        choiceAccepted &&
+        timing?.storyId === storyId &&
+        timing.chapter === current.number + 1 &&
+        timing.attempt === timingAttempt &&
+        timing.attempt === readingAttempt.current
+      ) {
+        pendingReading.current = { ...timing, confirmed: true };
+      }
+      setLiveNote(null);
+      if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
+      setChoicePending((pending) => (pending === storyId ? null : pending));
+      reads.current.applied = ++reads.current.asked;
+      holdLive(storyId, result.story);
+      const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
+      if (made.length <= readProgress(now).made.length) return;
+      saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
+      setAsked(null);
+      applied = true;
+      requestAnimationFrame(() => {
+        const told = toldRef.current;
+        if (!told) return;
+        told.focus({ preventScroll: true });
+        told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      });
+    } finally {
+      if (!applied && pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
+      choosingLive.current = false;
+    }
   }
 
   function choose(id: string, at: number) {
@@ -761,7 +1267,6 @@ function Book({
     const chosen = compile(story, made).chapters[ci]?.chosen;
     if (!chosen) return;
     setLive(true);
-    followFocusRef.current = false;
     // The chapter behind each choice is written while the reader reads, from the moment this
     // chapter arrived; usually it is ready, and only a quick reader meets the wait.
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
@@ -796,26 +1301,36 @@ function Book({
     router.push(`${root}/${t.slug}/title-page`);
   }
 
-  const openJournal = useCallback(() => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // The control that opened the journal takes focus back when it closes; a press that names none (the J key) keeps what had focus.
+  const openJournal = useCallback((from?: HTMLElement) => {
+    openerRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setJournalOpen(true);
   }, []);
 
-  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page.
+  // The reading settings open the journal at its type and lighting controls, or move an open journal to them.
+  const openSettings = (from: HTMLElement) => {
+    if (!journalOpen) openJournal(from);
+    setSettingsAsk((n) => n + 1);
+  };
+
+  // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page; the name that was pressed
+  // takes focus back when the journal closes.
   const openWho = useCallback(
-    (who: string) => {
+    (who: string, from?: HTMLElement) => {
       setWhoAsk((was) => ({ name: who, n: (was?.n ?? 0) + 1 }));
-      openJournal();
+      openJournal(from);
     },
     [openJournal],
   );
 
-  // Focus goes back where it was, without moving the page.
+  // Focus goes back to the control that opened the journal, without moving the page. If that control has left the page, focus goes to
+  // the journal's own button rather than to the body.
   const closeJournal = useCallback(() => {
     setJournalOpen(false);
     requestAnimationFrame(() => {
       const opener = openerRef.current;
       if (opener && opener !== document.body && document.contains(opener)) opener.focus({ preventScroll: true });
+      else if (opener && opener !== document.body) document.getElementById("journal-toggle")?.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
@@ -834,12 +1349,13 @@ function Book({
     };
   }, [look, night]);
 
-  // Space continues and J opens the journal. Typing is left alone; a focused control keeps
-  // its own Space. The journal as a sheet is modal and takes every key; as a leaf beside the
-  // column it leaves the page alive, so Space goes on continuing.
+  // Space continues and J opens the journal. Typing is left alone; a focused control keeps its own Space (spaceContinues).
+  // The journal as a sheet is modal and takes every key; as a leaf beside the column it leaves the page alive, so Space
+  // goes on continuing from the page itself.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (unavailableEdition) return;
       if (journalOpen) {
         if (e.key === "Escape") closeJournal();
         if (e.key !== " " || !window.matchMedia(JOURNAL_LEAF).matches) return;
@@ -849,14 +1365,14 @@ function Book({
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         openJournal();
-      } else if (e.key === " " && canContinue && !el.closest("button, a")) {
+      } else if (canContinue && spaceContinues(e, !el.closest(SPACE_OWNERS), window.getSelection()?.toString() ?? "")) {
         e.preventDefault();
         document.getElementById("continue")?.click();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [journalOpen, closeJournal, openJournal, canContinue]);
+  }, [journalOpen, closeJournal, openJournal, canContinue, unavailableEdition]);
 
   const seenPlaces = new Set<string>();
   // The chapters and parts a plate has been set in, for the kit's picture frequency (the places seen are above).
@@ -908,7 +1424,7 @@ function Book({
             <figcaption>{place.name}</figcaption>
           </figure>
         ) : null}
-        <p className={styles.prose}>
+        <p className={styles.prose} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
           {nameRuns(fill(b.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
             run.who ? (
               <span
@@ -917,12 +1433,12 @@ function Book({
                 tabIndex={0}
                 aria-haspopup="dialog"
                 className={styles.nameLink}
-                onClick={() => openWho(run.who!)}
+                onClick={(e) => openWho(run.who!, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     e.stopPropagation();
-                    openWho(run.who!);
+                    openWho(run.who!, e.currentTarget);
                   }
                 }}
               >
@@ -1045,6 +1561,8 @@ function Book({
         ) : null}
 
         {notes.length ? <Footnotes notes={notes} /> : null}
+        {/* A parking place for focus through a wait: nothing in it, no role, and not in the Tab order. */}
+        <div id={isCurrent ? "reading-anchor" : undefined} className={styles.anchor} tabIndex={-1} />
 
         {isCurrent && blank
           ? (() => {
@@ -1087,6 +1605,7 @@ function Book({
                     type="button"
                     className={styles.textControl}
                     onClick={async () => {
+                      pendingReading.current = null;
                       const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
                       setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
                       setRefresh((n) => n + 1);
@@ -1105,20 +1624,11 @@ function Book({
         ) : null}
 
         {isCurrent && canContinue ? (
-          <button
-            type="button"
-            id="continue"
-            ref={follow}
-            className={styles.continue}
-            aria-keyshortcuts="Space"
-            onClick={(e) => {
-              followFocusRef.current = document.activeElement === e.currentTarget;
-              advance();
-            }}
-          >
+          <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
+        {isCurrent && canContinue && ch.number === 1 && !live ? <p className={styles.cue}>At the end of the chapter, you choose what happens next.</p> : null}
 
         {isCurrent && awaitingOffer ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
@@ -1127,8 +1637,13 @@ function Book({
         ) : null}
 
         {isCurrent && choosing ? (
-          <fieldset className={styles.choices} ref={follow}>
-            <legend className={styles.choicesLegend} tabIndex={-1}>
+          <fieldset
+            className={styles.choices}
+            ref={follow}
+            disabled={isLive && choicePending === storyId}
+            aria-busy={isLive && choicePending === storyId}
+          >
+            <legend id="reading-choices" className={styles.choicesLegend} tabIndex={-1}>
               {legend === question ? (
                 question
               ) : (
@@ -1193,8 +1708,24 @@ function Book({
     );
   }
 
+  if (unavailableEdition) {
+    return (
+      <main
+        className={styles.page}
+        style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
+      >
+        <p className="visually-hidden" role="status">
+          {READ_MISSING_STORY_NOTICE}
+        </p>
+        <h1 className="visually-hidden">Unavailable edition</h1>
+        <UnavailableEdition />
+      </main>
+    );
+  }
+
   return (
     <main
+      ref={readerPage}
       className={styles.page}
       style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
       {...data}
@@ -1205,6 +1736,7 @@ function Book({
       data-ready={ready || undefined}
       data-journal={journalOpen || undefined}
     >
+      <p className="visually-hidden" role="status" />
       <header className={styles.running}>
         <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}
@@ -1212,17 +1744,31 @@ function Book({
         <p className={styles.runningTitle}>
           {runningHead(g.words.runningHead, { title: t.title, world: worldName, chapter: current?.title ?? null })}
         </p>
-        <button
-          type="button"
-          className={styles.journalButton}
-          aria-expanded={journalOpen}
-          aria-controls="journal"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="J"
-          onClick={() => (journalOpen ? closeJournal() : openJournal())}
-        >
-          {words.journal}
-        </button>
+        <div className={styles.runningControls}>
+          <button
+            type="button"
+            className={styles.settingsButton}
+            aria-label="Reading settings"
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            onClick={(e) => openSettings(e.currentTarget)}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            id="journal-toggle"
+            className={styles.journalButton}
+            aria-expanded={journalOpen}
+            aria-controls="journal"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="J"
+            onClick={(e) => (journalOpen ? closeJournal() : openJournal(e.currentTarget))}
+          >
+            {words.journal}
+          </button>
+        </div>
       </header>
 
       <article className={styles.column} aria-label={t.title}>
@@ -1321,7 +1867,9 @@ function Book({
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
             after={after}
+            askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk })}
             headingRef={boundRef}
+            endLineRef={boundEndLineRef}
           />
         ) : null}
 
@@ -1349,7 +1897,9 @@ function Book({
         {finished
           ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
           : choosing
-            ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+            ? questionSpoken
+              ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+              : ""
             : waiting && blank
               ? longWait
                 ? LONG_WAIT_TEXT
@@ -1398,6 +1948,7 @@ function Book({
         onTextStep={persist ? setTextStep : setLocalStep}
         world={world}
         ask={whoAsk}
+        settingsAsk={settingsAsk}
       />
     </main>
   );
@@ -1407,11 +1958,57 @@ const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-/** After the bound edition, a pause, then one title to read next in the same world, and the ways on. */
-function Onward({ after }: { after?: After }) {
-  const next = after?.next;
+const ANSWER_LABEL: Record<ReadingAnswer, string> = { yes: "Yes", maybe: "Maybe", no: "No" };
+export const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
+  idle: "",
+  saving: "Saving your answer…",
+  saved: "Thank you for answering.",
+  failed: "Your answer didn’t save. Choose it again to retry.",
+  unconfirmed: "We couldn't confirm your answer. Choose it again to try once more.",
+};
+
+/** Would you read another? A press saves that answer; a press of another answer corrects it in the same row. */
+function Another({ storyId }: { storyId: string }) {
+  const [chosen, setChosen] = useState<ReadingAnswer | null>(null);
+  const [status, setStatus] = useState<AnswerStatus | "idle">("idle");
+  const saver = useMemo(
+    () => answerSaver((answer) => sendReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer }), setStatus),
+    [storyId],
+  );
   return (
-    <div className={styles.onward}>
+    <div className={styles.another}>
+      <p className={styles.anotherQuestion} id="another-question">
+        Would you read another?
+      </p>
+      <div className={styles.anotherChoices} role="group" aria-labelledby="another-question" aria-busy={status === "saving" || undefined}>
+        {READING_ANSWERS.map((answer) => (
+          <button
+            key={answer}
+            type="button"
+            aria-pressed={chosen === answer}
+            onClick={() => {
+              setChosen(answer);
+              void saver.choose(answer);
+            }}
+          >
+            {ANSWER_LABEL[answer]}
+          </button>
+        ))}
+      </div>
+      <p className={styles.anotherStatus} role="status">
+        {ANSWER_NOTE[status]}
+      </p>
+    </div>
+  );
+}
+
+/** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
+function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
+  const next = after?.next;
+  // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <div className={revealed ? `${styles.onward} ${styles.revealed}` : styles.onward} onFocus={() => setRevealed(true)}>
       {next ? (
         <section aria-labelledby="next-heading">
           <h2 className={styles.nextHeading} id="next-heading">
@@ -1425,17 +2022,18 @@ function Onward({ after }: { after?: After }) {
               <p className={styles.featureTitle}>{next.cover.title}</p>
               <p className={styles.featureLead}>{next.lead}</p>
               <Link href={`/t/${next.slug}`} className={styles.textControl}>
-                Read its back cover
+                Read next: {next.cover.title}
               </Link>
             </div>
           </div>
         </section>
       ) : null}
       <p className={styles.ways}>
-        <Link href="/">Or choose from tonight’s titles</Link>
+        <Link href="/">Browse tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
         {after?.yours ? <Link href={after.yours.href}>Your world in {after.yours.world}, as this story left it</Link> : null}
       </p>
+      {askAnother ? <Another storyId={askAnother} /> : null}
     </div>
   );
 }
@@ -1455,12 +2053,16 @@ export function BoundEdition({
   endedOn,
   onNewEdition,
   after,
+  askAnother,
   headingRef,
+  endLineRef,
 }: {
   title: ReadTitle;
   samples: boolean;
   samplePaths: SamplePaths;
   after?: After;
+  /** The story whose ending may be asked about: an owner's own live edition, read for the first time. */
+  askAnother?: string;
   view: StoryView;
   ending: EndingView;
   name: string;
@@ -1471,6 +2073,7 @@ export function BoundEdition({
   endedOn?: string;
   onNewEdition?: () => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  endLineRef?: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const root = samples ? "/samples" : "/t";
   const chapters = view.chapters.length;
@@ -1483,7 +2086,7 @@ export function BoundEdition({
 
   return (
     <section className={styles.bound} aria-labelledby="bound-heading">
-      <p className={styles.endLine} style={step()}>
+      <p className={styles.endLine} style={step()} ref={endLineRef}>
         {end}
       </p>
 
@@ -1554,7 +2157,7 @@ export function BoundEdition({
         )}
       </div>
       ) : (
-        <Onward after={after} />
+        <Onward after={after} askAnother={askAnother} />
       )}
     </section>
   );

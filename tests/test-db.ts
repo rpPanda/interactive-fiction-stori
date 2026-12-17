@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import pg from "pg";
 import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { migrateToLatest } from "@/src/db/migrate";
@@ -28,4 +29,13 @@ export async function createTestDb(): Promise<{ db: Db; url: string; drop: () =>
       await client.end();
     },
   };
+}
+
+/**
+ * The database's clock, for a test's "now": listings are stamped by the database, and a Node clock a few milliseconds
+ * behind it would hide the last title written.
+ */
+export async function databaseNow(db: Db): Promise<Date> {
+  const { rows } = await sql<{ now: Date }>`select now() as now`.execute(db);
+  return rows[0].now;
 }

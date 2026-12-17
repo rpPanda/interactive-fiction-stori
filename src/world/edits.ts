@@ -6,7 +6,7 @@ import { appendInTransaction, loadOperations, type AppendResult } from "./log";
 import type { Operation, OperationBody, StateChange } from "./operations";
 import { quoteStart } from "@/src/builder/extract/check";
 import { mentionsFor, projectInTransaction } from "./projection";
-import { apply, dependenciesOutOfOrder, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
+import { apply, applyNew, dependenciesOutOfOrder, diffStates, oneValueOverlaps, OperationRejected, replay, type WorldState } from "./reducer";
 import { loadColumns } from "@/src/viewer/map";
 
 /** Editing is on only where the server is started with WORLD_EDITING=on. Everywhere else the builder is read-only. */
@@ -27,7 +27,7 @@ export function assertEditing() {
 }
 
 const dryRun = (state: WorldState, body: OperationBody): WorldState =>
-  apply(state, { id: "preview", seq: state.seq + 1, body, layer: "curator", actor: "preview", proposalId: null });
+  applyNew(state, { id: "preview", seq: state.seq + 1, body, layer: "curator", actor: "preview", proposalId: null });
 
 /** A new entity's ID: derived from kind and name like the survey's, moved along when that ID is taken. */
 export function newEntityId(state: WorldState, kind: string, name: string): string {
@@ -196,7 +196,7 @@ export async function checkCanon(trx: Db, worldId: string, before: WorldState, b
   let after = before;
   for (const body of bodies) {
     try {
-      after = apply(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
+      after = applyNew(after, { id: "check", seq: after.seq + 1, body, layer: "curator", actor: "check", proposalId: null });
     } catch (e) {
       if (!(e instanceof OperationRejected)) throw e;
     }

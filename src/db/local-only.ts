@@ -7,7 +7,7 @@
 // would connect, takes every alias of this machine (localhost, 127.0.0.0/8, ::1, 0.0.0.0, ::ffff:127.x) for one when it compares the endpoint with CLOUD_DATABASE_URL's, and refuses a parameter given twice, a list of hosts, a service, a hostaddr, a socket outside the local ones, and
 // PGHOST, PGHOSTADDR or PGSERVICE in the environment); and it locks the process: every pool opened after (`createDb`, the service
 // layer's and the auth and viewer pools included) is held to the same rule, so no module can open a second pool somewhere else.
-// The tools that are meant for the cloud (db:migrate, auth:user, auth:grant, auth:password, cloud:copy, spike:report) do not call
+// The tools that are meant for the cloud (db:migrate, auth:user, auth:grant, auth:password, cloud:copy, spike:report, report:reading, report:cost, prune:milestones) do not call
 // it, and neither do the tests, which make their own databases on this machine (tests/test-db.ts).
 import { isIPv6 } from "node:net";
 import pg from "pg";

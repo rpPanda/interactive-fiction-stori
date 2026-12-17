@@ -10,18 +10,24 @@ import { GENRES } from "@/lib/catalogue";
 import { AGES, coverOf, defaultsLine } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
-import { siteSigninRequired } from "@/src/auth/site";
+import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
 import { previewOf } from "@/src/story/prepared";
+import { publicOrigin, sampleMetadata, sharedSample } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
+import { CopySampleLink } from "./CopySampleLink";
 import { OpenBook } from "./OpenBook";
 import styles from "./back-cover.module.css";
 
-export const metadata: Metadata = { title: "The back cover" };
 export const instant = false;
+
+export async function generateMetadata({ params }: PageProps<"/t/[slug]">): Promise<Metadata> {
+  await connection();
+  return sampleMetadata(storyDb(), (await params).slug, "", { title: "The back cover" });
+}
 
 export default async function BackCover({ params }: PageProps<"/t/[slug]">) {
   await connection();
@@ -46,6 +52,9 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
   if (!found || !worldAccess(viewer, found.world.gate)) notFound();
   const t = cardOf(found, await plateFor(db, found));
   const cover = coverOf(t);
+  const origin = publicOrigin();
+  const sample = origin ? await sharedSample(db, slug) : null;
+  const shareUrl = origin && sample ? `${origin}/t/${sample.slug}` : null;
 
   return (
     <>
@@ -120,9 +129,11 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                 <Link href={`/t/${t.slug}/first`} className="button">
                   Read the first chapter
                 </Link>
-                <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
-                  Sign up to open the book
-                </Link>
+                {signupOpen() ? (
+                  <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
+                    Sign up to open the book
+                  </Link>
+                ) : null}
                 <Link href={`/sign-in?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
                   Sign in
                 </Link>
@@ -130,6 +141,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
             ) : (
               <OpenBook title={t} cover="front-cover" />
             )}
+            {shareUrl ? <CopySampleLink url={shareUrl} title={t.title} /> : null}
             <Link href="/" className="textlink">
               Back to tonight’s titles
             </Link>

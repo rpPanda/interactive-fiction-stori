@@ -11,8 +11,18 @@ import { kitStyle } from "./kit-style";
 
 export { kitData as lookData, kitWords as lookWords } from "./kit-style";
 
-export type FontFace = { weight: number; italic: boolean; file: string };
-export type CatalogFont = { family: string; category: string; roles: string[]; faces: FontFace[] };
+export type FontFace = { weight: number; italic: boolean; file: string; bytes: number; sha256: string };
+export type CatalogFont = {
+  family: string;
+  category: string;
+  roles: string[];
+  licence?: "OFL-1.1" | "Apache-2.0";
+  licenceSource?: string;
+  licenceFile?: string;
+  ownerException?: string;
+  retired: boolean;
+  faces: FontFace[];
+};
 
 export const FONTS = fontCatalog as CatalogFont[];
 
@@ -68,6 +78,10 @@ function luminance(color: string) {
 export function contrast(a: string, b: string) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+export function lighterThan(a: string, b: string) {
+  return luminance(a) > luminance(b);
 }
 
 export const CONTRAST_PAIRS: { field: string; fg: keyof Look["colors"]; bg: keyof Look["colors"]; label: string }[] = [
@@ -176,5 +190,5 @@ export function lookStyle(look: Look | Kit): CSSProperties {
 export function lookFontFiles(look: Look) {
   const head = fontByFamily(look.heading.family)?.faces.find((f) => !f.italic && f.weight === look.heading.weight);
   const body = fontByFamily(look.body.family)?.faces.filter((f) => f.weight === 400);
-  return [head?.file, ...(body ?? []).map((f) => f.file)].filter((f): f is string => Boolean(f));
+  return [...new Set([head?.file, ...(body ?? []).map((f) => f.file)].filter((f): f is string => Boolean(f)))];
 }

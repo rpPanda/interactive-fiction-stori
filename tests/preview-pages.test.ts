@@ -2,27 +2,38 @@
 // no account is shown a title only as previewOf allows, and anything else (missing, private, taken off the shelf, not theirs, a chapter
 // withheld) gets the same sign-in redirect. A signed-in owner of an ask still gets the back cover of their own title.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ImageResponse } from "next/og";
+import { hasLocalMatch } from "next/dist/shared/lib/match-local-pattern";
+import { Landing } from "@/components/Landing";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { askForTitle } from "@/src/story/ask";
+import { landingData } from "@/src/story/front";
 import { PROTAGONIST } from "@/src/story/pool";
-import { titleSlug } from "@/src/story/titles";
+import { titleSlug, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
-import { createTestDb } from "./test-db";
+import { createTestDb, databaseNow } from "./test-db";
 import { buildWorld } from "./world-fixture";
-import BackCover from "@/app/t/[slug]/page";
-import FirstChapter from "@/app/t/[slug]/first/page";
+import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page";
+import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
+import { GET as coverPng, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
+import { sendSample } from "@/app/t/[slug]/CopySampleLink";
+import { drawable, pictureWithinLimits } from "@/src/story/share";
 
 const mocked = vi.hoisted(() => ({
   reader: null as unknown,
   user: null as unknown,
   jar: new Map<string, string>(),
+  failing: new Set<string>(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -43,6 +54,17 @@ vi.mock("next/headers", async (original) => ({
 }));
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => mocked.user }));
+vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
+vi.mock("@/src/story/prepared", async (original) => {
+  const real = await original<typeof import("@/src/story/prepared")>();
+  return {
+    ...real,
+    previewOf: (...args: Parameters<typeof real.previewOf>) => {
+      if (mocked.failing.has(args[1])) throw new Error("a preview check the test made fail");
+      return real.previewOf(...args);
+    },
+  };
+});
 
 const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST)) as typeof PLAN;
 const shelfPlan = (title: string, surname: string) => ({
@@ -175,5 +197,317 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   it("answers a signed-in visitor to a missing title with not found, as before", async () => {
     signedIn();
     await expect(answer(BackCover, "no-such-title-00000000")).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown, as slug and title only", async () => {
+    expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
+  });
+
+  it("gives the front page no first chapter when no title tonight can be read by a visitor with no account", async () => {
+    const lamp = await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", w.worldId).where("plan", "@>", JSON.stringify({ title: "The Lamp Room" })).executeTakeFirstOrThrow();
+    const desk = async (value: { status: "unlisted" } | null) =>
+      expect((await applyEdits(db, w.worldId, [{ kind: "title.desk.set", planId: lamp.id, desk: value }], w.actor)).rejected).toEqual([]);
+    await desk({ status: "unlisted" });
+    try {
+      expect((await landingData(db, await databaseNow(db))).preview).toBeNull();
+    } finally {
+      await desk(null);
+    }
+  });
+
+  it("tells the front page whether sign-up is open, and the first chapter and back cover offer sign-up only where it is", async () => {
+    signedOut();
+    try {
+      vi.stubEnv("SIGNUP", "on");
+      expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(true);
+      expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
+      expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
+
+      vi.stubEnv("SIGNUP", "off");
+      expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(false);
+      const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
+      expect(chapter).not.toContain("Sign up to go on");
+      expect(chapter).toContain("Sign in");
+      expect(chapter).toContain("Back to the back cover");
+      expect((await answer(BackCover, listedSlug)).join(" ")).not.toContain("Sign up to open the book");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("gives a shared title's pages their own address, title, world line and cover on the configured origin, the same for every viewer", async () => {
+    const origin = "https://ifstori.example";
+    const configured = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = origin;
+    try {
+      signedOut();
+      const outside = await backMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never);
+      expect(outside).toMatchObject({
+        title: "The Lamp Room",
+        description: "A harbour town and its lamps.",
+        alternates: { canonical: `${origin}/t/${listedSlug}` },
+        openGraph: { title: "The Lamp Room", url: `${origin}/t/${listedSlug}`, images: [{ url: `${origin}/t/${listedSlug}/cover.png`, width: 1200, height: 630 }] },
+        twitter: { card: "summary_large_image", images: [`${origin}/t/${listedSlug}/cover.png`] },
+      });
+      expect(await firstMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never)).toMatchObject({
+        alternates: { canonical: `${origin}/t/${listedSlug}/first` },
+        openGraph: { url: `${origin}/t/${listedSlug}/first` },
+      });
+      signedIn();
+      expect(await backMetadata({ params: Promise.resolve({ slug: listedSlug }) } as never)).toEqual(outside);
+    } finally {
+      if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = configured;
+    }
+  });
+
+  it("gives a title that is not shared, and a site with no usable origin, the generic metadata only", async () => {
+    const configured = process.env.BETTER_AUTH_URL;
+    const generic = { back: { title: "The back cover" }, first: { title: "The first chapter" } };
+    const backOf = (slug: string) => backMetadata({ params: Promise.resolve({ slug }) } as never);
+    const firstOf = (slug: string) => firstMetadata({ params: Promise.resolve({ slug }) } as never);
+    try {
+      process.env.BETTER_AUTH_URL = "https://ifstori.example";
+      signedOut();
+      for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) {
+        expect(await backOf(slug), slug).toEqual(generic.back);
+        expect(await firstOf(slug), slug).toEqual(generic.first);
+      }
+      signedIn();
+      expect(await backOf(ownAskSlug)).toEqual(generic.back);
+      await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", w.worldId).execute();
+      try {
+        expect(await backOf(listedSlug)).toEqual(generic.back);
+        expect(await firstOf(listedSlug)).toEqual(generic.first);
+      } finally {
+        await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+      }
+      delete process.env.BETTER_AUTH_URL;
+      expect(await backOf(listedSlug)).toEqual(generic.back);
+      process.env.BETTER_AUTH_URL = "not a web address";
+      expect(await firstOf(listedSlug)).toEqual(generic.first);
+    } finally {
+      if (configured === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = configured;
+    }
+  });
+
+  it("draws a shared title's cover at 1200 by 630, never cached, and answers every other address with the same 404", async () => {
+    signedOut();
+    const cover = (slug: string, handler = coverPng) => handler(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
+    const drawn = await cover(listedSlug);
+    expect(drawn.status).toBe(200);
+    expect(drawn.headers.get("content-type")).toBe("image/png");
+    expect(drawn.headers.get("cache-control")).toBe("no-store");
+    expect([...drawn.headers.keys()].sort()).toEqual(["cache-control", "content-type"]);
+    expect(Buffer.from(await drawn.clone().arrayBuffer()).equals(readFileSync("brand/cover-fallback.png"))).toBe(false);
+    const view = new DataView(await drawn.arrayBuffer());
+    expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
+    expect((await cover(listedSlug, coverHead)).status).toBe(200);
+
+    const refusal = async (slug: string) => {
+      const response = await cover(slug);
+      return [response.status, [...response.headers.keys()].sort().join(","), response.headers.get("cache-control"), response.headers.get("content-type"), await response.text()];
+    };
+    const missing = await refusal("no-such-title-00000000");
+    expect(missing).toEqual([404, "cache-control,content-type", "no-store", "text/plain; charset=utf-8", "Not found"]);
+    for (const slug of [askSlug, shutSlug, leakySlug, ownAskSlug]) expect(await refusal(slug), slug).toEqual(missing);
+    await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", w.worldId).execute();
+    try {
+      expect(await refusal(listedSlug)).toEqual(missing);
+    } finally {
+      await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    }
+  });
+
+  it("sends the static cover for a shared sample whose drawing fails, logged once with its address, and keeps the 404 for every other address", async () => {
+    signedOut();
+    const cover = (slug: string) => coverPng(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
+    const broken = vi.spyOn(ImageResponse.prototype, "arrayBuffer").mockRejectedValue(new Error("the renderer is down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const fallback = await cover(listedSlug);
+      expect(fallback.status).toBe(200);
+      expect(fallback.headers.get("content-type")).toBe("image/png");
+      expect(fallback.headers.get("cache-control")).toBe("no-store");
+      const bytes = Buffer.from(await fallback.arrayBuffer());
+      expect(bytes.equals(readFileSync("brand/cover-fallback.png"))).toBe(true);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(String(logged.mock.calls[0][0])).toContain(listedSlug);
+      for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) expect((await cover(slug)).status, slug).toBe(404);
+    } finally {
+      broken.mockRestore();
+      logged.mockRestore();
+    }
+  });
+
+  it("draws a title and world line with emoji and a non-Latin script with no fetch at all, as the same 1200 by 630 cover", async () => {
+    signedOut();
+    const cover = (slug: string) => coverPng(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
+    const messy = await listed("The Lamp 🕯️ Room — Лампа 灯台 🔥");
+    await db.updateTable("world").set({ name: "Quell 🔥 灯台 مرحبا" }).where("id", "=", w.worldId).execute();
+    try {
+      await cover(listedSlug);
+      const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the cover must not fetch"));
+      try {
+        const drawn = await cover(messy);
+        expect(drawn.status).toBe(200);
+        expect(drawn.headers.get("content-type")).toBe("image/png");
+        expect(drawn.headers.get("cache-control")).toBe("no-store");
+        expect(Buffer.from(await drawn.clone().arrayBuffer()).equals(readFileSync("brand/cover-fallback.png"))).toBe(false);
+        const view = new DataView(await drawn.arrayBuffer());
+        expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
+        expect(fetched).not.toHaveBeenCalled();
+      } finally {
+        fetched.mockRestore();
+      }
+    } finally {
+      await db.updateTable("world").set({ name: "Quell" }).where("id", "=", w.worldId).execute();
+    }
+  });
+
+  it("draws every character the cut keeps with no fetch, and cuts the rest", async () => {
+    const ranges: [number, number][] = [[0x20, 0x7e], [0xa0, 0xff], [0x2013, 0x2014], [0x2018, 0x2019], [0x201c, 0x201d]];
+    const kept = ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i))).filter((ch) => ch !== "\u00ad").join("");
+    expect(drawable(`${kept}🕯Λ灯\u00ad`, 10_000)).toBe(kept.replace(/\s+/g, " ").trim());
+    expect(drawable("🕯 Лампа", 10)).toBe("");
+    await new ImageResponse(createElement("div", { style: { display: "flex" } }, "warm"), { width: 1200, height: 630 }).arrayBuffer();
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the renderer must not fetch"));
+    try {
+      const drawnSet = await new ImageResponse(createElement("div", { style: { display: "flex", flexWrap: "wrap", width: 1100, fontSize: 28 } }, drawable(kept, 10_000)), { width: 1200, height: 630 }).arrayBuffer();
+      expect(drawnSet.byteLength).toBeGreaterThan(0);
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
+  it("admits to the image optimizer only the local pictures the app sends it, never a cover", async () => {
+    const { default: config } = await import("@/next.config");
+    const patterns = config.images?.localPatterns;
+    expect(hasLocalMatch(patterns, `/t/${listedSlug}/cover.png`)).toBe(false);
+    expect(hasLocalMatch(patterns, `/t/${listedSlug}/cover.png?w=1`)).toBe(false);
+    expect(hasLocalMatch(patterns, "/t/x/cover.png/")).toBe(false);
+    expect(hasLocalMatch(patterns, `/plates/${w.worldId}/${randomUUID()}.webp?v=abc-1`)).toBe(true);
+    expect(hasLocalMatch(patterns, "/plates/baker-street.webp")).toBe(true);
+    expect(hasLocalMatch(patterns, "/covers/lamplighters-ledger.webp")).toBe(true);
+  });
+
+  it("reads a cover picture's size from its header, and refuses one too big to draw", () => {
+    const sample = new Uint8Array(readFileSync("public/plates/baker-street.webp"));
+    expect(new DataView(sample.buffer).getUint16(26, true) & 0x3fff).toBe(1536);
+    expect(pictureWithinLimits(sample)).toBe(true);
+    const wide = sample.slice();
+    wide[26] = 0x00;
+    wide[27] = 0x10;
+    expect(pictureWithinLimits(wide)).toBe(false);
+    expect(pictureWithinLimits(sample.slice(0, 20))).toBe(false);
+  });
+});
+
+describe("the copy sample link", () => {
+  const url = "https://ifstori.example/t/the-lamp-room-1a2b3c4d";
+  const closed = () => Object.assign(new Error("Share canceled"), { name: "AbortError" });
+
+  it("hands the link and its title to the share sheet, and copies nothing", async () => {
+    const share = vi.fn(async () => {});
+    const writeText = vi.fn(async () => {});
+    expect(await sendSample(url, "The Lamp Room", { share, writeText })).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ title: "The Lamp Room", url });
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("treats a share sheet the reader closes as a choice, not a failure", async () => {
+    const writeText = vi.fn(async () => {});
+    expect(await sendSample(url, "The Lamp Room", { share: async () => Promise.reject(closed()), writeText })).toBe("dismissed");
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("copies when the share sheet fails otherwise, and offers the address to select when the clipboard refuses or is missing", async () => {
+    expect(await sendSample(url, "The Lamp Room", { share: async () => Promise.reject(new Error("no")), writeText: async () => {} })).toBe("copied");
+    expect(await sendSample(url, "The Lamp Room", { writeText: async () => Promise.reject(new Error("denied")) })).toBe("selectable");
+    expect(await sendSample(url, "The Lamp Room", {})).toBe("selectable");
+  });
+});
+
+describe("the front page's first title for a visitor with no account", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let w: Awaited<ReturnType<typeof buildWorld>>;
+  const LEAKY = [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`];
+  const tonight = async () => tonightsTitles(db, await databaseNow(db));
+
+  async function setChapter(planId: string, paragraphs: string[]) {
+    const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(paragraphs) }).where("story_id", "=", row.story_id).where("number", "=", 1).execute();
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    w = await buildWorld(db);
+    const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => expect((await applyEdits(db, w.worldId, bodies, w.actor)).rejected).toEqual([]);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await edit({ kind: "world.profile.set", field: "summary", text: "A harbour town and its lamps.", passages: [] });
+    await markReady(db, w.worldId, w.actor);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    for (const title of ["The Unsafe Room", "The Readable Room", "The Last Room"]) {
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(shelfPlan(title, "Quill")), world_seq: await pinFor(db, w.worldId) }).execute();
+      await writeTemplate(db, id, SENTENCE);
+    }
+    expect(await tonight()).toHaveLength(3);
+  });
+  afterAll(() => drop());
+  afterEach(() => {
+    mocked.failing.clear();
+    vi.unstubAllEnvs();
+  });
+
+  it("skips a first title whose chapter may not be shown, and takes the first readable one after it", async () => {
+    const [unsafe, readable] = await tonight();
+    await setChapter(unsafe.planId, LEAKY);
+    try {
+      expect((await tonight())[0].planId).toBe(unsafe.planId);
+      const data = await landingData(db, await databaseNow(db));
+      expect(data.preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect(JSON.stringify({ worlds: data.worlds, preview: data.preview })).not.toContain(unsafe.slug);
+      const html = renderToStaticMarkup(createElement(Landing, data));
+      expect(html).toContain(`href="/t/${readable.slug}/first"`);
+      expect(html).not.toContain(`/t/${unsafe.slug}/first`);
+      expect(html).not.toContain(`Chapter one of <b>${unsafe.title}</b>`);
+    } finally {
+      await setChapter(unsafe.planId, [SENTENCE]);
+    }
+  });
+
+  it("takes the next title when the check for the first one throws, and its warning names no title", async () => {
+    const [thrown, readable] = await tonight();
+    mocked.failing.add(thrown.slug);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect(warn).toHaveBeenCalled();
+      expect(warn.mock.calls.flat().join(" ")).not.toContain(thrown.slug);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the front page's account action, and promises no chapter, when no title can be checked", async () => {
+    vi.stubEnv("SIGNUP", "on");
+    for (const t of await tonight()) mocked.failing.add(t.slug);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const data = await landingData(db, await databaseNow(db));
+      expect(data.preview).toBeNull();
+      const html = renderToStaticMarkup(createElement(Landing, data));
+      expect(html).toContain('href="/sign-up"');
+      expect(html).not.toContain("Read chapter one");
+      expect(html).not.toContain("disabled");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -1,10 +1,10 @@
 // Drafts three whole kits for a world from its profile and voice, and from the author's vibe brief when it has one
-// (plan/book-engine/g-art-and-vibe.md, G10). Every candidate must pass checkKit before anyone sees it; one that fails is
+// (plan/book-engine/g-art-and-vibe.md, G10). Every candidate must pass the save floor before anyone sees it; one that fails is
 // repaired once by the model or dropped. Each keeps its rationale and one line of reason per group. Without a brief the
 // drafter works from the profile alone, as it always has.
 import { randomUUID } from "node:crypto";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
-import { checkKit } from "@/lib/kit";
+import { checkKitForSave } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
 import { callOrReuse } from "@/src/builder/extract/common";
@@ -88,9 +88,9 @@ function reasonsOf(candidate: Candidate): Record<string, string> {
 }
 
 /** A candidate checked as the kit it describes; one that is not shaped like a kit at all fails like any other, rather than ending the run. */
-function checked(candidate: Candidate): ReturnType<typeof checkKit> {
+function checked(candidate: Candidate): ReturnType<typeof checkKitForSave> {
   try {
-    return checkKit(toKit(candidate));
+    return checkKitForSave(toKit(candidate));
   } catch {
     return { kit: null, problems: [{ field: "$", message: "the answer was not shaped like a kit" }] };
   }

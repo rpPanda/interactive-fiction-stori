@@ -5,7 +5,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { checkKit, kitOf } from "@/lib/kit";
+import { checkKitForSave, kitOf } from "@/lib/kit";
 import { briefFromForm } from "@/lib/vibe";
 import { NEEDS_KEY } from "@/src/auth/access";
 import type { Db } from "@/src/db";
@@ -70,7 +70,7 @@ export async function saveKitAction(_prev: SaveState, form: FormData): Promise<S
       return { ok: false, error: "The kit could not be read; reload the page." };
     }
     // The same check the page ran as the author edited, and the reducer runs again: a failing kit is named by variable and rule.
-    const checked = checkKit(sent);
+    const checked = checkKitForSave(sent);
     if (!checked.kit || checked.problems.length) {
       const problems = checked.problems.map((p) => ({ field: p.field, message: p.message }));
       return { ok: false, error: `Not saved. ${problems[0].field}: ${problems[0].message}`, problems };

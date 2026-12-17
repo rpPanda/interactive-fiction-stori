@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { OPERATION_SCHEMA_VERSION, type Operation, type OperationBody } from "./operations";
-import { apply, OperationRejected, replay, type WorldState } from "./reducer";
+import { applyNew, OperationRejected, replay, type WorldState } from "./reducer";
 
 export interface NewOperation {
   body: OperationBody;
@@ -57,7 +57,7 @@ export async function appendInTransaction(trx: Db, worldId: string, ops: NewOper
       proposalId: op.proposalId ?? null,
     };
     try {
-      state = apply(state, candidate);
+      state = applyNew(state, candidate);
       applied.push(candidate);
     } catch (e) {
       if (!(e instanceof OperationRejected)) throw e;

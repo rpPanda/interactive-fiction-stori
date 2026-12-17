@@ -1,8 +1,8 @@
 // What a look pack holds (plan/book-engine/g-art-and-vibe.md, G2): a kit, with its night variant and its locks, that must
-// pass checkKit before it can be built into the registry. The pack's SKILL.md says what the look is for. Mood variants
+// pass the current save floor before it can be built into the registry. The pack's SKILL.md says what the look is for. Mood variants
 // (G5) will sit beside the kit.
 import { z } from "zod";
-import { checkKit, KitSchema } from "@/lib/kit";
+import { checkKitForSave, KitSchema } from "@/lib/kit";
 
 export const LookPack = z
   .strictObject({
@@ -13,6 +13,6 @@ export const LookPack = z
     kit: KitSchema,
   })
   .superRefine((p, ctx) => {
-    for (const { field, message } of checkKit(p.kit).problems) ctx.addIssue({ code: "custom", path: ["kit", ...(field ? field.split(".") : [])], message });
+    for (const { field, message } of checkKitForSave(p.kit).problems) ctx.addIssue({ code: "custom", path: ["kit", ...(field ? field.split(".") : [])], message });
   });
 export type LookPack = z.infer<typeof LookPack>;

@@ -134,72 +134,79 @@ export function Books({ tonight }: { tonight: ReactNode }) {
         <p className={styles.cardline}>{signedIn ? "Kept in your account, and in this browser." : "Kept in this browser, on this device."}</p>
       </section>
 
-      {shelf.asked.length ? (
-        <section aria-labelledby="planning">
-          <h2 className={styles.shelfHeading} id="planning">
-            Being planned <span>{shelf.asked.length}</span>
-          </h2>
-          <ul className={styles.books}>
-            {shelf.asked.map((a) => (
-              <AskedRow key={a.key} ask={a} now={now} failed={failed[a.key] ?? null} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {shelf.ready.length ? (
-        <section aria-labelledby="ready">
-          <h2 className={styles.shelfHeading} id="ready">
-            Ready for you <span>{shelf.ready.length}</span>
-          </h2>
-          <ul className={styles.books}>
-            {shelf.ready.map((b) => (
-              <ReadyRow key={b.key} book={b} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {shelf.reading.length ? (
-        <section aria-labelledby="reading">
-          <h2 className={styles.shelfHeading} id="reading">
-            Reading now <span>{shelf.reading.length}</span>
-          </h2>
-          <ul className={styles.books}>
-            {shelf.reading.map((b, i) => (
-              <ReadingRow key={b.key} book={b} story={stories[b.storyId ?? ""] ?? null} closed={Boolean(closed[b.storyId ?? ""])} now={now} primary={i === 0} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {shelf.finished.length ? (
-        <section aria-labelledby="finished">
-          <h2 className={styles.shelfHeading} id="finished">
-            Finished <span>{shelf.finished.length}</span>
-          </h2>
-          {notStarted ? (
-            <p className={styles.where} role="status">
-              A new edition can’t be started on this device now. Your finished edition is as it was.
-            </p>
-          ) : null}
-          <ul className={styles.books}>
-            {shelf.finished.map((b) => (
-              <FinishedRow
-                key={b.key}
-                book={b}
-                story={stories[b.storyId ?? ""] ?? null}
-                closed={Boolean(closed[b.storyId ?? ""])}
-                now={now}
-                onNewEdition={() => {
-                  if (beginNewEdition(b.slug) === null) return setNotStarted(true);
-                  router.push(b.href);
-                }}
-              />
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <BookSections
+        reading={
+          shelf.reading.length ? (
+            <section aria-labelledby="reading">
+              <h2 className={styles.shelfHeading} id="reading">
+                Reading now <span>{shelf.reading.length}</span>
+              </h2>
+              <ul className={styles.books}>
+                {shelf.reading.map((b, i) => (
+                  <ReadingRow key={b.key} book={b} story={stories[b.storyId ?? ""] ?? null} closed={Boolean(closed[b.storyId ?? ""])} now={now} primary={i === 0} />
+                ))}
+              </ul>
+            </section>
+          ) : null
+        }
+        planning={
+          shelf.asked.length ? (
+            <section aria-labelledby="planning">
+              <h2 className={styles.shelfHeading} id="planning">
+                Being planned <span>{shelf.asked.length}</span>
+              </h2>
+              <ul className={styles.books}>
+                {shelf.asked.map((a) => (
+                  <AskedRow key={a.key} ask={a} now={now} failed={failed[a.key] ?? null} />
+                ))}
+              </ul>
+            </section>
+          ) : null
+        }
+        ready={
+          shelf.ready.length ? (
+            <section aria-labelledby="ready">
+              <h2 className={styles.shelfHeading} id="ready">
+                Ready for you <span>{shelf.ready.length}</span>
+              </h2>
+              <ul className={styles.books}>
+                {shelf.ready.map((b) => (
+                  <ReadyRow key={b.key} book={b} />
+                ))}
+              </ul>
+            </section>
+          ) : null
+        }
+        finished={
+          shelf.finished.length ? (
+            <section aria-labelledby="finished">
+              <h2 className={styles.shelfHeading} id="finished">
+                Finished <span>{shelf.finished.length}</span>
+              </h2>
+              {notStarted ? (
+                <p className={styles.where} role="status">
+                  A new edition can’t be started on this device now. Your finished edition is as it was.
+                </p>
+              ) : null}
+              <ul className={styles.books}>
+                {shelf.finished.map((b) => (
+                  <FinishedRow
+                    key={b.key}
+                    book={b}
+                    story={stories[b.storyId ?? ""] ?? null}
+                    closed={Boolean(closed[b.storyId ?? ""])}
+                    now={now}
+                    onNewEdition={() => {
+                      if (beginNewEdition(b.slug) === null) return setNotStarted(true);
+                      router.push(b.href);
+                    }}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null
+        }
+      />
 
       {empty ? (
         <section className={styles.empty} aria-label="No books yet">
@@ -209,6 +216,27 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           {tonight}
         </section>
       ) : null}
+    </>
+  );
+}
+
+export function BookSections({
+  reading,
+  planning,
+  ready,
+  finished,
+}: {
+  reading: ReactNode;
+  planning: ReactNode;
+  ready: ReactNode;
+  finished: ReactNode;
+}) {
+  return (
+    <>
+      {reading}
+      {planning}
+      {ready}
+      {finished}
     </>
   );
 }

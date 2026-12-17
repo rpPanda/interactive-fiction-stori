@@ -242,7 +242,21 @@ Tested: it accepts the three pinned names; it refuses a different `drill_` name,
 
 10. Browser checks. Not run in this rehearsal. Launch with `drill tgt -- env BETTER_AUTH_URL=http://localhost:3000 BETTER_AUTH_SECRET="$(openssl rand -hex 24)" npm run dev`, with egress blocked by your method. Sign in as A (password in `$DRILL_DIR/pw-a`) and open `http://localhost:3000/e/$STORY`: the edition must show. Sign in as B and open the same address: it must return not found, because `readableStory` admits a story id only for its owner (`src/auth/access.ts`). Never open `/settings`.
 
-11. Cleanup:
+11. Cleanup. Before any drop, the operator states the target and checks each item below, and writes the results into the sign-off record (section 4). A check that does not match what steps 1 to 10 recorded stops the cleanup: drop nothing, and record the difference.
+
+    - **Host.** Both modes reach only `127.0.0.1:54391` (`drill_url`). Before any drop, `docker context show` must print the local context recorded in the sign-off record, and `docker context inspect --format '{{.Endpoints.docker.Host}}'` must print a local `unix://` socket; a remote context stops the cleanup. The container publishing that port must be the local Compose instance: `docker compose ps -q db` and `docker ps --filter publish=54391 -q` must print the same single id.
+    - **Database.** `drill admin` connects to database `postgres`, and the drops run from it. Check with `drill admin -- sh -c 'psql "$DATABASE_URL" -At -c "select current_database()"'`, which must print `postgres`.
+    - **Names.** The drops below use `$ROLE`, `$SRC` and `$TGT` as they are in this shell, so each must equal the name step 1 wrote for this run's `$STAMP`, and the names file must say the same. Run this, and stop unless it prints `names match`:
+
+      ```bash
+      test "$ROLE" = "drill_$STAMP" && test "$SRC" = "drill_src_$STAMP" && test "$TGT" = "drill_tgt_$STAMP" && test "$ROLE" = "$(sed -n 's/^ROLE=//p' "$DRILL_DIR/names")" && test "$SRC" = "$(sed -n 's/^SRC=//p' "$DRILL_DIR/names")" && test "$TGT" = "$(sed -n 's/^TGT=//p' "$DRILL_DIR/names")" && echo "names match"
+      ```
+
+      The password line is neither compared nor printed.
+    - **Existence.** `select datname from pg_database where datname like 'drill%'` and `select rolname from pg_roles where rolname like 'drill%'` must include `$SRC`, `$TGT` and `$ROLE`. Any other `drill_` name belongs to an earlier run: leave it, and record it.
+    - **Directories.** `echo "$DRILL_DIR"` is the directory `mktemp -d` made in this shell, and `.data/drill` holds only this drill's scripts.
+
+    When every item matches, run:
 
     ```bash
     drill admin -- sh -c 'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f -' <<SQL
@@ -305,7 +319,7 @@ Not covered by this drill:
 - Live queue, Hyperdrive and traffic behaviour: UNVERIFIED (section 6).
 - A restore into a Worker: out of scope. It needs a separate Worker with isolated Hyperdrive and R2 bindings and no production routes or queue.
 - The egress block: the operator's method, not tested here.
-- The live migration level: `0041_reading_milestone.sql` is the latest migration in the repository. Whether the cloud database has it: UNVERIFIED.
+- The live migration level: `0041_reading_milestone.sql` is the latest migration in the repository. The Phase 0 deploy record has it applied to the cloud database on 16 December 2026 (on 2026-12-16 the cloud database was at 0040 and step 1 applied 0041; see the migrations note under Deploy). This runbook did not re-check that: the operator confirms the level with a read-only query before any section 6 step.
 - Restore speed and the provider's restore window: UNVERIFIED.
 
 ### 8. Limits

@@ -500,6 +500,7 @@ function Book({
   const readerPage = useRef<HTMLElement | null>(null);
   const moveFocusToUnavailableExit = useRef(false);
   const restoreFocusAfterRecovery = useRef(false);
+  const refusedChoice = useRef<{ storyId: string; chapter: number; held: boolean } | null>(null);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -510,6 +511,7 @@ function Book({
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
+  const [questionSpoken, setQuestionSpoken] = useState(false); // the live region names the choices' question, unless focus has gone to the legend that names it
   const decidedPress = useRef(0); // the last press whose focus was decided
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
@@ -952,6 +954,34 @@ function Book({
     }
   }, [unavailableEdition]);
 
+  // A pending choice disables the choices, which takes focus from the button that had it. A refused choice returns focus once its
+  // reconciling read has cleared that: to the choices (or the page's anchor if they have gone), but only if they held focus when the
+  // choice was made, the reader is still on that chapter of that story, and focus has fallen to the body. The record is used once.
+  useLayoutEffect(() => {
+    const refused = refusedChoice.current;
+    if (!refused) return;
+    if (refused.storyId !== storyId) {
+      refusedChoice.current = null;
+      return;
+    }
+    if (choicePending) return;
+    refusedChoice.current = null;
+    if (!refused.held || refused.chapter !== current?.number || document.activeElement !== document.body) return;
+    (document.getElementById("reading-choices") ?? document.getElementById("reading-anchor"))?.focus({ preventScroll: true });
+  }, [choicePending, storyId, current?.number]);
+
+  // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition,
+  // unless another title has been set since.
+  useEffect(() => {
+    if (!unavailableEdition) return;
+    const was = document.title;
+    const missingTitle = "Unavailable edition · ifstori";
+    document.title = missingTitle;
+    return () => {
+      if (document.title === missingTitle) document.title = was;
+    };
+  }, [unavailableEdition]);
+
   // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.
   useEffect(() => {
     if (!storyId || missingStory !== storyId) return;
@@ -1112,7 +1142,10 @@ function Book({
             ? document.getElementById("reading-anchor")
             : null;
     target?.focus({ preventScroll: true });
-  }, [presses, finished, choosing, canContinue]);
+    // The question is named by the live region unless this effect has just moved focus to the legend that names it (the legend is
+    // rendered whenever the choices are). Decided again when the edition returns or the chapter changes.
+    setQuestionSpoken(choosing && move !== "legend");
+  }, [presses, finished, choosing, canContinue, unavailableEdition, ci]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -1151,6 +1184,8 @@ function Book({
 
   async function chooseLiveStory(id: string, at: number) {
     if (!storyId || !current || choosingLive.current) return;
+    // Read before the choices are disabled: a refusal returns focus to them only if they held it when the choice was made.
+    const heldFocus = Boolean(document.getElementById("reading-choices")?.closest("fieldset")?.contains(document.activeElement));
     choosingLive.current = true;
     setChoicePending(storyId);
     setLive(true);
@@ -1176,6 +1211,7 @@ function Book({
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         choiceReconcileAfter.current = { storyId, read: reads.current.asked };
+        refusedChoice.current = { storyId, chapter: current.number, held: heldFocus };
         setRefresh((n) => n + 1);
         return;
       }
@@ -1681,6 +1717,7 @@ function Book({
         <p className="visually-hidden" role="status">
           {READ_MISSING_STORY_NOTICE}
         </p>
+        <h1 className="visually-hidden">Unavailable edition</h1>
         <UnavailableEdition />
       </main>
     );
@@ -1860,7 +1897,9 @@ function Book({
         {finished
           ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
           : choosing
-            ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+            ? questionSpoken
+              ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+              : ""
             : waiting && blank
               ? longWait
                 ? LONG_WAIT_TEXT

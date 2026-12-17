@@ -952,6 +952,16 @@ function Book({
     }
   }, [unavailableEdition]);
 
+  // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition.
+  useEffect(() => {
+    if (!unavailableEdition) return;
+    const was = document.title;
+    document.title = "Unavailable edition · ifstori";
+    return () => {
+      document.title = was;
+    };
+  }, [unavailableEdition]);
+
   // A missing story stops regular polling. Give it one fresh read when the reader returns online and to this tab.
   useEffect(() => {
     if (!storyId || missingStory !== storyId) return;
@@ -1681,6 +1691,7 @@ function Book({
         <p className="visually-hidden" role="status">
           {READ_MISSING_STORY_NOTICE}
         </p>
+        <h1 className="visually-hidden">Unavailable edition</h1>
         <UnavailableEdition />
       </main>
     );

@@ -12,7 +12,7 @@ import { TAKEN_DOWN } from "@/src/publishing/messages";
 import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { mayTakeDown, worldOpenToOthers } from "@/src/publishing/visibility";
 import { editionOf } from "@/src/story/edition";
-import { publicSampleForWorld } from "@/src/story/share";
+import { editionMetadata, publicSampleForWorld } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
 import { worldSlug } from "@/src/story/titles";
 import { viewerDb } from "@/src/viewer/queries";
@@ -21,9 +21,13 @@ import { readiness } from "@/src/world/ready";
 import { GuestEditionControl, Moderate, ReportForm, ShareControl } from "../forms";
 import styles from "../edition.module.css";
 
-export const metadata: Metadata = { title: "An edition" };
-
 type Props = { params: Promise<{ id: string }> };
+
+/** An offered edition's title and brand cover, at its public address (G3); every other address gets the same generic title as before. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await connection();
+  return editionMetadata(storyDb(), (await params).id, { title: "An edition" });
+}
 
 export default function Edition({ params }: Props) {
   return (
@@ -136,7 +140,14 @@ async function Shared({ params }: Pick<Props, "params">) {
           {owns ? (
             <div className={styles.owner}>
               <p className={styles.status}>This is how others see it.</p>
-              <ShareControl storyId={story.id} current={story.visibility} publicId={story.public_id} worldOpen={open && !downBy} />
+              <ShareControl
+                storyId={story.id}
+                current={story.visibility}
+                publicId={story.public_id}
+                worldOpen={open && !downBy}
+                title={edition?.title ?? null}
+                optedIn={ownerGuestStatus?.allowed ?? false}
+              />
               {canManage ? (
                 <GuestEditionControl
                   storyId={story.id}

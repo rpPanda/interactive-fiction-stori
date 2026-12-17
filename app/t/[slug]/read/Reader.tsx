@@ -46,8 +46,9 @@ import type { Frontispiece } from "@/src/art/frontispiece";
 import { authClient } from "@/src/auth/client";
 import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
-import { WORLD_CLOSED } from "@/src/publishing/messages";
-import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult } from "./actions";
+import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
+import { CopySampleLink } from "../CopySampleLink";
+import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type ShareState } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -2002,8 +2003,58 @@ function Another({ storyId }: { storyId: string }) {
   );
 }
 
+/** The owner's edition, with the way to its page, where its audience is set, and who may open it now. */
+export function EditionShare({ storyId, state }: { storyId: string; state: ShareState }) {
+  return (
+    <div className={styles.shareEnding}>
+      <Link href={`/e/${state.publicId ?? storyId}`} className={styles.textControl}>
+        Share this edition
+      </Link>
+      <p className={styles.shareAudience}>{editionAudience(state)}</p>
+    </div>
+  );
+}
+
+/** Read only once the server confirms the reader owns this story (askAnother); nothing is read or shown for anyone else. */
+function ShareEdition({ storyId }: { storyId: string }) {
+  const [shared, setShared] = useState<{ storyId: string; state: ShareState } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void readShare(storyId)
+      .then((state) => {
+        if (!stop && state) setShared({ storyId, state });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [storyId]);
+  return shared && shared.storyId === storyId ? <EditionShare storyId={storyId} state={shared.state} /> : null;
+}
+
+/** The title's public sample, to send instead, where a visitor with no account may sample it (readSampleLink); nothing elsewhere. */
+function ShareSample({ slug, title }: { slug: string; title: string }) {
+  const [sample, setSample] = useState<{ slug: string; url: string } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void readSampleLink(slug)
+      .then((url) => {
+        if (!stop && url) setSample({ slug, url });
+      })
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [slug]);
+  return sample && sample.slug === slug ? (
+    <div className={styles.shareEnding}>
+      <CopySampleLink url={sample.url} title={title} label="Share a sample instead" />
+    </div>
+  ) : null;
+}
+
 /** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
-function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
+function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?: string; slug: string; title: string }) {
   const next = after?.next;
   // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
   const [revealed, setRevealed] = useState(false);
@@ -2028,6 +2079,8 @@ function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
           </div>
         </section>
       ) : null}
+      {askAnother ? <ShareEdition storyId={askAnother} /> : null}
+      <ShareSample slug={slug} title={title} />
       <p className={styles.ways}>
         <Link href="/">Browse tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
@@ -2157,7 +2210,7 @@ export function BoundEdition({
         )}
       </div>
       ) : (
-        <Onward after={after} askAnother={askAnother} />
+        <Onward after={after} askAnother={askAnother} slug={t.slug} title={t.title} />
       )}
     </section>
   );

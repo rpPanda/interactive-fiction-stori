@@ -8,13 +8,16 @@ import { authorizeStoryOwner, currentViewer } from "@/src/auth/access";
 import type { Kit } from "@/lib/kit";
 import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
+import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
+import { worldOpenToOthers } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import type { StoryPosition } from "@/src/story/play";
 import { storyView, type ReaderStory } from "@/src/story/view";
+import { publicOrigin, sharedSample } from "@/src/story/share";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
@@ -22,6 +25,7 @@ import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 
 const StoryId = z.uuid();
+const Slug = z.string().max(100);
 const ExpectedPosition = z.object({
   chapter: z.number().int().positive(),
   branch: z.string().max(60),
@@ -112,6 +116,35 @@ export async function readOwnership(storyId: string): Promise<{ viewer: string }
   if (!StoryId.safeParse(storyId).success) return null;
   const owner = await authorizeStoryOwner(storyId, viewerDb());
   return owner.ok ? { viewer: owner.reader.id } : null;
+}
+
+export type ShareState = { publicId: string | null; visibility: "private" | "unlisted" | "public"; worldOpen: boolean; takenDown: boolean; webReaders: boolean };
+
+/**
+ * Who can open the owner's edition now, for the share line under its ending: its public address (none until it is opened), its audience,
+ * whether its world is open and whether it is taken down, and whether signed-out readers are allowed (G2's check). Null for anyone else.
+ */
+export async function readShare(storyId: string): Promise<ShareState | null> {
+  if (!StoryId.safeParse(storyId).success) return null;
+  const db = viewerDb();
+  const owner = await authorizeStoryOwner(storyId, db);
+  if (!owner.ok) return null;
+  const offered = await guestEditionStatus(db, { storyId });
+  return {
+    publicId: owner.story.public_id,
+    visibility: owner.story.visibility,
+    worldOpen: worldOpenToOthers(owner.story.world),
+    takenDown: owner.story.removed_at !== null,
+    webReaders: offered?.allowed === true,
+  };
+}
+
+/** The address a visitor with no account may sample this title at, or null when none may: the same check as its back cover. */
+export async function readSampleLink(slug: string): Promise<string | null> {
+  if (!Slug.safeParse(slug).success) return null;
+  const origin = publicOrigin();
+  const sample = origin ? await sharedSample(storyDb(), slug) : null;
+  return origin && sample ? `${origin}/t/${sample.slug}` : null;
 }
 
 /** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */

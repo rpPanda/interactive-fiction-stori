@@ -500,7 +500,7 @@ function Book({
   const readerPage = useRef<HTMLElement | null>(null);
   const moveFocusToUnavailableExit = useRef(false);
   const restoreFocusAfterRecovery = useRef(false);
-  const restoreChoiceFocus = useRef(false);
+  const refusedChoice = useRef<{ storyId: string; chapter: number; held: boolean } | null>(null);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -954,14 +954,21 @@ function Book({
     }
   }, [unavailableEdition]);
 
-  // A pending choice disables the choices, which takes focus from the button that had it. When a refusal's reconciling read clears
-  // that, focus goes back to the choices (or the page's anchor if they have gone), but only if it was lost to the body.
+  // A pending choice disables the choices, which takes focus from the button that had it. A refused choice returns focus once its
+  // reconciling read has cleared that: to the choices (or the page's anchor if they have gone), but only if they held focus when the
+  // choice was made, the reader is still on that chapter of that story, and focus has fallen to the body. The record is used once.
   useLayoutEffect(() => {
-    if (choicePending || !restoreChoiceFocus.current) return;
-    restoreChoiceFocus.current = false;
-    if (document.activeElement !== document.body) return;
+    const refused = refusedChoice.current;
+    if (!refused) return;
+    if (refused.storyId !== storyId) {
+      refusedChoice.current = null;
+      return;
+    }
+    if (choicePending) return;
+    refusedChoice.current = null;
+    if (!refused.held || refused.chapter !== current?.number || document.activeElement !== document.body) return;
     (document.getElementById("reading-choices") ?? document.getElementById("reading-anchor"))?.focus({ preventScroll: true });
-  }, [choicePending]);
+  }, [choicePending, storyId, current?.number]);
 
   // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition,
   // unless another title has been set since.
@@ -1175,6 +1182,8 @@ function Book({
 
   async function chooseLiveStory(id: string, at: number) {
     if (!storyId || !current || choosingLive.current) return;
+    // Read before the choices are disabled: a refusal returns focus to them only if they held it when the choice was made.
+    const heldFocus = Boolean(document.getElementById("reading-choices")?.closest("fieldset")?.contains(document.activeElement));
     choosingLive.current = true;
     setChoicePending(storyId);
     setLive(true);
@@ -1200,7 +1209,7 @@ function Book({
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         choiceReconcileAfter.current = { storyId, read: reads.current.asked };
-        restoreChoiceFocus.current = true;
+        refusedChoice.current = { storyId, chapter: current.number, held: heldFocus };
         setRefresh((n) => n + 1);
         return;
       }

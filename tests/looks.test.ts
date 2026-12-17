@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { checkKitForSave } from "@/lib/kit";
 import { BANDS, checkLook, fontByFamily, lookFontFiles } from "@/lib/look";
 import { PLATE_FORMAT, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
-import { HOUSE_KITS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
+import { PACK_CHOICES } from "@/app/worlds/controls-data";
+import { HOUSE_KITS, HOUSE_PACK_IDS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
 import { candidateOf, holmesKit } from "./kit-author-fixture";
@@ -99,6 +100,12 @@ describe("the house kits", () => {
         expect(fontByFamily(family)?.licence, `${kit.name}: ${family}`).toMatch(/^(OFL-1\.1|Apache-2\.0)$/);
       }
     }
+  });
+
+  it("are not looks the Ready page offers a world's readers", () => {
+    const ids = PACK_CHOICES.look().map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(["fog-proof", "silhouette"]));
+    for (const id of HOUSE_PACK_IDS) expect(ids).not.toContain(id);
   });
 });
 

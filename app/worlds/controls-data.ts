@@ -1,6 +1,7 @@
 // The Ready page's defaults and limits form (controls-form.tsx), read back as the world's controls (src/world/operations.ts
 // WorldControls). Not a server-action file: the action (ready-actions.ts saveControls) and the form share these.
 import { z } from "zod";
+import { HOUSE_PACK_IDS } from "@/lib/published-looks";
 import { latestPacks, listPacks } from "@/src/packs";
 import { CAST_DEFAULTS, PRESENCES } from "@/src/story/cast-policy";
 import { CANONS, TONES } from "@/src/story/terms";
@@ -13,7 +14,7 @@ export const CONTROL_ROWS = LIMITS_MAX;
 export const PACK_CHOICES = {
   genre: () => latestPacks("genre").map((p) => ({ id: p.id, label: p.label })),
   author: () => listPacks("author").flatMap((p) => (p.source === "pack" ? [{ id: p.id, label: p.label }] : [])),
-  look: () => listPacks("look").map((p) => ({ id: p.id, label: p.label })),
+  look: () => listPacks("look").flatMap((p) => (HOUSE_PACK_IDS.has(p.id) ? [] : [{ id: p.id, label: p.label }])),
 } as const;
 
 const pick = <T extends readonly [string, ...string[]]>(values: T, form: FormData, name: string) => {

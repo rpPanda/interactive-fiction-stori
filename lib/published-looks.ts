@@ -36,4 +36,7 @@ const HOUSE: { id: string; character: string }[] = [
   { id: "field-notes", character: "Observation and record: lining figures, documents set between rules, dots for breaks and tabs for choices." },
 ];
 
+/** The pack ids of the house kits: starting points in the kit editor, not looks a world's readers are shown (the Ready page's list leaves them out). */
+export const HOUSE_PACK_IDS: ReadonlySet<string> = new Set(HOUSE.map(({ id }) => id));
+
 export const HOUSE_KITS: { kit: Kit; character: string }[] = HOUSE.map(({ id, character }) => ({ kit: load(id, "house"), character }));

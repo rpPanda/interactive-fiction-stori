@@ -1,5 +1,5 @@
 "use client";
-// The kit editor: one panel for each group of the kit's vocabulary, the three drafted kits to take whole or mix from, the
+// The kit editor: one panel for each group of the kit's vocabulary, the house kits and the three drafted kits to take whole or mix from, the
 // author's description of the feel they want, and a live preview of the reading page. What is saved is the whole kit (or,
 // when only locks changed, the locks), through the world's log, so Undo is the same as for any edit. Nothing here can
 // make a kit the checks refuse: the vocabulary is closed, and checkKit runs on every change and again when saving.
@@ -106,6 +106,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
   const problems = checked.problems;
   const lettered = useMemo(() => drafts.filter((d) => d.from === "draft").map((d, i) => ({ ...d, letter: LETTERS[i] ?? "?" })), [drafts]);
   const choices = useMemo(() => lettered.map((d) => ({ letter: d.letter, kit: d.kit })), [lettered]);
+  const houses = useMemo(() => drafts.filter((d) => d.from === "house"), [drafts]);
 
   function change(next: Kit, from?: string) {
     setKit(next);
@@ -137,6 +138,30 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
   }, [post]);
 
   const reasonsOf = (group: GroupKey) => lettered.flatMap((d) => (d.reasons[group] ? [{ letter: d.letter, name: d.name, reason: d.reasons[group] }] : []));
+
+  const chosen = (d: DraftKit) => (
+    <div className={styles.chosen} role="status">
+      <p>
+        <strong>{d.name}.</strong> {d.rationale}
+      </p>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            change(structuredClone(d.kit), d.from === "house" ? `house: ${d.name}` : `draft: ${d.name}`);
+            setPreviewing(null);
+          }}
+        >
+          Use this kit whole
+        </button>
+        <button type="button" className="textlink" onClick={() => setPreviewing(null)}>
+          Back to your kit
+        </button>
+      </div>
+      <p className={styles.note}>Using it whole replaces every variable and lock. To keep your own, take single groups from it in the panels below instead.</p>
+    </div>
+  );
 
   function dayInks(prefix: "colors" | "night.colors") {
     const colors = (prefix === "colors" ? kit.colors : kit.night?.colors) as Look["colors"];
@@ -298,6 +323,22 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
         {!canEdit ? <p className={styles.note}>Editing is switched off here, so the kit can be looked at and tried but not saved.</p> : null}
 
         <fieldset className={styles.bare} disabled={!canEdit}>
+          {houses.length ? (
+            <Section id="house" title="Start from a house kit">
+              <p className={styles.detail}>Five kits the house has checked against the reading floor. Pick one to see it on the page, then use it whole. Nothing is saved until you save the kit.</p>
+              <ul className={styles.houseStrip}>
+                {houses.map((d) => (
+                  <li key={d.name}>
+                    <button type="button" className={styles.tile} aria-pressed={previewing?.from === "house" && previewing.name === d.name} onClick={() => setPreviewing(d)}>
+                      <Specimen look={d.kit} />
+                      <span className={styles.tileName}>{d.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {previewing?.from === "house" ? chosen(previewing) : null}
+            </Section>
+          ) : null}
           <Section id="feel" title="The feel you want">
             {draftingOffer.available ? (
               <>
@@ -361,7 +402,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
                   </li>
                   {lettered.map((d) => (
                     <li key={d.letter}>
-                      <button type="button" className={styles.tile} aria-pressed={previewing?.name === d.name} onClick={() => setPreviewing(d)}>
+                      <button type="button" className={styles.tile} aria-pressed={previewing?.from === "draft" && previewing.name === d.name} onClick={() => setPreviewing(d)}>
                         <Specimen look={d.kit} />
                         <span className={styles.tileName}>
                           {d.letter}: {d.name}
@@ -370,29 +411,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
                     </li>
                   ))}
                 </ul>
-                {previewing ? (
-                  <div className={styles.chosen} role="status">
-                    <p>
-                      <strong>{previewing.name}.</strong> {previewing.rationale}
-                    </p>
-                    <div className={styles.actions}>
-                      <button
-                        type="button"
-                        className="button"
-                        onClick={() => {
-                          change(structuredClone(previewing.kit), `draft: ${previewing.name}`);
-                          setPreviewing(null);
-                        }}
-                      >
-                        Use this kit whole
-                      </button>
-                      <button type="button" className="textlink" onClick={() => setPreviewing(null)}>
-                        Back to your kit
-                      </button>
-                    </div>
-                    <p className={styles.note}>Using it whole replaces every variable and lock. To keep your own, take single groups from it in the panels below instead.</p>
-                  </div>
-                ) : null}
+                {previewing && previewing.from !== "house" ? chosen(previewing) : null}
               </>
             ) : (
               <p className={styles.detail}>None yet. A model can draft three whole kits from the world’s profile and voice, and from what you describe above.</p>

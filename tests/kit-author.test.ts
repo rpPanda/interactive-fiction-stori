@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { checkKit, VARIABLES, type Kit } from "@/lib/kit";
+import { checkKit, checkKitForSave, VARIABLES, type Kit } from "@/lib/kit";
 import { WORLDS } from "@/lib/catalogue";
 import { GROUP_SHAPES } from "@/lib/kit-vocab";
 import SOURCES from "@/lib/look-drafts/sources.json";
-import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
+import { houseKits, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { briefFromForm, VibeBrief } from "@/lib/vibe";
 import { NEEDS_KEY } from "@/src/auth/access";
 import type { PromptModule } from "@/src/llm/call";
@@ -19,7 +19,7 @@ import { compile } from "@/lib/story";
 import { parseMark, PARAGRAPH_MARKS, sectionIndexes } from "@/src/story/telling/typeset";
 import { GROUP_ORDER, VARIABLE_INFO } from "@/src/looks/variables";
 import { describeOperation } from "@/src/world/describe";
-import { apply, diffStates, emptyWorld, OperationRejected, snapshotToken, stateHash, type WorldState } from "@/src/world/reducer";
+import { apply, diffStates, emptyWorld, OperationRejected, replay, snapshotToken, stateHash, type WorldState } from "@/src/world/reducer";
 import type { Operation, OperationBody } from "@/src/world/operations";
 import { candidateOf, faintKit, holmesKit, withPath } from "./kit-author-fixture";
 import { show } from "./show-page";
@@ -509,7 +509,7 @@ describe("drafting three kits", () => {
       expect(parseLookDrafts(report.drafts).candidates).toHaveLength(1);
       expect((await looksFor(db, worlds.A)).choices).toEqual([]);
       const { editorData } = await import("@/src/looks/author");
-      expect((await editorData(db, worlds.A)).drafts).toEqual([]);
+      expect((await editorData(db, worlds.A)).drafts.filter((d) => d.from !== "house")).toEqual([]);
     } finally {
       await db.updateTable("builder_run").set({ report: JSON.stringify(originalReport) }).where("id", "=", drafts.runId).execute();
     }
@@ -986,6 +986,13 @@ describe("the kit editor's page", () => {
     as(user(ids.A));
     await expect(show(editor, props(worlds.A))).rejects.toThrow("NEXT_NOT_FOUND");
   });
+
+  it("hands the house kits, and the reason drafting is not offered, to the editor for an author with no key", async () => {
+    as(user(ids.A));
+    const strings = await show(editor, props(worlds.A));
+    expect(strings).toContain("Commonplace");
+    expect(strings).toContain("Add your own model key in Settings to draft kits.");
+  });
 });
 
 describe("the kit editor's actions", () => {
@@ -1062,6 +1069,35 @@ describe("the kit editor's actions", () => {
     // The brief the form held is in the log first, so it can be undone.
     expect((await operations(worlds.A)).at(-1)).toMatchObject({ kind: "kit.brief.set", brief: { text: "a hush", dials: { warmth: 1 } } });
     expect(mocked.seen[0].prompt).toContain("Warm to cold: cold");
+  });
+});
+
+describe("the house kits", () => {
+  const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return data;
+  };
+
+  it("are saved as house: <name>, and the log replays each one as it was saved", async () => {
+    const { saveKitAction } = await import("@/app/looks/[world]/actions");
+    as(user(ids.A));
+    for (const { kit } of houseKits()) {
+      const source = `house: ${kit.name}`;
+      expect(await saveKitAction(null, form({ worldId: worlds.A, kit: JSON.stringify(kit), source })), kit.name).toMatchObject({ ok: true });
+      expect((await operations(worlds.A)).at(-1), kit.name).toEqual({ kind: "kit.set", kit, source });
+      expect(replay([at(1, { kind: "kit.set", kit, source })]).look.look, kit.name).toEqual({ look: kit, source });
+    }
+  });
+
+  it("are offered beside the drafts to any world's author, as the five house kits and nothing else", async () => {
+    const { editorData } = await import("@/src/looks/author");
+    for (const worldId of [worlds.A, worlds.copy]) {
+      const offered = (await editorData(db, worldId)).drafts.filter((d) => d.from === "house");
+      expect(offered.map((d) => d.name), worldId).toEqual(houseKits().map((h) => h.kit.name));
+      expect(offered.map((d) => d.rationale), worldId).toEqual(houseKits().map((h) => h.character));
+      expect(offered.every((d) => checkKitForSave(d.kit).problems.length === 0), worldId).toBe(true);
+    }
   });
 });
 

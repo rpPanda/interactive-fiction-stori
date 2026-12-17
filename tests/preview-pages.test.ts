@@ -319,6 +319,29 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     }
   });
 
+  it("sends the static cover for a shared sample whose drawing fails, logged once with its address, and keeps the 404 for every other address", async () => {
+    signedOut();
+    const cover = (slug: string) => coverPng(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
+    const broken = vi.spyOn(ImageResponse.prototype, "arrayBuffer").mockRejectedValue(new Error("the renderer is down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const fallback = await cover(listedSlug);
+      expect(fallback.status).toBe(200);
+      expect(fallback.headers.get("content-type")).toBe("image/png");
+      expect(fallback.headers.get("cache-control")).toBe("no-store");
+      const bytes = Buffer.from(await fallback.arrayBuffer());
+      expect(bytes.equals(readFileSync("brand/cover-fallback.png"))).toBe(true);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(String(logged.mock.calls[0][0])).toContain(listedSlug);
+      for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) expect((await cover(slug)).status, slug).toBe(404);
+    } finally {
+      broken.mockRestore();
+      logged.mockRestore();
+    }
+  });
+
   it("draws a title and world line with emoji and a non-Latin script with no fetch at all, as the same 1200 by 630 cover", async () => {
     signedOut();
     const cover = (slug: string) => coverPng(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);

@@ -1,7 +1,7 @@
 // Deletes reading observations older than the retention (RETENTION_DAYS, M1 step 4) and prints only how many it removed. The
 // operator runs it weekly. It reads DATABASE_URL (the local database when that is unset). Before it deletes anything it prints the
 // target to stderr as host:port/database. With DATABASE_URL unset it needs no flag. Any DATABASE_URL that is set, even one on this
-// machine (a tunnel to the cloud, say), and any database that is not local, need --confirm-host naming its host exactly.
+// machine (a tunnel to the cloud, say), and any other database, need --confirm-host naming its host exactly.
 //   npm run prune:milestones
 //   bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
 import pg from "pg";
@@ -16,8 +16,9 @@ export type PruneDecision = { ok: true; target: string } | { ok: false; target: 
 
 /**
  * Whether the prune may run on `url` with these arguments. It reads the URL and the environment and connects to nothing. With no
- * --confirm-host it runs only when DATABASE_URL is unset: a set one needs the flag, however local it is. "Local" is the rule of
- * src/db/local-only.ts, so a database that is also CLOUD_DATABASE_URL (a tunnel on this machine, say) is not local.
+ * --confirm-host it runs only on the built-in default database while DATABASE_URL is unset: a set one, or any other target, needs
+ * the flag, however local it is. "Local" is the rule of src/db/local-only.ts, so a database that is also CLOUD_DATABASE_URL (a
+ * tunnel on this machine, say) is not local.
  */
 export function pruneTarget(url: string, args: string[], env: Record<string, string | undefined> = process.env): PruneDecision {
   const endpoint = endpointOf(url);
@@ -27,6 +28,7 @@ export function pruneTarget(url: string, args: string[], env: Record<string, str
   if (confirmed === undefined) return { ok: false, target, message: USAGE };
   if (confirmed !== null && confirmed !== endpoint.host) return { ok: false, target, message: "--confirm-host does not match the target host" };
   if (confirmed === null && env.DATABASE_URL !== undefined) return { ok: false, target, message: `DATABASE_URL is set: rerun with --confirm-host ${endpoint.host}` };
+  if (confirmed === null && url !== DEFAULT_DATABASE_URL) return { ok: false, target, message: `the target is not the default database: rerun with --confirm-host ${endpoint.host}` };
   if (confirmed === null && !isLocal(url, env)) return { ok: false, target, message: `the target is not local: rerun with --confirm-host ${endpoint.host}` };
   return { ok: true, target };
 }

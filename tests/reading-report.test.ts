@@ -246,6 +246,11 @@ describe("the prune guard", () => {
     expect(pruneTarget(LOCAL, [], { DATABASE_URL: LOCAL })).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
   });
 
+  it("refuses any other target without the flag, even with DATABASE_URL absent from the environment: the rule follows the target, not the variable", () => {
+    expect(pruneTarget(TUNNEL, [], alone)).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
+    expect(pruneTarget("postgres://other:pw@localhost:54391/eoo", [], alone)).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host localhost") });
+  });
+
   it("passes a set loopback DATABASE_URL only when --confirm-host names its host exactly", () => {
     const env = { DATABASE_URL: TUNNEL, CLOUD_DATABASE_URL: CLOUD };
     expect(pruneTarget(TUNNEL, ["--confirm-host", "localhost"], env)).toEqual({ ok: true, target: "localhost:5433/neondb" });

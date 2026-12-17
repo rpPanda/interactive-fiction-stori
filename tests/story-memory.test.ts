@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
-import { acceptFact, acceptFinding, acceptNarrowFinding, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
+import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
@@ -143,7 +143,9 @@ describe("the narrow check", () => {
 
   it("is counted in the calls a chapter's memory may make, and two whole jobs still fit under the cap", () => {
     expect(MEMORY_CALLS.structured).toBe(4);
-    expect(2 * 2 * (MEMORY_CALLS.structured + MEMORY_CALLS.embeds)).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
+    // A job's most is every structured call on all three routes (two site attempts, one fallback) and every embedding twice.
+    expect(CALLS_PER_JOB).toBe(3 * MEMORY_CALLS.structured + 2 * MEMORY_CALLS.embeds);
+    expect(2 * CALLS_PER_JOB).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
   });
 });
 
@@ -195,5 +197,21 @@ describe("which chapter may show the answer", () => {
     const two = takeAction({ ...replayStory(ops(start)) }, "follow-ned");
     expect(endsStory(two, { storyId: "s", number: 2, branch: "follow-ned" })).toBe(false);
     expect(endsStory(two, { storyId: "s", number: 3, branch: "wait-holmes" })).toBe(true);
+  });
+});
+
+describe("the recorder's reasoning effort", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is asked one step below the site's xhigh, on the site's small model, where the checks keep the site's own", () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    expect(RECORDER_EFFORT).toBe("high");
+    expect(recorderChoice()).toMatchObject({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "high" });
+  });
+
+  it("holds in a scope that mirrors the site's efforts (an eval, a bot run), and keeps that scope's model and billing owner", async () => {
+    const { withKeyScope } = await import("@/src/llm/scope");
+    const scope = { owner: "reader-1", provider: "openai" as const, apiKey: "test-key", models: { strong: "gpt-6.1-terra", prose: "gpt-6-luna", small: "gpt-6-luna" }, efforts: { small: "xhigh" } };
+    await expect(withKeyScope(scope, async () => recorderChoice())).resolves.toMatchObject({ model: "gpt-6-luna", reasoningEffort: "high", keyOwner: "reader-1" });
   });
 });

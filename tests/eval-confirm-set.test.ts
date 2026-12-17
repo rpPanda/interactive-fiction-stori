@@ -17,7 +17,7 @@ vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
   callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: [], retire: [], verdicts: answer.verdicts }, callId: "c", costUsd: 0, attemptIds: [] })),
 }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}), roleChoiceAt: () => ({}) }));
 
 const v = (claimId: string, verdict: ClaimVerdict["verdict"], evidenceQuote = ""): ClaimVerdict => ({ reasoning: "r", claimId, verdict, evidenceQuote });
 const HID = "Mara hid the ledger under the floorboards";

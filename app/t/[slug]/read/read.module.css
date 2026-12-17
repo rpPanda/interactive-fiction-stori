@@ -1967,27 +1967,44 @@
   accent-color: var(--ink);
 }
 
-/* On a phone the book's title takes its own line under the way out and the journal. */
+/* On a phone the running head wraps: the way out and the journal share a line while both fit, else the journal takes a line
+   of its own, and the title always takes the last line. A heading wraps a long word rather than run past the page, but a chapter or part number stays whole, and
+   the journal's head lets its Close control take a line of its own. */
 @media (max-width: 640px) {
   .running {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "out journal"
-      "title title";
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     row-gap: 0;
   }
 
   .wayOut {
-    grid-area: out;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .runningControls {
-    grid-area: journal;
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .runningTitle {
-    grid-area: title;
+    order: 1;
+    flex-basis: 100%;
     text-align: left;
+  }
+
+  .journalHead {
+    flex-wrap: wrap;
+  }
+
+  .page :is(.heading, .partHeading, .epilogueHeading, .boundTitle) {
+    overflow-wrap: anywhere;
+  }
+
+  .page :is(.chapterNo, .partNo) {
+    overflow-wrap: normal;
   }
 }
 

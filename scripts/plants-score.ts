@@ -19,11 +19,11 @@ async function main() {
     for (const file of positionals) {
       const set = PlantSet.parse(JSON.parse(await readFile(file, "utf8")));
       const results = await checkPlants(db, set, `plants-score/${Date.now()}`, { only: values["narrow-only"] ? "narrow" : undefined });
-      report[file] = results.map((r) => ({ factId: r.factId, kind: r.kind, slip: r.slip, caught: r.caught, by: r.by }));
+      report[file] = results.map((r) => ({ factId: r.factId, kind: r.kind, slip: r.slip, caught: r.caught, by: r.by, failed: r.failed }));
       console.log(`${file}: ${results.filter((r) => r.caught).length} of ${results.length} caught`);
       for (const r of results) {
         const by = `${r.by.general.map((c) => (c ? "x" : ".")).join("")}|${r.by.narrow ? "x" : "."}`;
-        console.log(`  ${r.caught ? "caught" : "MISSED"} ${r.slip ?? r.kind} ${r.factId} [${by}]`);
+        console.log(`  ${r.caught ? "caught" : "MISSED"} ${r.slip ?? r.kind} ${r.factId} [${by}]${r.failed ? " (checks failed twice)" : ""}`);
       }
     }
     if (values.out) await writeFile(values.out, `${JSON.stringify(report, null, 2)}\n`);

@@ -186,6 +186,8 @@ export interface PlantResult {
   slip?: string;
   /** Which checks caught it: each general check in turn, then the narrow one. */
   by: { general: boolean[]; narrow: boolean };
+  /** The checks could not run, twice (a dropped connection, a truncated answer): counted as missed, and reported. */
+  failed: boolean;
   sentence: string;
 }
 
@@ -212,10 +214,14 @@ export async function checkPlants(db: Db, set: PlantSet, unit: string, { only }:
     const before = ledgerBefore(state, plant.host);
     if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
     const sentence = plant.sentence.trim();
-    const checks = await checkChapter(db, set.story, before, paragraphs.join("\n\n"), `${unit}/${i}`, AbortSignal.timeout(CALL_MS), { only });
+    // A check that could not run is tried once more, as the stress loop does, so a dropped call is not scored as a miss.
+    const text = paragraphs.join("\n\n");
+    const checks =
+      (await checkChapter(db, set.story, before, text, `${unit}/${i}`, AbortSignal.timeout(CALL_MS), { only })) ??
+      (await checkChapter(db, set.story, before, text, `${unit}/${i}-retry`, AbortSignal.timeout(CALL_MS), { only }));
     const hit = (findings: Finding[]) => findings.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)));
     const by = { general: (checks?.general ?? []).map(hit), narrow: hit(checks?.narrow ?? []) };
-    results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, sentence });
+    results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, failed: checks === null, sentence });
   }
   return results;
 }

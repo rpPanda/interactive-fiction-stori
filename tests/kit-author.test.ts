@@ -412,6 +412,7 @@ describe("drafting three kits", () => {
     try {
       const { parseLookDrafts } = await import("@/src/looks/store");
       expect(parseLookDrafts(report.drafts).candidates).toHaveLength(1);
+      expect((await looksFor(db, worlds.A)).choices).toEqual([]);
       const { editorData } = await import("@/src/looks/author");
       expect((await editorData(db, worlds.A)).drafts).toEqual([]);
     } finally {

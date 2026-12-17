@@ -2,13 +2,13 @@
 
 **What it is.** One batch of 5 invited readers each reads a prepared shelf story on https://ifstori.website, and the owner watches the first sessions. The pilot spends at most $5 on the site's keys and uses prepared stories only. Public sign-up stays as it is. This is not a launch.
 
-**Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. They have no password reset either: a reader who forgets their password asks the owner. The lead's quick read (a model's, not a human review) of the six prepared shelf stories found all six complete and readable. Suggested to feature: *The Order at the Bank*, *The Saturday Train*, *The Patroness's Initials*; the others (*The Hours Between*, *A Visit Prolonged*, *The Missing Relief Roll*) are weaker. The owner reads the featured ones first. The contact address for readers is `<CONTACT ADDRESS: owner to add>`. Cloudflare Email Routing can forward hello@ifstori.website to the owner's inbox.
+**Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. They have no password reset either: a reader who forgets their password asks the owner. The lead's quick read (a model's, not a human review) of the six prepared shelf stories found all six complete and readable. Suggested to feature: *The Order at the Bank*, *The Saturday Train*, *The Patroness's Initials*; the others (*The Hours Between*, *A Visit Prolonged*, *The Missing Relief Roll*) are weaker. The owner reads the featured ones first. The contact address for readers is `hello@ifstori.website`, an alias at the registrar that forwards to the owner's inbox (set up by the owner; forwarding not yet tested).
 
 ## Before handing out the first login
 - [x] Password reset is live, and the owner's test mail arrived and worked (2026-12-17).
 - [ ] The cloud recovery drill has been rerun (docs/DEPLOY.md, "Recovery drill (O2)").
 - [ ] The owner has read the featured stories.
-- [ ] The contact address has been added.
+- [ ] `hello@ifstori.website` forwards: send it one test mail from another address and see it arrive.
 
 ## The $5
 No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
@@ -35,4 +35,4 @@ Then run the cost command above over the whole pilot.
 Not verified: what is on the live shelf now.
 
 ## Message to send with each login
-> Hi <name>. I'm testing a story site I made and would like to watch you try it for about 15 minutes. Open https://ifstori.website/sign-in and sign in with the email `<email>` and password `<password>` (they are made up, only for this test). Then find a story you'd like to read. If anything goes wrong, write to <contact address>.
+> Hi <name>. I'm testing a story site I made and would like to watch you try it for about 15 minutes. Open https://ifstori.website/sign-in and sign in with the email `<email>` and password `<password>` (they are made up, only for this test). Then find a story you'd like to read. If anything goes wrong, write to hello@ifstori.website.

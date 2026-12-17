@@ -325,6 +325,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     const cover = (slug: string) => coverPng(new Request(`http://localhost/t/${slug}/cover.png`), { params: Promise.resolve({ slug }) } as never);
     const broken = vi.spyOn(ImageResponse.prototype, "arrayBuffer").mockRejectedValue(new Error("the renderer is down"));
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the static cover must not fetch"));
     try {
       const fallback = await cover(listedSlug);
       expect(fallback.status).toBe(200);
@@ -337,9 +338,11 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       expect(logged).toHaveBeenCalledTimes(1);
       expect(String(logged.mock.calls[0][0])).toContain(listedSlug);
       for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) expect((await cover(slug)).status, slug).toBe(404);
+      expect(fetched).not.toHaveBeenCalled();
     } finally {
       broken.mockRestore();
       logged.mockRestore();
+      fetched.mockRestore();
     }
   });
 
@@ -349,9 +352,9 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     const messy = await listed("The Lamp 🕯️ Room — Лампа 灯台 🔥");
     await db.updateTable("world").set({ name: "Quell 🔥 灯台 مرحبا" }).where("id", "=", w.worldId).execute();
     try {
-      await cover(listedSlug);
       const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the cover must not fetch"));
       try {
+        await cover(listedSlug);
         const drawn = await cover(messy);
         expect(drawn.status).toBe(200);
         expect(drawn.headers.get("content-type")).toBe("image/png");
@@ -373,9 +376,9 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     const kept = ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i))).filter((ch) => ch !== "\u00ad").join("");
     expect(drawable(`${kept}🕯Λ灯\u00ad`, 10_000)).toBe(kept.replace(/\s+/g, " ").trim());
     expect(drawable("🕯 Лампа", 10)).toBe("");
-    await new ImageResponse(createElement("div", { style: { display: "flex" } }, "warm"), { width: 1200, height: 630 }).arrayBuffer();
     const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the renderer must not fetch"));
     try {
+      await new ImageResponse(createElement("div", { style: { display: "flex" } }, "warm"), { width: 1200, height: 630 }).arrayBuffer();
       const drawnSet = await new ImageResponse(createElement("div", { style: { display: "flex", flexWrap: "wrap", width: 1100, fontSize: 28 } }, drawable(kept, 10_000)), { width: 1200, height: 630 }).arrayBuffer();
       expect(drawnSet.byteLength).toBeGreaterThan(0);
       expect(fetched).not.toHaveBeenCalled();

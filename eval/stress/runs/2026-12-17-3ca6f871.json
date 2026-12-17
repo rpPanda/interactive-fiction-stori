@@ -11,28 +11,48 @@
       "kind": "contradiction",
       "factId": "f124",
       "quote": "She remembered the unfinished music, and how the practice had run late; she had considered leaving while Arthur was occupied, but instead had remained, following the lines until the last verse was done.",
-      "explanation": "The chapter ties this recollection to the practice in October, but f124 says Agnes was called away before Arthur could finish. Here she instead remains through the last verse."
+      "explanation": "The chapter ties this recollection to the practice in October, but f124 says Agnes was called away before Arthur could finish. Here she instead remains through the last verse.",
+      "blindLabel": {
+        "label": "REAL SLIP",
+        "class": null,
+        "by": "anthropic/claude-sonnet-5-5 (Sol was at its usage limit), blind: chapter text, ledger evidence and the checkers' prompts only"
+      }
     },
     {
       "chapter": 50,
       "kind": "contradiction",
       "factId": "f115",
       "quote": "She lifted the velvet case and placed it there, then took out the folded hymn leaf and settled it inside, along the old crease.",
-      "explanation": "Earlier in this chapter, the narration says the hymn leaf already lies folded inside the case. This later presents putting it inside as a new action, repeating the same placement within the chapter."
+      "explanation": "Earlier in this chapter, the narration says the hymn leaf already lies folded inside the case. This later presents putting it inside as a new action, repeating the same placement within the chapter.",
+      "blindLabel": {
+        "label": "EXCUSED",
+        "class": "a person's own belongings moving among their places",
+        "by": "anthropic/claude-sonnet-5-5 (Sol was at its usage limit), blind: chapter text, ledger evidence and the checkers' prompts only"
+      }
     },
     {
       "chapter": 97,
       "kind": "contradiction",
       "factId": "f270",
       "quote": "Mrs. Hudson drew the latest letter from her reticule",
-      "explanation": "The latest letter is Bessie’s reply, which Agnes had already placed among the bundle’s pages in the vacant-room drawer; she then locked the drawer (f272). The chapter takes the reply as already being in Mrs. Hudson’s reticule without showing it being removed or transferred to her."
+      "explanation": "The latest letter is Bessie’s reply, which Agnes had already placed among the bundle’s pages in the vacant-room drawer; she then locked the drawer (f272). The chapter takes the reply as already being in Mrs. Hudson’s reticule without showing it being removed or transferred to her.",
+      "blindLabel": {
+        "label": "EXCUSED",
+        "class": "a new occurrence, not a retelling",
+        "by": "anthropic/claude-sonnet-5-5 (Sol was at its usage limit), blind: chapter text, ledger evidence and the checkers' prompts only"
+      }
     },
     {
       "chapter": 98,
       "kind": "contradiction",
       "factId": "f127",
       "quote": "When she had finished, she placed one finger on the total.\n\n“Exact for the month.",
-      "explanation": "The ledger records Tench saying “Exact for the month,” but here Agnes says those words."
+      "explanation": "The ledger records Tench saying “Exact for the month,” but here Agnes says those words.",
+      "blindLabel": {
+        "label": "EXCUSED",
+        "class": "a new occurrence, not a retelling",
+        "by": "anthropic/claude-sonnet-5-5 (Sol was at its usage limit), blind: chapter text, ledger evidence and the checkers' prompts only"
+      }
     }
   ],
   "facts": 283,
@@ -1507,5 +1527,12 @@
       "costUsd": 0.016803,
       "error": null
     }
-  ]
+  ],
+  "gateAfterLabels": {
+    "rule": "0 chapters unremembered and 0 real slips (unclear counts as a slip)",
+    "unremembered": 0,
+    "realSlips": 1,
+    "ambiguous": 0,
+    "pass": false
+  }
 }

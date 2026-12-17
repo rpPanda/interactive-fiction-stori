@@ -110,11 +110,9 @@ describe("the page comparison", () => {
     expect(ordered.worlds[0].comparisons[0].verdict).toBe("no flag");
   });
 
-  it("flags a stop after a kit with no stops as the rule reads (twice nothing), and never flags a later kit with no stops", () => {
-    const fromNothing = report([...cohort("a", 20, 0, { pin: 1, kit: A }), ...cohort("b", 20, 1, { pin: 2, kit: B })]);
-    expect(fromNothing.worlds[0].comparisons[0].verdict).toBe("flag");
-    const quiet = report([...cohort("c", 20, 0, { pin: 1, kit: A }), ...cohort("d", 20, 0, { pin: 2, kit: B })]);
-    expect(quiet.worlds[0].comparisons[0].verdict).toBe("no flag");
+  it("flags a later kit after a kit with no stops only when it has at least three stops, and never one with none", () => {
+    const flagAfterNothing = (stops: number) => report([...cohort("a", 20, 0, { pin: 1, kit: A }), ...cohort("b", 20, stops, { pin: 2, kit: B })]).worlds[0].comparisons[0].verdict;
+    expect([0, 1, 2, 3].map(flagAfterNothing)).toEqual(["no flag", "no flag", "no flag", "flag"]);
   });
 
   it("counts a start on from and not one on to", () => {
@@ -211,6 +209,8 @@ describe("scripts/report-style.ts", () => {
     const { stdout } = await cli(WINDOW);
     expect(stdout).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(stdout).not.toMatch(/reader-|Flagged world|Small world|One kit world|Before any kit/);
+    expect(stdout).toContain("kit 2 (draft):");
+    expect(stdout).not.toContain("Second look");
   }, 60_000);
 
   it("names at each pin the kit the reading page's own snapshot of the log holds", async () => {

@@ -12,6 +12,8 @@ const WEEK = 168 * HOUR;
 export const MIN_STARTS = 20;
 /** The later kit's stop rate must reach this multiple of the earlier kit's to be flagged. */
 export const HARM_RATIO = 2;
+/** And the later kit must have this many stops: a swing of one or two readers is not a pattern, whatever the ratio against a quiet kit. */
+export const MIN_STOPS = 3;
 
 /** The kit a world's log held at a pin: equal for equal kits, with the source it was saved under. */
 export interface KitRef {
@@ -160,8 +162,8 @@ function kitStats(group: Edition[], asOf: number): KitStats {
 
 function verdictOf(earlier: KitStats, later: KitStats): Verdict {
   if (earlier.mature < MIN_STARTS || later.mature < MIN_STARTS) return "too few starts to compare";
-  // The later stop rate is at least HARM_RATIO times the earlier one, compared without dividing. A later kit with no stops is never flagged.
-  const harmful = later.stopped > 0 && later.stopped * earlier.mature >= HARM_RATIO * earlier.stopped * later.mature;
+  // The later stop rate is at least HARM_RATIO times the earlier one, compared without dividing, and rests on at least MIN_STOPS readers.
+  const harmful = later.stopped >= MIN_STOPS && later.stopped * earlier.mature >= HARM_RATIO * earlier.stopped * later.mature;
   return harmful ? "flag" : "no flag";
 }
 

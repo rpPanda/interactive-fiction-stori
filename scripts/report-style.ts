@@ -6,9 +6,10 @@
 //   bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:style -- --from 2026-12-01 --to 2026-12-08 --as-of 2026-12-15'
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
+import { houseKits } from "@/lib/published-looks";
 import { createDb, type Db } from "@/src/db";
 import { type MilestoneKind, reportWindow, RETENTION_DAYS, type WaitSummary } from "@/src/story/reading-report";
-import { HARM_RATIO, type KitRef, type KitStats, MIN_STARTS, type StyleReport, type StyleRow, styleReport } from "@/src/story/style-report";
+import { HARM_RATIO, type KitRef, type KitStats, MIN_STARTS, MIN_STOPS, type StyleReport, type StyleRow, styleReport } from "@/src/story/style-report";
 import { loadOperations } from "@/src/world/log";
 import { replay, snapshotToken } from "@/src/world/reducer";
 
@@ -84,7 +85,10 @@ function printReport(report: StyleReport, range: { from: Date; to: Date; asOf: D
   const share = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : "—");
   const seconds = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(1)} s`);
   const wait = (w: WaitSummary) => `n=${w.n}, missing ${w.missing}, median ${seconds(w.median)}`;
-  const label = (kit: KitRef | null) => (kit === null ? "no kit in the world's log at the pin" : (kit.source ?? "source not recorded"));
+  // A saved source is client-sent text: only the five house kits are named, a model draft is not (its name comes from the author's words), anything else is "by the author".
+  const houses = new Set(houseKits().map(({ kit }) => `house: ${kit.name}`));
+  const named = (source: string) => (houses.has(source) || source === "by hand" || source === "mixed" ? source : source.startsWith("draft:") ? "draft" : "by the author");
+  const label = (kit: KitRef | null) => (kit === null ? "no kit in the world's log at the pin" : kit.source === null ? "source not recorded" : named(kit.source));
   const { history } = report;
   const completeness = history.complete
     ? "history complete for this window"
@@ -118,7 +122,7 @@ function printReport(report: StyleReport, range: { from: Date; to: Date; asOf: D
       if (c.verdict === "too few starts to compare") lines.push(`  ${pair}: too few starts to compare (needs ${MIN_STARTS} mature starts on each side)`);
       else if (c.verdict === "flag")
         lines.push(
-          `  ${pair}: FLAG stopped before first choice ${rate(c.earlier)} then ${rate(c.later)}; the later kit is at least ${HARM_RATIO} times the earlier. The author is asked to revert and the house reviews the kit (A6 step 3).`,
+          `  ${pair}: FLAG stopped before first choice ${rate(c.earlier)} then ${rate(c.later)}; the later kit is at least ${HARM_RATIO} times the earlier and has at least ${MIN_STOPS} stops. The author is asked to revert and the house reviews the kit (A6 step 3).`,
         );
       else lines.push(`  ${pair}: stopped before first choice ${rate(c.earlier)} then ${rate(c.later)}; no flag`);
     });

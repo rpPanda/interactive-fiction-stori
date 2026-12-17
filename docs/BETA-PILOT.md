@@ -5,7 +5,7 @@
 **Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. They have no password reset either: a reader who forgets their password asks the owner. The lead's quick read (a model's, not a human review) of the six prepared shelf stories found all six complete and readable. Suggested to feature: *The Order at the Bank*, *The Saturday Train*, *The Patroness's Initials*; the others (*The Hours Between*, *A Visit Prolonged*, *The Missing Relief Roll*) are weaker. The owner reads the featured ones first. The contact address for readers is `<CONTACT ADDRESS: owner to add>`. Cloudflare Email Routing can forward hello@ifstori.website to the owner's inbox.
 
 ## Before handing out the first login
-- [ ] Password reset is live, and one test mail has been received.
+- [x] Password reset is live, and the owner's test mail arrived and worked (2026-12-17).
 - [ ] The cloud recovery drill has been rerun (docs/DEPLOY.md, "Recovery drill (O2)").
 - [ ] The owner has read the featured stories.
 - [ ] The contact address has been added.
@@ -32,4 +32,7 @@ Then run the cost command above over the whole pilot.
 **Pass rule for 5 readers:** 4 of 5 reach a story without help, and none of the problems in "Stop at once" below. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
 **Stop at once** if there is any privacy, safety, duplicate-charge or lost-progress problem, or if spend reaches $4.
 
-Not verified: that real mail is delivered, and what is on the live shelf now.
+Not verified: what is on the live shelf now.
+
+## Message to send with each login
+> Hi <name>. I'm testing a story site I made and would like to watch you try it for about 15 minutes. Open https://ifstori.website/sign-in and sign in with the email `<email>` and password `<password>` (they are made up, only for this test). Then find a story you'd like to read. If anything goes wrong, write to <contact address>.

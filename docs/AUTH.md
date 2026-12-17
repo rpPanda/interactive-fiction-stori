@@ -369,7 +369,7 @@ See [O3's integration checklist](#password-reset-by-email-integration-checklist-
 
 ## Password reset by email: integration checklist (O3)
 
-**Status: implemented locally; production delivery is not enabled or verified.** The operator selected Cloudflare Email Service's Workers `send_email` binding. `wrangler.jsonc` binds it as `EMAIL` and sets `MAIL_FROM` to `no-reply@ifstori.website`. Before any deployment that exposes the form, the operator must onboard and verify `ifstori.website`, test a controlled inbox, and disable Cloudflare Email Preview: it is enabled by default for new sending domains and may retain full message content for about seven days. No real email, Cloudflare account or production resource was used during implementation.
+**Status: live since 2026-12-17 (Worker version adc219a1).** The owner received a reset mail from the live site with Email Preview off, opened the link and set a new password. Not verified: a screen reader, the "too many tries" screen, and delivery to providers other than the owner's. The operator selected Cloudflare Email Service's Workers `send_email` binding. `wrangler.jsonc` binds it as `EMAIL` and sets `MAIL_FROM` to `no-reply@ifstori.website`. Cloudflare Email Preview must stay off: it is enabled by default for new sending domains and may retain full message content for about seven days. The prerequisites below record what was needed.
 
 ### Operator prerequisites
 

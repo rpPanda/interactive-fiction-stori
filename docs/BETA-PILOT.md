@@ -6,7 +6,7 @@
 
 ## Before handing out the first login
 - [x] Password reset is live, and the owner's test mail arrived and worked (2026-12-17).
-- [ ] The cloud recovery drill has been rerun (docs/DEPLOY.md, "Recovery drill (O2)").
+- [x] The cloud recovery drill has been rerun: first read 212.816 s against the 5-minute target, counts matched (docs/DEPLOY.md, "Recovery drill (O2)", 17 December 2026).
 - [ ] The owner has read the featured stories.
 - [ ] `hello@ifstori.website` forwards: send it one test mail from another address and see it arrive.
 

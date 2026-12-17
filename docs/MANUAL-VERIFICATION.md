@@ -1,6 +1,6 @@
 # Manual verification: the roadmap, part by part
 
-For the owner. Click through what shipped and tick it off. Written 17 December 2026 against `main` at `ea87a76`; the live Worker is version `adc219a1` (docs/AUTH.md). Sources: `plan/roadmap/`, the phase handoff notes, docs/DEPLOY.md, AUTH.md, MEASUREMENT.md, BETA-PILOT.md and the code.
+For the owner. Click through what shipped and tick it off. Written 17 December 2026 against local `main` (docs-only changes since the live deploy); the live Worker is version `adc219a1` (docs/AUTH.md). Sources: `plan/roadmap/`, the phase handoff notes, docs/DEPLOY.md, AUTH.md, MEASUREMENT.md, BETA-PILOT.md and the code.
 
 **Marks.** **COSTS**: the site calls a paid model. Starting a story costs about $0.013–0.023 for chapter one on the site's keys (the lead's figure; it is not in the docs), and each start also has the site write a replacement title (docs/BETA-PILOT.md). **LOCAL**: better on a local copy: `npm run db:up`, `npm run db:migrate`, then `env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY npm run dev` and open http://localhost:3000. **PHONE**, **2ND PROFILE**: needs a phone, or a second browser profile or private window (signed out, or another account). **UNCONFIRMED**: the guide could not check it.
 
@@ -18,7 +18,7 @@ Shipped: private reading milestones in table `reading_milestone` (migration 0041
 - [ ] Run the spend report for the same window:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from 2026-12-16 --to 2026-12-18'`
   Expected: totals that reconcile to the ledger, unpriced calls shown as unknown, and a line `Of which live (site set): $…`, which is the real live spend.
-- [ ] Open https://github.com/rpPanda/interactive-fiction-stori/actions. Expected: the `checks` workflow, with a green run on `main` (run 49887828782 on 345dd87 passed).
+- [ ] Open https://github.com/rpPanda/interactive-fiction-stori/actions. Expected: the `checks` workflow, with a green run on `main` (the latest recorded is run 50036621259 on 58922fc, which passed).
 - [ ] **LOCAL**: `npm run --silent prune:milestones` against the local database. Expected: a target line on stderr and a number of rows removed. Do not run it on production until you mean to (docs/MEASUREMENT.md, it deletes).
 
 Known gaps:
@@ -95,18 +95,18 @@ Shipped: self-service password reset by email, live since 17 December and verifi
 
 - [ ] **2ND PROFILE** (signed out): open https://ifstori.website/sign-in. Expected: a **Forgot password?** link. Press it. Expected: `/sign-in/forgot-password` with an Email field and **Send reset link**.
 - [ ] Optional (sends a real email; already done once on 17 December): enter your address and send. Expected: "If there's an account for that address, we'll send a reset link." and a mail from `no-reply@ifstori.website` whose link lasts one hour. Cheaper: skip.
-- [ ] Read docs/DEPLOY.md, "Cloud drill record — 17 December 2026" and "Cloud rerun". Expected: outcome "pass with gaps"; the rerun's first read at 212.816 s, inside the 5-minute target; counts matched. Then tick "The cloud recovery drill has been rerun" in docs/BETA-PILOT.md if you accept it (it is still unticked there).
+- [ ] Read docs/DEPLOY.md, "Cloud drill record — 17 December 2026" and "Cloud rerun". Expected: outcome "pass with gaps"; the rerun's first read at 212.816 s, inside the 5-minute target; counts matched. docs/BETA-PILOT.md has that box ticked.
 - [ ] **2ND PROFILE**: sign in as Pilot Reader 1 with the details from the file. Expected: signed in; **Your books** is empty. Do not open a book: it costs, and it would start that reader's record before the pilot. Sign out. Repeat for 2–5 if you wish.
 - [ ] Run the cost check from docs/BETA-PILOT.md ("The $5"):
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
   Expected: read `Of which live (site set): $…`; add about $0.20 per unpriced call. At $4, stop handing out logins.
 - [ ] Optional, month to date: the SQL query in docs/DEPLOY.md, "Checking the month's spend". Expected: below the $20 `STORY_MONTHLY_USD`.
-- [ ] Contact address: send a test mail to hello@ifstori.website from your own mail. Expected: it arrives in your inbox. UNCONFIRMED: docs/BETA-PILOT.md says Email Routing *can* forward hello@, and the contact line is still `<CONTACT ADDRESS: owner to add>`.
+- [ ] Contact address: send a test mail to hello@ifstori.website from another address. Expected: it arrives in ruddhipanda99+ifstori@gmail.com. The alias is set at the registrar (Namecheap) by you; nobody has tested it yet, and Cloudflare Email Routing is not used (the registrar's forwarding records are in the DNS).
 
 Known gaps:
 - Reset: no screen-reader test, the "too many tries" screen not seen, delivery only tested to your own provider. Pilot readers' addresses are made up, so they cannot reset; they ask you.
 - O2: R2 restore, traffic switch, an independent snapshot and returning to the original target are untested; full sign-off is open.
-- BETA-PILOT's other boxes are open: featured stories read by you, contact address added.
+- BETA-PILOT's other boxes are open: you reading the featured stories, and the `hello@` test mail.
 
 Not built: O4 ("tell me when it's ready" email) needs B1's wait evidence and a verified-email path; the B1 pilot itself is yours to run.
 

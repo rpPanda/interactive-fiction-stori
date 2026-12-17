@@ -1977,10 +1977,8 @@ function Another({ storyId }: { storyId: string }) {
 /** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
 function Onward({ after, askAnother }: { after?: After; askAnother?: string }) {
   const next = after?.next;
-  // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
-  const [revealed, setRevealed] = useState(false);
   return (
-    <div className={revealed ? `${styles.onward} ${styles.revealed}` : styles.onward} onFocus={() => setRevealed(true)}>
+    <div className={styles.onward}>
       {next ? (
         <section aria-labelledby="next-heading">
           <h2 className={styles.nextHeading} id="next-heading">

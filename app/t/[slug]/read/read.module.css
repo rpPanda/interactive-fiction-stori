@@ -1515,15 +1515,18 @@
   outline-offset: 6px;
 }
 
-/* Not part of the bound page: after a pause, the next title in the same world. */
+/* Not part of the bound page: after a pause, the next title in the same world. It is hidden until the pause is over, so nothing in it
+   can be clicked, tabbed to or read by assistive technology before it shows. */
 .onward {
   margin-top: clamp(5rem, 14vh, 8rem);
-  animation: fade 900ms var(--ease-out) 4500ms both;
+  animation: onward-in 900ms var(--ease-out) 4500ms both;
 }
 
-/* The pause is for the eye. Once a control in the actions has taken focus, the group is shown at once and stays shown. */
-.onward.revealed {
-  animation: none;
+@keyframes onward-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 .nextHeading {
@@ -2017,7 +2020,7 @@
   }
 
   .onward {
-    animation: fade 300ms linear both;
+    animation: onward-in 300ms linear both;
   }
 
   .afterLink {

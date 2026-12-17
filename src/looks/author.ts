@@ -1,6 +1,7 @@
 // What the kit editor opens with for one world: the kit its log records (or the plain paper a world with none starts from),
 // the vibe brief, and the kits last drafted for it. Server code only.
 import { kitFromLook, kitOf, type Kit } from "@/lib/kit";
+import { HOUSE_KITS } from "@/lib/published-looks";
 import type { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
 import { currentState } from "@/src/world/edits";
@@ -10,8 +11,8 @@ import { NEUTRAL_LOOK } from "./current";
 /** A kit on offer to take whole or mix from. */
 export interface DraftKit {
   name: string;
-  /** "published" for the look a catalogue world already has, else "draft". */
-  from: "published" | "draft";
+  /** "published" for the look a catalogue world already has, "house" for a house kit, else "draft". */
+  from: "published" | "draft" | "house";
   kit: Kit;
   rationale: string;
   /** One line per group, from the drafter. */
@@ -32,10 +33,13 @@ export async function editorData(db: Db, worldId: string, baseline?: Kit): Promi
   const [state, offered] = await Promise.all([currentState(db, worldId), looksFor(db, worldId)]);
   const logged = state.look.look;
   const kit = logged ? (kitOf(logged.look) ?? kitFromLook(NEUTRAL_LOOK)) : (baseline ?? kitFromLook(NEUTRAL_LOOK));
-  const drafts = offered.choices.flatMap((c): DraftKit[] => {
-    const as = kitOf(c.look);
-    return as ? [{ name: c.look.name, from: c.source === "published" ? "published" : "draft", kit: as, rationale: c.rationale, reasons: c.reasons ?? {} }] : [];
-  });
+  const drafts: DraftKit[] = [
+    ...offered.choices.flatMap((c): DraftKit[] => {
+      const as = kitOf(c.look);
+      return as ? [{ name: c.look.name, from: c.source === "published" ? "published" : "draft", kit: as, rationale: c.rationale, reasons: c.reasons ?? {} }] : [];
+    }),
+    ...HOUSE_KITS.map(({ kit: house, character }): DraftKit => ({ name: house.name, from: "house", kit: house, rationale: character, reasons: {} })),
+  ];
   return { kit, source: logged?.source ?? null, seq: state.seq, brief: state.brief?.brief ?? null, drafts };
 }
 

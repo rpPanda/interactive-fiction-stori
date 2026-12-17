@@ -2291,6 +2291,236 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
   },
   {
     "kind": "look",
+    "id": "commonplace",
+    "version": 1,
+    "description": "Load when an author starts a kit that reads like a private notebook, or when asked what Commonplace is meant to feel like.",
+    "skill": "# Commonplace\n\nA private notebook: a sage-grey page, a serif body, and the marks of a book copied out by hand. The paragraphs are indented and the chapters open with small capitals.\n\n## What it is for\n\nA reader who keeps the book as their own record: quiet, personal, a little old-fashioned. Nothing is printed as a picture of a page; the ornaments are fleurons and the pictures look sketched.\n\n## The kit\n\n- Paper: a pale sage ground (#dfe6e2) and a deeper leaf for the journal; near-black green ink (#1b2422); a grey-green secondary ink and hairlines.\n- Type: Sorts Mill Goudy 400 headings, tracked a little, over Cardo at 1.125rem, 1.6 leading, a 28em measure. Ragged right, indented paragraphs, small capitals on the first line of a chapter, oldstyle figures.\n- Openings: the chapter number in words, with a raised initial over three lines.\n- Breaks and marks: fleurons for scene breaks and for the close of a chapter; a rule marks each choice.\n- Pictures: a pen-and-wash sketch in one green-black ink and a pale sage wash, wide landscape, printed into the page.\n- Night: a dark green-black page with pale sage ink.\n- Every other variable is set as the kit says, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- Pictures never show a face.\n- The readability floor holds in day and at night (checkKit), and the save check (checkKitForSave) passes.",
+    "data": {
+      "kind": "look",
+      "id": "commonplace",
+      "version": 1,
+      "label": "Commonplace",
+      "kit": {
+        "kit": 1,
+        "name": "Commonplace",
+        "colors": {
+          "ground": "#dfe6e2",
+          "leaf": "#d1dad5",
+          "ink": "#1b2422",
+          "ink2": "#3f4b47",
+          "hair": "#b4c1ba"
+        },
+        "heading": {
+          "family": "Sorts Mill Goudy",
+          "weight": 400,
+          "tracking": 0.01
+        },
+        "body": {
+          "family": "Cardo",
+          "size": 1.125,
+          "leading": 1.6,
+          "measure": 28
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "bare"
+        },
+        "plate": {
+          "direction": "A pen-and-wash sketch in one dark green-black ink and a pale sage wash, on sage paper that shows as the lightest tone. Loose hand-drawn lines and small particular details, as if copied into a private notebook. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "indented",
+          "firstLine": "small-caps",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "oldstyle"
+        },
+        "openings": {
+          "number": "word",
+          "initial": "raised",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "fleuron",
+          "close": "fleuron",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Commonplace book",
+          "continue": "Read on",
+          "end": "Fin.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#141c19",
+            "leaf": "#1b2622",
+            "ink": "#d9e3de",
+            "ink2": "#9fb0a8",
+            "hair": "#33423c"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
+    "id": "field-notes",
+    "version": 1,
+    "description": "Load when an author starts a kit that reads like a naturalist's record, with documents set between rules, or when asked what Field notes is meant to feel like.",
+    "skill": "# Field notes\n\nObservation and record: a cool blue-grey page, a grotesque heading face, a Charis text, and documents set between rules. The choices are marked with tabs, like the tabs of a notebook.\n\n## What it is for\n\nA reader of a case or an expedition record: measured and exact. The picture is a field sketch in one slate ink with a pale blue-grey tint, with labelled details.\n\n## The kit\n\n- Paper: a pale blue-grey ground (#e3e7ec) and a darker leaf (#d5dbe2); slate ink (#172029); a grey-slate secondary ink and hairlines.\n- Type: Archivo 800 headings over Charis SIL at 1.125rem, 1.6 leading, a 30em measure. Ragged right, spaced paragraphs, lining figures.\n- Openings: the chapter number in words, no initial.\n- Breaks and marks: dots for scene breaks; a tab marks each choice; a rule closes a chapter.\n- Documents: letters, diaries, telegrams, testimonies, cuttings and case files are set between hairline rules.\n- Pictures: a measured field sketch in one slate ink and a pale blue-grey tint, wide landscape, printed into the page.\n- Night: a dark blue-black ground with pale blue-grey ink.\n- Every other variable is set as the kit says, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- No colour beyond the two inks in a picture.\n- Pictures never show a face.\n- The readability floor holds in day and at night (checkKit), and the save check (checkKitForSave) passes.",
+    "data": {
+      "kind": "look",
+      "id": "field-notes",
+      "version": 1,
+      "label": "Field notes",
+      "kit": {
+        "kit": 1,
+        "name": "Field notes",
+        "colors": {
+          "ground": "#e3e7ec",
+          "leaf": "#d5dbe2",
+          "ink": "#172029",
+          "ink2": "#3e4955",
+          "hair": "#b6c0ca"
+        },
+        "heading": {
+          "family": "Archivo",
+          "weight": 800,
+          "tracking": 0
+        },
+        "body": {
+          "family": "Charis SIL",
+          "size": 1.125,
+          "leading": 1.6,
+          "measure": 30
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "A field sketch in one dark slate ink and a pale blue-grey tint, on blue-grey paper that shows as the lightest tone. Measured lines and labelled details, as in a naturalist's notebook. No colour beyond the two inks. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "lining"
+        },
+        "openings": {
+          "number": "word",
+          "initial": "none",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "dots",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "tab",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "set",
+          "diary": "set",
+          "telegram": "set",
+          "testimony": "set",
+          "cutting": "set",
+          "caseFile": "set"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Notebook",
+          "continue": "Continue",
+          "end": "The end.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#111820",
+            "leaf": "#18212b",
+            "ink": "#dde4ec",
+            "ink2": "#a4afbc",
+            "hair": "#374352"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
     "id": "fog-proof",
     "version": 1,
     "description": "Load when choosing, drafting or checking the look of a Victorian London of fog, gaslight and case-notes, or when asked what \"Fog proof\" is meant to feel like.",
@@ -2406,6 +2636,236 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
   },
   {
     "kind": "look",
+    "id": "inscription",
+    "version": 1,
+    "description": "Load when an author starts a kit with capital headings and ceremonial numbers, or when asked what Inscription is meant to feel like.",
+    "skill": "# Inscription\n\nStone and ceremony: centred capital headings in a classical inscription face, a Spectral text, and ornamental chapter numbers. It is the most different of the house kits.\n\n## What it is for\n\nA reader of a monument or a memorial: formal, measured, a little solemn. The picture is a flat carved relief in one violet-black ink, with the symmetry of a memorial.\n\n## The kit\n\n- Paper: a pale lilac-grey ground (#e4e2e8) and a darker leaf (#d7d4dc); violet-black ink (#1c1a24); a grey-violet secondary ink and hairlines.\n- Type: Cinzel 700 headings in capitals, centred, tracked a little, over Spectral at 1.125rem, 1.62 leading, a 28em measure. Ragged right, spaced paragraphs, oldstyle figures.\n- Openings: ornamental chapter numbers, no initial.\n- Breaks and marks: an asterism for scene breaks; a rule marks each choice and closes a chapter.\n- Pictures: a flat carved-stone relief in one violet-black ink, wide landscape, in a ruled frame printed into the page.\n- Night: a dark violet-black ground with pale lilac ink.\n- Every other variable is set as the kit says, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- Capital headings can tire the eye over long titles; keep titles short when this kit is used.\n- Pictures never show a face.\n- The readability floor holds in day and at night (checkKit), and the save check (checkKitForSave) passes.",
+    "data": {
+      "kind": "look",
+      "id": "inscription",
+      "version": 1,
+      "label": "Inscription",
+      "kit": {
+        "kit": 1,
+        "name": "Inscription",
+        "colors": {
+          "ground": "#e4e2e8",
+          "leaf": "#d7d4dc",
+          "ink": "#1c1a24",
+          "ink2": "#46424f",
+          "hair": "#bdb9c5"
+        },
+        "heading": {
+          "family": "Cinzel",
+          "weight": 700,
+          "tracking": 0.06
+        },
+        "body": {
+          "family": "Spectral",
+          "size": 1.125,
+          "leading": 1.62,
+          "measure": 28
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "A flat carved-stone relief in one violet-black ink on pale lilac-grey paper, with the symmetry of a memorial. Crisp edges, no shading and no colour. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "capitals",
+          "headingAlign": "centre",
+          "figures": "oldstyle"
+        },
+        "openings": {
+          "number": "ornamental",
+          "initial": "none",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "asterism",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Journal",
+          "continue": "Continue",
+          "end": "Finis",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#15131b",
+            "leaf": "#1d1a25",
+            "ink": "#e2dfe9",
+            "ink2": "#aaa5b8",
+            "hair": "#3d3848"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
+    "id": "plain-proof",
+    "version": 1,
+    "description": "Load when an author starts a kit from the house's plainest page, or when asked what Plain proof is meant to feel like.",
+    "skill": "# Plain proof\n\nThe plainest of the five house kits: a book page in one sans face, set for reading. It is a finished page for an author who has no key and no time to design one.\n\n## What it is for\n\nA reader who wants the words and nothing else: a cool grey page, one dark ink, lining figures and spaced paragraphs. No texture and no ornament, so nothing competes with the text.\n\n## The kit\n\n- Paper: a pale grey-green ground (#eef0ec) and a slightly darker leaf for the journal; near-black ink (#16181a); a grey secondary ink and pale hairlines.\n- Type: Atkinson Hyperlegible 700 headings over Atkinson Hyperlegible at 1.1875rem, 1.7 leading, a 30em measure. Ragged right, spaced paragraphs, lining figures.\n- Openings: the chapter number in words, no initial, no headpiece.\n- Breaks and marks: blank scene breaks, a plain rule closes a chapter, choices are marked by a rule.\n- Motion: a flood arrival, a fade reveal, a measured tempo.\n- Pictures: a plain line drawing in one dark ink with a single pale tint, wide landscape, printed into the page.\n- Night: a near-black page with pale grey ink.\n- Every other variable is set as the kit says, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- Every face is sans, so the page reads closer to an interface than the other house kits do.\n- Pictures never show a face.\n- The readability floor holds in day and at night (checkKit), and the save check (checkKitForSave) passes.",
+    "data": {
+      "kind": "look",
+      "id": "plain-proof",
+      "version": 1,
+      "label": "Plain proof",
+      "kit": {
+        "kit": 1,
+        "name": "Plain proof",
+        "colors": {
+          "ground": "#eef0ec",
+          "leaf": "#e2e5df",
+          "ink": "#16181a",
+          "ink2": "#44494d",
+          "hair": "#c5cac3"
+        },
+        "heading": {
+          "family": "Atkinson Hyperlegible",
+          "weight": 700,
+          "tracking": 0
+        },
+        "body": {
+          "family": "Atkinson Hyperlegible",
+          "size": 1.1875,
+          "leading": 1.7,
+          "measure": 30
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "rule",
+          "plateFrame": "bare"
+        },
+        "plate": {
+          "direction": "A plain line drawing in one dark ink with a single pale tint, on pale grey paper that shows as the lightest tone. Clear, uncrowded shapes and no decoration. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "none",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "lining"
+        },
+        "openings": {
+          "number": "word",
+          "initial": "none",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "blank",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "fade",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Journal",
+          "continue": "Continue",
+          "end": "The end.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#15181a",
+            "leaf": "#1d2124",
+            "ink": "#e9ebe6",
+            "ink2": "#b3b9b2",
+            "hair": "#3a4043"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
     "id": "silhouette",
     "version": 1,
     "description": "Load when choosing, drafting or checking the look of Pride and Prejudice's Regency world, or any world of drawing rooms and letters, or when asked what \"Silhouette\" is meant to feel like.",
@@ -2512,6 +2972,121 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
             "ink": "#ecd9d3",
             "ink2": "#c4a49b",
             "hair": "#45303a"
+          },
+          "blend": "normal"
+        },
+        "locks": {}
+      }
+    }
+  },
+  {
+    "kind": "look",
+    "id": "woodcut",
+    "version": 1,
+    "description": "Load when an author starts a kit that reads like an old printed book, or when asked what Woodcut is meant to feel like.",
+    "skill": "# Woodcut\n\nOld print: a warm grey page on laid paper, an old-style heading face and a Caslon text face, with a dropped capital and a double rule to close each chapter.\n\n## What it is for\n\nA reader of an older book, printed on paper with a faint grain: unhurried and a little formal. The picture is a woodcut in one warm dark ink, with no colour anywhere.\n\n## The kit\n\n- Paper: a warm grey ground (#dcdad2) and a darker leaf (#cfccc2), with a laid texture; a warm near-black ink (#231c16); a brown secondary ink and hairlines.\n- Type: IM Fell English 400 headings over Libre Caslon Text at 1.125rem, 1.6 leading, a 28em measure. Ragged right, spaced paragraphs, oldstyle figures.\n- Openings: the chapter number in Roman figures, with a dropped initial over three lines.\n- Breaks and marks: blank scene breaks; a rule marks each choice; a double rule closes a chapter.\n- Pictures: a woodcut in one warm dark ink, bold line and parallel hatching, in a ruled frame printed into the page.\n- Night: a dark warm ground with warm pale ink.\n- Every other variable is set as the kit says, and every lock is fixed: the director has no room to move this look.\n\n## Rules this look keeps\n\n- Pictures never show a face, and no colour is added to a woodcut.\n- The readability floor holds in day and at night (checkKit), and the save check (checkKitForSave) passes.",
+    "data": {
+      "kind": "look",
+      "id": "woodcut",
+      "version": 1,
+      "label": "Woodcut",
+      "kit": {
+        "kit": 1,
+        "name": "Woodcut",
+        "colors": {
+          "ground": "#dcdad2",
+          "leaf": "#cfccc2",
+          "ink": "#231c16",
+          "ink2": "#4a4038",
+          "hair": "#b5b0a2"
+        },
+        "heading": {
+          "family": "IM Fell English",
+          "weight": 400,
+          "tracking": 0.01
+        },
+        "body": {
+          "family": "Libre Caslon Text",
+          "size": 1.125,
+          "leading": 1.6,
+          "measure": 28
+        },
+        "marks": {
+          "choice": "rule",
+          "close": "double-rule",
+          "plateFrame": "ruled"
+        },
+        "plate": {
+          "direction": "A woodcut in the manner of an old printed book: bold black line and simple parallel hatching in one warm dark ink, on laid grey-beige paper that shows through as the lightest tone. No colour. Wide landscape format.",
+          "blend": "multiply"
+        },
+        "paper": {
+          "texture": "laid",
+          "vignette": 0,
+          "margin": 1
+        },
+        "type": {
+          "justify": "ragged",
+          "paragraph": "spaced",
+          "firstLine": "plain",
+          "headingCase": "as-set",
+          "headingAlign": "left",
+          "figures": "oldstyle"
+        },
+        "openings": {
+          "number": "roman",
+          "initial": "dropped",
+          "initialLines": 3,
+          "epigraph": "none",
+          "headpiece": "none"
+        },
+        "breaks": {
+          "scene": "blank",
+          "close": "base",
+          "sections": "heading"
+        },
+        "choices": {
+          "mark": "base",
+          "legend": "question",
+          "told": "italic"
+        },
+        "documents": {
+          "tint": "none",
+          "rule": "hair",
+          "letter": "plain",
+          "diary": "plain",
+          "telegram": "plain",
+          "testimony": "plain",
+          "cutting": "plain",
+          "caseFile": "plain"
+        },
+        "motion": {
+          "arrival": "flood",
+          "reveal": "rise",
+          "tempo": "measured"
+        },
+        "pictures": {
+          "style": "plate-landscape",
+          "frequency": "place",
+          "cover": "plate"
+        },
+        "words": {
+          "journal": "Journal",
+          "continue": "Continue",
+          "end": "Fin.",
+          "runningHead": "title"
+        },
+        "marginalia": {
+          "footnotes": "off",
+          "whosWho": "journal"
+        },
+        "night": {
+          "colors": {
+            "ground": "#1a1714",
+            "leaf": "#23201b",
+            "ink": "#e6dccd",
+            "ink2": "#b5a998",
+            "hair": "#473f35"
           },
           "blend": "normal"
         },

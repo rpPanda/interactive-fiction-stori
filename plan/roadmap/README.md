@@ -43,8 +43,8 @@ Read from the top. Within each wave the **Requires** column is binding; a new wa
 | 3 | [G5](03-growth.md#g5) | PM + L | B1, capacity and rights; A4 before step 3 | One new world and one author pilot |
 | 3 | [G6](03-growth.md#g6) | PM | G3, demonstrated demand | Compare editions prototype; decision on forks |
 | 3 | [B2](04-operations.md#b2) | PM | B1, C1 | Pricing and scale decision |
-| 3 | [A1](05-author-style.md#a1) | L | R2; may run earlier with spare capacity, never ahead of a wave 1–2 card | Kit floor: font byte budget, licences, retired faces, rules that bind saves only |
-| 3 | [A2](05-author-style.md#a2) | H | A1 | Reader's comfort holds at the vocabulary's bounds |
+| 3 | [A1](05-author-style.md#a1) | L | R2; may run earlier with spare capacity, never ahead of a wave 1–2 card | Kit floor: merged font files, licences, retired faces, rules that bind saves only |
+| 3 | [A2](05-author-style.md#a2) | H | A1; may run earlier with spare capacity, never ahead of a wave 1–2 card | Reader's comfort holds at the vocabulary's bounds |
 | 3 | [A3](05-author-style.md#a3) | PM + H | A1, B1 go; design spike now, no code or spend | House kits: a finished page with no key |
 | 3 | [A4](05-author-style.md#a4) | L | none; merge before G5 step 3 | Drafting admitted against site limits, cost line, atomic daily limit |
 | 3 | [A5](05-author-style.md#a5) | L | A3, G5 step 3 evidence of editor friction | Kit editor essentials |

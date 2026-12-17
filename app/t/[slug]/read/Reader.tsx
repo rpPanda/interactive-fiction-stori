@@ -1142,8 +1142,10 @@ function Book({
             ? document.getElementById("reading-anchor")
             : null;
     target?.focus({ preventScroll: true });
+    // The question is named by the live region unless this effect has just moved focus to the legend that names it (the legend is
+    // rendered whenever the choices are). Decided again when the edition returns or the chapter changes.
     setQuestionSpoken(choosing && move !== "legend");
-  }, [presses, finished, choosing, canContinue]);
+  }, [presses, finished, choosing, canContinue, unavailableEdition, ci]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.

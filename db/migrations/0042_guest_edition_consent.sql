@@ -96,7 +96,8 @@ create trigger work_guest_edition_generation_on_rights_change
 -- Downgrading or removing an edition clears consent itself; restoring it never brings the old consent back.
 create function story_clear_guest_edition_consent_on_withdrawal() returns trigger language plpgsql as $$
 begin
-  if (old.visibility = 'public' and new.visibility <> 'public')
+  if old.reader_id is distinct from new.reader_id
+    or (old.visibility = 'public' and new.visibility <> 'public')
     or (old.removed_at is null and new.removed_at is not null) then
     new.guest_edition_consent_generation := null;
   end if;
@@ -105,5 +106,5 @@ end;
 $$;
 
 create trigger story_clear_guest_edition_consent_on_withdrawal
-  before update of visibility, removed_at on story
+  before update of reader_id, visibility, removed_at on story
   for each row execute function story_clear_guest_edition_consent_on_withdrawal();

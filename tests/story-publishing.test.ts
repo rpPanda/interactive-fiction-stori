@@ -15,6 +15,7 @@ import { readableGuestEdition } from "@/src/auth/access";
 import { NOT_READY_FOR_STORY, TAKEN_DOWN } from "@/src/publishing/messages";
 import { editionOf } from "@/src/story/edition";
 import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { publicSampleForWorld } from "@/src/story/share";
 import { appendStoryOperations } from "@/src/story/store";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
@@ -22,7 +23,7 @@ import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
 type TestReader = { id: string; kind: "user" | "anonymous"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
-const mocked = vi.hoisted(() => ({ reader: null as unknown }));
+const mocked = vi.hoisted(() => ({ reader: null as unknown, editionOptions: [] as unknown[] }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -32,12 +33,23 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 vi.mock("next/server", () => ({ after: () => {}, connection: async () => {} }));
 vi.mock("next/headers", async (original) => ({ ...(await original<typeof import("next/headers")>()), cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
+vi.mock("@/src/story/edition", async (original) => {
+  const real = await original<typeof import("@/src/story/edition")>();
+  return {
+    ...real,
+    editionOf: (...args: Parameters<typeof real.editionOf>) => {
+      mocked.editionOptions.push(args[2] ?? null);
+      return real.editionOf(...args);
+    },
+  };
+});
 
 const look = Object.values(PUBLISHED)[0];
 const actor = "author:test";
 const ids = { owner: "userWorldOwner", reader: "userReader", other: "userOther", admin: "userAdmin" };
 const user = (id: string, isSuperadmin = false): TestReader => ({ id, kind: "user", isSuperadmin, isAuthor: true, canBuildOnSiteKeys: false });
 const as = (who: keyof typeof ids | "signed out") => void (mocked.reader = who === "signed out" ? null : user(ids[who], who === "admin"));
+const asAnonymous = (id: string) => void (mocked.reader = { id, kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false } satisfies TestReader);
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -94,6 +106,17 @@ async function finishForGuest(storyId: string) {
 }
 
 const state = (storyId: string) => db.selectFrom("story").select(["visibility", "public_id", "published_at", "removed_at", "removed_by"]).where("id", "=", storyId).executeTakeFirstOrThrow();
+const count = async (table: "operation" | "story_operation" | "story_chapter" | "model_call") =>
+  Number((await db.selectFrom(table).select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n);
+async function readSideCounts() {
+  const [operations, storyOperations, chapters, calls] = await Promise.all([
+    count("operation"),
+    count("story_operation"),
+    count("story_chapter"),
+    count("model_call"),
+  ]);
+  return { operations, storyOperations, chapters, calls };
+}
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -118,7 +141,10 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-beforeEach(() => as("signed out"));
+beforeEach(() => {
+  as("signed out");
+  mocked.editionOptions.length = 0;
+});
 
 describe("anonymous edition denial matrix", () => {
   const eligible: GuestEditionGate = {
@@ -242,7 +268,7 @@ describe("sharing an edition", () => {
 describe("a shared edition", () => {
   it("shows the chapters and the turns taken, and never the name it is printed for, the plan or the choices on offer", async () => {
     const { storyId } = await setup("Shown");
-    const edition = await editionOf(db, storyId);
+    const edition = await editionOf(db, storyId, { passive: true });
     expect(edition?.title).toBe("Tale of Shown");
     expect(edition?.chapters[0].paragraphs.length).toBeGreaterThan(0);
     const text = JSON.stringify(edition);
@@ -343,6 +369,18 @@ async function propsOf(page: () => Promise<{ default: unknown }>, params: Record
 }
 
 describe("a shared edition's page", () => {
+  it("lets an anonymous owner open their own edition without guest consent or signed-in controls", async () => {
+    const { storyId } = await setup("Anonymous owner");
+    const ownerId = `anon_${"a".repeat(32)}`;
+    await db.updateTable("story").set({ reader_id: ownerId }).where("id", "=", storyId).execute();
+    asAnonymous(ownerId);
+
+    const props = await propsOf(() => import("@/app/e/[id]/page"), { id: storyId });
+    expect(props).toContain('"aria-labelledby":"c1"');
+    expect(props).not.toContain('"storyId"');
+    expect(mocked.editionOptions.at(-1)).toEqual({ passive: false });
+  });
+
   it("never hands another reader the story's own id: the world's author and an admin are given the edition's address to act on", async () => {
     const { storyId } = await setup("Serialised");
     as("reader");
@@ -375,6 +413,16 @@ describe("signed-out edition permission", () => {
     return { ...made, publicId: (shared as { publicId: string }).publicId };
   }
 
+  it("does not offer a sample from a private world, but finds one in the requested public world", async () => {
+    const closed = await setup("Private sample world", "private");
+    await shelvePlan(db, closed.worldId, personalised("A private sample"));
+    expect(await publicSampleForWorld(db, closed.worldId)).toBeNull();
+
+    const open = await setup("Public sample world");
+    await shelvePlan(db, open.worldId, personalised("A public sample"));
+    expect(await publicSampleForWorld(db, open.worldId)).toMatchObject({ worldName: "Public sample world" });
+  });
+
   it("requires owner review, a published public edition, a finished path and the approved world state", async () => {
     const made = await setup("Guest gate");
     await setRating(db, made.worldId, "everyone", actor);
@@ -406,6 +454,12 @@ describe("signed-out edition permission", () => {
     expect(await readableGuestEdition(publicId)).toMatchObject({ ok: true, access: "guest", status: { allowed: true, eligible: true } });
   });
 
+  it("keeps a public address behind current consent for an anonymous non-owner", async () => {
+    const { publicId } = await prepared("Anonymous non-owner");
+    asAnonymous(`anon_${"b".repeat(32)}`);
+    await expect(propsOf(() => import("@/app/e/[id]/page"), { id: publicId })).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
   it("revokes old links after story downgrade, world withdrawal or restoration", async () => {
     const { storyId, worldId, publicId } = await prepared("Revoked");
     as("reader");
@@ -415,16 +469,18 @@ describe("signed-out edition permission", () => {
 
     as("reader");
     await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
-    const status = await guestEditionStatus(db, { publicId });
-    expect(status).toMatchObject({ eligible: false, hasConsent: false, allowed: false });
+    expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible: false, hasConsent: false, allowed: false });
     await (await import("@/app/e/actions")).shareEdition(storyId, "public");
+    expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible: true, hasConsent: false, allowed: false });
     as("signed out");
     expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
 
     as("reader");
     expect(await grant(storyId)).toEqual({ ok: true });
     await db.updateTable("world").set({ visibility: "private" }).where("id", "=", worldId).execute();
+    expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible: false, hasConsent: true, allowed: false });
     await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
+    expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible: true, hasConsent: true, allowed: false });
     as("signed out");
     expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
 
@@ -474,11 +530,11 @@ describe("signed-out edition permission", () => {
     expect(await grant(storyId)).toEqual({ ok: true });
     const consentGeneration = Number((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation);
     const generation = async () => Number((await db.selectFrom("world").select("guest_edition_generation").where("id", "=", worldId).executeTakeFirstOrThrow()).guest_edition_generation);
-    const changed = async (change: () => Promise<unknown>) => {
+    const changed = async (change: () => Promise<unknown>, eligible = true) => {
       const before = await generation();
       await change();
       expect(await generation()).toBeGreaterThan(before);
-      expect(await guestEditionStatus(db, { publicId })).toMatchObject({ allowed: false });
+      expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible, hasConsent: true, allowed: false });
       expect(Number((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation)).toBe(consentGeneration);
     };
 
@@ -490,18 +546,34 @@ describe("signed-out edition permission", () => {
     await changed(() => db.insertInto("world_source").values({ world_id: worldId, work_id: extra.workId, publication_order: 2, in_world_order: 2 }).execute());
     await changed(() => db.deleteFrom("world_source").where("world_id", "=", worldId).where("work_id", "=", extra.workId).execute());
     await changed(() => db.updateTable("work").set({ rights_basis: "uploader_confirmed" }).where("id", "=", bookId).execute());
-    await changed(() => setRating(db, worldId, "teens", actor));
+    await changed(() => setRating(db, worldId, "teens", actor), false);
     await changed(() => setRating(db, worldId, "everyone", actor));
-    await changed(() => unmarkReady(db, worldId, actor));
+    await changed(() => unmarkReady(db, worldId, actor), false);
     await changed(() => markReady(db, worldId, actor));
+  });
+
+  it("clears saved consent when the story changes owners", async () => {
+    const { storyId, publicId } = await prepared("Consent follows its owner");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+
+    await db.updateTable("story").set({ reader_id: ids.other }).where("id", "=", storyId).execute();
+    expect((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation).toBeNull();
+    expect(await guestEditionStatus(db, { publicId })).toMatchObject({ eligible: true, hasConsent: false, allowed: false });
   });
 
   it("keeps guest output out of indexing and sends it only to a public sample or home", async () => {
     const { storyId, publicId } = await prepared("Rendered for a guest");
     as("reader");
     await grant(storyId);
-    as("signed out");
+    const ownerProps = await propsOf(() => import("@/app/e/[id]/page"), { id: publicId });
+    expect(ownerProps).toContain('"active":true');
+
+    asAnonymous(`anon_${"c".repeat(32)}`);
+    const before = await readSideCounts();
     const props = await propsOf(() => import("@/app/e/[id]/page"), { id: publicId });
+    expect(await readSideCounts()).toEqual(before);
+    expect(mocked.editionOptions.at(-1)).toEqual({ passive: true });
     expect(props).not.toContain(storyId);
     expect(props).not.toContain(ids.reader);
     expect(props).not.toContain("share_key");

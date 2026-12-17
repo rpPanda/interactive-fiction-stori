@@ -16,8 +16,8 @@ export interface Edition {
 }
 
 /** The edition of a story, or null when there is none to read (no such story, one begun under the old rules, or no chapter written yet). */
-export async function editionOf(db: Db, storyId: string): Promise<Edition | null> {
-  const view = await storyView(db, storyId, { passive: true });
+export async function editionOf(db: Db, storyId: string, { passive = false }: { passive?: boolean } = {}): Promise<Edition | null> {
+  const view = await storyView(db, storyId, { passive });
   if (!view || view.closed) return null;
   const start = (await loadStoryOperations(db, storyId)).find((op) => op.body.kind === "story.start")?.body;
   const title = start?.kind === "story.start" ? start.plan.title : null;

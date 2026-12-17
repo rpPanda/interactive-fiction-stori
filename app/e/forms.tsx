@@ -91,8 +91,8 @@ export function GuestEditionControl({
   hasConsent: boolean;
   eligible: boolean;
 }) {
-  const [enabled, setEnabled] = useState(active);
-  const [stored, setStored] = useState(hasConsent);
+  const enabled = active;
+  const stored = hasConsent;
   const [reviewed, setReviewed] = useState(false);
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<EditionResult | null>(null);
@@ -108,8 +108,6 @@ export function GuestEditionControl({
     setPending(false);
     setState(result);
     if (result.ok) {
-      setEnabled(allow);
-      setStored(allow);
       setReviewed(false);
     }
   };

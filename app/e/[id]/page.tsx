@@ -47,19 +47,27 @@ async function Shared({ params }: Pick<Props, "params">) {
   await connection();
   const { id } = await params;
   const reader = await currentReader();
-  const guest = reader?.kind !== "user";
-  const found = guest ? await readableGuestEdition(id) : await readableStory(id);
+  const signedIn = reader?.kind === "user";
+  const anonymousOwner = !signedIn && reader?.kind === "anonymous" ? await readableStory(id) : null;
+  const found =
+    signedIn
+      ? await readableStory(id)
+      : anonymousOwner?.ok && anonymousOwner.access === "owner"
+        ? anonymousOwner
+        : await readableGuestEdition(id);
   if (!found.ok) notFound();
   const { access, story } = found;
+  const guest = access === "guest";
   const db = storyDb();
   const guestStatus = access === "guest" ? found.status : null;
   const owns = access === "owner";
+  const canManage = owns && reader?.kind === "user";
   const [edition, ready, slug, viewer, ownerGuestStatus, sample] = await Promise.all([
-    editionOf(db, story.id),
+    editionOf(db, story.id, { passive: guest }),
     guestStatus ? Promise.resolve({ rating: guestStatus.rating, readyAt: null }) : readiness(viewerDb(), story.world_id),
     guest ? Promise.resolve(null) : worldSlug(db, story.world_id),
     guest ? Promise.resolve({ readerId: null, isAdmin: false, linkKeys: [] }) : currentViewer(),
-    owns ? guestEditionStatus(db, { storyId: story.id }) : Promise.resolve(null),
+    canManage ? guestEditionStatus(db, { storyId: story.id }) : Promise.resolve(null),
     guest ? publicSampleForWorld(db, story.world_id) : Promise.resolve(null),
   ]);
   if (access === "guest" && !edition?.ending) notFound();
@@ -125,7 +133,7 @@ async function Shared({ params }: Pick<Props, "params">) {
         )}
 
         <footer className={styles.foot}>
-          {owns ? (
+          {canManage ? (
             <div className={styles.owner}>
               <p className={styles.status}>This is how others see it.</p>
               <ShareControl storyId={story.id} current={story.visibility} publicId={story.public_id} worldOpen={open && !downBy} />

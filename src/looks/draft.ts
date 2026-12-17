@@ -3,6 +3,7 @@
 // repaired once by the model or dropped. Each keeps its rationale and one line of reason per group. Without a brief the
 // drafter works from the profile alone, as it always has.
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { checkKitForSave } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
@@ -219,12 +220,13 @@ async function insertRun(
     return;
   }
 
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
   const result = await withAdvisoryLock(db, DRAFT_RUN_LOCK, { wait: true }, async (trx) => {
     const world = await trx.selectFrom("world").select("owner_id").where("id", "=", source.id).executeTakeFirst();
     if (!world) throw new Error(`No world ${source.id}.`);
+    // Use the database clock after the lock is acquired, so a wait across midnight cannot claim against yesterday.
+    const now = (await sql<{ now: Date }>`select clock_timestamp() as now`.execute(trx)).rows[0].now;
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
     if (!admission.isSuperadmin) {
       const base = trx
         .selectFrom("builder_run")
@@ -233,7 +235,7 @@ async function insertRun(
         .where("created_at", ">=", start)
         .where("created_at", "<", end);
       const worldCount = Number((await base.where("world_id", "=", source.id).executeTakeFirstOrThrow()).count);
-      if (worldCount >= DRAFT_WORLD_DAILY_RUNS) return "world" as const;
+      if (worldCount >= DRAFT_WORLD_DAILY_RUNS) return { scope: "world" as const, now };
       if (world.owner_id) {
         const authorCount = Number(
           (
@@ -248,13 +250,13 @@ async function insertRun(
               .executeTakeFirstOrThrow()
           ).count,
         );
-        if (authorCount >= DRAFT_AUTHOR_DAILY_RUNS) return "author" as const;
+        if (authorCount >= DRAFT_AUTHOR_DAILY_RUNS) return { scope: "author" as const, now };
       }
     }
-    await trx.insertInto("builder_run").values(values).execute();
+    await trx.insertInto("builder_run").values({ ...values, created_at: now }).execute();
     return null;
   });
-  if (result) throw new DraftDailyLimitReached(resetSentence(result, now));
+  if (result) throw new DraftDailyLimitReached(resetSentence(result.scope, result.now));
 }
 
 /** Keeps the candidates whose kit passes the floor, giving each failing one a single repair. */

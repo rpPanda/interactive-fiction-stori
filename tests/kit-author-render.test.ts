@@ -74,6 +74,21 @@ describe("the preview's page, rendered", () => {
 });
 
 describe("the kit editor, rendered", () => {
+  it("shows the expected price and limits before offering a draft, including the reader's monthly key budget", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { keyBudget: { capUsd: 12, remainingUsd: 3.25 } }))));
+    out.has("Expected cost: about half a cent for openai/gpt-6-luna; never more than $0.60 per run.");
+    out.has("Up to 8 runs per author and 4 per world each UTC day.");
+    out.has("Your key’s monthly limit is $12.00; $3.25 remains.");
+  });
+
+  it("explains when the selected model cannot draft and removes the draft form", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { draftingOffer: { available: false, message: "This model cannot draft within the $0.60 limit. Choose another model for planning in Settings." } }))));
+    out.has("This model cannot draft within the $0.60 limit.");
+    out.lacks("Draft three kits");
+  });
+
   it("has a panel for each group, and each variable's effect and lock", async () => {
     const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
     const out = page(renderToString(createElement(KitEditor, props(holmesKit()))));

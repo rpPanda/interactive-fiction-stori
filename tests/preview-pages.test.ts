@@ -90,6 +90,14 @@ function strings(node: unknown): string[] {
   return [];
 }
 
+/**
+ * The requests a spied fetch was asked to make that could reach the network. A fresh process loads the layout engine's WebAssembly
+ * from one data: URL, which is decoded in place and sends nothing, so that URL alone is let through; every other request is listed.
+ */
+function networkCalls(spy: { mock: { calls: unknown[][] } }): string[] {
+  return spy.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input)).filter((url) => !url.startsWith("data:application/octet-stream;base64,"));
+}
+
 describe("the back cover and first chapter for a visitor with no account", () => {
   let db: Db;
   let drop: () => Promise<void>;
@@ -338,7 +346,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       expect(logged).toHaveBeenCalledTimes(1);
       expect(String(logged.mock.calls[0][0])).toContain(listedSlug);
       for (const slug of ["no-such-title-00000000", askSlug, shutSlug, leakySlug]) expect((await cover(slug)).status, slug).toBe(404);
-      expect(fetched).not.toHaveBeenCalled();
+      expect(networkCalls(fetched)).toEqual([]);
     } finally {
       broken.mockRestore();
       logged.mockRestore();
@@ -362,7 +370,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
         expect(Buffer.from(await drawn.clone().arrayBuffer()).equals(readFileSync("brand/cover-fallback.png"))).toBe(false);
         const view = new DataView(await drawn.arrayBuffer());
         expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
-        expect(fetched).not.toHaveBeenCalled();
+        expect(networkCalls(fetched)).toEqual([]);
       } finally {
         fetched.mockRestore();
       }
@@ -381,7 +389,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       await new ImageResponse(createElement("div", { style: { display: "flex" } }, "warm"), { width: 1200, height: 630 }).arrayBuffer();
       const drawnSet = await new ImageResponse(createElement("div", { style: { display: "flex", flexWrap: "wrap", width: 1100, fontSize: 28 } }, drawable(kept, 10_000)), { width: 1200, height: 630 }).arrayBuffer();
       expect(drawnSet.byteLength).toBeGreaterThan(0);
-      expect(fetched).not.toHaveBeenCalled();
+      expect(networkCalls(fetched)).toEqual([]);
     } finally {
       fetched.mockRestore();
     }

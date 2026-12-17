@@ -244,9 +244,15 @@ Tested: it accepts the three pinned names; it refuses a different `drill_` name,
 
 11. Cleanup. Before any drop, the operator states the target and checks each item below, and writes the results into the sign-off record (section 4). A check that does not match what steps 1 to 10 recorded stops the cleanup: drop nothing, and record the difference.
 
-    - **Host.** Both modes reach only `127.0.0.1:54391` (`drill_url`). The container publishing that port must be the local Compose instance: `docker compose ps -q db` and `docker ps --filter publish=54391 -q` must print the same single id.
+    - **Host.** Both modes reach only `127.0.0.1:54391` (`drill_url`). Before any drop, `docker context show` must print the local context recorded in the sign-off record, and `docker context inspect --format '{{.Endpoints.docker.Host}}'` must print a local `unix://` socket; a remote context stops the cleanup. The container publishing that port must be the local Compose instance: `docker compose ps -q db` and `docker ps --filter publish=54391 -q` must print the same single id.
     - **Database.** `drill admin` connects to database `postgres`, and the drops run from it. Check with `drill admin -- sh -c 'psql "$DATABASE_URL" -At -c "select current_database()"'`, which must print `postgres`.
-    - **Names.** Print the names without the password: `grep -v '^PW=' "$DRILL_DIR/names"`. It must show three lines, `ROLE=drill_<stamp>`, `SRC=drill_src_<stamp>` and `TGT=drill_tgt_<stamp>`, all with the same `<stamp>` as `$STAMP` in this shell.
+    - **Names.** The drops below use `$ROLE`, `$SRC` and `$TGT` as they are in this shell, so each must equal the name step 1 wrote for this run's `$STAMP`, and the names file must say the same. Run this, and stop unless it prints `names match`:
+
+      ```bash
+      test "$ROLE" = "drill_$STAMP" && test "$SRC" = "drill_src_$STAMP" && test "$TGT" = "drill_tgt_$STAMP" && test "$ROLE" = "$(sed -n 's/^ROLE=//p' "$DRILL_DIR/names")" && test "$SRC" = "$(sed -n 's/^SRC=//p' "$DRILL_DIR/names")" && test "$TGT" = "$(sed -n 's/^TGT=//p' "$DRILL_DIR/names")" && echo "names match"
+      ```
+
+      The password line is neither compared nor printed.
     - **Existence.** `select datname from pg_database where datname like 'drill%'` and `select rolname from pg_roles where rolname like 'drill%'` must include `$SRC`, `$TGT` and `$ROLE`. Any other `drill_` name belongs to an earlier run: leave it, and record it.
     - **Directories.** `echo "$DRILL_DIR"` is the directory `mktemp -d` made in this shell, and `.data/drill` holds only this drill's scripts.
 

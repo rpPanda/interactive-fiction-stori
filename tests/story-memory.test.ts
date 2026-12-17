@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
-import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER } from "@/src/story/memory/record";
+import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
@@ -197,5 +197,15 @@ describe("which chapter may show the answer", () => {
     const two = takeAction({ ...replayStory(ops(start)) }, "follow-ned");
     expect(endsStory(two, { storyId: "s", number: 2, branch: "follow-ned" })).toBe(false);
     expect(endsStory(two, { storyId: "s", number: 3, branch: "wait-holmes" })).toBe(true);
+  });
+});
+
+describe("the recorder's reasoning effort", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is asked one step below the site's xhigh, on the site's small model, where the checks keep the site's own", () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    expect(RECORDER_EFFORT).toBe("high");
+    expect(recorderChoice()).toMatchObject({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "high" });
   });
 });

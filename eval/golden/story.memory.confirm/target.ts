@@ -7,7 +7,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { claimOutcomes, MEMORY_CAPS, memoryChoice, recordClaimsPrompt } from "@/src/story/memory/record";
+import { claimOutcomes, MEMORY_CAPS, recorderChoice, recordClaimsPrompt } from "@/src/story/memory/record";
 import type { RecalledFact } from "@/src/story/memory/recall";
 import type { ChapterTold } from "@/src/story/telling/accounts";
 import type { Target, TargetRun } from "../../runner/run";
@@ -70,7 +70,7 @@ export const confirmTarget = (db: Db): Target => ({
       score: 1,
     }));
     const result = await callStructured(
-      { db, stage: "story-memory", tier: "small", unit: env.unit, choice: memoryChoice(), ...MEMORY_CAPS, signal: env.signal },
+      { db, stage: "story-memory", tier: "small", unit: env.unit, choice: recorderChoice(), ...MEMORY_CAPS, signal: env.signal },
       recordClaimsPrompt,
       { hero: input.hero, names: input.people, facts, chapter: text, marked },
     );

@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
 import { callStructured, type CallResult, type PromptModule } from "@/src/llm/call";
-import { roleChoice } from "@/src/llm/providers";
+import { namedChoice, roleChoice, siteModelFor } from "@/src/llm/providers";
+import { currentKeyScope } from "@/src/llm/scope";
 import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, StoryOperationRejected, type Fact, type Finding, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
@@ -18,6 +19,14 @@ import { evidenceLine, recall, type RecalledFact } from "./recall";
 const SMALL = () => roleChoice("small", "medium");
 /** The model a remember step calls: the small one at medium effort. */
 export const memoryChoice = SMALL;
+/**
+ * The recorder asked one step below the checks. The site's keys send the small role's own effort (xhigh) whatever a call site
+ * asks (providers.ts, SITE_EFFORTS), and at xhigh the recorder's median answer was 9,000 tokens and 60 s, so a slow one
+ * passed the 120 s memory deadline (3 of 93 chapters in the run of 17 December). This asks "high" for the recorder alone, on
+ * the site's model; a reader's key in scope is chosen as roleChoice does.
+ */
+export const RECORDER_EFFORT = "high";
+export const recorderChoice = () => (currentKeyScope() ? roleChoice("small", RECORDER_EFFORT) : namedChoice("openai", siteModelFor("small"), RECORDER_EFFORT));
 /**
  * The recorder's and checker's caps for a chapter of the reference length (chapter-size.ts); `memoryCaps` is what a
  * chapter's own calls have. The output cap leaves room for the small model's reasoning: on 16 December 2026 one check in
@@ -649,7 +658,7 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   const context = await recall(db, storyId, state, chapter, { limit: CONTEXT_FACTS, known: true, unit, signal });
   // A story keeps claims once a chapter holds an account or the ledger holds a claim; every other chapter is recorded as it always was.
   const claims = Boolean(told) || context.some((f) => f.says);
-  const call = { db, stage: "story-memory", tier: "small", unit, choice: SMALL(), ...memoryCaps(wordsIn(chapter)), signal } as const;
+  const call = { db, stage: "story-memory", tier: "small", unit, choice: recorderChoice(), ...memoryCaps(wordsIn(chapter)), signal } as const;
   const input = { hero, names, facts: context, chapter };
   const result = claims
     ? await callStructured(call, recordClaimsPrompt, { ...input, marked: told?.marked ?? chapter })

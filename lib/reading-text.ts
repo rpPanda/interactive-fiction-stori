@@ -116,12 +116,16 @@ export function numberWord(n: number) {
 }
 
 const HONORIFICS = new Set(["mr", "mrs", "miss", "ms", "dr", "sir", "lady", "lord", "captain", "capt", "colonel", "col", "rev", "reverend", "madame", "mme", "monsieur"]);
+const NAME_JOINERS = new Set(["and", "&"]);
 
-/** {name} is the reader's full name, {first} the first word after any honorific. */
+/** {name} is the reader's full name, {first} the first word after any leading honorifics and joiners. */
 export function fill(text: string, name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const first = words.find((word) => !HONORIFICS.has(word.toLowerCase().replaceAll(".", ""))) ?? words[0] ?? name;
-  return text.replaceAll("{name}", name).replaceAll("{first}", first);
+  const first = words.find((word) => {
+    const normalized = word.toLowerCase().replace(/\.$/, "");
+    return !HONORIFICS.has(normalized) && !NAME_JOINERS.has(normalized);
+  }) ?? words[0] ?? name;
+  return text.replaceAll("{name}", () => name).replaceAll("{first}", () => first);
 }
 
 /** Whether a text contains a name as whole words. */

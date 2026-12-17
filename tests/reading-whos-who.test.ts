@@ -42,10 +42,15 @@ const PLANS: [string, StoryPlan][] = [
 ];
 
 describe("reader name placeholders", () => {
-  it("uses the first name rather than an honorific, and keeps the full name available", () => {
-    expect(fill("What does {first} do?", "Dr. Watson")).toBe("What does Watson do?");
-    expect(fill("{name}", "Dr. Watson")).toBe("Dr. Watson");
-    expect(fill("What does {first} do?", "Agnes Pell")).toBe("What does Agnes do?");
+  it.each([
+    ["Dr. Watson", "Watson"],
+    ["Mr. and Mrs. Hurd", "Hurd"],
+    ["Lord & Lady Agnes Pell", "Agnes"],
+    ["Agnes Pell", "Agnes"],
+    ["$& $1", "$&"],
+  ])("uses the first name after leading honorifics and joiners in %s", (name, first) => {
+    expect(fill("What does {first} do?", name)).toBe(`What does ${first} do?`);
+    expect(fill("{name}", name)).toBe(name);
   });
 });
 

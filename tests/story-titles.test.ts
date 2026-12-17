@@ -325,6 +325,42 @@ describe("titles", () => {
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
   });
 
+  it("cleans a legacy protagonist placeholder from the story view without changing the copied plan", async () => {
+    const worldId = await worldWith("Legacy viewpoint world", true);
+    const planId = await shelve(worldId, shelved("Legacy viewpoint", PROTAGONIST));
+    const template = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
+    if (!template.story_id) throw new Error("title template was not written");
+    await db
+      .updateTable("story_chapter")
+      .set({ title: PROTAGONIST, paragraphs: JSON.stringify([`${PROTAGONIST} opens ${PROTAGONIST}'s ledger.`]) })
+      .where("story_id", "=", template.story_id)
+      .where("number", "=", 1)
+      .where("branch", "=", "")
+      .execute();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error("title did not start");
+    const stored = await loadStory(db, started.storyId);
+    expect(stored.plan?.telling?.viewpoints[0].name).toBe(PROTAGONIST);
+    const [choice] = stored.offered[1];
+    if (!choice) throw new Error("title template had no first choice");
+    for (const offered of stored.offered[1]) {
+      await db
+        .insertInto("story_chapter")
+        .values({ story_id: started.storyId, number: 2, branch: offered.action, brief: JSON.stringify({}), title: "Later", paragraphs: JSON.stringify([]), complete: false })
+        .execute();
+    }
+    await appendStoryOperations(db, started.storyId, [{ kind: "choice.make", after: 1, action: choice.action }], "test");
+
+    const view = await storyView(db, started.storyId);
+    expect(view?.viewpoint).toBeNull();
+    expect(view?.chapters[0].title).toBe("The protagonist");
+    expect(view?.chapters[0].paragraphs[0].text).toBe("The protagonist opens the protagonist's ledger.");
+    expect(view?.chapters[0].choices.some((offered) => offered.label.includes("The protagonist"))).toBe(true);
+    expect(view?.chapters[0].chosen?.told).toContain("The protagonist");
+    expect(JSON.stringify(view)).not.toContain(PROTAGONIST);
+  });
+
   it("refuses a world that is not ready, a title that is gone, and begins past the hourly limit", async () => {
     const { begin } = await import("@/src/story/service");
     const closed = await worldWith("Closed world", false);

@@ -13,7 +13,7 @@
 ## The $5
 No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
-Read the line `Payers (known spend): site $…`, and add $0.20 for each unpriced call. **At $4, stop handing out logins and starting stories.**
+Read the line `Of which live (site set): $…` (the pilot's real spend; the `Payers` line also counts copied test rows), and add about $0.20 for each unpriced story call. **At $4, stop handing out logins and starting stories.**
 Each start also makes the site write a replacement title, which is extra cost. The shelf is the same for everyone, so readers may pick any listed title, not only the featured ones.
 
 ## The session
@@ -29,7 +29,7 @@ Then ask:
 Count day 7 and day 14 from the last reader's first session. Run the reading report (read-only). It shows finishes, "would read another" answers, returns and waits:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from <first login day> --to <day after last start> --as-of <today>'`
 Then run the cost command above over the whole pilot.
-**Pass rule for 5 readers:** 4 of 5 reach a story without help. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
+**Pass rule for 5 readers:** 4 of 5 reach a story without help, and none of the problems in "Stop at once" below. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
 **Stop at once** if there is any privacy, safety, duplicate-charge or lost-progress problem, or if spend reaches $4.
 
 Not verified: that real mail is delivered, and what is on the live shelf now.

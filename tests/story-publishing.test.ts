@@ -369,7 +369,7 @@ async function propsOf(page: () => Promise<{ default: unknown }>, params: Record
 }
 
 describe("a shared edition's page", () => {
-  it("lets an anonymous owner open their own edition without guest consent or signed-in controls", async () => {
+  it("lets an anonymous owner open their own edition with the share control but without the signed-out consent control", async () => {
     const { storyId } = await setup("Anonymous owner");
     const ownerId = `anon_${"a".repeat(32)}`;
     await db.updateTable("story").set({ reader_id: ownerId }).where("id", "=", storyId).execute();
@@ -377,7 +377,8 @@ describe("a shared edition's page", () => {
 
     const props = await propsOf(() => import("@/app/e/[id]/page"), { id: storyId });
     expect(props).toContain('"aria-labelledby":"c1"');
-    expect(props).not.toContain('"storyId"');
+    expect(props).toContain('"storyId"');
+    expect(props).not.toContain('"hasConsent"');
     expect(mocked.editionOptions.at(-1)).toEqual({ passive: false });
   });
 

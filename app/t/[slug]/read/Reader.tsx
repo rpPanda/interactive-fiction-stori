@@ -511,6 +511,7 @@ function Book({
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
+  const [questionSpoken, setQuestionSpoken] = useState(false); // the live region names the choices' question, unless focus has gone to the legend that names it
   const decidedPress = useRef(0); // the last press whose focus was decided
   // Only ever pointed at what is mounted now: a removed element's detach must not clear a
   // newer one's attach.
@@ -1132,6 +1133,7 @@ function Book({
             ? document.getElementById("reading-anchor")
             : null;
     target?.focus({ preventScroll: true });
+    setQuestionSpoken(choosing && move !== "legend");
   }, [presses, finished, choosing, canContinue]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
@@ -1882,7 +1884,9 @@ function Book({
         {finished
           ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
           : choosing
-            ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+            ? questionSpoken
+              ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+              : ""
             : waiting && blank
               ? longWait
                 ? LONG_WAIT_TEXT

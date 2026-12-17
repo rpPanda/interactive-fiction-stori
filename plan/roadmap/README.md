@@ -12,6 +12,7 @@ Product roadmap · 16 December 2026 · baseline `511a367` · proposed work, not 
 - `Reader.tsx` already has passage reveal, choices, retry, an ending and next-title suggestions. The journal has night mode and type sizes. Your books and library sync exist. Improve discovery and reliability before adding settings.
 - `/e/<id>` already displays editions, with sharing, reporting and moderation. The site gate currently intercepts signed-out requests to this path. “Public” in the database does not establish public internet access or the owner's consent to a wider audience.
 - `src/story/play.ts` writes offered continuations; `src/story/service.ts` separately handles admission, outstanding work and shelf preparation. Changing only one loop can cause endless polling. The older cost and writing samples are **not** a current baseline. Read [the assessment](../../docs/stories-to-vet/short-quality-assessment-2026-12-11.md).
+- `/looks/[world]` already lets a world's author set its reading page (the kit: faces, inks, night page, openings, ornament), with a live preview and three model-drafted kits checked by `checkKit`. An edition keeps the kit of the version it pinned. The author-styling cards ([05](05-author-style.md)) harden and extend this; they do not rebuild it.
 - `wrangler.jsonc` declares a $20 monthly story limit. Confirm effective limits, available budget, provider pricing and actual inventory with the operator before any live trial. A configured cap is neither a spend approval nor a forecast.
 
 ## Dispatch board
@@ -42,6 +43,12 @@ Read from the top. Within each wave the **Requires** column is binding; a new wa
 | 3 | [G5](03-growth.md#g5) | PM + L | B1, capacity and rights | One new world and one author pilot |
 | 3 | [G6](03-growth.md#g6) | PM | G3, demonstrated demand | Compare editions prototype; decision on forks |
 | 3 | [B2](04-operations.md#b2) | PM | B1, C1 | Pricing and scale decision |
+| 3 | [A1](05-author-style.md#a1) | L | R2; may run earlier with spare capacity, never ahead of a wave 1–2 card | Kit floor: font byte budget, licences, retired faces, rules that bind saves only |
+| 3 | [A2](05-author-style.md#a2) | H | A1 | Reader's comfort holds at the vocabulary's bounds |
+| 3 | [A3](05-author-style.md#a3) | PM + H | A1, B1 go; design spike now, no code or spend | House kits: a finished page with no key |
+| 3 | [A4](05-author-style.md#a4) | H | none; merge before G5 step 3 | Drafting cost line and daily limit |
+| 3 | [A5](05-author-style.md#a5) | L | A3, G5 step 3 evidence of editor friction | Kit editor essentials |
+| 3 | [A6](05-author-style.md#a6) | PM | B1, M3, G5 | Does an author's page help or hurt reading? |
 
 **First assignments:** Luna → M1; Haiku → R1 in a separate worktree. After review Luna → M2; Haiku → M3. C1 and Q1 can start independently with available capacity. Don't hold back sample usability for a mail vendor or the cost experiment. Don't delay a beta waiting for C2 if the measured cost already fits the approved trial.
 

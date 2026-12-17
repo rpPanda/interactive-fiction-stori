@@ -963,13 +963,15 @@ function Book({
     (document.getElementById("reading-choices") ?? document.getElementById("reading-anchor"))?.focus({ preventScroll: true });
   }, [choicePending]);
 
-  // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition.
+  // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition,
+  // unless another title has been set since.
   useEffect(() => {
     if (!unavailableEdition) return;
     const was = document.title;
-    document.title = "Unavailable edition · ifstori";
+    const missingTitle = "Unavailable edition · ifstori";
+    document.title = missingTitle;
     return () => {
-      document.title = was;
+      if (document.title === missingTitle) document.title = was;
     };
   }, [unavailableEdition]);
 

@@ -1968,7 +1968,7 @@
 }
 
 /* On a phone the running head wraps: the way out and the journal share a line while both fit, else the journal takes a line
-   of its own, and the title always takes the last line. A capital heading wraps a long word rather than run past the page, and
+   of its own, and the title always takes the last line. A heading wraps a long word rather than run past the page, and
    the journal's head lets its Close control take a line of its own. */
 @media (max-width: 640px) {
   .running {
@@ -1999,7 +1999,7 @@
     flex-wrap: wrap;
   }
 
-  .page[data-heading-case="capitals"] :is(.heading, .partHeading, .epilogueHeading, .boundTitle) {
+  .page :is(.heading, .partHeading, .epilogueHeading, .boundTitle) {
     overflow-wrap: anywhere;
   }
 }

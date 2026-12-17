@@ -1,6 +1,7 @@
 // Three stress kits for the reading page (roadmap A2). Each passes the save check (checkKitForSave), so a browser pass can
-// save it to a real world's log as a kit.set. Dense takes the card's variables to their bounds and leaves the rest at their
-// defaults. Edge puts every ink pair at the floor's edge, by day and at night, on wove paper. Plain is every default: the control.
+// save it to a real world's log as a kit.set. Dense takes the card's variables to their bounds, with its own colours, faces,
+// marks, plate and night page; the groups it does not name are defaults. Edge puts every ink pair at the floor's edge, by day and
+// at night, on wove paper. Plain is every default: the control.
 import { kitFromLook, type Kit } from "@/lib/kit";
 import { defaultGroups } from "@/lib/kit-vocab";
 import { NEUTRAL_LOOK } from "@/src/looks/current";

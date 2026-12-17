@@ -1,12 +1,13 @@
-// The stress kits (tests/stress-kit-fixture.ts) on the reading page: each passes the save check, the page wears the values
-// each kit sets, Edge's ink pairs sit between 4.5:1 and 4.7:1 by day and at night, and Plain wears the page as it always was.
-// Rendered to a string; the browser pass checks the same kits on the laid-out page.
+// The stress kits (tests/stress-kit-fixture.ts) on the reading page: each passes the save check, the page carries the values
+// each kit sets, Edge's ink pairs sit between 4.5:1 and 4.7:1 by day and at night, and Plain is every default. Rendered to a
+// string; the browser pass checks the same kits on the laid-out page.
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { checkKitForSave } from "@/lib/kit";
 import { kitData } from "@/lib/kit-style";
-import { CONTRAST_PAIRS, contrast, lookStyle } from "@/lib/look";
+import { defaultGroups, type Groups } from "@/lib/kit-vocab";
+import { CONTRAST_PAIRS, contrast } from "@/lib/look";
 import { nightOf } from "@/lib/reading-kit";
 import { NEUTRAL_LOOK } from "@/src/looks/current";
 import { SAMPLE_PATHS, SAMPLE_STORY, SAMPLE_TITLE } from "@/src/looks/sample-chapter";
@@ -22,17 +23,42 @@ const pageOf = async (look: ComponentProps<typeof import("@/app/t/[slug]/read/Re
   );
 };
 
+/** The custom properties the reader's root element carries, as the page renders them. */
+const pageStyle = (html: string): Record<string, string> => {
+  const root = html.match(/<main\b[^>]*>/g)?.find((tag) => tag.includes("data-mode")) ?? "";
+  const style = root.match(/style="([^"]*)"/)?.[1] ?? "";
+  return Object.fromEntries(
+    style
+      .split(";")
+      .filter(Boolean)
+      .map((declaration) => {
+        const at = declaration.indexOf(":");
+        return [declaration.slice(0, at), declaration.slice(at + 1)];
+      }),
+  );
+};
+
 describe("the stress kits", () => {
   it("each passes the save check, so it can be saved and offered to an author", () => {
     for (const [name, kit] of Object.entries(STRESS_KITS)) expect(checkKitForSave(kit).problems, name).toEqual([]);
   });
 
-  it("Dense sets the page's own values, and its attributes reach the markup", async () => {
-    const html = await pageOf(DENSE, "day");
-    for (const [attr, value] of Object.entries(kitData(DENSE))) expect(html.includes(`${attr}="${value}"`), `${attr}="${value}"`).toBe(true);
-    expect(lookStyle(DENSE)).toMatchObject({ "--initial-lines": "4", "--vignette": "1", "--body-size": "1.375rem", "--leading": "1.4", "--measure": "36em" });
-    // The slow tempo scales the flood (1900ms) and the bleed (900ms); both stay under the 2400ms ceiling.
-    expect(lookStyle(DENSE)).toMatchObject({ "--arrive-ms": "2375ms", "--reveal-ms": "1125ms" });
+  it("Dense sets the page's own values, and they reach the rendered page", async () => {
+    const day = await pageOf(DENSE, "day");
+    expect(pageStyle(day)).toMatchObject({
+      "--body-size": "1.375rem",
+      "--leading": "1.4",
+      "--measure": "36em",
+      "--initial-lines": "4",
+      "--vignette": "1",
+      "--ground": "#efe6d2",
+      "--ink": "#1f1a14",
+      // The slow tempo scales the flood (1900ms) and the bleed (900ms); both stay under the 2400ms ceiling.
+      "--arrive-ms": "2375ms",
+      "--reveal-ms": "1125ms",
+    });
+    for (const [attr, value] of Object.entries(kitData(DENSE))) expect(day.includes(`${attr}="${value}"`), `${attr}="${value}"`).toBe(true);
+    expect(day.includes('data-initial="dropped"')).toBe(true);
   });
 
   it("Edge keeps every ink pair between 4.5:1 and 4.7:1, by day and at night, on wove paper", () => {
@@ -49,14 +75,18 @@ describe("the stress kits", () => {
     expect(EDGE.night).toBeDefined();
   });
 
-  it("Plain is every default, so the page wears what it always wore", () => {
-    expect(kitData(PLAIN)).toEqual(kitData(NEUTRAL_LOOK));
-    expect(lookStyle(PLAIN)).toEqual(lookStyle(NEUTRAL_LOOK));
+  it("Plain is every default: each group is the house default, with no night page and no locks", () => {
+    const groups = defaultGroups();
+    expect(Object.fromEntries((Object.keys(groups) as (keyof Groups)[]).map((key) => [key, PLAIN[key]]))).toEqual(groups);
     expect(PLAIN.night).toBeUndefined();
+    expect(PLAIN.locks).toEqual({});
+    expect(kitData(PLAIN)).toEqual(kitData(NEUTRAL_LOOK));
   });
 
   it("renders each kit by day and at night, the reader's light over the kit's own", async () => {
-    expect((await pageOf(EDGE, "night")).includes('data-mode="night"')).toBe(true);
+    const night = await pageOf(EDGE, "night");
+    expect(night.includes('data-mode="night"')).toBe(true);
+    expect(pageStyle(night)).toMatchObject({ "--night-ground": "#15130f", "--night-leaf": "#171511", "--night-ink": "#8d7b7b", "--night-ink-2": "#80806e" });
     expect((await pageOf(DENSE, "night")).includes('data-texture="foxing"')).toBe(true);
     expect((await pageOf(PLAIN, "day")).includes('data-texture="none"')).toBe(true);
   });

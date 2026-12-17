@@ -79,7 +79,7 @@ On 2026-12-17 the owner chose to keep only the copy of `~/.config/ifstori/deploy
 | Target | Value | Agreed by | Date |
 | --- | --- | --- | --- |
 | Maximum acceptable data loss (RPO) | **ACCEPTED:** at most 1 hour. This is within the verified 6-hour Neon history window; the drill restored to a point 31 min 10 s before the create request, but did not quantify post-point missing records. With no independent snapshot, an incident discovered more than 6 hours after the damage cannot be restored from Neon history: that data is lost (UNVERIFIED alternatives: none). | Owner | 2026-12-17 |
-| Recovery time (RTO) | **ACCEPTED:** at most 5 minutes to a queryable Neon target. The cleanest first-query measurement is **212.816 s** from the create request to a successful `SELECT 1` on the direct read-only endpoint; the 5-minute RTO was met. Full Worker, queue and traffic recovery was not tested. | Owner | 2026-12-17 |
+| Recovery time (RTO) | **ACCEPTED:** at most 5 minutes to a queryable Neon target. Measured twice from the create request to the first successful query: 118.224 s (first drill) and **212.816 s** (rerun, `SELECT 1` on the direct read-only endpoint). Both are within the 5-minute RTO; the spread shows it is not a guaranteed figure. Full Worker, queue and traffic recovery was not tested. | Owner | 2026-12-17 |
 
 ### 3. Local rehearsal
 

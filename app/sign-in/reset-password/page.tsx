@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import styles from "../card.module.css";
 import { Stage } from "../stage";
 import { ResetPasswordForm } from "./form";
@@ -11,17 +12,25 @@ export const metadata: Metadata = {
 
 type Props = { searchParams: Promise<{ token?: string | string[]; error?: string | string[] }> };
 
-export default async function ResetPasswordPage({ searchParams }: Props) {
-  const { token: value, error } = await searchParams;
-  const token = typeof value === "string" && value.length > 0 && value.length <= 512 ? value : null;
-  const invalid = error === "INVALID_TOKEN" || !token;
+export default function ResetPasswordPage({ searchParams }: Props) {
   return (
     <Stage
       running="Password reset"
       heading="Choose a new password."
       lede={<p className={styles.lede}>Set a password for your ifstori account.</p>}
     >
-      <ResetPasswordForm token={token} invalid={invalid} />
+      <Suspense fallback={<p role="status" className={styles.fine}>Preparing your reset form…</p>}>
+        <ResetPasswordRoute searchParams={searchParams} />
+      </Suspense>
     </Stage>
+  );
+}
+
+async function ResetPasswordRoute({ searchParams }: Props) {
+  const { token: value, error } = await searchParams;
+  const token = typeof value === "string" && value.length > 0 && value.length <= 512 ? value : null;
+  const invalid = error === "INVALID_TOKEN" || !token;
+  return (
+    <ResetPasswordForm token={token} invalid={invalid} />
   );
 }

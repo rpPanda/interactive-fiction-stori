@@ -36,11 +36,18 @@ export { PROTAGONIST } from "./terms";
 
 const AHEAD: Settings = { protagonist: { name: PROTAGONIST, about: "" }, tone: "tense", person: "third" };
 
+function replaceProtagonist<T>(value: T, name: string): T {
+  if (typeof value === "string") return value.split(PROTAGONIST).join(name) as T;
+  if (Array.isArray(value)) return value.map((item) => replaceProtagonist(item, name)) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceProtagonist(item, name)])) as T;
+  }
+  return value;
+}
+
 /** Puts a name in place of the placeholder, everywhere in the plan: a title's own viewpoint character. Null if the result does not fit the schema. */
 export function personalise(plan: unknown, name: string): StoryPlan | null {
-  const swap = (v: unknown): unknown =>
-    typeof v === "string" ? v.split(PROTAGONIST).join(name) : Array.isArray(v) ? v.map(swap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v;
-  const parsed = StoryPlan.safeParse(swap(plan));
+  const parsed = StoryPlan.safeParse(replaceProtagonist(plan, name));
   return parsed.success ? parsed.data : null;
 }
 
@@ -388,7 +395,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const canon = canonToBegin(parsed.data.canon, terms.canon ?? defaultCanon(controls));
     const length = lengthToBegin(parsed.data.length, terms.length);
     if (!canon || !length || !allowedCanons(controls).includes(canon)) return { none: "terms" as const };
-    const template = await templateOf(trx, row.story_id, controls.tone);
+    const template = replaceProtagonist(await templateOf(trx, row.story_id, controls.tone), viewpoint.name);
     const tone = terms.tone ?? template.tone;
     const planned = parsed.data.canon === "after" ? "after" : (template.canon ?? DEFAULT_CANON);
     // How the reader asked for it to be told, where the plan allows it: what they chose on the edition page, else what an ask

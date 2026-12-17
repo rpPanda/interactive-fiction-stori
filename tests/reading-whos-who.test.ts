@@ -8,7 +8,7 @@ import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import { allTitles } from "@/lib/catalogue";
 import { getStory } from "@/lib/reading";
-import { namedIn } from "@/lib/reading-text";
+import { fill, namedIn } from "@/lib/reading-text";
 import { compile, type SampleStory } from "@/lib/story";
 import type { Db } from "@/src/db";
 import { briefFor } from "@/src/story/director";
@@ -40,6 +40,14 @@ const PLANS: [string, StoryPlan][] = [
   ["a medium plan", syntheticPlan("medium")],
   ["a novel plan", syntheticPlan("novel")],
 ];
+
+describe("reader name placeholders", () => {
+  it("uses the first name rather than an honorific, and keeps the full name available", () => {
+    expect(fill("What does {first} do?", "Dr. Watson")).toBe("What does Watson do?");
+    expect(fill("{name}", "Dr. Watson")).toBe("Dr. Watson");
+    expect(fill("What does {first} do?", "Agnes Pell")).toBe("What does Agnes do?");
+  });
+});
 
 /** The sentences a chapter of the test stories is made of: the two met people, and a few things said of them. */
 const says = (plan: StoryPlan, n: number) => {

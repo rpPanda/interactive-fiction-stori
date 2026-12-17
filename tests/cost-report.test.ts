@@ -25,6 +25,7 @@ function call(overrides: Partial<CostCall> & Pick<CostCall, "id">): CostCall {
     attempt: 1,
     fallbackUsed: false,
     cachedInputTokens: null,
+    site: null,
     ...overrides,
   };
 }
@@ -296,6 +297,36 @@ describe("cost report", () => {
     expect(report.scriptedOrUnknownLengths.short).toMatchObject({ starts: 1, engineOnlyCompletions: 0 });
     expect(formatCostReport(report)).toContain(
       "reading_milestone is not present in this database (migration 0041 not applied): reader-observed starts and finishes are unavailable; every start below is engine-only or scripted/unknown.",
+    );
+  });
+
+  it("shows spend written with a site apart from copied or unspecified spend, beside the headline", () => {
+    const calls = [
+      call({ id: "live-start", unit: "story/read-1/1/start", costUsd: "0.040000", site: "cloudflare" }),
+      call({ id: "live-reader", unit: "story/read-1/2/left", costUsd: "0.060000", site: "cloudflare", keyOwner: "reader-key" }),
+      // A row copied from another database keeps no site, so it is not what the live site spent.
+      call({ id: "copied", unit: "story/read-1/2/right", costUsd: "0.030000", site: null }),
+    ];
+
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      stories: [],
+      milestones: [],
+      milestoneTablePresent: true,
+      chapters: [],
+      choices: [],
+      poolLinks: [],
+    });
+
+    expect(report.siteColumn).toEqual({
+      live: expect.objectContaining({ calls: 2, knownUsdMicros: 100_000 }),
+      copiedOrUnspecified: expect.objectContaining({ calls: 1, knownUsdMicros: 30_000 }),
+    });
+    expect(formatCostReport(report)).toContain(
+      "Known ledger spend: $0.130000\n  Of which live (site set): $0.100000 across 2 calls; copied or unspecified (site null): $0.030000 across 1 calls.",
     );
   });
 

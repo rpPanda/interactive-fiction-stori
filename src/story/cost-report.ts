@@ -15,6 +15,8 @@ export interface CostCall {
   attempt: number;
   fallbackUsed: boolean;
   cachedInputTokens: number | null;
+  /** model_call.site: the SPEND_SITE of the deployment that wrote the row; null for copied or local rows. */
+  site: string | null;
 }
 
 export interface CostStory {
@@ -121,6 +123,7 @@ export interface CostReport {
   unclassifiedStarts: { readerObserved: number; scriptedOrUnknown: number };
   unclassifiedCohortUsdMicros: { readerObserved: number; scriptedOrUnknown: number };
   unallocatedOverhead: Totals;
+  siteColumn: { live: Totals; copiedOrUnspecified: Totals };
   reconciliationDifferenceMicros: number;
 }
 
@@ -323,6 +326,7 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
   const retries = blank();
   const unknownAttribution = blank();
   const unallocatedOverhead = blank();
+  const siteColumn = { live: blank(), copiedOrUnspecified: blank() };
   let knownUsdMicros = 0;
   let pricedCalls = 0;
   let unpricedCalls = 0;
@@ -334,6 +338,7 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     const result = classify(call, stories, chapters, choices, poolLinks);
     addCall(buckets[result.bucket], cost);
     addCall(call.keyOwner === null ? site : readerKey, cost);
+    addCall(call.site === null ? siteColumn.copiedOrUnspecified : siteColumn.live, cost);
     if (!result.storyId || !cohortStoryIds.has(result.storyId)) addCall(unallocatedOverhead, cost);
     if (cost === null) unpricedCalls += 1;
     else {
@@ -452,6 +457,7 @@ export function aggregateCostReport(input: CostReportInput): CostReport {
     retries,
     cacheReadCalls,
     cachedInputTokens,
+    siteColumn,
     unknownAttribution,
     readerObservedLengths,
     scriptedOrUnknownLengths,
@@ -471,6 +477,7 @@ export function formatCostReport(report: CostReport): string {
     `UTC ledger window: ${date(report.from)} inclusive to ${date(report.to)} exclusive`,
     `Ledger: ${report.calls} unique call IDs; ${report.pricedCalls} priced; ${report.unpricedCalls} unpriced (no amount inferred).`,
     `Known ledger spend: ${usd(report.knownUsdMicros)}`,
+    `  Of which live (site set): ${usd(report.siteColumn.live.knownUsdMicros)} across ${report.siteColumn.live.calls} calls; copied or unspecified (site null): ${usd(report.siteColumn.copiedOrUnspecified.knownUsdMicros)} across ${report.siteColumn.copiedOrUnspecified.calls} calls.`,
     ...(report.milestoneTablePresent
       ? []
       : [

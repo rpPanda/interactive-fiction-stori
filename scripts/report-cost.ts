@@ -29,6 +29,7 @@ const callFields = [
   "attempt",
   "fallback_used as fallbackUsed",
   "cached_input_tokens as cachedInputTokens",
+  "site",
 ] as const;
 
 async function main() {

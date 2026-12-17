@@ -75,6 +75,7 @@
     "cloud:plates": "tsx scripts/cloud-plates.ts",
     "report:cost": "tsx scripts/report-cost.ts",
     "report:reading": "tsx scripts/report-reading.ts",
+    "report:style": "tsx scripts/report-style.ts",
     "prune:milestones": "tsx scripts/prune-milestones.ts"
   },
   "dependencies": {

@@ -1,0 +1,27 @@
+{
+  "kit": 1,
+  "name": "Woodcut",
+  "colors": { "ground": "#dcdad2", "leaf": "#cfccc2", "ink": "#231c16", "ink2": "#4a4038", "hair": "#b5b0a2" },
+  "heading": { "family": "IM Fell English", "weight": 400, "tracking": 0.01 },
+  "body": { "family": "Libre Caslon Text", "size": 1.125, "leading": 1.6, "measure": 28 },
+  "marks": { "choice": "rule", "close": "double-rule", "plateFrame": "ruled" },
+  "plate": {
+    "direction": "A woodcut in the manner of an old printed book: bold black line and simple parallel hatching in one warm dark ink, on laid grey-beige paper that shows through as the lightest tone. No colour. Wide landscape format.",
+    "blend": "multiply"
+  },
+  "paper": { "texture": "laid", "vignette": 0, "margin": 1 },
+  "type": { "justify": "ragged", "paragraph": "spaced", "firstLine": "plain", "headingCase": "as-set", "headingAlign": "left", "figures": "oldstyle" },
+  "openings": { "number": "roman", "initial": "dropped", "initialLines": 3, "epigraph": "none", "headpiece": "none" },
+  "breaks": { "scene": "blank", "close": "base", "sections": "heading" },
+  "choices": { "mark": "base", "legend": "question", "told": "italic" },
+  "documents": { "tint": "none", "rule": "hair", "letter": "plain", "diary": "plain", "telegram": "plain", "testimony": "plain", "cutting": "plain", "caseFile": "plain" },
+  "motion": { "arrival": "flood", "reveal": "rise", "tempo": "measured" },
+  "pictures": { "style": "plate-landscape", "frequency": "place", "cover": "plate" },
+  "words": { "journal": "Journal", "continue": "Continue", "end": "Fin.", "runningHead": "title" },
+  "marginalia": { "footnotes": "off", "whosWho": "journal" },
+  "night": {
+    "colors": { "ground": "#1a1714", "leaf": "#23201b", "ink": "#e6dccd", "ink2": "#b5a998", "hair": "#473f35" },
+    "blend": "normal"
+  },
+  "locks": {}
+}

@@ -300,6 +300,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(drawn.headers.get("content-type")).toBe("image/png");
     expect(drawn.headers.get("cache-control")).toBe("no-store");
     expect([...drawn.headers.keys()].sort()).toEqual(["cache-control", "content-type"]);
+    expect(Buffer.from(await drawn.clone().arrayBuffer()).equals(readFileSync("brand/cover-fallback.png"))).toBe(false);
     const view = new DataView(await drawn.arrayBuffer());
     expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
     expect((await cover(listedSlug, coverHead)).status).toBe(200);
@@ -355,6 +356,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
         expect(drawn.status).toBe(200);
         expect(drawn.headers.get("content-type")).toBe("image/png");
         expect(drawn.headers.get("cache-control")).toBe("no-store");
+        expect(Buffer.from(await drawn.clone().arrayBuffer()).equals(readFileSync("brand/cover-fallback.png"))).toBe(false);
         const view = new DataView(await drawn.arrayBuffer());
         expect({ width: view.getUint32(16), height: view.getUint32(20) }).toEqual({ width: 1200, height: 630 });
         expect(fetched).not.toHaveBeenCalled();

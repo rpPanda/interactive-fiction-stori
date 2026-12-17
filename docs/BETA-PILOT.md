@@ -1,0 +1,35 @@
+# First beta pilot: owner's checklist (B1)
+
+**What it is.** One batch of 5 invited readers each reads a prepared shelf story on https://ifstori.website, and the owner watches the first sessions. The pilot spends at most $5 on the site's keys and uses prepared stories only. Public sign-up stays as it is. This is not a launch.
+
+**Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. They have no password reset either: a reader who forgets their password asks the owner. The lead suggests which stories to feature after a quick read of the six prepared shelf stories; the owner reads them first. The contact address for readers is `<CONTACT ADDRESS: owner to add>`. Cloudflare Email Routing can forward hello@ifstori.website to the owner's inbox.
+
+## Before handing out the first login
+- [ ] Password reset is live, and one test mail has been received.
+- [ ] The cloud recovery drill has been rerun (docs/DEPLOY.md, "Recovery drill (O2)").
+- [ ] The owner has read the featured stories.
+- [ ] The contact address has been added.
+
+## The $5
+No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
+`bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
+Read the line `Payers (known spend): site $…`, and add $0.20 for each unpriced call. **At $4, stop handing out logins and starting stories.**
+Each start also makes the site write a replacement title, which is extra cost. The shelf is the same for everyone, so readers may pick any listed title, not only the featured ones.
+
+## The session
+Say only: **"Find a story you'd like to read."** Then watch in silence until the reader makes the first choice. Do not explain, do not promise rewards, and do not prompt anyone to start a second story.
+Note for each reader: device (at least 2 phones and 2 laptops across the group); whether they reached a story without help; time to the first page; the first thing that confused them; any waits.
+Then ask:
+1. "What changed because of your choice?"
+2. "Where did you almost leave?"
+3. "Who would you send this to?"
+4. "Did anything about how the page looked get in your way?"
+
+## After
+Count day 7 and day 14 from the last reader's first session. Run the reading report (read-only). It shows finishes, "would read another" answers, returns and waits:
+`bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from <first login day> --to <day after last start> --as-of <today>'`
+Then run the cost command above over the whole pilot.
+**Pass rule for 5 readers:** 4 of 5 reach a story without help. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
+**Stop at once** if there is any privacy, safety, duplicate-charge or lost-progress problem, or if spend reaches $4.
+
+Not verified: that real mail is delivered, and what is on the live shelf now.

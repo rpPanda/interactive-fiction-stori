@@ -378,6 +378,8 @@ See [O3's integration checklist](#password-reset-by-email-integration-checklist-
 - [ ] Set the target environment's trusted `BETTER_AUTH_URL` exactly (`https://ifstori.website` in `wrangler.jsonc`); keep local origins out of production.
 - [ ] Send a test message to an operator-controlled inbox and verify the link, expiry, replay rejection and session revocation. A stubbed test is not evidence of delivery.
 
+Owner decisions, 2026-12-17: the code merges to `main` first and is deployed only after the operator has onboarded the sending domain and turned Email Preview off (the deploy itself switches the form on, because the binding and `MAIL_FROM` are in `wrangler.jsonc`). The owner accepts that the reset token appears in the link address and so most likely in Cloudflare Workers request logs (observability stays on); a token is single-use, expires after one hour, and the logs are readable only from the owner's Cloudflare account. A reset also gives a Google-only account a password login; the lead accepted this and told the owner.
+
 ### Installed Better Auth facts
 
 The installed version is **1.7.30** (`node_modules/better-auth/package.json:3`).

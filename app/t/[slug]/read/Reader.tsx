@@ -500,6 +500,7 @@ function Book({
   const readerPage = useRef<HTMLElement | null>(null);
   const moveFocusToUnavailableExit = useRef(false);
   const restoreFocusAfterRecovery = useRef(false);
+  const restoreChoiceFocus = useRef(false);
   const pendingReading = useRef<
     { storyId: string | null; chapter: number; startedAt: number; attempt: number; confirmed: boolean } | null
   >(null);
@@ -952,6 +953,15 @@ function Book({
     }
   }, [unavailableEdition]);
 
+  // A pending choice disables the choices, which takes focus from the button that had it. When a refusal's reconciling read clears
+  // that, focus goes back to the choices (or the page's anchor if they have gone), but only if it was lost to the body.
+  useLayoutEffect(() => {
+    if (choicePending || !restoreChoiceFocus.current) return;
+    restoreChoiceFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    (document.getElementById("reading-choices") ?? document.getElementById("reading-anchor"))?.focus({ preventScroll: true });
+  }, [choicePending]);
+
   // The route's title is "Reading"; while the edition is missing the tab says so, and the route's title returns with the edition.
   useEffect(() => {
     if (!unavailableEdition) return;
@@ -1186,6 +1196,7 @@ function Book({
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         choiceReconcileAfter.current = { storyId, read: reads.current.asked };
+        restoreChoiceFocus.current = true;
         setRefresh((n) => n + 1);
         return;
       }

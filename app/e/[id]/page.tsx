@@ -6,17 +6,19 @@ import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import type { Paragraph } from "@/lib/story";
-import { currentViewer, readableStory } from "@/src/auth/access";
+import { currentViewer, readableGuestEdition, readableStory } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
 import { TAKEN_DOWN } from "@/src/publishing/messages";
+import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { mayTakeDown, worldOpenToOthers } from "@/src/publishing/visibility";
 import { editionOf } from "@/src/story/edition";
+import { publicSampleForWorld } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
 import { worldSlug } from "@/src/story/titles";
 import { viewerDb } from "@/src/viewer/queries";
 import { RATING_LABEL } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
-import { Moderate, ReportForm, ShareControl } from "../forms";
+import { GuestEditionControl, Moderate, ReportForm, ShareControl } from "../forms";
 import styles from "../edition.module.css";
 
 export const metadata: Metadata = { title: "An edition" };
@@ -44,18 +46,31 @@ function Line({ p }: { p: Paragraph }) {
 async function Shared({ params }: Pick<Props, "params">) {
   await connection();
   const { id } = await params;
-  const found = await readableStory(id);
+  const reader = await currentReader();
+  const signedIn = reader?.kind === "user";
+  const anonymousOwner = !signedIn && reader?.kind === "anonymous" ? await readableStory(id) : null;
+  const found =
+    signedIn
+      ? await readableStory(id)
+      : anonymousOwner?.ok && anonymousOwner.access === "owner"
+        ? anonymousOwner
+        : await readableGuestEdition(id);
   if (!found.ok) notFound();
   const { access, story } = found;
+  const guest = access === "guest";
   const db = storyDb();
-  const [edition, ready, slug, viewer, reader] = await Promise.all([
-    editionOf(db, story.id),
-    readiness(viewerDb(), story.world_id),
-    worldSlug(db, story.world_id),
-    currentViewer(),
-    currentReader(),
-  ]);
+  const guestStatus = access === "guest" ? found.status : null;
   const owns = access === "owner";
+  const canManage = owns && reader?.kind === "user";
+  const [edition, ready, slug, viewer, ownerGuestStatus, sample] = await Promise.all([
+    editionOf(db, story.id, { passive: guest }),
+    guestStatus ? Promise.resolve({ rating: guestStatus.rating, readyAt: null }) : readiness(viewerDb(), story.world_id),
+    guest ? Promise.resolve(null) : worldSlug(db, story.world_id),
+    guest ? Promise.resolve({ readerId: null, isAdmin: false, linkKeys: [] }) : currentViewer(),
+    canManage ? guestEditionStatus(db, { storyId: story.id }) : Promise.resolve(null),
+    guest ? publicSampleForWorld(db, story.world_id) : Promise.resolve(null),
+  ]);
+  if (access === "guest" && !edition?.ending) notFound();
   const downBy = story.removed_at !== null;
   const canTakeDown = mayTakeDown(viewer, story.world, story);
   const open = worldOpenToOthers(story.world);
@@ -63,7 +78,6 @@ async function Shared({ params }: Pick<Props, "params">) {
 
   return (
     <>
-      {/* A shared edition is for the people it was sent to: only a public one, open to anyone, is for search engines. */}
       {story.visibility === "public" && access === "open" ? null : <meta name="robots" content="noindex" />}
       <Masthead aside={<YourBooksLink />}>
         <span>An edition</span>
@@ -72,7 +86,7 @@ async function Shared({ params }: Pick<Props, "params">) {
         <header className={styles.head}>
           <h1 className={styles.title}>{edition?.title ?? "An edition"}</h1>
           <p className={styles.where}>
-            Set in {slug && open ? <Link href={`/w/${slug}`} className="textlink">{story.world.name}</Link> : story.world.name}
+            Set in {!guest && slug && open ? <Link href={`/w/${slug}`} className="textlink">{story.world.name}</Link> : story.world.name}
             {ready.rating ? ` · ${RATING_LABEL[ready.rating]}` : ""}
           </p>
           {edition ? (
@@ -123,9 +137,23 @@ async function Shared({ params }: Pick<Props, "params">) {
             <div className={styles.owner}>
               <p className={styles.status}>This is how others see it.</p>
               <ShareControl storyId={story.id} current={story.visibility} publicId={story.public_id} worldOpen={open && !downBy} />
+              {canManage ? (
+                <GuestEditionControl
+                  storyId={story.id}
+                  active={ownerGuestStatus?.allowed ?? false}
+                  hasConsent={ownerGuestStatus?.hasConsent ?? false}
+                  eligible={Boolean(ownerGuestStatus?.eligible && edition?.ending)}
+                />
+              ) : null}
             </div>
           ) : null}
-          {slug && open ? (
+          {guest ? (
+            <p>
+              <Link href={sample ? `/t/${sample.slug}/first` : "/"} className="button">
+                {sample ? `Read a first chapter in ${sample.worldName}` : "Explore ifstori"}
+              </Link>
+            </p>
+          ) : slug && open ? (
             <p>
               <Link href={`/w/${slug}`} className="button">
                 Begin your own in this world

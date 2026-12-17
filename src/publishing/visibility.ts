@@ -1,8 +1,45 @@
 // Who may open a world: the pure rules of docs/journeys/publishing.md, with no database and no request. The callers
 // (src/auth/access.ts) load a world's gate and the viewer and ask here.
 import { randomBytes } from "node:crypto";
+import type { Rating } from "@/src/world/operations";
 
 export type Visibility = "private" | "unlisted" | "public";
+
+/** The complete server-side gate for offering an edition to signed-out readers. */
+export type GuestEditionGate = {
+  storyVisibility: Visibility;
+  storyRemoved: boolean;
+  publicAddress: boolean;
+  published: boolean;
+  consentGeneration: string | null;
+  worldVisibility: Visibility;
+  worldRemoved: boolean;
+  worldArchived: boolean;
+  worldGeneration: string;
+  rating: Rating | null;
+  ready: boolean;
+  sourceCount: number;
+  unconfirmedSourceCount: number;
+  finished: boolean;
+};
+
+export const guestEditionEligible = (gate: GuestEditionGate): boolean =>
+  gate.storyVisibility === "public" &&
+  !gate.storyRemoved &&
+  gate.publicAddress &&
+  gate.published &&
+  gate.worldVisibility === "public" &&
+  !gate.worldRemoved &&
+  !gate.worldArchived &&
+  gate.rating === "everyone" &&
+  gate.ready &&
+  gate.sourceCount > 0 &&
+  gate.unconfirmedSourceCount === 0 &&
+  gate.finished;
+
+/** The owner's consent is current only for the exact world eligibility generation they approved. */
+export const guestEditionAllowed = (gate: GuestEditionGate): boolean =>
+  guestEditionEligible(gate) && gate.consentGeneration !== null && gate.consentGeneration === gate.worldGeneration;
 
 /** Who is looking: their reader id (a user id or an anonymous id; null with neither), the admin role, and the share keys their browser holds. */
 export type Viewer = { readerId: string | null; isAdmin: boolean; linkKeys: string[] };

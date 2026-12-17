@@ -16,11 +16,12 @@ import { siteSigninRequired } from "@/src/auth/site";
  * passes this gate until its cookie expires. Every author page, server action and account page does the full database
  * session check itself, and authorization of any one world, book or build is src/auth/access.ts, in the page or action.
  *
- * Three kinds of page a visitor with no real session may read, by GET or HEAD only: the front page, "/", which shows them what
+ * Four kinds of page a visitor with no real session may read, by GET or HEAD only: the front page, "/", which shows them what
  * ifstori is (app/page.tsx checks the full session); a title's back cover, "/t/<slug>"; and its prepared first chapter,
  * "/t/<slug>/first". Those two pages show such a visitor only what previewOf lets them read, and send anyone else to sign in, so a
- * missing title and one that is not theirs get the same answer. Nothing on them begins, writes or generates a story. A shared
- * sample's cover picture, "/t/<slug>/cover.png", is the one image admitted the same way; its handler checks the same test itself.
+ * missing title and one that is not theirs get the same answer. A finished edition at exactly "/e/<publicId>" is also admitted;
+ * its page checks the full session and a separate owner consent in the database. Nothing admitted here begins, writes or generates a story.
+ * A shared sample's cover picture, "/t/<slug>/cover.png", is the one image admitted the same way; its handler checks the same test itself.
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
@@ -33,7 +34,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
 
-  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !(await hasSession(request))) {
+  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !isPublicEditionRead(request) && !(await hasSession(request))) {
     // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
     if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
     const here = new URL(request.nextUrl);
@@ -44,7 +45,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(to);
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (isPublicEditionRead(request)) response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 const isAuthorOnly = (pathname: string) => ["/worlds/new", "/worlds/reading"].some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -57,6 +60,10 @@ const isOpen = (pathname: string) => OPEN.some((open) => pathname === open || pa
 /** The pages a visitor with no real session may read: the front page, a title's back cover and its prepared first chapter. Only GET and HEAD; the rest of /t, and every write, stays gated. */
 const isPublicRead = (request: NextRequest) => (request.method === "GET" || request.method === "HEAD") && PUBLIC_READ.test(request.nextUrl.pathname);
 const PUBLIC_READ = /^(?:\/|\/t\/[^/]+(?:\/first|\/cover\.png)?)$/;
+
+/** A route-shaped exception only; the page rejects malformed and unknown addresses without revealing their status. */
+const isPublicEditionRead = (request: NextRequest) =>
+  (request.method === "GET" || request.method === "HEAD") && /^\/e\/[^/]+$/.test(request.nextUrl.pathname);
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
 function hasSession(request: NextRequest): Promise<boolean> {

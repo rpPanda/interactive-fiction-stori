@@ -14,11 +14,13 @@ import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
-import { DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, type Canon, type Length } from "./terms";
+import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import { publicFields, publicTextProblems } from "./headless";
 import { titlesAwaitingFirstChapter } from "./shelf";
 import { firstSentence } from "./view";
+import { displayCopy } from "./display-copy";
+export { displayCopy } from "./display-copy";
 
 /** "Tonight" is the date in London, for every reader wherever they are. */
 export const NIGHT_ZONE = "Europe/London";
@@ -181,12 +183,6 @@ export interface DeskContext {
 }
 
 const NO_DESK: DeskContext = { controls: {}, desk: {} };
-
-/** Legacy plans can lack a name; this changes display copy only, not the story or its plan. */
-export const displayCopy = (text: string) =>
-  text.replaceAll(PROTAGONIST, (match, offset: number) =>
-    offset === 0 || /[.!?]\s+$/.test(text.slice(0, offset)) ? "The protagonist" : "the protagonist",
-  );
 
 /**
  * Why a pool row is not a title (no reader sees it), in the author's words, or the title's plan read whole. `waiting` is a row that

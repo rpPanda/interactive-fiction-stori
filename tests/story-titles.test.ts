@@ -7,7 +7,7 @@ import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { PROTAGONIST, freePlans, lengthToBegin, personalise, startFromTitle } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
-import { createStory, loadStory } from "@/src/story/store";
+import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { plannerPrompt } from "@/src/story/planner";
 import { CANON_LINE } from "@/src/story/terms";
 import { chapterContext } from "@/src/story/telling/context";
@@ -259,6 +259,34 @@ describe("titles", () => {
   it("begins a copy of a title: many readers, the title stays free, the same key gives the same story", async () => {
     const worldId = await worldWith("Begin world", true);
     const id = await shelve(worldId, shelved("Open To All"));
+    const plan = personalise(shelved("Open To All"), viewpoint.name)!;
+    const templateStoryId = await createStory(
+      db,
+      worldId,
+      { kind: "story.start", plan, settings: { protagonist: viewpoint, tone: "tense", person: "third" } },
+      "shelf",
+    );
+    const actions = plan.actions.filter((action) => action.after === 1 && !action.requires.reveals.length && !action.requires.flags.length).slice(0, 2);
+    await db
+      .insertInto("story_chapter")
+      .values({ story_id: templateStoryId, number: 1, branch: "", brief: JSON.stringify({}), title: "One", paragraphs: JSON.stringify([`${PROTAGONIST} opens the ledger.`]), complete: true })
+      .execute();
+    await appendStoryOperations(
+      db,
+      templateStoryId,
+      [{
+        kind: "choice.offer",
+        after: 1,
+        choices: actions.map((action) => ({
+          action: action.key,
+          label: `${PROTAGONIST} chooses ${action.label}`,
+          told: `${PROTAGONIST} chooses ${action.label}`,
+          title: `${PROTAGONIST}'s choice`,
+        })),
+      }],
+      "director",
+    );
+    await db.updateTable("story_plan_pool").set({ story_id: templateStoryId }).where("id", "=", id).execute();
     const { begin } = await import("@/src/story/service");
     const slug = titleSlug("Open To All", id);
     const key = randomUUID();
@@ -271,6 +299,9 @@ describe("titles", () => {
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
+    const firstChapter = await db.selectFrom("story_chapter").select("paragraphs").where("story_id", "=", (one as { storyId: string }).storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
+    expect(firstChapter.paragraphs).toEqual([`${viewpoint.name} opens the ledger.`]);
+    expect(state.offered[1]?.map((choice) => choice.label)).toEqual(actions.map((action) => `${viewpoint.name} chooses ${action.label}`));
     // A reader who changed nothing of how it is told has no narration recorded: such a story is written as every story was before. A new story records the director that briefs it, that its chapters are read before release, and that they are written in scenes.
     expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: 2, outputCheck: true, scenes: 1 });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
@@ -292,6 +323,42 @@ describe("titles", () => {
     expect(copies).toHaveLength(5);
     // A copy is not counted again as a recent plan.
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
+  });
+
+  it("cleans a legacy protagonist placeholder from the story view without changing the copied plan", async () => {
+    const worldId = await worldWith("Legacy viewpoint world", true);
+    const planId = await shelve(worldId, shelved("Legacy viewpoint", PROTAGONIST));
+    const template = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planId).executeTakeFirstOrThrow();
+    if (!template.story_id) throw new Error("title template was not written");
+    await db
+      .updateTable("story_chapter")
+      .set({ title: PROTAGONIST, paragraphs: JSON.stringify([`${PROTAGONIST} opens ${PROTAGONIST}'s ledger.`]) })
+      .where("story_id", "=", template.story_id)
+      .where("number", "=", 1)
+      .where("branch", "=", "")
+      .execute();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error("title did not start");
+    const stored = await loadStory(db, started.storyId);
+    expect(stored.plan?.telling?.viewpoints[0].name).toBe(PROTAGONIST);
+    const [choice] = stored.offered[1];
+    if (!choice) throw new Error("title template had no first choice");
+    for (const offered of stored.offered[1]) {
+      await db
+        .insertInto("story_chapter")
+        .values({ story_id: started.storyId, number: 2, branch: offered.action, brief: JSON.stringify({}), title: "Later", paragraphs: JSON.stringify([]), complete: false })
+        .execute();
+    }
+    await appendStoryOperations(db, started.storyId, [{ kind: "choice.make", after: 1, action: choice.action }], "test");
+
+    const view = await storyView(db, started.storyId);
+    expect(view?.viewpoint).toBeNull();
+    expect(view?.chapters[0].title).toBe("The protagonist");
+    expect(view?.chapters[0].paragraphs[0].text).toBe("The protagonist opens the protagonist's ledger.");
+    expect(view?.chapters[0].choices.some((offered) => offered.label.includes("The protagonist"))).toBe(true);
+    expect(view?.chapters[0].chosen?.told).toContain("The protagonist");
+    expect(JSON.stringify(view)).not.toContain(PROTAGONIST);
   });
 
   it("refuses a world that is not ready, a title that is gone, and begins past the hourly limit", async () => {

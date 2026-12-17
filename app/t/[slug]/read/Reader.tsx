@@ -1905,16 +1905,16 @@ function Book({
               ? longWait
                 ? LONG_WAIT_TEXT
                 : SETTING_TEXT
-              : fresh.length
-                ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
-                : blank
-                  ? SETTING_TEXT
-                  : awaitingOffer
-                    ? OFFER_TEXT
-                    : pending
-                      ? current?.endsPart || view?.actBreak
-                        ? partEndWords(view?.actBreak?.stage)
-                        : NEXT_CHAPTER_TEXT
+              : pending
+                ? current?.endsPart || view?.actBreak
+                  ? partEndWords(view?.actBreak?.stage)
+                  : NEXT_CHAPTER_TEXT
+                : fresh.length
+                  ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
+                  : blank
+                    ? SETTING_TEXT
+                    : awaitingOffer
+                      ? OFFER_TEXT
                       : ""}
       </p>
 

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
+import { displayCopy } from "./display-copy";
 import { partFields, typeParagraphs, type ActBreak, type PartSpan, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
 import type { Mood } from "@/lib/kit-mood";
 import { nameIn } from "@/lib/reading-text";
@@ -88,6 +89,15 @@ function repeatsHidden(hidden: string[], text: string) {
 
 /** The longest line a person's entry holds. */
 const LINE_MAX = 240;
+
+function displayStory<T>(value: T): T {
+  if (typeof value === "string") return displayCopy(value) as T;
+  if (Array.isArray(value)) return value.map(displayStory) as T;
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [displayCopy(key), displayStory(item)])) as T;
+  }
+  return value;
+}
 
 /** A quote as a short line: whole sentences from its start, as many as fit, or null when its first sentence alone is too long to trim. */
 function lineOf(quote: string): string | null {
@@ -312,7 +322,25 @@ export async function storyView(db: Db, storyId: string, { world = false, passiv
     : null;
   // The world's words are for a story that pinned a version of its world, and are read without failing the page.
   const reads = world && !closed && story.world_seq !== null ? await worldOf(db, story, state, known.met) : undefined;
-  return { target: state.target, chapters, ending, people, peopleKnown: known.lines, peopleKnownIn: known.chapters, ...(interlude ? { interludeArt: interlude } : {}), ...(reads ? { peopleWorld: reads } : {}), failed, closed, printedFor: state.printedFor, viewpoint: state.viewpoint, mood: state.mood, frontispiece: bound?.shown ?? null, ...(bound?.pending ? { frontispiecePending: true } : {}), ...(art.pending ? { headpiecePending: true } : {}), ...(actBreak ? { actBreak } : {}) };
+  return displayStory({
+    target: state.target,
+    chapters,
+    ending,
+    people,
+    peopleKnown: known.lines,
+    peopleKnownIn: known.chapters,
+    ...(interlude ? { interludeArt: interlude } : {}),
+    ...(reads ? { peopleWorld: reads } : {}),
+    failed,
+    closed,
+    printedFor: state.printedFor,
+    viewpoint: state.viewpoint && displayCopy(state.viewpoint) !== state.viewpoint ? null : state.viewpoint,
+    mood: state.mood,
+    frontispiece: bound?.shown ?? null,
+    ...(bound?.pending ? { frontispiecePending: true } : {}),
+    ...(art.pending ? { headpiecePending: true } : {}),
+    ...(actBreak ? { actBreak } : {}),
+  });
 }
 
 type Cast = Shape["cast"][number];

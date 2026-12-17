@@ -43,9 +43,9 @@ The latest migration is `0041_reading_milestone.sql`: additive (one new table an
 
 ## Recovery drill (O2)
 
-**Status: draft for the operator to review before use.** The live drill has not been run, and the local rehearsal's scripts were tested only by their author. Two independent reviews fixed several faults; the last one still found the open issues listed in section 7 ("Known open issues"). Read them before running anything, and do not run section 6 as written.
+**Status: local rehearsal written but not run as a recorded drill; cloud drill run on 17 December 2026 with gaps.** The operator's evidence is in section 4; the owner accepted the RPO and RTO targets on 2026-12-17; the owner also decided on 2026-12-17 that the only copy of `deploy.env` stays on the owner's Mac, that only the owner may switch traffic, and that the cloud part of the drill is repeated before the first beta invitations go out. Returning to the original target is still untested. Two independent reviews fixed several rehearsal faults; the remaining issues are listed in section 7 ("Known open issues"). Section 6 is still an untested outline and must not be run without separate authorisation.
 
-This runbook is for the operator. Section 3 is a local rehearsal on the local Compose Postgres. It shows the procedure on scratch data. It does not show the provider's restore window, restore speed or escrow custody. Provider facts are **UNVERIFIED: operator to confirm with the provider**.
+This runbook is for the operator. Section 3 is a local rehearsal on the local Compose Postgres; it shows the procedure on scratch data. The cloud drill verified Neon point-in-time branch creation and read-only checks, but not full service recovery, independent snapshots, R2 restore, traffic switching or secret escrow. Section 4 records the verified provider facts and remaining gaps.
 
 **`npm run cloud:copy` is never a restore rehearsal.** It wipes its target and loads the local database into it (see "Rolling back"). Never source `scripts/cloud/env.sh` during the rehearsal: it writes any missing secret into the file it reads.
 
@@ -55,29 +55,31 @@ Record a custodian and a recovery method for each row. Never record a value.
 
 | Asset | Where git shows it | Custodian | Recovery method | Last verified |
 | --- | --- | --- | --- | --- |
-| Source code | GitHub `origin`; each checkout | | Clone; `npm run deploy` | |
-| Cloudflare and Neon logins | DEPLOY.md, "First-time setup" | | UNVERIFIED: operator to confirm with the provider | |
-| Neon database `neondb`, branch `production`, with accounts and sessions | DEPLOY.md, "What this is"; schema in `db/migrations/` | | UNVERIFIED: restore window; point-in-time or branch restore | |
-| Independent database snapshot | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup | | Operator states whether one exists outside git. UNVERIFIED | |
-| R2 bucket `ifstori-plates` (drawn pictures and rating records) | `wrangler.jsonc` binding `PLATES`; local copy `.data/plates` (git-ignored) | | UNVERIFIED: versioning; R2 restore | |
-| Shipped covers and place pictures | Tracked: `public/covers/`, `public/plates/` | | Redeploy from the checkout | |
-| Master images behind shipped pictures | `.gitignore`: `/.impeccable/assets/` | | Operator's machine only, as far as git shows | |
-| Deployment configuration | `wrangler.jsonc` | | `npm run cloud:setup`; review the rewritten Hyperdrive id | |
-| Hyperdrive config `ifstori-db` | `scripts/cloud/setup.sh`; DEPLOY.md, "Secrets" | | Live only: section 6 | |
-| Queue `ifstori-work` | `wrangler.jsonc` `queues`; `src/work/index.ts`; `cloudflare/worker.ts` | | Live only: section 6. Behaviour UNVERIFIED | |
-| `KEY_ENCRYPTION_KEY` | Escrow copy of `deploy.env`; sent by `scripts/cloud/secrets.sh` | | A change makes every saved key unreadable (DEPLOY.md, "The master key") | |
-| `BETTER_AUTH_SECRET`, `WORK_SECRET` | Escrow copy of `deploy.env` | | A change signs everyone out; `WORK_SECRET` changes with the consumer | |
-| `CLOUD_DATABASE_URL` | Escrow copy; the Hyperdrive config | | UNVERIFIED: whether it can be shown again | |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Not in git | | UNVERIFIED: recover or re-issue at the provider | |
+| Source code | GitHub `origin`; each checkout | Owner / repository maintainer | Clone from `origin`; pass the documented gates; deploy from a reviewed checkout | 2026-12-17 |
+| Cloudflare and Neon logins | DEPLOY.md, "First-time setup" | Owner | Owner reauthenticates with each provider. Existing Cloudflare OAuth owner and Neon `DEFAULT` profile worked; no credential values recorded. | 2026-12-17 |
+| Neon database `neondb`, branch `production`, with accounts and sessions | DEPLOY.md, "What this is"; schema in `db/migrations/` | Owner | History retention 21,600 seconds (6 hours); organization plan `free` / project subscription `free_v3`; production compute active read/write at 0.25–2 CU, pooler disabled, `suspend_timeout_seconds=0` (global default). Limits: 10 branches and 1 GiB logical size per branch. The drill took 3.136 s for the create response and 118.224 s to the first successful query (operator-observed, not provider readiness). Traffic cutover was not tested. | 2026-12-17 |
+| Independent database snapshot | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup. Neon PIT history is not an independent snapshot. | **Open question for owner:** does an independent snapshot exist, and who holds it? | **UNVERIFIED:** no independent snapshot location or recovery method was verified. | 2026-12-17 |
+| R2 bucket `ifstori-plates` (drawn pictures and rating records) | `wrangler.jsonc` binding `PLATES`; local copy `.data/plates` (git-ignored) | Owner (Cloudflare account) | Wrangler reports 28 objects / 25.7 MB, Standard storage in APAC, and only an enabled 7-day incomplete-multipart-abort rule. Versioning, object restore and an independent copy are **UNVERIFIED**; tracked public assets can be redeployed, but this does not restore drawn R2 art. | 2026-12-17 |
+| Shipped covers and place pictures | Tracked: `public/covers/`, `public/plates/` | Owner / repository maintainer | Rebuild and deploy from the checkout containing the tracked assets. | 2026-12-17 |
+| Master images behind shipped pictures | `.gitignore`: `/.impeccable/assets/` | **Open question for owner:** who holds the source images and where? | **UNVERIFIED:** source files are not in git; no independent copy was checked. | 2026-12-17 |
+| Deployment configuration | `wrangler.jsonc` | Owner (Cloudflare account) | Review and redeploy the checked-in configuration; `npm run cloud:setup` may rewrite the Hyperdrive id and was not run. | 2026-12-17 |
+| Worker `ifstori` deployments and versions | `wrangler.jsonc`; DEPLOY.md, "Deploy" and "Rolling back" | Owner (Cloudflare account) | Wrangler reports deployment `8890c1d7-6061-42d2-ae30-4702e6f2683b` at 100% on version 40 (`5fb70644-74d3-471e-a8c7-249ca92a0d69`), created 2026-12-17 10:33:06Z. Version list showed 31–40. Rollback changes code, not data; no deploy or rollback was run. | 2026-12-17 |
+| Worker routes | `wrangler.jsonc` declares `ifstori.website/*` and `www.ifstori.website/*` | Owner (Cloudflare account) | The deployed route attachment is **UNVERIFIED**: Wrangler 4.172.1 exposed no read-only route-list command. No route or DNS change was made. | 2026-12-17 |
+| Hyperdrive config `ifstori-db` | `wrangler.jsonc`; `scripts/cloud/setup.sh`; DEPLOY.md, "Secrets" | Owner (Cloudflare account) | Wrangler confirms the config exists, uses `neondb`, has caching disabled and origin connection limit 60. Its connection string was not recorded. A target switch remains live-only (section 6), and the original-string escrow is **UNVERIFIED**. | 2026-12-17 |
+| Queue `ifstori-work` | `wrangler.jsonc` `queues`; `src/work/index.ts`; `cloudflare/worker.ts` | Owner (Cloudflare account) | One producer and one consumer (`worker:ifstori`); batch size 1, max retries 1, max concurrency 6, max wait 5 s, retry delay 0. No queue-level dedup setting or backlog/in-flight count was exposed. Reconciliation and resume behavior remain **UNVERIFIED** (section 6). | 2026-12-17 |
+| `KEY_ENCRYPTION_KEY` | Documented escrow copy of `deploy.env`; `scripts/cloud/secrets.sh`; Wrangler lists the secret name only | Owner. Single copy: `~/.config/ifstori/deploy.env` on the owner's Mac; no off-machine copy (owner's choice, 2026-12-17). | **Accepted risk, no second copy:** if that file or the Mac is lost, saved reader keys become unreadable and their holders must re-enter them. Synthetic-value decryption is described in section 3 but has no recorded run; UNVERIFIED. No production key or value was read. | 2026-12-17 |
+| `BETTER_AUTH_SECRET`, `WORK_SECRET` | Documented escrow copy of `deploy.env`; Wrangler lists secret names only | Owner; same single copy on the owner's Mac (no off-machine copy) | **UNVERIFIED:** intended recovery is from the owner-held copy, which exists only on the owner's Mac. Rotating the auth secret signs users out; `WORK_SECRET` must change with the consumer. No rotation was attempted. | 2026-12-17 |
+| `CLOUD_DATABASE_URL` | Documented escrow copy; Hyperdrive config `ifstori-db` | Owner; same single copy on the owner's Mac (no off-machine copy) | **UNVERIFIED:** connection strings were used transiently for read-only queries and were not saved or recorded. A live Hyperdrive update is described in section 6; none was made. | 2026-12-17 |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Not in git; Wrangler lists secret names only | Owner and the respective provider accounts | **UNVERIFIED:** recovery/re-issue at the provider; syncing a value to the Worker is a write and was not attempted. | 2026-12-17 |
 
-"Escrow" means the operator's copy of `~/.config/ifstori/deploy.env`, kept where this machine's failure cannot take it. DEPLOY.md says it is the only record of the master key. Before use, list its names only (`grep -o '^[A-Z_]*=' <copy>`) and check that `KEY_ENCRYPTION_KEY` is there.
+On 2026-12-17 the owner chose to keep only the copy of `~/.config/ifstori/deploy.env` on the owner's Mac. There is no off-machine escrow; this is an accepted risk, not a verified recovery path. DEPLOY.md describes this as the only record of the master key. Before relying on the file, list its names only (`grep -o '^[A-Z_]*=' <copy>`) and check that `KEY_ENCRYPTION_KEY` is there.
 
 ### 2. Targets
 
 | Target | Value | Agreed by | Date |
 | --- | --- | --- | --- |
-| Maximum acceptable data loss (RPO) | | | |
-| Recovery time (RTO) | | | |
+| Maximum acceptable data loss (RPO) | **ACCEPTED:** at most 1 hour. This is within the verified 6-hour Neon history window; the drill restored to a point 31 min 10 s before the create request, but did not quantify post-point missing records. With no independent snapshot, an incident discovered more than 6 hours after the damage cannot be restored from Neon history: that data is lost (UNVERIFIED alternatives: none). | Owner | 2026-12-17 |
+| Recovery time (RTO) | **ACCEPTED:** at most 5 minutes to a queryable Neon target. The measured first successful query took 118.224 s; full Worker, queue and traffic recovery was not tested. | Owner | 2026-12-17 |
 
 ### 3. Local rehearsal
 
@@ -271,25 +273,38 @@ Tested: it accepts the three pinned names; it refuses a different `drill_` name,
 
 ### 4. Sign-off record
 
-Keep this in the operator's record, not in git or in a chat:
+This section records only non-sensitive cloud-drill evidence. Never record a connection string, password, token, secret value, row contents, email or reader data. For a cloud run, use aggregate counts only; the local rehearsal's synthetic lost-key list is not a cloud-data format. The owner's sign-off is intentionally left blank.
 
 - Date, operator, and mode (rehearsal, or live if separately authorised):
 - Restore point and incident time (UTC, from step 6 and step 7); lost rows (keys):
 - Restore exit code; counts; library value; decrypt with the drill key; decrypt with the wrong key:
 - Not covered by this drill (section 7) that you did not check:
 - UNVERIFIED steps still open:
-- Next rehearsal (date); who may switch traffic; how to go back (section 6, step 9):
+- Next rehearsal: the cloud part is repeated before the first beta invitations go out (owner, 2026-12-17); who may switch traffic: the owner only (2026-12-17); how to go back: section 6, step 9 (untested):
 - **Overall outcome: pass, pass with gaps, or fail.**
 
 **If recovery is impossible, pause expansion (new readers, new books or more traffic) and name the missing capability.** The B1 review reads this record (`plan/roadmap/04-operations.md`).
 
+#### Cloud drill record — 17 December 2026
+
+- **Operator / mode:** OpenCode operator, under the owner's 2026-12-17 authorisation; read-only inventory plus one disposable Neon branch. No production data writes, migration, app/Worker/Hyperdrive/queue/route/secret change, email or paid model call.
+- **Restore point / target:** `production` at `2026-12-17T10:42:00Z` (31 min 10 s before the create request). Created `drill-o2-20261217` from production as a read-only compute (0.25 CU); Neon branch id `br-icy-cell-biued76z`. The create command returned in **3.136 s** while the branch was still initializing. The first successful `SELECT 1` completed **118.224 s** after the request (about 11:15:08Z). One earlier psql invocation mistakenly treated the connection URI as a local database name and hit a local socket; the measured 118.224 s is operator-observed time to first success, not a provider-only readiness measurement.
+- **Read-only checks:** `psql` used the branch's read-only endpoint, `default_transaction_read_only=on`, `BEGIN READ ONLY` and a 60-second statement timeout. Both target and production reported latest migration `0041_reading_milestone` and `vector` available. Counts at or before the restore point matched: `operation` 4,479; `story_operation` 12; `reader_world_operation` 0 on each. These are append-only tables; no row contents were selected or saved.
+- **Negative check:** one deliberately wrong password on the drill branch was refused (psql exit 2). No production credential was changed.
+- **Cleanup proof:** deleted only branch id `br-icy-cell-biued76z`; a subsequent `neonctl branches list` showed only `production`.
+- **Other inventory:** Neon history retention 21,600 seconds (6 hours); organization plan `free` / project subscription `free_v3`; one of 10 allowed branches; 1 GiB branch logical-size limit; production compute active, read/write, 0.25–2 CU in `aws-ap-southeast-1`, pooler disabled (`suspend_timeout_seconds=0`, Neon global default). Cloudflare reported deployment version 40 at 100%. R2 reported 28 objects / 25.7 MB and an incomplete-multipart-abort rule after 7 days. Queue settings and remaining gaps are recorded in sections 1 and 6.
+- **Still unverified:** independent snapshots; R2 versioning, durability evidence and object restoration; missing-art fallback; live route attachment; queue backlog/in-flight state, quiescence and universal duplicate prevention; Hyperdrive target switch and return; escrow custody and full-service recovery time; on the cloud target, synthetic accounts, ownership, progress, an authorised app read and an unauthorised app refusal (the wrong-password check is database-level only). Synthetic-value decryption is described in section 3 but has no recorded run; UNVERIFIED. No live saved key was decrypted.
+- **Operator outcome:** pass with gaps. **Owner decisions on 2026-12-17 (recorded at the owner's word in chat):** accepted the RPO and RTO targets; keeps the only copy of `deploy.env` on the owner's Mac (no off-machine copy, accepted risk); only the owner may switch traffic; the cloud part of the drill is repeated before the first beta invitations go out. **Still open:** how to return to the original target (section 6, step 9, untested). Full sign-off of the drill stays open until that rerun.
+
 ### 5. Production key check (optional, read-only)
 
-Use an approved read-only role or transaction on the production database. Read the production escrow copy's key line from the file (never `env.sh`), run `select distinct key_kid from reader_key;`, and record the aggregate only: match, no match, or no rows (inconclusive). A match identifies the key that sealed the stored rows, not the current Worker secret. Whether a Worker secret can be read back is UNVERIFIED: operator to confirm with the provider.
+Use an approved read-only role or transaction on the production database. Only if the owner confirms access to the production escrow copy, read its key line from the file (never `env.sh`), run `select distinct key_kid from reader_key;`, and record the aggregate only: match, no match, or no rows (inconclusive). A match identifies the key that sealed the stored rows, not the current Worker secret. Whether a Worker secret can be read back is UNVERIFIED: operator to confirm with the provider.
 
 ### 6. Operator-only incident checklist (live; needs separate authorisation)
 
-Nothing here is part of the rehearsal. Every step changes the production queue, Hyperdrive or traffic. Every provider mechanic is UNVERIFIED: operator to confirm with the provider. Command names and arguments come from the installed wrangler 4.172.1 source (`node_modules/wrangler/wrangler-dist/cli.js`), not from running it: `queues pause-delivery`, `resume-delivery`, `purge` (interactive: you type the queue name to confirm; `--force` skips that prompt), `info` (configuration only: it does not report backlog or in-flight deliveries), and `hyperdrive update <config id> --connection-string` (the config id is in `wrangler.jsonc`; the string comes from the escrow copy and must not go in the record).
+Nothing here is part of the rehearsal. Every step changes the production queue, Hyperdrive or traffic. Pause/resume, quiescence, backlog verification, Hyperdrive switching and traffic recovery remain **UNVERIFIED** and need separate authorisation. Command names and arguments come from the installed wrangler 4.172.1 source (`node_modules/wrangler/wrangler-dist/cli.js`), not from running them: `queues pause-delivery`, `resume-delivery`, `purge` (interactive: you type the queue name to confirm; `--force` skips that prompt), `info` (configuration only: it does not report backlog or in-flight deliveries), and `hyperdrive update <config id> --connection-string` (the config id is in `wrangler.jsonc`; the string comes from the escrow copy and must not go in the record).
+
+**Read-only queue check (17 December 2026):** Wrangler reports one consumer with batch size 1, max retries 1, max concurrency 6, max wait 5 seconds and retry delay 0; it exposed no deduplication setting, backlog or in-flight count. The Worker acknowledges after a successful response and retries on an error. Application code has a 60-second per-isolate send-dedupe map, and build jobs use a database lease; neither proves that every work kind is safe from duplicate delivery after restore/resume. Reconcile pending database work and establish provider quiescence before resuming; do not assume the consumer settings prevent duplicates.
 
 1. Stop new sends. Every queue send goes through `src/work/index.ts`, and some page loads send too (section 3, step 10). Stop those paths first. UNVERIFIED: how.
 2. Pause delivery: `npx wrangler queues pause-delivery ifstori-work`. UNVERIFIED: what happens to messages already in flight.
@@ -315,12 +330,13 @@ Not covered by this drill:
 
 - Browser checks (section 3, steps 10 and 11): not run here.
 - Picture rendering after restoring art: a title's picture needs a place entity created through the world's edit log, matched on the opening line at the plan's sequence (`src/plates/index.ts`, `plateFor`), with the file keyed by the plan id and the resolved style. Not exact here, so not claimed.
-- Restoring art from R2, and whether bucket versioning is on: UNVERIFIED.
-- Live queue, Hyperdrive and traffic behaviour: UNVERIFIED (section 6).
+- R2 read-only inventory found 28 objects / 25.7 MB and only an incomplete-multipart-abort rule. Bucket versioning, object restoration, durability evidence and missing-art fallback remain UNVERIFIED.
+- Live queue backlog/in-flight state, quiescence, duplicate handling across all work kinds, Hyperdrive switching and traffic behaviour remain UNVERIFIED (section 6).
+- Live Worker route attachment remains UNVERIFIED: the checked-in config lists two routes, but the installed Wrangler read-only commands did not list deployed route attachments.
 - A restore into a Worker: out of scope. It needs a separate Worker with isolated Hyperdrive and R2 bindings and no production routes or queue.
 - The egress block: the operator's method, not tested here.
-- The live migration level: `0041_reading_milestone.sql` is the latest migration in the repository. The Phase 0 deploy record has it applied to the cloud database on 16 December 2026 (on 2026-12-16 the cloud database was at 0040 and step 1 applied 0041; see the migrations note under Deploy). This runbook did not re-check that: the operator confirms the level with a read-only query before any section 6 step.
-- Restore speed and the provider's restore window: UNVERIFIED.
+- The read-only cloud check on 17 December 2026 found `0041_reading_milestone` on both the drill branch and production, with `vector` available. This records the current level only; re-check before any section 6 step.
+- Neon history retention is verified at 21,600 seconds (6 hours). The disposable branch's first successful query took 118.224 seconds from the create request; full restore, Worker recovery and traffic-switch time remain UNVERIFIED. With no independent snapshot, an incident discovered more than 6 hours after the damage cannot be restored from Neon history: that data is lost (UNVERIFIED alternatives: none).
 
 ### 8. Limits
 

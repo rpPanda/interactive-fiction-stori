@@ -22,7 +22,7 @@ Read this once per phase, with [README.md](README.md) (the board) and the previo
 
 All three `#max` and `#xhigh` variants are listed by `models.search`. Luna takes judgment-heavy cards (schema, security, `Reader.tsx` state, cross-module cost logic); Haiku takes well-bounded ones (docs, CI, scripts, copy, metadata). Every review uses a model family different from the writer's.
 
-Changes to the roadmap documents themselves (this folder) are written and reviewed on `anthropic/claude-opus-5-5` or `openai/gpt-6.3-astra` at the model's default reasoning level (not max), with the reviewer from the other family (owner's rule, 17 December 2026).
+Changes to the roadmap documents themselves (this folder) are written on `anthropic/claude-opus-5-5` at its default reasoning level (not max) and reviewed on `openai/gpt-6.2-sol` at `high`, one review and at most one fix round, no repeat reviews (owner's rule, 17 December 2026).
 
 ## Running a wave
 

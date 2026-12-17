@@ -3,10 +3,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const stubs = vi.hoisted(() => ({
   send: vi.fn(),
   after: [] as Array<() => unknown>,
+  cloudflareHasEmailBinding: true,
 }));
 
 vi.mock("@/src/cloudflare/env", () => ({
-  cloudflareEnv: () => ({ EMAIL: { send: stubs.send } }),
+  cloudflareEnv: () =>
+    stubs.cloudflareHasEmailBinding ? { EMAIL: { send: stubs.send } } : {},
 }));
 
 vi.mock("next/server", async (importOriginal) => {
@@ -429,5 +431,48 @@ describe("password reset", () => {
     expect(previewRows).toContainEqual({ key: `password-reset-preview:${previewIP}`, count: 2 });
     expect(JSON.stringify(previewRows)).not.toContain("aaaaaaaa");
     expect(JSON.stringify(previewRows)).not.toContain("bbbbbbbb");
+  });
+
+  it("disables reset request, reset POST, and preview when mail configuration is missing", async () => {
+    await createAccount("configuration-gate@example.com");
+    const verificationRows = await testDb.db.selectFrom("auth_verification").select("id").execute();
+    const mailFrom = process.env.MAIL_FROM;
+    const cloudflareHasEmailBinding = stubs.cloudflareHasEmailBinding;
+    const token = "c".repeat(24);
+
+    const expectRoutesUnavailable = async (ipRange: number) => {
+      const responses = await Promise.all([
+        call("/request-password-reset", {
+          body: { email: "configuration-gate@example.com" },
+          ip: `10.36.${ipRange}.1`,
+        }),
+        call("/reset-password", {
+          body: { newPassword: NEW_PASSWORD, token },
+          ip: `10.36.${ipRange}.2`,
+        }),
+        call(`/reset-password/${token}?callbackURL=${encodeURIComponent(ORIGIN)}`, {
+          method: "GET",
+          ip: `10.36.${ipRange}.3`,
+        }),
+      ]);
+
+      expect(responses.map((response) => response.status)).toEqual([404, 404, 404]);
+      expect(await testDb.db.selectFrom("auth_verification").select("id").execute()).toEqual(verificationRows);
+      expect(stubs.after).toHaveLength(0);
+      expect(stubs.send).not.toHaveBeenCalled();
+    };
+
+    try {
+      delete process.env.MAIL_FROM;
+      await expectRoutesUnavailable(0);
+
+      process.env.MAIL_FROM = mailFrom;
+      stubs.cloudflareHasEmailBinding = false;
+      await expectRoutesUnavailable(1);
+    } finally {
+      if (mailFrom === undefined) delete process.env.MAIL_FROM;
+      else process.env.MAIL_FROM = mailFrom;
+      stubs.cloudflareHasEmailBinding = cloudflareHasEmailBinding;
+    }
   });
 });

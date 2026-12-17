@@ -19,25 +19,32 @@ export function ResetPasswordForm({ token, invalid }: { token: string | null; in
   const [expired, setExpired] = useState(invalid || !token);
   const [error, setError] = useState<string | null>(invalid || !token ? INVALID_LINK : null);
   const [status, setStatus] = useState<string | null>(null);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
+  const [confirmationInvalid, setConfirmationInvalid] = useState(false);
   const ready = useMounted();
 
-  function refuse(message: string, field: HTMLInputElement | null) {
+  function refuse(message: string, field: HTMLInputElement | null, bothInvalid = false) {
     setStatus(null);
     setError(message);
+    setPasswordInvalid(true);
+    setConfirmationInvalid(bothInvalid);
     field?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || !token) return;
+    setError(null);
+    setStatus(null);
+    setPasswordInvalid(false);
+    setConfirmationInvalid(false);
     const nextPassword = password.current?.value ?? "";
     const repeatedPassword = confirmation.current?.value ?? "";
     if (nextPassword.length < MIN_PASSWORD) return refuse(`Use at least ${MIN_PASSWORD} characters for the password.`, password.current);
     if (nextPassword.length > MAX_PASSWORD) return refuse(`Use no more than ${MAX_PASSWORD} characters for the password.`, password.current);
-    if (nextPassword !== repeatedPassword) return refuse("Those passwords don’t match.", confirmation.current);
+    if (nextPassword !== repeatedPassword) return refuse("Those passwords don’t match.", confirmation.current, true);
 
     setPending(true);
-    setError(null);
     setStatus("Updating your password…");
     try {
       const response = await fetch("/api/auth/reset-password", {
@@ -46,6 +53,7 @@ export function ResetPasswordForm({ token, invalid }: { token: string | null; in
         body: JSON.stringify({ newPassword: nextPassword, token }),
       });
       if (response.status === 200) {
+        setStatus(null);
         router.replace("/sign-in?reset=success");
         return;
       }
@@ -82,6 +90,13 @@ export function ResetPasswordForm({ token, invalid }: { token: string | null; in
     );
   }
 
+  function edited() {
+    setError(null);
+    setStatus(null);
+    setPasswordInvalid(false);
+    setConfirmationInvalid(false);
+  }
+
   return (
     <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
       <PasswordField
@@ -91,12 +106,16 @@ export function ResetPasswordForm({ token, invalid }: { token: string | null; in
         hint={`At least ${MIN_PASSWORD} characters.`}
         maxLength={MAX_PASSWORD}
         readOnly={pending}
+        aria-invalid={passwordInvalid}
+        onChange={edited}
       />
       <PasswordField
         ref={confirmation}
         label="Confirm new password"
         autoComplete="new-password"
         readOnly={pending}
+        aria-invalid={confirmationInvalid}
+        onChange={edited}
       />
       <Alert>{error}</Alert>
       <Notice>{status}</Notice>

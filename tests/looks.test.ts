@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { BANDS, checkLook, lookFontFiles } from "@/lib/look";
+import { checkKitForSave } from "@/lib/kit";
+import { BANDS, checkLook, fontByFamily, lookFontFiles } from "@/lib/look";
 import { PLATE_FORMAT, PLATE_SIZE, plateRules } from "@/lib/plate-prompt";
-import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
+import { PACK_CHOICES } from "@/app/worlds/controls-data";
+import { houseKits, HOUSE_PACK_IDS, PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import { settleCandidates } from "@/src/looks/draft";
 import { draftPrompt, repairPrompt, type Candidate } from "@/src/looks/prompt";
 import { candidateOf, holmesKit } from "./kit-author-fixture";
@@ -82,6 +84,28 @@ describe("the readability floor", () => {
   it("preloads the body face in roman and italic 400, with the heading's file", () => {
     const files = lookFontFiles(PUBLISHED.holmes);
     expect(files).toEqual(expect.arrayContaining(["/fonts/zilla-slab/700.woff2", "/fonts/literata/400.woff2", "/fonts/literata/400i.woff2"]));
+  });
+});
+
+describe("the house kits", () => {
+  it("are five look packs, each a whole kit that passes the save check, with every lock fixed and faces that are licensed and not retired", () => {
+    expect(houseKits().map((h) => h.kit.name)).toEqual(["Plain proof", "Commonplace", "Woodcut", "Inscription", "Field notes"]);
+    for (const { kit, character } of houseKits()) {
+      expect(checkKitForSave(kit).problems, kit.name).toEqual([]);
+      expect(kit.locks, kit.name).toEqual({});
+      expect(kit.night, kit.name).toBeDefined();
+      expect(character, kit.name).toBeTruthy();
+      for (const family of [kit.heading.family, kit.body.family]) {
+        expect(fontByFamily(family)?.retired, `${kit.name}: ${family}`).toBe(false);
+        expect(fontByFamily(family)?.licence, `${kit.name}: ${family}`).toMatch(/^(OFL-1\.1|Apache-2\.0)$/);
+      }
+    }
+  });
+
+  it("are not looks the Ready page offers a world's readers", () => {
+    const ids = PACK_CHOICES.look().map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(["fog-proof", "silhouette"]));
+    for (const id of HOUSE_PACK_IDS) expect(ids).not.toContain(id);
   });
 });
 

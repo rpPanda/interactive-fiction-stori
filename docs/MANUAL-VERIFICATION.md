@@ -13,7 +13,8 @@ Shipped: private reading milestones in table `reading_milestone` (migration 0041
 - [ ] Signed in, open **Your books** (https://ifstori.website/books), press **Continue** on a book you already have, and read on to a page you have not seen. Expected: the page shows as normal; nothing visible about measurement.
 - [ ] Optional, **COSTS**: make one choice in that book. Expected: the next chapter appears (if it was not written ahead, there is a wait). Cheaper: skip; the report below still counts your earlier reading.
 - [ ] In a terminal in the repository, run the reading report over Phase 0 so far:
-  `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from 2026-12-16 --to 2026-12-18 --as-of 2026-12-17'`
+  `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from 2026-12-16 --to 2026-12-17 --as-of 2026-12-17'`
+  The window runs from the first day up to, not including, `--to`; `--as-of` must be on or after `--to` and no later than today (UTC), so a window that includes today can only be reported tomorrow.
   Expected: counts and percentages only (starters, first page, choice, finish, feedback, wait median/p95 with sample counts), no names, emails or ids. Your own reading is included: the report does not exclude the owner.
 - [ ] Run the spend report for the same window:
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from 2026-12-16 --to 2026-12-18'`

@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { VARIABLES, type Kit } from "@/lib/kit";
 import { GROUP_LABELS } from "@/lib/kit-vocab";
-import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { houseKits, PUBLISHED_KITS } from "@/lib/published-looks";
 import { VARIABLE_INFO } from "@/src/looks/variables";
 import type { DraftKit } from "@/src/looks/author";
 import { faintKit, holmesKit, withPath } from "./kit-author-fixture";
@@ -42,15 +42,17 @@ const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/
   ...extra,
 });
 
+const houses: DraftKit[] = houseKits().map(({ kit, character }) => ({ name: kit.name, from: "house", kit, rationale: character, reasons: {} }));
+
 describe("the preview's page, rendered", () => {
-  const preview = async (night: "day" | "night") => {
+  const preview = async (night: "day" | "night", look: Kit = holmesKit()) => {
     const { Reader } = await import("@/app/t/[slug]/read/Reader");
     const { SAMPLE_PATHS, SAMPLE_STORY, SAMPLE_TITLE } = await import("@/src/looks/sample-chapter");
     const element = createElement(Reader, {
       slug: SAMPLE_TITLE.slug,
       title: SAMPLE_TITLE,
       story: SAMPLE_STORY,
-      look: holmesKit(),
+      look,
       samples: true,
       sampleData: { places: {}, paths: SAMPLE_PATHS },
       comfort: { night, step: "standard" },
@@ -64,6 +66,16 @@ describe("the preview's page, rendered", () => {
     expect(night.includes('data-mode="night"')).toBe(true);
     expect(night.includes('data-mode="auto"')).toBe(false);
     expect(night.includes("data-dark")).toBe(true);
+  });
+
+  it("renders each house kit in its own inks and faces, by day and at night", async () => {
+    for (const { kit } of houseKits()) {
+      const day = await preview("day", kit);
+      expect(day.includes(kit.heading.family), kit.name).toBe(true);
+      expect(day.includes(kit.body.family), kit.name).toBe(true);
+      expect(day.includes(kit.colors.ground), kit.name).toBe(true);
+      expect((await preview("night", kit)).includes(kit.night!.colors.ground), kit.name).toBe(true);
+    }
   });
 
   it("renders as the editor frames it, with the key it hides draft looks under in place of a catalogue world", async () => {
@@ -143,5 +155,27 @@ describe("the kit editor, rendered", () => {
     const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { canEdit: false }))));
     out.has("Editing is switched off here");
     expect(out.html.match(/<fieldset class="[^"]*bare[^"]*" disabled=""/)).not.toBeNull();
+  });
+
+  it("starts from a house kit with or without a key: the house kits always, the drafting form only with one", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const noKey = page(renderToString(createElement(KitEditor, props(holmesKit(), { drafts: houses, draftingOffer: { available: false, message: "Add your own model key in Settings to draft kits." } }))));
+    noKey.has("Start from a house kit");
+    for (const { kit } of houseKits()) noKey.has(kit.name);
+    noKey.has("Add your own model key in Settings to draft kits.");
+    noKey.lacks("Draft three kits");
+
+    const withKey = page(renderToString(createElement(KitEditor, props(holmesKit(), { drafts: houses }))));
+    withKey.has("Start from a house kit");
+    withKey.has("Draft three kits");
+  });
+
+  it("keeps house kits out of the lettered drafts, and saves the source it was given", async () => {
+    const { KitEditor } = await import("@/app/looks/[world]/KitEditor");
+    const drafts: DraftKit[] = [{ name: "Lamp-black", from: "draft", kit: withPath(holmesKit(), "motion.tempo", "slow"), rationale: "It answers the fog.", reasons: {} }, ...houses];
+    const out = page(renderToString(createElement(KitEditor, props(holmesKit(), { drafts, source: "house: Plain proof" }))));
+    out.has("A: Lamp-black");
+    out.lacks("B: Plain proof");
+    out.has('value="house: Plain proof"');
   });
 });

@@ -1,0 +1,108 @@
+{
+  "kind": "look",
+  "id": "commonplace",
+  "version": 1,
+  "label": "Commonplace",
+  "kit": {
+    "kit": 1,
+    "name": "Commonplace",
+    "colors": {
+      "ground": "#dfe6e2",
+      "leaf": "#d1dad5",
+      "ink": "#1b2422",
+      "ink2": "#3f4b47",
+      "hair": "#b4c1ba"
+    },
+    "heading": {
+      "family": "Sorts Mill Goudy",
+      "weight": 400,
+      "tracking": 0.01
+    },
+    "body": {
+      "family": "Cardo",
+      "size": 1.125,
+      "leading": 1.6,
+      "measure": 28
+    },
+    "marks": {
+      "choice": "rule",
+      "close": "rule",
+      "plateFrame": "bare"
+    },
+    "plate": {
+      "direction": "A pen-and-wash sketch in one dark green-black ink and a pale sage wash, on sage paper that shows as the lightest tone. Loose hand-drawn lines and small particular details, as if copied into a private notebook. Wide landscape format.",
+      "blend": "multiply"
+    },
+    "paper": {
+      "texture": "none",
+      "vignette": 0,
+      "margin": 1
+    },
+    "type": {
+      "justify": "ragged",
+      "paragraph": "indented",
+      "firstLine": "small-caps",
+      "headingCase": "as-set",
+      "headingAlign": "left",
+      "figures": "oldstyle"
+    },
+    "openings": {
+      "number": "word",
+      "initial": "raised",
+      "initialLines": 3,
+      "epigraph": "none",
+      "headpiece": "none"
+    },
+    "breaks": {
+      "scene": "fleuron",
+      "close": "fleuron",
+      "sections": "heading"
+    },
+    "choices": {
+      "mark": "base",
+      "legend": "question",
+      "told": "italic"
+    },
+    "documents": {
+      "tint": "none",
+      "rule": "hair",
+      "letter": "plain",
+      "diary": "plain",
+      "telegram": "plain",
+      "testimony": "plain",
+      "cutting": "plain",
+      "caseFile": "plain"
+    },
+    "motion": {
+      "arrival": "flood",
+      "reveal": "rise",
+      "tempo": "measured"
+    },
+    "pictures": {
+      "style": "plate-landscape",
+      "frequency": "place",
+      "cover": "plate"
+    },
+    "words": {
+      "journal": "Commonplace book",
+      "continue": "Read on",
+      "end": "Fin.",
+      "runningHead": "title"
+    },
+    "marginalia": {
+      "footnotes": "off",
+      "whosWho": "journal"
+    },
+    "night": {
+      "colors": {
+        "ground": "#141c19",
+        "leaf": "#1b2622",
+        "ink": "#d9e3de",
+        "ink2": "#9fb0a8",
+        "hair": "#33423c"
+      },
+      "blend": "normal"
+    },
+    "locks": {}
+  }
+}

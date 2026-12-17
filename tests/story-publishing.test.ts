@@ -8,13 +8,16 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
-import { mayTakeDown, newShareKey, storyAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
+import { guestEditionAllowed, mayTakeDown, newShareKey, storyAccess, type GuestEditionGate, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { FIRST_CHAPTER_FIRST, TOO_MANY_REPORTS, WORLD_PRIVATE } from "@/src/publishing/stories";
-import { TAKEN_DOWN } from "@/src/publishing/messages";
+import { guestEditionStatus } from "@/src/publishing/guest-editions";
+import { readableGuestEdition } from "@/src/auth/access";
+import { NOT_READY_FOR_STORY, TAKEN_DOWN } from "@/src/publishing/messages";
 import { editionOf } from "@/src/story/edition";
 import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { appendStoryOperations } from "@/src/story/store";
 import { applyEdits } from "@/src/world/edits";
-import { markReady, setRating } from "@/src/world/ready";
+import { markReady, setRating, unmarkReady } from "@/src/world/ready";
 import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
@@ -61,6 +64,35 @@ async function setup(name: string, visibility: Visibility = "public") {
   return { worldId, storyId };
 }
 
+/** Ends the three-chapter settlement fixture along one path without invoking a writer or any model. */
+async function finishForGuest(storyId: string) {
+  await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: 1, action: "follow-ned" }], "test");
+  await db
+    .insertInto("story_chapter")
+    .values({ story_id: storyId, number: 2, branch: "follow-ned", brief: JSON.stringify({}), title: "Two", paragraphs: JSON.stringify(["The office door opened."]), complete: true })
+    .execute();
+  await appendStoryOperations(
+    db,
+    storyId,
+    [{
+      kind: "choice.offer",
+      after: 2,
+      choices: ["accuse-hurd", "accuse-lisle", "wait-holmes"].map((action) => ({
+        action,
+        label: `Do ${action}`,
+        told: `Agnes did ${action}.`,
+        title: `After ${action}`,
+      })),
+    }],
+    "test",
+  );
+  await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: 2, action: "accuse-hurd" }], "test");
+  await db
+    .insertInto("story_chapter")
+    .values({ story_id: storyId, number: 3, branch: "accuse-hurd", brief: JSON.stringify({}), title: "Three", paragraphs: JSON.stringify(["The case was settled."]), complete: true })
+    .execute();
+}
+
 const state = (storyId: string) => db.selectFrom("story").select(["visibility", "public_id", "published_at", "removed_at", "removed_by"]).where("id", "=", storyId).executeTakeFirstOrThrow();
 
 beforeAll(async () => {
@@ -87,6 +119,50 @@ afterAll(async () => {
 });
 
 beforeEach(() => as("signed out"));
+
+describe("anonymous edition denial matrix", () => {
+  const eligible: GuestEditionGate = {
+    storyVisibility: "public",
+    storyRemoved: false,
+    publicAddress: true,
+    published: true,
+    consentGeneration: "4",
+    worldVisibility: "public",
+    worldRemoved: false,
+    worldArchived: false,
+    worldGeneration: "4",
+    rating: "everyone",
+    ready: true,
+    sourceCount: 1,
+    unconfirmedSourceCount: 0,
+    finished: true,
+  };
+  const cases: [string, Partial<GuestEditionGate>, boolean][] = [
+    ["no owner consent", { consentGeneration: null }, false],
+    ["consent from before an eligibility change", { consentGeneration: "3" }, false],
+    ["private edition", { storyVisibility: "private" }, false],
+    ["unlisted edition", { storyVisibility: "unlisted" }, false],
+    ["edition never published", { published: false }, false],
+    ["edition has no public address", { publicAddress: false }, false],
+    ["removed edition", { storyRemoved: true }, false],
+    ["private world", { worldVisibility: "private" }, false],
+    ["unlisted world", { worldVisibility: "unlisted" }, false],
+    ["withdrawn world", { worldRemoved: true }, false],
+    ["archived world", { worldArchived: true }, false],
+    ["unrated world", { rating: null }, false],
+    ["teen-rated world", { rating: "teens" }, false],
+    ["adult-rated world", { rating: "adults" }, false],
+    ["world not ready", { ready: false }, false],
+    ["world with no source books", { sourceCount: 0 }, false],
+    ["world with unconfirmed source rights", { unconfirmedSourceCount: 1 }, false],
+    ["unfinished edition", { finished: false }, false],
+    ["eligible edition with current consent", {}, true],
+  ];
+
+  it.each(cases)("%s", (_, change, expected) => {
+    expect(guestEditionAllowed({ ...eligible, ...change })).toBe(expected);
+  });
+});
 
 describe("storyAccess", () => {
   const world = (visibility: Visibility, extra: Partial<WorldGate> = {}): WorldGate => ({ owner_id: "w", visibility, share_key: null, removed_at: null, ...extra });
@@ -154,6 +230,12 @@ describe("sharing an edition", () => {
     const down = await setup("Down");
     await db.updateTable("story").set({ removed_at: new Date() }).where("id", "=", down.storyId).execute();
     expect(await share(down.storyId, "public")).toEqual({ ok: false, error: TAKEN_DOWN });
+
+    const withdrawn = await setup("Withdrawn");
+    const { publicId } = (await share(withdrawn.storyId, "public")) as { publicId: string };
+    await db.updateTable("world").set({ removed_at: new Date() }).where("id", "=", withdrawn.worldId).execute();
+    expect(await share(withdrawn.storyId, "unlisted")).toEqual({ ok: false, error: NOT_READY_FOR_STORY });
+    expect(await share(withdrawn.storyId, "private")).toEqual({ ok: true, publicId });
   });
 });
 
@@ -266,15 +348,169 @@ describe("a shared edition's page", () => {
     as("reader");
     const { publicId } = (await (await import("@/app/e/actions")).shareEdition(storyId, "public")) as { publicId: string };
     const page = () => import("@/app/e/[id]/page");
-    for (const who of ["owner", "admin", "other", "signed out"] as const) {
+    for (const who of ["owner", "admin", "other"] as const) {
       as(who);
       const props = await propsOf(page, { id: publicId });
       expect(props, who).not.toContain(storyId);
       if (who === "owner" || who === "admin") expect(props, who).toContain(`"address":"${publicId}"`);
+      if (who === "other") expect(props, who).not.toContain('"name":"robots"');
     }
+    as("signed out");
+    await expect(propsOf(page, { id: publicId })).rejects.toThrow("NEXT_NOT_FOUND");
     // Its own reader holds the id already, and is given it to share by.
     as("reader");
     expect(await propsOf(page, { id: publicId })).toContain(`"storyId":"${storyId}"`);
+  });
+});
+
+describe("signed-out edition permission", () => {
+  const grant = async (storyId: string) => (await import("@/app/e/actions")).setGuestEditionAccess(storyId, true, true);
+
+  async function prepared(name: string) {
+    const made = await setup(name);
+    await finishForGuest(made.storyId);
+    await setRating(db, made.worldId, "everyone", actor);
+    as("reader");
+    const shared = await (await import("@/app/e/actions")).shareEdition(made.storyId, "public");
+    return { ...made, publicId: (shared as { publicId: string }).publicId };
+  }
+
+  it("requires owner review, a published public edition, a finished path and the approved world state", async () => {
+    const made = await setup("Guest gate");
+    await setRating(db, made.worldId, "everyone", actor);
+    as("reader");
+    const { publicId } = (await (await import("@/app/e/actions")).shareEdition(made.storyId, "public")) as { publicId: string };
+    const { setGuestEditionAccess: consent } = await import("@/app/e/actions");
+    expect(await consent(made.storyId, true, false)).toEqual({ ok: false, error: "Review the edition and confirm before offering it." });
+    expect(await consent(made.storyId, true, true)).toMatchObject({ ok: false });
+
+    await finishForGuest(made.storyId);
+    await setRating(db, made.worldId, "teens", actor);
+    expect(await consent(made.storyId, true, true)).toMatchObject({ ok: false });
+    await setRating(db, made.worldId, "everyone", actor);
+
+    as("signed out");
+    for (const address of [made.storyId, randomUUID(), "bad"]) {
+      expect(await readableGuestEdition(address)).toMatchObject({ ok: false, reason: "not_found" });
+    }
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+
+    as("other");
+    expect(await consent(made.storyId, true, true)).toMatchObject({ ok: false });
+    as("admin");
+    expect(await consent(made.storyId, true, true)).toMatchObject({ ok: false });
+
+    as("reader");
+    expect(await consent(made.storyId, true, true)).toEqual({ ok: true });
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: true, access: "guest", status: { allowed: true, eligible: true } });
+  });
+
+  it("revokes old links after story downgrade, world withdrawal or restoration", async () => {
+    const { storyId, worldId, publicId } = await prepared("Revoked");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: true });
+
+    as("reader");
+    await (await import("@/app/e/actions")).shareEdition(storyId, "unlisted");
+    const status = await guestEditionStatus(db, { publicId });
+    expect(status).toMatchObject({ eligible: false, hasConsent: false, allowed: false });
+    await (await import("@/app/e/actions")).shareEdition(storyId, "public");
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    await db.updateTable("world").set({ visibility: "private" }).where("id", "=", worldId).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    const generation = async () => Number((await db.selectFrom("world").select("guest_edition_generation").where("id", "=", worldId).executeTakeFirstOrThrow()).guest_edition_generation);
+    const beforeWithdrawal = await generation();
+    await db.updateTable("world").set({ removed_at: new Date() }).where("id", "=", worldId).execute();
+    expect(await generation()).toBeGreaterThan(beforeWithdrawal);
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+    await db.updateTable("world").set({ removed_at: null }).where("id", "=", worldId).execute();
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    const beforeArchive = await generation();
+    await db.updateTable("world").set({ archived_at: new Date() }).where("id", "=", worldId).execute();
+    expect(await generation()).toBeGreaterThan(beforeArchive);
+    await db.updateTable("world").set({ archived_at: null }).where("id", "=", worldId).execute();
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+  });
+
+  it("clears consent on an edition take-down and does not restore it with the edition", async () => {
+    const { storyId, publicId } = await prepared("Taken down with consent");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+
+    as("owner");
+    const { takeDownEdition, restoreEdition } = await import("@/app/e/actions");
+    expect(await takeDownEdition(publicId)).toEqual({ ok: true });
+    expect((await state(storyId)).removed_at).not.toBeNull();
+    expect((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation).toBeNull();
+
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+    as("admin");
+    expect(await restoreEdition(publicId)).toEqual({ ok: true });
+    as("signed out");
+    expect(await readableGuestEdition(publicId)).toMatchObject({ ok: false, reason: "not_found" });
+  });
+
+  it("invalidates consent on source, rights, rating and ready-operation changes", async () => {
+    const { storyId, worldId, publicId } = await prepared("Eligibility changes");
+    as("reader");
+    expect(await grant(storyId)).toEqual({ ok: true });
+    const consentGeneration = Number((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation);
+    const generation = async () => Number((await db.selectFrom("world").select("guest_edition_generation").where("id", "=", worldId).executeTakeFirstOrThrow()).guest_edition_generation);
+    const changed = async (change: () => Promise<unknown>) => {
+      const before = await generation();
+      await change();
+      expect(await generation()).toBeGreaterThan(before);
+      expect(await guestEditionStatus(db, { publicId })).toMatchObject({ allowed: false });
+      expect(Number((await db.selectFrom("story").select("guest_edition_consent_generation").where("id", "=", storyId).executeTakeFirstOrThrow()).guest_edition_consent_generation)).toBe(consentGeneration);
+    };
+
+    const extra = await ingestConfirmedBook(db, {
+      raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"),
+      slug: `guest-extra-${randomUUID()}`,
+      rightsBasis: "public_domain_us",
+    });
+    await changed(() => db.insertInto("world_source").values({ world_id: worldId, work_id: extra.workId, publication_order: 2, in_world_order: 2 }).execute());
+    await changed(() => db.deleteFrom("world_source").where("world_id", "=", worldId).where("work_id", "=", extra.workId).execute());
+    await changed(() => db.updateTable("work").set({ rights_basis: "uploader_confirmed" }).where("id", "=", bookId).execute());
+    await changed(() => setRating(db, worldId, "teens", actor));
+    await changed(() => setRating(db, worldId, "everyone", actor));
+    await changed(() => unmarkReady(db, worldId, actor));
+    await changed(() => markReady(db, worldId, actor));
+  });
+
+  it("keeps guest output out of indexing and sends it only to a public sample or home", async () => {
+    const { storyId, publicId } = await prepared("Rendered for a guest");
+    as("reader");
+    await grant(storyId);
+    as("signed out");
+    const props = await propsOf(() => import("@/app/e/[id]/page"), { id: publicId });
+    expect(props).not.toContain(storyId);
+    expect(props).not.toContain(ids.reader);
+    expect(props).not.toContain("share_key");
+    expect(props).toMatch(/"href":"\/t\/[^"]+\/first"/);
+    expect(props).not.toContain('"/w/');
+    expect(props).toContain('"name":"robots"');
+    expect(props).toContain('"content":"noindex"');
+    const page = await import("@/app/e/[id]/page");
+    expect(page.metadata).toMatchObject({ title: "An edition" });
   });
 });
 

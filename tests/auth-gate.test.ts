@@ -62,6 +62,18 @@ describe("with the sign-in gate on", () => {
     expect(await outcome(request("/worlds", { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
   });
 
+  it("admits only GET and HEAD on one edition address, with no-store, not a subtree or a write", async () => {
+    const address = "A".repeat(22);
+    for (const method of ["GET", "HEAD"]) {
+      const response = await proxy(request(`/e/${address}`, { method }));
+      expect(response.headers.get("x-middleware-next"), method).toBe("1");
+      expect(response.headers.get("cache-control"), method).toBe("private, no-store");
+    }
+    expect(await outcome(request(`/e/${address}`, { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
+    expect((await outcome(request(`/e/${address}/first`))).kind).toBe("redirect");
+    expect((await outcome(request("/e/"))).kind).toBe("redirect");
+  });
+
   it("lets through the sign-in pages, the invitation page, the auth API, and the worker route", async () => {
     for (const open of ["/sign-in", "/sign-up", "/sign-in/", "/invite/a-token", "/api/auth/get-session", "/internal/work"]) {
       expect(await outcome(request(open)), open).toEqual({ kind: "next" });

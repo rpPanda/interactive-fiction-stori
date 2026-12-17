@@ -367,6 +367,7 @@ export interface Story {
   chronicle_failures: Generated<number>;
   chronicled_through: Generated<number>;
   created_at: Generated<Timestamp>;
+  guest_edition_consent_generation: Int8 | null;
   id: string;
   key_owner: string | null;
   reader_id: string | null;
@@ -543,6 +544,7 @@ export interface World {
   archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   eval_run: string | null;
+  guest_edition_generation: Generated<Int8>;
   id: string;
   name: string;
   owner_id: string | null;

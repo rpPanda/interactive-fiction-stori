@@ -7,7 +7,7 @@ export type UnconfirmedSource = { id: string; title: string };
 
 /**
  * The books a world is built from that no signed-in author has confirmed: nothing recorded, or a row missing its confirmer or its time.
- * Read with share locks on those books, so inside a transaction the answer holds until it ends.
+ * Rights confirmations only grow; source additions take the world's lock, so no book lock is needed while this is checked.
  */
 export async function unconfirmedSources(db: Db, worldId: string): Promise<UnconfirmedSource[]> {
   return db
@@ -17,7 +17,6 @@ export async function unconfirmedSources(db: Db, worldId: string): Promise<Uncon
     .where("world_source.world_id", "=", worldId)
     .where((eb) => eb.or([eb("work.rights_confirmed_by", "is", null), eb("work.rights_confirmed_at", "is", null)]))
     .orderBy("world_source.publication_order")
-    .forShare("work")
     .execute();
 }
 

@@ -18,6 +18,7 @@ import { hasReaderKey } from "@/src/keys/store";
 import { readLinkKeys } from "@/src/publishing/links";
 import { TAKEN_DOWN } from "@/src/publishing/messages";
 import { mayTakeDown, PUBLIC_ID, storyAccess, visibilityOf, worldAccess, worldOpenToOthers, type StoryAccess, type StoryGate, type Viewer, type WorldAccess, type WorldGate } from "@/src/publishing/visibility";
+import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { getWorld, listWorlds, UUID, viewerDb, type OwnerScope } from "@/src/viewer/queries";
 import { listBuilds } from "@/src/viewer/author";
 import { editingEnabled, EditingOff } from "@/src/world/edits";
@@ -233,6 +234,14 @@ export async function readableStory(address: string, db: Db = viewerDb()): Promi
   // The story's own id is its owner's capability, and nobody else's way in.
   if (!story || !access || (by && "storyId" in by && access !== "owner")) return refuse("not_found", "edition");
   return { ok: true, access, story };
+}
+
+/** A signed-out reader may use only the public address and the owner's current, fully eligible consent. */
+export async function readableGuestEdition(address: string, db: Db = viewerDb()) {
+  if (!PUBLIC_ID.test(address)) return refuse("not_found", "edition");
+  const status = await guestEditionStatus(db, { publicId: address });
+  if (!status?.allowed) return refuse("not_found", "edition");
+  return { ok: true as const, access: "guest" as const, story: status.story, status };
 }
 
 /**

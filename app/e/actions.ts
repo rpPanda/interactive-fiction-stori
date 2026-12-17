@@ -6,7 +6,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { authorizeRestore, authorizeStoryOwner, authorizeTakeDown, readableStory } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
-import { reportStory, restoreStory, setStoryVisibility, takeDownStory } from "@/src/publishing/stories";
+import { reportStory, restoreStory, setGuestEditionAccess as saveGuestEditionAccess, setStoryVisibility, takeDownStory } from "@/src/publishing/stories";
 import { PUBLIC_ID, REPORT_NOTE_MAX, REPORT_REASONS } from "@/src/publishing/visibility";
 import { viewerDb } from "@/src/viewer/queries";
 
@@ -25,6 +25,19 @@ export async function shareEdition(storyId: string, visibility: string): Promise
   const done = await setStoryVisibility(db, own.story, input.data.visibility);
   if (done.ok) refresh();
   return done.ok ? { ok: true, publicId: done.publicId } : done;
+}
+
+/** The owner's separate consent for a signed-out reader, after reviewing the exact edition shown on the page. */
+export async function setGuestEditionAccess(storyId: string, allow: boolean, reviewed: boolean): Promise<EditionResult> {
+  const input = z.object({ storyId: z.uuid(), allow: z.boolean(), reviewed: z.boolean() }).safeParse({ storyId, allow, reviewed });
+  if (!input.success) return { ok: false, error: CHOICES };
+  if (input.data.allow && !input.data.reviewed) return { ok: false, error: "Review the edition and confirm before offering it." };
+  const db = viewerDb();
+  const own = await authorizeStoryOwner(input.data.storyId, db);
+  if (!own.ok) return { ok: false, error: own.message };
+  const done = await saveGuestEditionAccess(db, input.data.storyId, own.reader.id, input.data.allow);
+  if (done.ok) refresh();
+  return done.ok ? { ok: true } : done;
 }
 
 /** A report of an edition someone shared: a reason from the list and a note. A signed-in reader who can open it and does not own it; one open report each. */

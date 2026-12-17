@@ -214,7 +214,7 @@ export function setParagraphs(stored: string[], number: number, forms: SectionVi
  * The story as its reader may see it, or null if there is no such story. With `world`, the people met also carry what the
  * world adds to them (peopleWorld, src/story/whos-who.ts): asked for by the who's who alone, since the poll does not need it.
  */
-export async function storyView(db: Db, storyId: string, { world = false }: { world?: boolean } = {}): Promise<ReaderStory | null> {
+export async function storyView(db: Db, storyId: string, { world = false, passive = false }: { world?: boolean; passive?: boolean } = {}): Promise<ReaderStory | null> {
   const story = await db.selectFrom("story").select(["id", "world_id", "world_seq", "read_world_id", "read_world_ops"]).where("id", "=", storyId).executeTakeFirst();
   if (!story) return null;
   const ops = await loadStoryOperations(db, storyId);
@@ -231,7 +231,7 @@ export async function storyView(db: Db, storyId: string, { world = false }: { wo
     (await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute()).map((r) => `${r.number}/${r.branch}`),
   );
 
-  const art = await headpiecesFor(db, storyId, state.openers);
+  const art = passive ? { shown: {} as Awaited<ReturnType<typeof headpiecesFor>>["shown"], pending: false } : await headpiecesFor(db, storyId, state.openers);
   let ending: EndingView | null = null;
   let failed = false;
   let actBreak: ActBreak | null = null;
@@ -280,7 +280,7 @@ export async function storyView(db: Db, storyId: string, { world = false }: { wo
   if (here && !closed) {
     const awaited = waiting ?? landed;
     // An act whose plan is in the log is done, whatever its row was left as (a run that died between the two): never read as given up on.
-    if (landed !== null || opening !== null) await reconcileActs(db, storyId);
+    if (!passive && (landed !== null || opening !== null)) await reconcileActs(db, storyId);
     const row = awaited !== null ? await actRow(db, storyId, awaited) : null;
     if (gaveUp(row)) failed = true;
     else if (waiting !== null && here.complete) actBreak = { stage: "planning", since: since(row?.started_at, row?.queued_at) };
@@ -288,7 +288,7 @@ export async function storyView(db: Db, storyId: string, { world = false }: { wo
     else if (opening !== null) {
       const opened = await actRow(db, storyId, opening);
       if (here.paragraphs.length === 0) actBreak = { stage: "writing", since: since(opened?.chosen_at, opened?.planned_at) };
-      else if (opened && !opened.opened_at) await markOpened(db, storyId, opening);
+      else if (!passive && opened && !opened.opened_at) await markOpened(db, storyId, opening);
     }
   }
 
@@ -296,13 +296,13 @@ export async function storyView(db: Db, storyId: string, { world = false }: { wo
   const shown = [...chapters.flatMap((c) => c.paragraphs), ...(ending?.epilogue ?? [])].map((p) => p.text).join("\n");
   const people = Object.fromEntries(state.cast.filter((c) => metIn(shown, c, state.cast)).map((c) => [c.name, c.part]));
   const finished = chapters.filter((c) => c.complete && c.number < state.chapter);
-  const bound = ending ? await frontispieceFor(db, storyId) : null;
+  const bound = ending && !passive ? await frontispieceFor(db, storyId) : null;
   const known = knownOf(state, finished);
   // Where a part has ended, the reader has chosen and the next chapter is not in the book yet: the part-end page's one picture.
   const last = chapters.at(-1);
   const act = state.acts[(last?.number ?? 0) - 1];
   const atBreak = !closed && last && last.endsPart && last.chosen && !last.last;
-  const interlude = atBreak && act
+  const interlude = !passive && atBreak && act
     ? await interludeArt(db, storyId, {
         headpiece: art.shown[state.chapter],
         place: act.place,

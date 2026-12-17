@@ -8,7 +8,7 @@ import { plateFor } from "@/src/plates";
 import { parsePlateName, readPlate } from "@/src/plates/files";
 import type { Viewer } from "@/src/publishing/visibility";
 import { previewOf } from "./prepared";
-import { worldLine, type Title } from "./titles";
+import { titlesInWorld, worldLine, type Title } from "./titles";
 
 const PUBLIC_VIEWER: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 
@@ -52,6 +52,19 @@ export async function sharedSample(db: Db, slug: string): Promise<Title | null> 
   } catch {
     return null;
   }
+}
+
+/** The first public sample in this world, or null when a guest should return home instead. */
+export async function publicSampleForWorld(db: Db, worldId: string): Promise<{ slug: string; worldName: string } | null> {
+  try {
+    for (const candidate of await titlesInWorld(db, worldId)) {
+      const sample = await sharedSample(db, candidate.slug);
+      if (sample) return { slug: sample.slug, worldName: sample.world.name };
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 /**

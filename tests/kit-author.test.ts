@@ -294,17 +294,99 @@ describe("the kit drafter's candidate", () => {
 // The database: drafting a world's kits, and who may save a kit.
 
 const ids = { A: "kitA", B: "kitB", R: "kitReader", ADM: "kitAdm" };
-const worlds = { A: randomUUID(), orphan: randomUUID(), house: randomUUID(), copy: randomUUID() };
+const worlds = { A: randomUUID(), orphan: randomUUID(), house: randomUUID(), copy: randomUUID(), admissionA: randomUUID(), admissionB: randomUUID(), admissionC: randomUUID() };
 const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin" | "isAuthor" | "canBuildOnSiteKeys">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: false, ...flags });
 const as = (who: TestReader | null) => void (mocked.reader = who);
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let db: typeof testDb.db;
 const saved = { DATABASE_URL: process.env.DATABASE_URL, WORLD_EDITING: process.env.WORLD_EDITING };
+const modelEnv = [
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "LLM_PRIMARY_API_KEY",
+  "LLM_FALLBACK_API_KEY",
+  "LLM_PRIMARY_MODEL_STRONG",
+  "LLM_FALLBACK_MODEL_STRONG",
+  "LLM_PRIMARY_NAME",
+  "LLM_FALLBACK_NAME",
+  "LLM_PRIMARY_BASE_URL",
+  "LLM_FALLBACK_BASE_URL",
+  "STORY_DAILY_USD",
+  "STORY_MONTHLY_USD",
+  "SPEND_SITE",
+] as const;
+const savedModelEnv = Object.fromEntries(modelEnv.map((name) => [name, process.env[name]]));
 
 const operations = async (worldId: string) => (await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).orderBy("seq").execute()).map((o) => o.payload as OperationBody);
 
+async function seedDraftRuns(worldId: string, count: number, createdAt: Date) {
+  if (!count) return;
+  await db
+    .insertInto("builder_run")
+    .values(
+      Array.from({ length: count }, () => ({
+        id: randomUUID(),
+        world_id: worldId,
+        stage: "look.draft",
+        params: JSON.stringify({ fixture: true }),
+        created_at: createdAt,
+      })),
+    )
+    .execute();
+}
+
+async function seedSettledSiteDraft(runId: string, costUsd: number) {
+  await db
+    .insertInto("model_call")
+    .values({
+      id: randomUUID(),
+      run_id: runId,
+      stage: "look.draft",
+      prompt_id: "looks.draft",
+      prompt_version: 4,
+      provider: "openai",
+      model: "gpt-6-luna",
+      settings: "{}",
+      request_sha256: randomUUID(),
+      request: "{}",
+      latency_ms: 1,
+      attempt: 1,
+      fallback_used: false,
+      cost_usd: costUsd.toFixed(6),
+      reader_id: ids.ADM,
+    })
+    .execute();
+}
+
+const admission = (isSuperadmin = false, sitePaid = false) => ({ isSuperadmin, sitePaid, readerId: ids.A });
+async function withSpendEnv<T>(daily: string | undefined, monthly: string | undefined, work: () => Promise<T>): Promise<T> {
+  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD };
+  if (daily === undefined) delete process.env.STORY_DAILY_USD;
+  else process.env.STORY_DAILY_USD = daily;
+  if (monthly === undefined) delete process.env.STORY_MONTHLY_USD;
+  else process.env.STORY_MONTHLY_USD = monthly;
+  try {
+    return await work();
+  } finally {
+    if (before.daily === undefined) delete process.env.STORY_DAILY_USD;
+    else process.env.STORY_DAILY_USD = before.daily;
+    if (before.monthly === undefined) delete process.env.STORY_MONTHLY_USD;
+    else process.env.STORY_MONTHLY_USD = before.monthly;
+  }
+}
+
+async function runAdmissionDraft(worldId: string, options = admission()) {
+  const { draftWorldLooks } = await import("@/src/looks/draft");
+  mocked.drafts = ["One", "Two", "Three"].map((name) => candidateOf(holmesKit(), name));
+  return draftWorldLooks(db, worldId, { brief: null, admission: options });
+}
+
 beforeAll(async () => {
+  for (const name of modelEnv) delete process.env[name];
+  // The structured call is mocked below; this non-secret placeholder lets modelsFor resolve a choice without a live key.
+  process.env.OPENAI_API_KEY = "offline-fixture";
+  process.env.LLM_PRIMARY_MODEL_STRONG = "gpt-6-luna";
   testDb = await createTestDb();
   db = testDb.db;
   process.env.DATABASE_URL = testDb.url;
@@ -329,7 +411,7 @@ beforeAll(async () => {
   }
   // The profile and voice a drafter reads are a projection of the log, so they are written there.
   const { applyEdits } = await import("@/src/world/edits");
-  for (const id of Object.values(worlds)) {
+  for (const id of [worlds.A, worlds.orphan, worlds.house, worlds.copy]) {
     const result = await applyEdits(
       db,
       id,
@@ -342,6 +424,11 @@ beforeAll(async () => {
     );
     expect(result.rejected).toEqual([]);
   }
+  const profile = await db.selectFrom("world_profile").select(["devices", "profile", "voice"]).where("world_id", "=", worlds.A).executeTakeFirstOrThrow();
+  for (const [key, name] of [["admissionA", "Admission A"], ["admissionB", "Admission B"], ["admissionC", "Admission C"]] as const) {
+    await db.insertInto("world").values({ id: worlds[key], name, owner_id: ids.A }).execute();
+    await db.insertInto("world_profile").values({ world_id: worlds[key], devices: profile.devices, profile: profile.profile, voice: profile.voice }).execute();
+  }
 });
 
 afterAll(async () => {
@@ -349,13 +436,21 @@ afterAll(async () => {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+  for (const name of modelEnv) {
+    const value = savedModelEnv[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   await testDb.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env.WORLD_EDITING = "on";
   as(null);
   Object.assign(mocked, { drafts: [], repairs: [], seen: [], hang: null, overspend: null, foreignHalt: false });
+  await db.deleteFrom("builder_run").where("world_id", "in", [worlds.admissionA, worlds.admissionB, worlds.admissionC]).execute();
+  await db.deleteFrom("model_call").where("stage", "=", "look.draft").execute();
+  await db.deleteFrom("spend_reservation").execute();
 });
 
 describe("drafting three kits", () => {
@@ -524,6 +619,121 @@ describe("drafting's deadline and budget", () => {
     mocked.overspend = "looks.draft";
     expect(await ask()).toMatchObject({ ok: false, error: expect.stringMatching(/spending limit of \$0\.60 and was stopped; nothing was kept/) });
     expect(new DraftStopped("deadline", "x").by).toBe("deadline");
+  });
+});
+
+describe("draft admission", () => {
+  it("shows the selected model's cost and refuses a model whose draft reservation exceeds the run cap", async () => {
+    const { draftOffer, DRAFT_BUDGET_USD } = await import("@/src/looks/draft");
+    const { payerFor } = await import("@/src/keys/run");
+    const payer = await payerFor(db, null);
+    const original = process.env.LLM_PRIMARY_MODEL_STRONG;
+    try {
+      expect(await draftOffer(db, worlds.admissionA, payer)).toEqual({
+        available: true,
+        model: "openai/gpt-6-luna",
+        expectedCost: "about half a cent",
+      });
+
+      process.env.LLM_PRIMARY_MODEL_STRONG = "gpt-6.2-astra";
+      expect(await draftOffer(db, worlds.admissionA, payer)).toEqual({
+        available: false,
+        message: "This model cannot draft within the $0.60 limit. Choose another model for planning in Settings.",
+      });
+      await expect(runAdmissionDraft(worlds.admissionA)).rejects.toThrow(
+        "This model cannot draft within the $0.60 limit. Choose another model for planning in Settings.",
+      );
+      expect(await db.selectFrom("builder_run").where("world_id", "=", worlds.admissionA).where("stage", "=", "look.draft").execute()).toEqual([]);
+
+      process.env.LLM_PRIMARY_MODEL_STRONG = "offline-unpriced-model";
+      expect((await draftOffer(db, worlds.admissionA, payer)).available).toBe(false);
+      expect(DRAFT_BUDGET_USD).toBe(0.6);
+    } finally {
+      if (original === undefined) delete process.env.LLM_PRIMARY_MODEL_STRONG;
+      else process.env.LLM_PRIMARY_MODEL_STRONG = original;
+    }
+  });
+
+  it("counts eight runs across an author's worlds and refuses a ninth with the UTC reset time", async () => {
+    const now = new Date();
+    await seedDraftRuns(worlds.admissionA, 4, now);
+    await seedDraftRuns(worlds.admissionB, 4, now);
+
+    const { DraftDailyLimitReached, DRAFT_AUTHOR_DAILY_RUNS } = await import("@/src/looks/draft");
+    const result = await runAdmissionDraft(worlds.admissionC).catch((error: unknown) => error);
+    expect(result).toBeInstanceOf(DraftDailyLimitReached);
+    const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    const resetDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(tomorrow);
+    expect((result as Error).message).toBe(`The daily limit of ${DRAFT_AUTHOR_DAILY_RUNS} drafts per author has been reached. It resets at midnight UTC on ${resetDate}.`);
+    expect(mocked.seen).toEqual([]);
+  });
+
+  it("atomically admits only one of two concurrent runs at a world's fourth-run limit", async () => {
+    const now = new Date();
+    await seedDraftRuns(worlds.admissionC, 3, now);
+    const { DraftDailyLimitReached, DRAFT_WORLD_DAILY_RUNS } = await import("@/src/looks/draft");
+    const results = await Promise.allSettled([runAdmissionDraft(worlds.admissionC), runAdmissionDraft(worlds.admissionC)]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((result) => result.status === "rejected");
+    expect(refused?.status).toBe("rejected");
+    if (refused?.status === "rejected") {
+      expect(refused.reason).toBeInstanceOf(DraftDailyLimitReached);
+      expect(refused.reason.message).toContain(`daily limit of ${DRAFT_WORLD_DAILY_RUNS} drafts`);
+      expect(refused.reason.message).toContain("midnight UTC on");
+    }
+    expect(await db.selectFrom("builder_run").where("world_id", "=", worlds.admissionC).where("stage", "=", "look.draft").execute()).toHaveLength(4);
+  });
+
+  it("admits the world and author again after midnight UTC", async () => {
+    const now = new Date();
+    const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const beforeReset = new Date(midnight - 1);
+    await seedDraftRuns(worlds.admissionC, 4, beforeReset);
+    await seedDraftRuns(worlds.admissionB, 4, beforeReset);
+
+    await expect(runAdmissionDraft(worlds.admissionC)).resolves.toMatchObject({ drafts: { candidates: expect.any(Array) } });
+  });
+
+  it("reserves site spend, releases it after errors, and counts settled kit cost before a later reservation", async () => {
+    const { DraftSiteLimitReached } = await import("@/src/looks/draft");
+
+    await withSpendEnv("0.61", undefined, async () => {
+      const first = await runAdmissionDraft(worlds.admissionA, admission(true, true));
+      expect(await db.selectFrom("spend_reservation").execute()).toEqual([]);
+
+      await seedSettledSiteDraft(first.drafts.runId, 0.02);
+      const before = await db.selectFrom("builder_run").where("stage", "=", "look.draft").execute();
+      const refused = await runAdmissionDraft(worlds.admissionB, admission(true, true)).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(DraftSiteLimitReached);
+      expect((refused as Error).message).toMatch(/site's daily or monthly writing limit/);
+      expect(await db.selectFrom("builder_run").where("stage", "=", "look.draft").execute()).toHaveLength(before.length);
+      expect(await db.selectFrom("spend_reservation").execute()).toEqual([]);
+    });
+
+    await withSpendEnv("5", undefined, async () => {
+      mocked.foreignHalt = true;
+      await expect(runAdmissionDraft(worlds.admissionA, admission(true, true))).rejects.toThrow("the build's cap would be passed");
+      expect(await db.selectFrom("spend_reservation").execute()).toEqual([]);
+    });
+  });
+
+  it("refuses at the monthly site limit, but a superadmin still bypasses run counts only", async () => {
+    await seedDraftRuns(worlds.admissionC, 4, new Date());
+    await seedDraftRuns(worlds.admissionB, 4, new Date());
+    const existingRun = await db.selectFrom("builder_run").select("id").where("world_id", "=", worlds.admissionC).where("stage", "=", "look.draft").executeTakeFirstOrThrow();
+    await seedSettledSiteDraft(existingRun.id, 0.01);
+    const { DraftSiteLimitReached } = await import("@/src/looks/draft");
+
+    await withSpendEnv(undefined, "0.6", async () => {
+      await expect(runAdmissionDraft(worlds.admissionC, admission(true, true))).rejects.toBeInstanceOf(DraftSiteLimitReached);
+      expect(await db.selectFrom("spend_reservation").execute()).toEqual([]);
+    });
+    await withSpendEnv(undefined, "0.7", async () => {
+      await expect(runAdmissionDraft(worlds.admissionC, admission(true, true))).resolves.toMatchObject({ drafts: { candidates: expect.any(Array) } });
+      expect(await db.selectFrom("builder_run").where("world_id", "=", worlds.admissionC).where("stage", "=", "look.draft").execute()).toHaveLength(5);
+      expect(await db.selectFrom("spend_reservation").execute()).toEqual([]);
+    });
   });
 });
 
@@ -774,6 +984,8 @@ describe("the kit editor's actions", () => {
     as(user(ids.B));
     expect(await ask(worlds.A)).toMatchObject({ ok: false, error: "We can't find this world." });
     as(user(ids.A));
+    expect(await ask(worlds.A)).toEqual({ ok: false, error: NEEDS_KEY });
+    as(user(ids.A, { canBuildOnSiteKeys: true }));
     expect(await ask(worlds.A)).toEqual({ ok: false, error: NEEDS_KEY });
     expect(mocked.seen).toEqual([]);
 

@@ -8,7 +8,14 @@ import { checkKitForSave } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
 import { callOrReuse } from "@/src/builder/extract/common";
-import { BuildHalt, currentBudget, RunBudget, withBudget, type BuildBudget } from "@/src/llm/budget";
+import { BuildHalt, currentBudget, reserveFor, RunBudget, withBudget, type BuildBudget } from "@/src/llm/budget";
+import { tokenBound } from "@/src/llm/meter";
+import { requestCeilingUsd } from "@/src/llm/prices";
+import { modelsFor } from "@/src/llm/providers";
+import { reserveSiteSpend, siteStorySpendLimits } from "@/src/llm/spend";
+import { withAdvisoryLock } from "@/src/db/lock";
+import type { Payer } from "@/src/keys/run";
+import { strictSchema } from "@/src/llm/strict-schema";
 import { loadOperations } from "@/src/world/log";
 import { PROFILE_LABEL, VOICE_LABEL } from "@/src/world/describe";
 import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
@@ -36,6 +43,12 @@ export const DRAFT_BUDGET_USD = 0.6;
 /** The longest answer each call may write: three kits and their reasons; one kit. */
 export const DRAFT_MAX_OUTPUT_TOKENS = 20_000;
 export const REPAIR_MAX_OUTPUT_TOKENS = 10_000;
+export const DRAFT_AUTHOR_DAILY_RUNS = 8;
+export const DRAFT_WORLD_DAILY_RUNS = 4;
+
+const DRAFT_RUN_LOCK = "edition-of-one:look-draft-daily-runs";
+const MODEL_CANNOT_DRAFT = "This model cannot draft within the $0.60 limit. Choose another model for planning in Settings.";
+const SITE_LIMIT_REACHED = "Drafting is paused because the site's daily or monthly writing limit has been reached.";
 
 export type StoppedBy = "deadline" | "budget";
 
@@ -47,6 +60,34 @@ export class DraftStopped extends Error {
   ) {
     super(message);
     this.name = "DraftStopped";
+  }
+}
+
+export interface DraftOffer {
+  available: boolean;
+  message?: string;
+  model?: string;
+  expectedCost?: string;
+}
+
+export interface DraftAdmission {
+  /** The superadmin may run past the count limits, but still needs any site reservation. */
+  isSuperadmin: boolean;
+  sitePaid: boolean;
+  readerId: string | null;
+}
+
+export class DraftDailyLimitReached extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DraftDailyLimitReached";
+  }
+}
+
+export class DraftSiteLimitReached extends Error {
+  constructor() {
+    super(SITE_LIMIT_REACHED);
+    this.name = "DraftSiteLimitReached";
   }
 }
 
@@ -98,6 +139,124 @@ function checked(candidate: Candidate): ReturnType<typeof checkKitForSave> {
 
 const problemLines = (problems: { field: string; message: string }[]) => problems.map((p) => `${p.field}: ${p.message}`);
 
+/**
+ * The exact input bound callStructured will reserve: system prompt, rendered input, strict output schema and its framing
+ * allowance. Keep this in sync with callStructured's request construction.
+ */
+export function draftCallReservation(model: string, input: DraftInput): number | null {
+  const schema = JSON.stringify(strictSchema(draftPrompt.schema).wire);
+  const inputTokens = tokenBound(draftPrompt.system, draftPrompt.render(input), schema);
+  return reserveFor(model, inputTokens, DRAFT_MAX_OUTPUT_TOKENS);
+}
+
+/** The card's measured Luna figure, otherwise the ARCHITECTURE estimate (7k in, 4k out) at the recorded model rates. */
+export function expectedDraftCost(model: string): string | null {
+  if (model === "gpt-6-luna") return "about half a cent";
+  const usd = requestCeilingUsd(model, 7_000, 4_000);
+  if (usd === null) return null;
+  return usd < 0.01 ? "under $0.01" : `about $${usd.toFixed(2)}`;
+}
+
+async function inputFor(
+  db: Db,
+  source: { id: string; name: string },
+  options: { label: string; steer?: string | null; brief?: VibeBrief | null },
+): Promise<DraftInput> {
+  const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
+  // Parsed again whatever its source: a brief reaches the prompt only in the shape the schema allows.
+  const given = options.brief === undefined ? await briefOf(db, source.id) : options.brief;
+  const vibe = given ? VibeBrief.parse(given) : null;
+  const world = await worldBrief(db, source.id, source.name);
+  if (!world.profile.length && !world.voice.length) {
+    throw new Error(`${source.name} has no profile or voice yet; draft them under /worlds first.`);
+  }
+  return { ...world, steer, brief: vibe };
+}
+
+/** The model, reservation check and expected price shown before an author starts a draft. */
+export async function draftOffer(
+  db: Db,
+  worldId: string,
+  payer: Payer,
+  options: { steer?: string | null; brief?: VibeBrief | null } = {},
+): Promise<DraftOffer> {
+  try {
+    const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
+    if (!world) return { available: false, message: "Drafting is not available for this world." };
+    const input = await inputFor(db, world, { label: world.id, ...options });
+    const selected = await payer.run(async () => {
+      const { primary } = modelsFor("strong");
+      return { provider: primary.provider, model: primary.model };
+    });
+    const reservation = draftCallReservation(selected.model, input);
+    if (reservation !== null && reservation > DRAFT_BUDGET_USD) return { available: false, message: MODEL_CANNOT_DRAFT };
+    const expectedCost = expectedDraftCost(selected.model);
+    if (reservation === null || expectedCost === null) return { available: false, message: "Drafting is not available for the model set for planning in Settings." };
+    return { available: true, model: `${selected.provider}/${selected.model}`, expectedCost };
+  } catch {
+    return { available: false, message: "Drafting is not available here." };
+  }
+}
+
+function resetSentence(scope: "author" | "world", now: Date): string {
+  const nextDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(nextDay);
+  return scope === "world"
+    ? `This world has reached its daily limit of ${DRAFT_WORLD_DAILY_RUNS} drafts. It resets at midnight UTC on ${date}.`
+    : `The daily limit of ${DRAFT_AUTHOR_DAILY_RUNS} drafts per author has been reached. It resets at midnight UTC on ${date}.`;
+}
+
+async function insertRun(
+  db: Db,
+  source: { id: string; name: string },
+  runId: string,
+  params: Record<string, unknown>,
+  admission?: DraftAdmission,
+): Promise<void> {
+  const values = { id: runId, world_id: source.id, stage: STAGE, params: JSON.stringify(params) };
+  if (!admission) {
+    await db.insertInto("builder_run").values(values).execute();
+    return;
+  }
+
+  const now = new Date();
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const result = await withAdvisoryLock(db, DRAFT_RUN_LOCK, { wait: true }, async (trx) => {
+    const world = await trx.selectFrom("world").select("owner_id").where("id", "=", source.id).executeTakeFirst();
+    if (!world) throw new Error(`No world ${source.id}.`);
+    if (!admission.isSuperadmin) {
+      const base = trx
+        .selectFrom("builder_run")
+        .select((eb) => eb.fn.countAll<string>().as("count"))
+        .where("stage", "=", STAGE)
+        .where("created_at", ">=", start)
+        .where("created_at", "<", end);
+      const worldCount = Number((await base.where("world_id", "=", source.id).executeTakeFirstOrThrow()).count);
+      if (worldCount >= DRAFT_WORLD_DAILY_RUNS) return "world" as const;
+      if (world.owner_id) {
+        const authorCount = Number(
+          (
+            await trx
+              .selectFrom("builder_run")
+              .innerJoin("world", "world.id", "builder_run.world_id")
+              .select((eb) => eb.fn.countAll<string>().as("count"))
+              .where("builder_run.stage", "=", STAGE)
+              .where("builder_run.created_at", ">=", start)
+              .where("builder_run.created_at", "<", end)
+              .where("world.owner_id", "=", world.owner_id)
+              .executeTakeFirstOrThrow()
+          ).count,
+        );
+        if (authorCount >= DRAFT_AUTHOR_DAILY_RUNS) return "author" as const;
+      }
+    }
+    await trx.insertInto("builder_run").values(values).execute();
+    return null;
+  });
+  if (result) throw new DraftDailyLimitReached(resetSentence(result, now));
+}
+
 /** Keeps the candidates whose kit passes the floor, giving each failing one a single repair. */
 export async function settleCandidates(
   candidates: Candidate[],
@@ -142,17 +301,23 @@ export interface DraftOptions {
   builderWorldId?: string;
   /** How long drafting may take in all; the background deadline when absent. A caller with someone waiting passes DRAFT_INTERACTIVE_MS. */
   deadlineMs?: number;
+  /** Set only for an author-started draft; the row is then claimed atomically against the daily author and world limits. */
+  admission?: DraftAdmission;
   log?: (message: string) => void;
 }
 
 export async function draftLooks(db: Db, options: DraftOptions): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const source = await builderWorldFor(db, options.world, options.builderWorldId);
   if (!source) throw new Error(`No live built world with a profile is made from the source book of ${WORLDS[options.world].name}${options.builderWorldId ? ` with id ${options.builderWorldId}` : ""}.`);
-  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, brief: options.brief, deadlineMs: options.deadlineMs, log: options.log });
+  return draftLooksFrom(db, source, { label: options.world, steer: options.steer, brief: options.brief, deadlineMs: options.deadlineMs, admission: options.admission, log: options.log });
 }
 
 /** Drafts for any builder world, such as one built from an author's book. The drafts belong to the caller to keep. */
-export async function draftWorldLooks(db: Db, worldId: string, options: { steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; log?: (message: string) => void } = {}) {
+export async function draftWorldLooks(
+  db: Db,
+  worldId: string,
+  options: { steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; admission?: DraftAdmission; log?: (message: string) => void } = {},
+) {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
   if (!world) throw new Error(`No world ${worldId}.`);
   return draftLooksFrom(db, world, { label: world.id, ...options });
@@ -202,96 +367,103 @@ export async function draftKits(
 async function draftLooksFrom(
   db: Db,
   source: { id: string; name: string },
-  options: { label: string; steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; log?: (message: string) => void },
+  options: { label: string; steer?: string | null; brief?: VibeBrief | null; reuseRunIds?: string[]; deadlineMs?: number; admission?: DraftAdmission; log?: (message: string) => void },
 ): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const log = options.log ?? (() => {});
-  const steer = options.steer?.trim().slice(0, STEER_MAX) || null;
-  // Parsed again whatever its source: a brief reaches the prompt only in the shape the schema allows.
-  const given = options.brief === undefined ? await briefOf(db, source.id) : options.brief;
-  const vibe = given ? VibeBrief.parse(given) : null;
-  const brief = await worldBrief(db, source.id, source.name);
-  if (!brief.profile.length && !brief.voice.length) {
-    throw new Error(`${source.name} has no profile or voice yet; draft them under /worlds first.`);
-  }
-
-  const runId = randomUUID();
-  const limits = { deadlineMs: options.deadlineMs ?? DRAFT_BACKGROUND_MS, budgetUsd: DRAFT_BUDGET_USD, maxOutputTokens: { draft: DRAFT_MAX_OUTPUT_TOKENS, repair: REPAIR_MAX_OUTPUT_TOKENS } };
-  await db
-    .insertInto("builder_run")
-    .values({
-      id: runId,
-      world_id: source.id,
-      stage: STAGE,
-      params: JSON.stringify({ world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] }),
-    })
-    .execute();
-  log(`run ${runId}: drafting for ${source.name} (${source.id}), within ${limits.deadlineMs / 1000}s and $${limits.budgetUsd.toFixed(2)}`);
-
-  const started = performance.now();
-  const deadline = AbortSignal.timeout(limits.deadlineMs);
-  const budget = new RunBudget(limits.budgetUsd, currentBudget());
-  const stopOf = (e?: unknown): StoppedBy | null => (deadline.aborted ? "deadline" : budget.halt && (e === undefined || e === budget.halt) ? "budget" : null);
-  const callsOf = async (): Promise<CallLine[]> =>
-    (
-      await db
-        .selectFrom("model_call")
-        .select(["unit", "provider", "model", "input_tokens", "output_tokens", "reasoning_tokens", "cost_usd", "error"])
-        .where("run_id", "=", runId)
-        .orderBy("created_at")
-        .execute()
-    ).map((c) => ({
-      unit: c.unit,
-      model: `${c.provider}/${c.model}`,
-      inputTokens: c.input_tokens,
-      outputTokens: c.output_tokens,
-      reasoningTokens: c.reasoning_tokens,
-      costUsd: c.cost_usd === null ? null : Number(c.cost_usd),
-      error: c.error,
-    }));
-  const spentOf = (calls: CallLine[]) => Number(calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0).toFixed(6));
-
-  let settled: Awaited<ReturnType<typeof draftKits>>;
+  const input = await inputFor(db, source, options);
+  const { steer, brief: vibe } = input;
+  let releaseSite: (() => Promise<void>) | null = null;
   try {
-    settled = await withBudget(budget, () => draftKits(db, { ...brief, steer, brief: vibe }, { runId, reuse: options.reuseRunIds ?? [], signal: deadline, ownBudget: budget, log }));
-  } catch (e) {
-    const by = stopOf(e);
-    // Stopped by a limit of its own, nothing kept: the run says so. Anything else (the caller's cap, a provider's refusal) is not drafting's to name.
-    if (!by) throw e;
-    const calls = await callsOf();
+    if (options.admission) {
+      const { model } = modelsFor("strong").primary;
+      const reservation = draftCallReservation(model, input);
+      if (reservation !== null && reservation > DRAFT_BUDGET_USD) throw new Error(MODEL_CANNOT_DRAFT);
+      if (reservation === null) throw new Error("Drafting is not available for the model set for planning in Settings.");
+      if (options.admission.sitePaid) {
+        releaseSite = await reserveSiteSpend(db, DRAFT_BUDGET_USD, siteStorySpendLimits(), options.admission.readerId);
+        if (!releaseSite) throw new DraftSiteLimitReached();
+      }
+    }
+
+    const runId = randomUUID();
+    const limits = { deadlineMs: options.deadlineMs ?? DRAFT_BACKGROUND_MS, budgetUsd: DRAFT_BUDGET_USD, maxOutputTokens: { draft: DRAFT_MAX_OUTPUT_TOKENS, repair: REPAIR_MAX_OUTPUT_TOKENS } };
+    await insertRun(
+      db,
+      source,
+      runId,
+      { world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] },
+      options.admission,
+    );
+    log(`run ${runId}: drafting for ${source.name} (${source.id}), within ${limits.deadlineMs / 1000}s and $${limits.budgetUsd.toFixed(2)}`);
+
+    const started = performance.now();
+    const deadline = AbortSignal.timeout(limits.deadlineMs);
+    const budget = new RunBudget(limits.budgetUsd, currentBudget());
+    const stopOf = (e?: unknown): StoppedBy | null => (deadline.aborted ? "deadline" : budget.halt && (e === undefined || e === budget.halt) ? "budget" : null);
+    const callsOf = async (): Promise<CallLine[]> =>
+      (
+        await db
+          .selectFrom("model_call")
+          .select(["unit", "provider", "model", "input_tokens", "output_tokens", "reasoning_tokens", "cost_usd", "error"])
+          .where("run_id", "=", runId)
+          .orderBy("created_at")
+          .execute()
+      ).map((c) => ({
+        unit: c.unit,
+        model: `${c.provider}/${c.model}`,
+        inputTokens: c.input_tokens,
+        outputTokens: c.output_tokens,
+        reasoningTokens: c.reasoning_tokens,
+        costUsd: c.cost_usd === null ? null : Number(c.cost_usd),
+        error: c.error,
+      }));
+    const spentOf = (calls: CallLine[]) => Number(calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0).toFixed(6));
+
+    let settled: Awaited<ReturnType<typeof draftKits>>;
+    try {
+      settled = await withBudget(budget, () => draftKits(db, input, { runId, reuse: options.reuseRunIds ?? [], signal: deadline, ownBudget: budget, log }));
+    } catch (e) {
+      const by = stopOf(e);
+      // Stopped by a limit of its own, nothing kept: the run says so. Anything else (the caller's cap, a provider's refusal) is not drafting's to name.
+      if (!by) throw e;
+      const calls = await callsOf();
+      const elapsedMs = Math.round(performance.now() - started);
+      await db
+        .updateTable("builder_run")
+        .set({ report: JSON.stringify({ kept: 0, dropped: [], repaired: 0, costUsd: spentOf(calls), elapsedMs, stoppedBy: by, limits }) })
+        .where("id", "=", runId)
+        .execute();
+      log(`  stopped by the ${by} after ${elapsedMs} ms and $${spentOf(calls).toFixed(4)}`);
+      throw new DraftStopped(by, by === "deadline" ? `Drafting took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped; nothing was kept.` : `Drafting reached its spending limit of $${limits.budgetUsd.toFixed(2)} and was stopped; nothing was kept.`);
+    }
+    const { kept, dropped } = settled;
+    // A limit that was reached only matters if it cost a kit: after the last repair, a deadline passing changes nothing.
+    const stoppedBy = dropped.length ? stopOf() : null;
     const elapsedMs = Math.round(performance.now() - started);
+
+    const calls = await callsOf();
+    const costUsd = spentOf(calls);
+    log(`  ${kept.length} kept, ${dropped.length} dropped, ${elapsedMs} ms, $${costUsd.toFixed(4)}${stoppedBy ? `, stopped by the ${stoppedBy}` : ""}`);
+    const drafts: LookDrafts = {
+      world: options.label,
+      builderWorldId: source.id,
+      runId,
+      drafted: new Date().toISOString(),
+      steer,
+      brief: vibe,
+      costUsd,
+      ...(stoppedBy ? { stoppedBy } : {}),
+      candidates: kept,
+      dropped,
+    };
+    // The run keeps the drafts themselves, so the world's latest kits can be read back by the kit editor without a file.
     await db
       .updateTable("builder_run")
-      .set({ report: JSON.stringify({ kept: 0, dropped: [], repaired: 0, costUsd: spentOf(calls), elapsedMs, stoppedBy: by, limits }) })
+      .set({ report: JSON.stringify({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, elapsedMs, stoppedBy, limits, drafts }) })
       .where("id", "=", runId)
       .execute();
-    log(`  stopped by the ${by} after ${elapsedMs} ms and $${spentOf(calls).toFixed(4)}`);
-    throw new DraftStopped(by, by === "deadline" ? `Drafting took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped; nothing was kept.` : `Drafting reached its spending limit of $${limits.budgetUsd.toFixed(2)} and was stopped; nothing was kept.`);
+    return { drafts, calls };
+  } finally {
+    await releaseSite?.();
   }
-  const { kept, dropped } = settled;
-  // A limit that was reached only matters if it cost a kit: after the last repair, a deadline passing changes nothing.
-  const stoppedBy = dropped.length ? stopOf() : null;
-  const elapsedMs = Math.round(performance.now() - started);
-
-  const calls = await callsOf();
-  const costUsd = spentOf(calls);
-  log(`  ${kept.length} kept, ${dropped.length} dropped, ${elapsedMs} ms, $${costUsd.toFixed(4)}${stoppedBy ? `, stopped by the ${stoppedBy}` : ""}`);
-  const drafts: LookDrafts = {
-    world: options.label,
-    builderWorldId: source.id,
-    runId,
-    drafted: new Date().toISOString(),
-    steer,
-    brief: vibe,
-    costUsd,
-    ...(stoppedBy ? { stoppedBy } : {}),
-    candidates: kept,
-    dropped,
-  };
-  // The run keeps the drafts themselves, so the world's latest kits can be read back by the kit editor without a file.
-  await db
-    .updateTable("builder_run")
-    .set({ report: JSON.stringify({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, elapsedMs, stoppedBy, limits, drafts }) })
-    .where("id", "=", runId)
-    .execute();
-  return { drafts, calls };
 }

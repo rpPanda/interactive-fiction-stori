@@ -13,6 +13,7 @@ import { contrast, CONTRAST_PAIRS, fontByFamily, FONTS, MIN_CONTRAST, type Look 
 import { plateInstruction, type Era, type PlateSubject } from "@/lib/plate-prompt";
 import { DIALS, DIAL_KEYS, dialWords, VIBE_ERA_MAX, VIBE_TEXT_MAX, type VibeBrief } from "@/lib/vibe";
 import type { DraftKit } from "@/src/looks/author";
+import type { DraftOffer } from "@/src/looks/draft";
 import { sameKit, setAt, takeGroup } from "@/src/looks/kit-edit";
 import { GROUP_ORDER, variablesOf, type GroupKey } from "@/src/looks/variables";
 import type { Rating } from "@/src/world/operations";
@@ -69,13 +70,15 @@ type Props = {
   source: string | null;
   brief: VibeBrief | null;
   drafts: DraftKit[];
+  draftingOffer: DraftOffer;
+  keyBudget: { capUsd: number; remainingUsd: number } | null;
   /** Editing is on and this reader may edit the world. */
   canEdit: boolean;
   plate: { rating: Rating; era: Era; subjects: PlateSubject[]; sample: boolean };
   previewNote: string;
 };
 
-export function KitEditor({ worldId, routeId, worldName, saved, source: savedSource, brief, drafts, canEdit, plate, previewNote }: Props) {
+export function KitEditor({ worldId, routeId, worldName, saved, source: savedSource, brief, drafts, draftingOffer, keyBudget, canEdit, plate, previewNote }: Props) {
   const [kit, setKit] = useState<Kit>(saved);
   const [source, setSource] = useState(savedSource ?? "by hand");
   // The saved kit changed (a save, or an undo): the editor starts again from it. A change in the draft is not a change in the saved kit.
@@ -295,41 +298,51 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
 
         <fieldset className={styles.bare} disabled={!canEdit}>
           <Section id="feel" title="The feel you want">
-            <form action={draft} className={styles.draftForm}>
-              <input type="hidden" name="worldId" value={worldId} />
-              <label className={styles.field}>
-                <span className={styles.label}>In your own words</span>
-                <span className={styles.detail}>Such as “rain on gaslit cobbles, the hush of a consulting room”.</span>
-                <textarea name="text" className={styles.area} rows={3} maxLength={VIBE_TEXT_MAX} defaultValue={brief?.text ?? ""} disabled={drafting} />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.label}>Era or place, if you want to say it</span>
-                <input name="era" className={styles.blank} maxLength={VIBE_ERA_MAX} defaultValue={brief?.era ?? ""} disabled={drafting} placeholder="Taken from the world’s period when left empty" />
-              </label>
-              <div className={styles.dials}>
-                {DIAL_KEYS.map((d) => (
-                  <label key={d} className={styles.field}>
-                    <span className={styles.label}>{DIALS[d].label}</span>
-                    <select name={d} className={styles.blank} defaultValue={brief?.dials[d] === undefined ? "" : String(brief.dials[d])} disabled={drafting}>
-                      <option value="">No preference</option>
-                      {[-2, -1, 0, 1, 2].map((n) => (
-                        <option key={n} value={n}>
-                          {dialWords(d, n)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </div>
-              <div className={styles.actions}>
-                <button type="submit" className="button" disabled={drafting}>
-                  {lettered.length ? "Draft three new kits" : "Draft three kits"}
-                </button>
-                <p className={styles.note} role="status">
-                  {drafting ? "Drafting. This takes under a minute; the kits below are replaced when it is done." : draftState?.ok ? draftState.message : (draftState?.error ?? null)}
+            {draftingOffer.available ? (
+              <>
+                <p className={styles.note}>
+                  Expected cost: {draftingOffer.expectedCost} for {draftingOffer.model}; never more than $0.60 per run. Up to 8 runs per author and 4 per world each UTC day.
+                  {keyBudget ? ` Your key’s monthly limit is $${keyBudget.capUsd.toFixed(2)}; $${keyBudget.remainingUsd.toFixed(2)} remains.` : ""}
                 </p>
-              </div>
-            </form>
+                <form action={draft} className={styles.draftForm}>
+                  <input type="hidden" name="worldId" value={worldId} />
+                  <label className={styles.field}>
+                    <span className={styles.label}>In your own words</span>
+                    <span className={styles.detail}>Such as “rain on gaslit cobbles, the hush of a consulting room”.</span>
+                    <textarea name="text" className={styles.area} rows={3} maxLength={VIBE_TEXT_MAX} defaultValue={brief?.text ?? ""} disabled={drafting} />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>Era or place, if you want to say it</span>
+                    <input name="era" className={styles.blank} maxLength={VIBE_ERA_MAX} defaultValue={brief?.era ?? ""} disabled={drafting} placeholder="Taken from the world’s period when left empty" />
+                  </label>
+                  <div className={styles.dials}>
+                    {DIAL_KEYS.map((d) => (
+                      <label key={d} className={styles.field}>
+                        <span className={styles.label}>{DIALS[d].label}</span>
+                        <select name={d} className={styles.blank} defaultValue={brief?.dials[d] === undefined ? "" : String(brief.dials[d])} disabled={drafting}>
+                          <option value="">No preference</option>
+                          {[-2, -1, 0, 1, 2].map((n) => (
+                            <option key={n} value={n}>
+                              {dialWords(d, n)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  <div className={styles.actions}>
+                    <button type="submit" className="button" disabled={drafting}>
+                      {lettered.length ? "Draft three new kits" : "Draft three kits"}
+                    </button>
+                    <p className={styles.note} role="status">
+                      {drafting ? "Drafting. This takes under a minute; the kits below are replaced when it is done." : draftState?.ok ? draftState.message : (draftState?.error ?? null)}
+                    </p>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <p className={styles.note} role="status">{draftingOffer.message}</p>
+            )}
           </Section>
 
           <Section id="drafts" title="Drafted kits">

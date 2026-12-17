@@ -33,6 +33,8 @@ const props = (saved: Kit, extra: Partial<Parameters<typeof import("@/app/looks/
   source: "published",
   brief: null,
   drafts: [] as DraftKit[],
+  draftingOffer: { available: true, model: "openai/gpt-6-luna", expectedCost: "about half a cent" },
+  keyBudget: null,
   canEdit: true,
   plate: { rating: "teens" as const, era: { period: null, setting: null }, subjects: [{ name: "The rooms", details: ["A sitting room."] }], sample: true },
   previewNote: "A note.",

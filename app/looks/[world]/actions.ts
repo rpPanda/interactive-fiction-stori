@@ -13,7 +13,7 @@ import type { Reader } from "@/src/identity/reader";
 import { whoBuilds } from "@/src/keys/reader";
 import { payerFor } from "@/src/keys/run";
 import { authorizeKitWorld } from "@/src/looks/access";
-import { DRAFT_INTERACTIVE_MS, draftWorldLooks } from "@/src/looks/draft";
+import { DRAFT_INTERACTIVE_MS, draftOffer, draftWorldLooks } from "@/src/looks/draft";
 import { artChanged, savedAs } from "@/src/looks/kit-edit";
 import { isDrawn } from "@/src/plates/files";
 import { plateWorld } from "@/src/plates/context";
@@ -48,10 +48,12 @@ const OFF = "Editing is switched off on this server.";
 const KIT_JSON_MAX = 30_000;
 
 /** Who pays for a model call here: their own key when they have one that opens, else the site's, but only for the superadmin or an author the superadmin has allowed it. */
-async function payerOf(db: Db, reader: Reader | null) {
+async function payerOf(db: Db, reader: Reader | null, purpose: "draft" | "redraw" = "redraw") {
   const who = await whoBuilds(db);
   const payer = await payerFor(db, who.keyOwner, { readerId: who.readerId });
-  return who.keyOwner ? (payer.readerPaid ? payer : null) : reader?.canBuildOnSiteKeys ? payer : null;
+  if (who.keyOwner) return payer.readerPaid ? payer : null;
+  const mayUseSiteKeys = purpose === "draft" ? reader?.isSuperadmin : reader?.canBuildOnSiteKeys;
+  return mayUseSiteKeys ? payer : null;
 }
 
 /** Saves the kit as the author left it: the whole kit, or only the locks when only they changed. Undoable like look.set. */
@@ -100,15 +102,24 @@ export async function draftKitsAction(_prev: DraftState, form: FormData): Promis
     if (!allowed.ok) return { ok: false, error: allowed.message };
     if (!editingEnabled()) return { ok: false, error: OFF };
     const db = viewerDb();
-    const payer = await payerOf(db, allowed.reader);
+    const payer = await payerOf(db, allowed.reader, "draft");
     if (!payer) return { ok: false, error: NEEDS_KEY };
     const held = (await currentState(db, worldId)).brief?.brief ?? null;
     const brief = briefFromForm((k) => form.get(k), held?.references ?? []);
     const empty = !brief.text && !brief.era && !Object.keys(brief.dials).length;
+    const givenBrief = empty ? null : brief;
+    const offer = await draftOffer(db, worldId, payer, { brief: givenBrief });
+    if (!offer.available) return { ok: false, error: offer.message ?? "Drafting is not available here." };
     // The brief is kept in the world's log first, so what the kits were drafted from is on record and can be undone.
-    const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: empty ? null : brief }], "builder:form");
+    const kept = await applyEdits(db, worldId, [{ kind: "kit.brief.set", brief: givenBrief }], "builder:form");
     if (kept.rejected.length && kept.rejected[0].reason !== "nothing changed") return { ok: false, error: inWords(kept.rejected[0].reason, {}) };
-    const { drafts } = await payer.run(() => draftWorldLooks(db, worldId, { brief: empty ? null : brief, deadlineMs: DRAFT_INTERACTIVE_MS }));
+    const { drafts } = await payer.run(() =>
+      draftWorldLooks(db, worldId, {
+        brief: givenBrief,
+        deadlineMs: DRAFT_INTERACTIVE_MS,
+        admission: { isSuperadmin: allowed.reader?.isSuperadmin ?? false, sitePaid: !payer.readerPaid, readerId: payer.readerId },
+      }),
+    );
     refresh();
     const dropped = drafts.dropped.length ? ` ${drafts.dropped.length} failed the reading checks and ${drafts.dropped.length === 1 ? "was" : "were"} dropped.` : "";
     const stopped = drafts.stoppedBy ? ` Drafting was stopped at its ${drafts.stoppedBy === "deadline" ? "time" : "spending"} limit, so ${drafts.dropped.length === 1 ? "one was" : "some were"} dropped unrepaired.` : "";

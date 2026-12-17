@@ -28,6 +28,9 @@ export const STORY_AGENT_STAGES = ["agent-showrunner", "agent-research", "agent-
 /** The stages of a story's own model calls. */
 export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "story-choices", "story-memory", "story-grade", "story-review", ...STORY_AGENT_STAGES];
 
+/** Site-wide daily spend includes kit drafts; a reader's daily share deliberately does not. */
+const SITE_DAILY_STAGES = [...STORY_STAGES, "look.draft"];
+
 /**
  * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but
  * never reported its usage (a timeout, a dropped connection) is charged this, since it may still have been billed.
@@ -51,8 +54,17 @@ export function limitFromEnv(name: string): number | null {
   return Number.isFinite(usd) ? usd : 0;
 }
 
+/** The site spend limits story work and site-paid drafting share. */
+export function siteStorySpendLimits() {
+  const monthlyUsd = limitFromEnv("STORY_MONTHLY_USD");
+  return {
+    dailyUsd: limitFromEnv("STORY_DAILY_USD") ?? (monthlyUsd === null ? 5 : null),
+    monthlyUsd,
+  };
+}
+
 /**
- * What the site's own keys have spent (calls with no key owner). "day": story stages in the last 24 hours. "month":
+ * What the site's own keys have spent (calls with no key owner). "day": story and kit-draft stages in the last 24 hours. "month":
  * every stage in the UTC calendar month of `now`, only calls made by this site when SPEND_SITE is set (read per call;
  * unset means no filter), so rows copied from another database never count. A story call with no cost recorded may
  * still have been billed, so it counts UNKNOWN_CALL_USD; any other stage records its own charge.
@@ -61,7 +73,7 @@ export async function siteSpend(db: Db, window: "day" | "month", now = new Date(
   let query = db.selectFrom("model_call").where("key_owner", "is", null);
   if (window === "day") {
     query = query
-      .where("stage", "in", STORY_STAGES)
+      .where("stage", "in", SITE_DAILY_STAGES)
       .where("created_at", ">", sql<Date>`now() - interval '24 hours'`);
     const row = await query.select(sql<string>`coalesce(sum(coalesce(cost_usd, ${UNKNOWN_CALL_USD})), 0)`.as("usd")).executeTakeFirstOrThrow();
     return Number(row.usd);

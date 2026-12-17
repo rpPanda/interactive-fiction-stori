@@ -6,7 +6,13 @@ import { Suspense } from "react";
 import { Masthead } from "@/components/Masthead";
 import { WORLDS } from "@/lib/catalogue";
 import { PLACES } from "@/lib/reading-text";
+import { currentReader } from "@/src/identity/reader";
+import { whoBuilds } from "@/src/keys/reader";
+import { payerFor } from "@/src/keys/run";
+import { readerKeySettings } from "@/src/keys/store";
+import { readerMonthSpend } from "@/src/llm/spend";
 import { editorData } from "@/src/looks/author";
+import { draftOffer, type DraftOffer } from "@/src/looks/draft";
 import { plateContextForWorld } from "@/src/looks/preview";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
@@ -58,6 +64,21 @@ async function Editor({ id }: { id: string }) {
   }
   const db = viewerDb();
   const [data, context] = await Promise.all([editorData(db, found.worldId, found.baseline), plateContextForWorld(found.worldId, db)]);
+  const reader = await currentReader();
+  const who = await whoBuilds(db);
+  const payer = await payerFor(db, who.keyOwner, { readerId: who.readerId });
+  const canDraft = payer.readerPaid || Boolean(reader?.isSuperadmin);
+  const draftingOffer: DraftOffer = canDraft
+    ? await draftOffer(db, found.worldId, payer, { brief: data.brief })
+    : { available: false, message: "Add your own model key in Settings to draft kits." };
+  let keyBudget: { capUsd: number; remainingUsd: number } | null = null;
+  if (payer.readerPaid && who.keyOwner) {
+    const settings = await readerKeySettings(db, who.keyOwner);
+    if (settings?.capUsd !== null && settings?.capUsd !== undefined) {
+      const spent = await readerMonthSpend(db, who.keyOwner);
+      keyBudget = { capUsd: settings.capUsd, remainingUsd: Math.max(0, settings.capUsd - spent) };
+    }
+  }
   const sample = found.catalogue ? Object.values(PLACES[found.catalogue]).map((p) => ({ name: p.name, details: [p.subject] })) : [];
   return (
     <>
@@ -80,6 +101,8 @@ async function Editor({ id }: { id: string }) {
         source={data.source}
         brief={data.brief}
         drafts={data.drafts}
+        draftingOffer={draftingOffer}
+        keyBudget={keyBudget}
         canEdit={editingEnabled()}
         plate={{ rating: context.rating, era: context.era, subjects: context.subjects ?? sample, sample: !context.subjects }}
         previewNote={PREVIEW_NOTE}

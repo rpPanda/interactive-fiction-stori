@@ -24,6 +24,8 @@ Read this before assigning anything. The execution contract's "if already shippe
 - licence records for the fonts;
 - a rule for retiring a font.
 
+A1 has since built the last three: `lib/font-catalog.json` now records `bytes` and `sha256` for each face, and `licence`, `licenceSource`, `licenceFile` and `retired` for each family.
+
 `docs/journeys/build-status.md` still says that a look is read live after a story begins. The pin above shows otherwise; A1 corrects that line.
 
 ## What is wrong with what is built
@@ -31,9 +33,9 @@ Read this before assigning anything. The execution contract's "if already shippe
 Verified in the code unless marked UNVERIFIED.
 
 1. **Tightening the floor would break old worlds.** `replay` folds `apply` over the log, and `apply` runs `checkKit` on every `kit.set`, `kit.lock` and kit-carrying `look.set` (`checkLook` on a legacy look) (`src/world/reducer.ts`). `loggedKit` runs it again on read. Any new rule would therefore make old operations throw on replay, or switch a pinned edition to another world's published kit or to plain paper. A rule added after a kit was logged must bind only what an author saves from then on.
-2. **The file count does not bound the bytes, and some files are duplicates.** `MAX_FONT_FILES` is 3, but one legal kit loads 247 KB: Merriweather 700 headings over Merriweather 400 and 400 italic. Fog proof loads 77 KB and Silhouette 83 KB. Some families are one variable file saved under each weight's name: `literata/400.woff2` and `700.woff2` have the same MD5, and so do EB Garamond's (the other families were not checked). A kit can therefore fetch the same bytes twice under two URLs.
+2. **The file count does not bound the bytes, and some files are duplicates.** `MAX_FONT_FILES` is 3, but one legal kit loaded 247 KB before A1 merged identical files (149,472 bytes now): Merriweather 700 headings over Merriweather 400 and 400 italic. Fog proof loads 77 KB and Silhouette 83 KB. Some families are one variable file saved under each weight's name: `literata/400.woff2` and `700.woff2` have the same MD5, and so do EB Garamond's (the other families were not checked). A kit can therefore fetch the same bytes twice under two URLs.
 3. **Retiring a font would change books already begun.** A family removed from the catalogue fails `checkKit`, so every pinned kit that used it falls back as a whole.
-4. **Licences are asserted, not recorded.** `scripts/fetch-fonts.mjs` says every face is "under the SIL Open Font License or Apache 2.0". The catalogue holds no licence field, and `public/fonts/` holds no licence text. Whether each WOFF2 keeps its licence in its name table is UNVERIFIED.
+4. **Licences are asserted, not recorded.** `scripts/fetch-fonts.mjs` says every face is "under the SIL Open Font License or Apache 2.0". The catalogue holds no licence field, and `public/fonts/` holds no licence text. Whether each WOFF2 keeps its licence in its name table is UNVERIFIED. (Fixed by A1: the catalogue now carries `licence`, `licenceSource` and `licenceFile` for every family, with the licence text beside the files.)
 5. **A dark day page takes the reader's choice of light away.** `nightColors` returns a dark day page unchanged, and `checkKit` does not require the day ground to be lighter than the day ink. A kit with a dark day page therefore gives a dark page to a reader who turns Night off.
 6. **Forced colours cover only the journal's chapter marks.** The only `forced-colors` block in `read.module.css` restyles `.marks`. Paper textures, the vignette, ornaments and dropped capitals have no forced-colours rule. Whether they still paint or hurt legibility is UNVERIFIED and needs a browser.
 7. **Site-paid drafting is recorded but not admitted against the site's limits.**
@@ -137,22 +139,25 @@ The owner was not available for the shape interview, so the open decisions went 
 
 **Not for the author to set:** everything listed under Authority, and also the reader's text size, night page, whole-chapter reading and reduced motion; anything that moves the layout, the column or the order of controls; sound; the wording of choices; and any upload.
 
-**House kits (A3): a starting proposal for the PM to accept or change.** There are six, named by character rather than genre (the band carries the genre). None is on cream paper, which the reading surface lists as an anti-goal, and each gets a night page set by hand. The day colours below pass 4.5:1 for ink and ink 2 on both ground and leaf by `contrast`, at 6.3:1 to 15.5:1 (computed for this card). Font bytes are counted after merging duplicate files.
+**House kits (A3): five, decided by the owner after a design spike on 17 December 2026** (owner decision 12). They are named by character rather than genre (the band carries the genre). None is on cream paper, which the reading page's design brief lists as an anti-goal ("cream paper with a serif", `.impeccable/surfaces/app-t-slug-read-page-tsx.md`; DESIGN.md and PRODUCT.md do not list it). The spike encoded each kit whole: a night page (optional in the schema; drawn by hand here), every lock fixed (the default when `locks` is empty), and the values this table leaves out, including a plate direction (`plate.direction`, 1 to 900 characters, which every plate prompt for the world carries in its art-direction block; `lib/look.ts`, `lib/plate-prompt.ts`). The files are in [a3-house-kits/](a3-house-kits/README.md), and all five pass `checkKitForSave`. Their night inks, hair, plate directions, size, leading, measure, tracking, marks, paper and motion are a starting point that A3 may change. By `contrast`, ink and ink 2 on ground and leaf run from 6.28:1 (Woodcut's ink 2 on the leaf) to 15.52:1 (Plain proof's ink on the ground) by day; the lowest pair at night is 6.87:1 (Commonplace's ink 2 on the leaf). Font bytes are the sizes of the files `lookFontFiles` lists for first load, after A1 merged identical files.
 
-| Kit | Heading / body (first-load fonts) | Ground · leaf · ink · ink 2 | Character |
-|---|---|---|---|
-| Plain proof | Atkinson Hyperlegible 700 / Atkinson Hyperlegible (35 KB) | #eef0ec · #e2e5df · #16181a · #44494d | The most legible start: lining figures, spaced paragraphs, no texture, fade reveal |
-| Broadsheet | Libre Franklin 800 / Libre Caslon Text (66 KB) | #e8eaeb · #dadde0 · #121417 · #41464c | Newsprint: justified text, Arabic numbers, asterism breaks, numbered choices |
-| Commonplace | Sorts Mill Goudy 400 / Cardo (57 KB) | #dfe6e2 · #d1dad5 · #1b2422 · #3f4b47 | A private notebook: indented paragraphs, a small-capitals first line, a raised initial, fleurons |
-| Woodcut | IM Fell English 400 / Libre Caslon Text (97 KB) | #dcdad2 · #cfccc2 · #231c16 · #4a4038 | Old print: a three-line dropped capital, laid paper, Roman numbers, a double-rule close |
-| Inscription | Cinzel 700 / Spectral (55 KB) | #e4e2e8 · #d7d4dc · #1c1a24 · #46424f | Stone and ceremony: centred capital headings, ornamental numbers, asterisms |
-| Field notes | Archivo 800 / Charis SIL (65 KB) | #e3e7ec · #d5dbe2 · #172029 · #3e4955 | Observation and record: lining figures, documents set between rules, dots, tab choice marks |
+| Kit | Heading / body (first-load fonts) | Ground · leaf · ink · ink 2 · hair | Body: size · leading · measure | Character |
+|---|---|---|---|---|
+| Plain proof | Atkinson Hyperlegible 700 / Atkinson Hyperlegible (34,640 bytes) | #eef0ec · #e2e5df · #16181a · #44494d · #c5cac3 | 1.1875rem · 1.7 · 30em | The most legible start, offered as a book page: lining figures, spaced paragraphs, no texture, fade reveal. Every face is sans, so it reads closer to an interface than the others |
+| Commonplace | Sorts Mill Goudy 400 / Cardo (57,248 bytes) | #dfe6e2 · #d1dad5 · #1b2422 · #3f4b47 · #b4c1ba | 1.125rem · 1.6 · 28em | A private notebook: indented paragraphs, a small-capitals first line, a raised initial, fleurons |
+| Woodcut | IM Fell English 400 / Libre Caslon Text (96,440 bytes) | #dcdad2 · #cfccc2 · #231c16 · #4a4038 · #b5b0a2 | 1.125rem · 1.6 · 28em | Old print: a three-line dropped capital, laid paper, Roman numbers, a double-rule close |
+| Inscription | Cinzel 700 / Spectral (54,904 bytes) | #e4e2e8 · #d7d4dc · #1c1a24 · #46424f · #bdb9c5 | 1.125rem · 1.62 · 28em | Stone and ceremony: centred capital headings, ornamental numbers, asterisms. The most different of the five; capital headings may tire the eye over long titles |
+| Field notes | Archivo 800 / Charis SIL (64,648 bytes) | #e3e7ec · #d5dbe2 · #172029 · #3e4955 · #b6c0ca | 1.125rem · 1.6 · 30em | Observation and record: lining figures, documents set between rules, dots, tab choice marks |
+
+Broadsheet (Libre Franklin 800 over Libre Caslon Text, 65,896 bytes) was dropped: its justified 17 px body in a 30em measure was the weakest reading of the six, and it was too like Field notes, a cool grey page under a heavy grotesque heading over a text serif.
+
+**Checked after the spike, and still open.** Archivo 800 and Cinzel 700 are drawn from variable files: every upright weight of each family points at one `400.woff2` (`lib/font-catalog.json`, `lib/font-faces.css`; an italic keeps its own file), and each file's `fvar` table has a `wght` axis up to 900 (Archivo 100 to 900, Cinzel 400 to 900, read from the files on 17 December 2026). So the bold should be true, not synthesised, but no render has shown it. Commonplace's 18 px Cardo has not been read on a real phone. Field notes' tab choice marks and set documents have never been rendered: the spike captured only the first screen of the sample chapter. A3 step 1 checks all three before the kits ship.
 
 **Sketches in words.**
 
 1. **The kit editor's first view.**
    - The left two-fifths, under the heading "The page of <world>", holds three starting rows divided by hairlines:
-     - "Start from a house kit", with six proof tiles;
+     - "Start from a house kit", with five proof tiles;
      - "Draft from a description", the existing text box and dials with one line of cost in ink 2;
      - "Keep the page as it is".
    - Below them, the six essentials are set as printed option groups, in the builder room's ruled blanks and ink-filled chosen options.
@@ -167,7 +172,7 @@ The owner was not available for the shape interview, so the open decisions went 
 3. **A reader in Woodcut, at Larger, at night.**
    - The running head, the band bar in the title's genre colour, and "Chapter III" in IM Fell English.
    - A three-line dropped capital in night ink on the night ground.
-   - Libre Caslon at 1.375rem (1.1875rem plus the Larger step, held at the floor's top), with the measure shortened to the 27em that fits the 38rem column. The laid texture shows at its night strength.
+   - Libre Caslon at 1.3125rem (the kit's 1.125rem plus the Larger step), with the kit's 28em measure, which still fits the 38rem column. The laid texture shows at its night strength.
    - **Aa** is open at the Reading section, with Night ticked and Larger chosen. Nothing in the layout has moved.
 
 **States.**
@@ -220,13 +225,13 @@ The owner was not available for the shape interview, so the open decisions went 
 
 ## A3
 
-**PM selects, Haiku implements · House kits: a finished page with no key.** **Requires:** A1 and B1 go, because creator work waits on reader evidence. A design-only spike (the table above, or a mock kept outside git) may run now, with no code and no spend. Own six new look packs under `packs/look/`, the starting row in `app/looks/[world]/KitEditor.tsx`, `src/looks/author.ts` `editorData` (house kits listed beside the drafts as `from: "house"`), the save source `house: <name>`, and the tests. Inspect `lib/published-looks.ts`, `src/packs/look.ts` and `npm run packs`.
+**PM selects, Haiku implements · House kits: a finished page with no key.** **Requires:** A1 and B1 go, because creator work waits on reader evidence. The design spike ran on 17 December 2026, and the owner chose five kits (owner decision 12); the code still waits for the B1 go. Own five new look packs under `packs/look/`, the starting row in `app/looks/[world]/KitEditor.tsx`, `src/looks/author.ts` `editorData` (house kits listed beside the drafts as `from: "house"`), the save source `house: <name>`, and the tests. Inspect `lib/published-looks.ts`, `src/packs/look.ts`, `npm run packs` and the spike's kits in [a3-house-kits/](a3-house-kits/README.md).
 
-1. **Approve the kits.** The PM approves or changes the six house kits above. Encode each as a pack with its night page and every lock fixed. Each must pass the A1 save check.
+1. **Encode the kits.** Start each of the five packs from its file in `plan/roadmap/a3-house-kits/`. The PM may still change the spike's starting values (night inks, hair, plate direction, size, leading, measure, tracking, marks, paper, motion); every lock stays fixed, and each kit must pass the A1 save check. Before they ship, check the three open points under the [house kits table](#the-design-shape-brief) in the browser: Archivo 800 and Cinzel 700 render as true bold, not synthesised from 400; Commonplace's 18 px Cardo reads well on a real phone; and Field notes' tab choice marks and set documents render as intended, on a chapter that has choices and a document. Change the kit, not the reading page, if one fails.
 2. **Offer them to every author.** Show "Start from a house kit" to everyone who may edit the world, with or without a key. Taking one replaces the kit in the editor, as "Use it whole" does for a draft, and nothing is saved until Save. The house worlds' own kits are not offered to other worlds.
 3. **Record the source.** Save `house: <name>` as the source, so the test above can count it.
 
-**Done:** `looks`, `kit`, `kit-author` and `kit-author-render` pass, with each house kit taken through save, replay and preview. With no key, the editor shows the house kits and the drafting row's reason; with a key, it shows both. Run the Laptop and Phone passes on the editor, and the 02 Reading pass on one house kit. **Rollback:** revert. A kit an author has already saved is a full copy in the world's log, so the revert leaves it in place.
+**Done:** `looks`, `kit`, `kit-author` and `kit-author-render` pass, with each house kit taken through save, replay and preview. With no key, the editor shows the house kits and the drafting row's reason; with a key, it shows both. Run the Laptop and Phone passes on the editor, and the 02 Reading pass on one house kit. The three checks in step 1 are reported with evidence. **Rollback:** revert. A kit an author has already saved is a full copy in the world's log, so the revert leaves it in place.
 
 ## A4
 
@@ -270,7 +275,7 @@ The owner was not available for the shape interview, so the open decisions went 
 ## Risks
 
 - **It may make reading worse.** Decorative choices (blackletter or uncial headings, justified text in a narrow measure, textures, slow motion) may lower legibility and finishing rates.
-- **First paint may slow.** Heavier kits may slow first paint on phones, against the speed R1 measures. There is no font budget (owner decision 3): one legal kit loads 247 KB of fonts today (finding 2), about 149 KB once A1 merges identical files, against 35 KB for Plain proof.
+- **First paint may slow.** Heavier kits may slow first paint on phones, against the speed R1 measures. There is no font budget (owner decision 3): one legal kit loaded 247 KB of fonts before A1 merged identical files (finding 2) and loads 149 KB (149,472 bytes) now, against 35 KB for Plain proof.
 - **Authors may spend their time on styling** instead of correcting their world.
 - **Too much variety could break the series feel** (G9's own risk).
 - **Drafts may all look alike**, and drift towards a generic AI look.
@@ -292,3 +297,4 @@ The owner answered the questions this card raised. The numbers stay, so the card
 9. **A font whose licence cannot be verified:** retired from new saves; kept serving to pinned editions only on the owner's recorded decision, otherwise removed, and those editions fall back (A1 step 3).
 10. **The G1 social-image font:** still open, to be decided separately from this card. Whatever is chosen, the image never uses an author's kit face. Today the route draws with `@vercel/og`'s bundled sans (`app/t/[slug]/cover.png/route.tsx` passes no `fonts`).
 11. **Timing for A1 and A2:** they may run before B1 with spare capacity, never ahead of a card in waves 1 and 2.
+12. **The house kits** (after the A3 design spike): five, not six. Plain proof is offered to authors as a book page, not kept for proofing. Broadsheet is dropped and Field notes kept: Broadsheet's justified 17 px body in a 30em measure read the weakest, and it was too like Field notes. The values the spike filled in where the card was silent (night inks, hair, plate directions, size, leading, measure, tracking, marks, paper, motion) are the starting point and stay open to change when A3 is built. A3's code still waits for the B1 go (the [house kits table](#the-design-shape-brief), A3 step 1).

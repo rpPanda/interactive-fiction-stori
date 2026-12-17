@@ -5,14 +5,26 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { authClient } from "@/src/auth/client";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
-import { Alert, Field, PasswordField, useMounted } from "./fields";
+import { Alert, Field, Notice, PasswordField, useMounted } from "./fields";
 import styles from "./card.module.css";
 import { explain, MIN_PASSWORD, NETWORK } from "./messages";
 
 const WRONG = "That email and password don't match.";
 
 /** Sign in and sign up share one form: they go through the HTTP route, where the rate limits are. */
-export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; next: string; google: boolean }) {
+export function AuthForm({
+  mode,
+  next,
+  google,
+  resetEnabled = false,
+  resetSucceeded = false,
+}: {
+  mode: "sign-in" | "sign-up";
+  next: string;
+  google: boolean;
+  resetEnabled?: boolean;
+  resetSucceeded?: boolean;
+}) {
   const router = useRouter();
   const target = landingAfterSignIn(next);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +94,7 @@ export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; 
 
   return (
     <>
+      {!signUp && resetSucceeded ? <Notice>Your password has been reset. Sign in with your new password.</Notice> : null}
       <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
         {signUp ? (
           <Field ref={name} label="What should we call you?" type="text" autoComplete="name" readOnly={pending} />
@@ -123,7 +136,15 @@ export function AuthForm({ mode, next, google }: { mode: "sign-in" | "sign-up"; 
           {signUp ? "Sign in" : "Make one"}
         </Link>
       </p>
-      {signUp ? null : <p className={styles.fine}>Forgot your password? Ask the owner to reset it.</p>}
+      {signUp ? null : resetEnabled ? (
+        <p className={styles.fine}>
+          <Link href="/sign-in/forgot-password" className="textlink">
+            Forgot password?
+          </Link>
+        </p>
+      ) : (
+        <p className={styles.fine}>Forgot your password? Ask the owner to reset it.</p>
+      )}
     </>
   );
 }

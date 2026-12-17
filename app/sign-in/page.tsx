@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
+import { passwordResetConfigured } from "@/src/auth/mail";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
 import styles from "./card.module.css";
@@ -10,7 +11,7 @@ import { Stage } from "./stage";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-type Props = { searchParams: Promise<{ next?: string | string[] }> };
+type Props = { searchParams: Promise<{ next?: string | string[]; reset?: string | string[] }> };
 
 export default function SignInPage({ searchParams }: Props) {
   return (
@@ -21,10 +22,12 @@ export default function SignInPage({ searchParams }: Props) {
 }
 
 async function SignIn({ searchParams }: Props) {
-  const { next } = await searchParams;
+  const { next, reset } = await searchParams;
   const target = landingAfterSignIn(Array.isArray(next) ? next[0] : next);
   if (await getSessionUser()) redirect(target);
   const google = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  const resetEnabled = passwordResetConfigured();
+  const resetSucceeded = reset === "success";
 
   return (
     <Stage
@@ -40,7 +43,7 @@ async function SignIn({ searchParams }: Props) {
         </>
       }
     >
-      <AuthForm mode="sign-in" next={target} google={google} />
+      <AuthForm mode="sign-in" next={target} google={google} resetEnabled={resetEnabled} resetSucceeded={resetSucceeded} />
     </Stage>
   );
 }

@@ -16,6 +16,10 @@ export interface R2ObjectBody extends R2ObjectHead {
   arrayBuffer(): Promise<ArrayBuffer>;
   text(): Promise<string>;
 }
+
+export interface EmailBinding {
+  send(message: { to: string; from: string; subject: string; html: string; text: string }): Promise<{ messageId: string }>;
+}
 export interface R2Bucket {
   head(key: string): Promise<R2ObjectHead | null>;
   get(key: string): Promise<R2ObjectBody | null>;
@@ -30,6 +34,8 @@ export interface CloudflareBindings {
   WORK?: WorkQueue;
   /** Drawn place pictures (src/plates). */
   PLATES?: R2Bucket;
+  /** Cloudflare Email Service. */
+  EMAIL?: EmailBinding;
   /** Shared secret the queue consumer presents to the internal work route. */
   WORK_SECRET?: string;
 }

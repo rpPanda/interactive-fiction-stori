@@ -5,16 +5,28 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { after } from "next/server";
 import { createDb, type Db } from "@/src/db";
 import { READER_COOKIE, anonymousIdFromCookieHeader } from "@/src/identity/anonymous-id";
 import { claimAnonymous } from "@/src/identity/merge";
 import { DEV_SECRET } from "./dev-secret";
+import { passwordResetConfigured, passwordResetTransport, sendPasswordResetEmail } from "./mail";
 import { signupOpen } from "./site";
 
 export const SIGNUP_CLOSED_MESSAGE = "Sign-up is closed. Ask the owner for an account.";
 
 const globalForAuth = globalThis as unknown as { authDb?: Db; auth?: Auth };
 const forDb = new WeakMap<Db, Auth>();
+
+function safeAuthLog(level: "debug" | "info" | "warn" | "error", message: string, ...args: unknown[]) {
+  if (/^If it's a valid URL|^Invalid (?:origin|callbackURL|redirectURL|errorCallbackURL|newUserCallbackURL):/i.test(message)) {
+    if (level === "error") console.error("Authentication origin or callback rejected");
+    return;
+  }
+  // Better Auth logs unknown reset accounts differently from known ones.
+  if (/reset password/i.test(message)) return;
+  console[level](message, ...args);
+}
 
 function secret(): string {
   const value = process.env.BETTER_AUTH_SECRET;
@@ -39,7 +51,27 @@ function buildAuth(db: Db) {
     baseURL,
     secret: secret(),
     trustedOrigins: origins,
-    emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 128, requireEmailVerification: false },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 128,
+      requireEmailVerification: false,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      ...(passwordResetConfigured()
+        ? {
+            sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+              const transport = passwordResetTransport();
+              if (!transport) return;
+              try {
+                after(() => sendPasswordResetEmail(transport, user.email, url));
+              } catch {
+                // Delivery is best-effort; a scheduling failure must not disclose account existence.
+              }
+            },
+          }
+        : {}),
+    },
     socialProviders: google,
     user: {
       modelName: "auth_user",
@@ -83,9 +115,17 @@ function buildAuth(db: Db) {
       fields: { lastRequest: "last_request" },
       window: 60,
       max: 100,
-      customRules: { "/sign-in/email": { window: 60, max: 5 }, "/sign-up/email": { window: 600, max: 3 } },
+      customRules: {
+        "/sign-in/email": { window: 60, max: 5 },
+        "/sign-up/email": { window: 600, max: 3 },
+        "/request-password-reset": { window: 60, max: 3 },
+        "/reset-password": { window: 60, max: 5 },
+        "/reset-password/*": false,
+      },
     },
+    logger: { log: safeAuthLog },
     advanced: {
+      disableOriginCheck: false,
       useSecureCookies: baseURL?.startsWith("https://") ?? false,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
       ...(ipHeader ? { ipAddress: { ipAddressHeaders: [ipHeader] } } : {}),
@@ -134,6 +174,11 @@ export function getAuth(db?: Db): Auth {
     if (!auth) forDb.set(db, (auth = buildAuth(db)));
     return auth;
   }
+  return (globalForAuth.auth ??= buildAuth(getAuthDatabase()));
+}
+
+/** The database used by the HTTP auth route, shared with its configured Better Auth instance. */
+export function getAuthDatabase(): Db {
   globalForAuth.authDb ??= createDb();
-  return (globalForAuth.auth ??= buildAuth(globalForAuth.authDb));
+  return globalForAuth.authDb;
 }

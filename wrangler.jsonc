@@ -23,6 +23,7 @@
   "placement": { "mode": "targeted", "region": "aws:ap-southeast-1" },
   "images": { "binding": "IMAGES" },
   "r2_buckets": [{ "binding": "PLATES", "bucket_name": "ifstori-plates" }],
+  "send_email": [{ "name": "EMAIL" }],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -43,6 +44,7 @@
     "SITE_USER_DAILY_USD": "2",
     "BETTER_AUTH_URL": "https://ifstori.website",
     "BETTER_AUTH_IP_HEADER": "cf-connecting-ip",
+    "MAIL_FROM": "no-reply@ifstori.website",
     "SITE_SIGNIN_REQUIRED": "on",
     "SIGNUP": "on",
   },

@@ -2,6 +2,9 @@
 // by the adapter). Declared by pattern so the app typechecks either way.
 interface OpenNextEnv {
   ASSETS: { fetch(request: URL | Request): Promise<Response> };
+  EMAIL: {
+    send(message: { to: string; from: string; subject: string; html: string; text: string }): Promise<{ messageId: string }>;
+  };
   HYPERDRIVE: { connectionString: string };
   IMAGES: { input(stream: ReadableStream): unknown };
   WORK_SECRET: string;

@@ -617,7 +617,7 @@ The cover cap `PLATE_CAP_USD` ($2) follows the same rule: it counts site-paid co
 
 ### Reservations
 
-Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
+Site-paid work reserves what its calls may cost, in `spend_reservation` before it starts (a measured call at four times its live-site average, else at its worst case: `src/story/service.ts`), under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
 
 ### Who pays for a build that paused
 

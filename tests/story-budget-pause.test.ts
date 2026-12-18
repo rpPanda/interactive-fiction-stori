@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
+import { reserveSiteSpend } from "@/src/llm/spend";
+import { OFFER_MAX } from "@/src/story/state";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
@@ -114,5 +116,16 @@ describe("a story whose writing the day's budget holds back", () => {
     await spend(Number((5 - service.COST.writeScenes + EDGE).toFixed(6)));
     expect(await service.retryFailed(id)).toBe(false);
     expect((await db.selectFrom("story_chapter").select("error").where("story_id", "=", id).executeTakeFirst())?.error).toBe("the prose call failed");
+  });
+});
+
+describe("three stories writing at once on a month of $20, with $5.5 of it spent", () => {
+  it("admits all three: each run holds its current chapter, every chapter it may write ahead, and the act due at a break", async () => {
+    await spend(5.5);
+    const { COST, ACT_USD } = service;
+    const run = COST.writeScenes + OFFER_MAX * COST.aheadScenes + ACT_USD;
+    const admitted = await Promise.all(["a", "b", "c"].map((reader) => reserveSiteSpend(db, run, { dailyUsd: null, monthlyUsd: 20 }, reader)));
+    expect(admitted.every((release) => release !== null)).toBe(true);
+    await Promise.all(admitted.map((release) => release?.()));
   });
 });

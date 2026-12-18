@@ -253,6 +253,7 @@ async function everyAuthorActionIsRefused() {
     await ready.takeOffShelf(null, form(world)),
     await ready.publishVersion(null, form({ ...world, label: "A version" })),
     await ready.rollBackToVersion(null, form({ ...world, version: "1" })),
+    await ready.setDiscoveryListing(null, form({ ...world, listed: "on" })),
   ];
   const refused = (result: unknown) => typeof result === "object" && result !== null && ("error" in result || (result as { ok?: unknown }).ok === false);
   for (const result of results) expect(refused(result), JSON.stringify(result)).toBe(true);
@@ -455,6 +456,35 @@ describe("10. the same file, brought in by two people", () => {
     const copies = await db.selectFrom("work").select(["slug", "owner_id"]).where("title", "in", ["Bee Secret Title", "Ay Title"]).execute();
     expect(copies.map((c) => c.owner_id).sort()).toEqual([ids.A, ids.B, ids.C]);
     expect(new Set(copies.map((c) => c.slug)).size).toBe(3);
+  });
+});
+
+describe("letting search engines list a world's samples", () => {
+  it("is the world's author's to choose, or the superadmin's, and refused to anyone else in the words for a world that is nothing", async () => {
+    const { setDiscoveryListing } = await import("@/app/worlds/ready-actions");
+    const { DISCOVERY_NEEDS_PUBLIC } = await import("@/src/publishing/messages");
+    const choose = () => setDiscoveryListing(null, form({ worldId: worlds.A, listed: "on" }));
+    const nothing = { ok: false, error: "We can't find this world." };
+    const saved = process.env.PUBLIC_DISCOVERY;
+    try {
+      B();
+      expect(await choose()).toEqual(nothing);
+      as(user(ids.A, { isAuthor: false }));
+      expect(await choose()).toEqual(nothing);
+      as(noReader);
+      expect(await choose()).toEqual(nothing);
+      process.env.PUBLIC_DISCOVERY = "on";
+      A();
+      expect(await choose()).toEqual({ ok: false, error: DISCOVERY_NEEDS_PUBLIC });
+      ADM();
+      expect(await choose()).toEqual({ ok: false, error: DISCOVERY_NEEDS_PUBLIC });
+      delete process.env.PUBLIC_DISCOVERY;
+      A();
+      expect(await choose()).toEqual({ ok: false, error: "Letting search engines list stories is switched off on this server." });
+    } finally {
+      if (saved === undefined) delete process.env.PUBLIC_DISCOVERY;
+      else process.env.PUBLIC_DISCOVERY = saved;
+    }
   });
 });
 

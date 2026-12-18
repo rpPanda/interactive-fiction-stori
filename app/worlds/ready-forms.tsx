@@ -3,7 +3,7 @@
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { ask } from "./actions";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
-import { chooseRating, confirmSourceRights, markWorldReady, publishVersion, rollBackToVersion, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
+import { chooseRating, confirmSourceRights, markWorldReady, publishVersion, rollBackToVersion, setDiscoveryListing, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
 import { RIGHTS } from "./rights-options";
 import a from "./author.module.css";
 
@@ -235,5 +235,40 @@ export function WhoCanRead({ worldId, current, shareKey, worldPath, takenDown }:
         </div>
       ) : null}
     </>
+  );
+}
+
+/** The author's choice on search listing: one option, shown as the other choices on this page are. `listable`: the world may be listed at all yet. */
+export function DiscoveryForm({ worldId, listed, current, listable }: { worldId: string; listed: boolean; current: boolean; listable: boolean }) {
+  const [state, action, pending] = useActionState(setDiscoveryListing, null);
+  return (
+    <form action={action} aria-busy={pending} className={a.ratingForm}>
+      <input type="hidden" name="worldId" value={worldId} />
+      <fieldset disabled={!listable || pending}>
+        <legend className="visually-hidden">Whether search engines may list this world’s sample stories</legend>
+        <div className={a.options}>
+          <label className={a.option}>
+            <input type="checkbox" name="listed" defaultChecked={current} aria-describedby="search-note" />
+            <b>Let search engines list this world’s sample stories</b>
+            <small>Each sample story anyone can already read without an account, with its back cover and first chapter, may then appear in search results.</small>
+          </label>
+        </div>
+      </fieldset>
+      <p id="search-note" className={a.hint}>
+        {listable ? "Untick it and the samples leave our sitemap at once. Search engines may keep copies for a while." : "You can allow this once the world is ready for a story and listed to everyone on ifstori."}
+      </p>
+      {listed && !current ? (
+        <p className={a.hint}>
+          <b>This choice no longer holds.</b> The world changed after you made it: its rating, its ready mark, who can read it, or its books. Tick it again to allow it.
+        </p>
+      ) : null}
+      <div className={a.actions}>
+        <button type="submit" className={a.button} disabled={pending || !listable}>
+          {pending ? "Saving…" : "Save this choice"}
+        </button>
+        {state?.ok ? <span className={a.hint}>Saved.</span> : null}
+      </div>
+      <Problem error={state?.ok === false ? state.error : undefined} />
+    </form>
   );
 }

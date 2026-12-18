@@ -90,8 +90,8 @@ export async function freePlans(db: Db, worldId: string, slot?: ShelfSlot): Prom
   return (await Promise.all(rows.map((r) => fits(r.world_id, r.world_seq)))).filter(Boolean).length;
 }
 
-/** Operations that change nothing a story reads of its world: the ready mark, and publishing itself. */
-const NOT_CONTENT = ["world.ready", "world.unready", "version.publish"];
+/** Operations that change nothing a story reads of its world: the ready mark, search listing, and publishing itself. */
+const NOT_CONTENT = ["world.ready", "world.unready", "world.discovery.set", "version.publish"];
 
 /**
  * Whether a plan made against `seq` fits the version of its world that new stories read. A world with no published

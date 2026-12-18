@@ -1,8 +1,9 @@
-// Whether an author has rated a world and called it ready for a story. Server code only.
+// Whether an author has rated a world and called it ready for a story, and whether search engines may list its samples. Server code only.
 import type { Db } from "@/src/db";
-import { applyEdits } from "./edits";
+import { applyEdits, applyEditsInTransaction } from "./edits";
 import type { OperationBody, Rating } from "./operations";
 import { OperationRejected } from "./reducer";
+import { DISCOVERY_NEEDS_PUBLIC } from "@/src/publishing/messages";
 import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
 
 const KINDS = ["world.rating.set", "world.ready", "world.unready"];
@@ -89,4 +90,53 @@ export async function markReady(db: Db, worldId: string, actor: string): Promise
 /** Takes the world off the shelf, as a logged curator operation. Throws OperationRejected, in plain words, when it is not ready. Stories already begun keep going. */
 export async function unmarkReady(db: Db, worldId: string, actor: string): Promise<void> {
   await append(db, worldId, { kind: "world.unready" }, actor);
+}
+
+/** The author's latest choice on search listing, and whether it still holds: `current` only while the world is as it was when they chose. */
+export interface DiscoveryConsent {
+  listed: boolean;
+  current: boolean;
+}
+
+/**
+ * The author's latest choice on search listing (G4), read from the log. Every change to the world's eligibility moves its
+ * guest_edition_generation (migration 0042: visibility, taken down, archived, rating, ready or unready, its books and their rights),
+ * so a choice made before the change stops holding until it is made again.
+ */
+export async function discoveryConsent(db: Db, worldId: string): Promise<DiscoveryConsent> {
+  const latest = await db
+    .selectFrom("operation")
+    .select("payload")
+    .where("world_id", "=", worldId)
+    .where("kind", "=", "world.discovery.set")
+    .orderBy("seq", "desc")
+    .executeTakeFirst();
+  const choice = latest?.payload as Extract<OperationBody, { kind: "world.discovery.set" }> | undefined;
+  if (!choice?.listed) return { listed: false, current: false };
+  const world = await db.selectFrom("world").select("guest_edition_generation").where("id", "=", worldId).executeTakeFirst();
+  return { listed: true, current: world !== undefined && choice.generation === Number(world.guest_edition_generation) };
+}
+
+/**
+ * Records the author's choice on search listing. Listing needs a world ready for a story with a rating, public, not taken down and
+ * not archived; taking the choice back needs none of that. A choice already in force changes nothing. The world row is locked for the
+ * whole write, so the generation recorded is the one the choice is made against.
+ */
+export async function setDiscovery(db: Db, worldId: string, listed: boolean, actor: string): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    const world = await trx
+      .selectFrom("world")
+      .select(["visibility", "removed_at", "archived_at", "guest_edition_generation"])
+      .where("id", "=", worldId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const now = await discoveryConsent(trx, worldId);
+    if (listed ? now.current : !now.listed) return;
+    if (listed) {
+      const { rating, readyAt } = await readiness(trx, worldId);
+      if (!rating || !readyAt || visibilityOf(world.visibility) !== "public" || world.removed_at || world.archived_at) throw new OperationRejected(DISCOVERY_NEEDS_PUBLIC);
+    }
+    const { rejected } = await applyEditsInTransaction(trx, worldId, [{ kind: "world.discovery.set", listed, generation: Number(world.guest_edition_generation) }], actor);
+    if (rejected.length) throw new OperationRejected(rejected[0].reason);
+  });
 }

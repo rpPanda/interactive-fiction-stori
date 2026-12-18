@@ -319,7 +319,7 @@ export function stableId(...parts: string[]): string {
 }
 
 /** The operations of a world's log that change nothing a story reads. */
-const NOT_CONTENT = ["world.ready", "world.unready", "version.publish"];
+const NOT_CONTENT = ["world.ready", "world.unready", "world.discovery.set", "version.publish"];
 
 /** Whether the world's log holds a change a story reads between two seqs, in either order. */
 async function contentBetween(db: Db, worldId: string, a: number, b: number): Promise<boolean> {

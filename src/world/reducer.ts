@@ -572,6 +572,8 @@ function applyWithFloor(state: WorldState, op: Operation, saveFloor: boolean): W
       delete after.ready;
       return after;
     }
+    case "world.discovery.set":
+      return next({});
     case "world.controls.set": {
       // What is left empty is left out, so a world's controls hash the same however the form said "nothing".
       const kept = tidyControls(body.controls);

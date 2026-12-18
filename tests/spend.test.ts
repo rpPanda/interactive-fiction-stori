@@ -165,6 +165,20 @@ describe("a reader's share of the site's keys", () => {
     expect(await readerSiteSpend24h(db, "r1", now)).toBeCloseTo(0.5, 6);
   });
 
+  it("with no time given, reads the database's clock, so a call it recorded just now counts when the app's clock is behind", async () => {
+    await db
+      .insertInto("model_call")
+      .values({ id: randomUUID(), stage: "story-chapter", prompt_id: "p", prompt_version: 1, provider: "openai", model: "m", settings: "{}", request_sha256: "x", request: "{}", latency_ms: 1, attempt: 1, fallback_used: false, cost_usd: "0.300000", created_at: sql<Date>`now()`, reader_id: "r1" })
+      .execute();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(Date.now() - 60 * 60 * 1000));
+      expect(await readerSiteSpend24h(db, "r1")).toBeCloseTo(0.3, 6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is off unless SITE_USER_DAILY_USD is set, read at each call", () => {
     vi.stubEnv("SITE_USER_DAILY_USD", undefined);
     expect(siteUserDailyUsd()).toBeNull();

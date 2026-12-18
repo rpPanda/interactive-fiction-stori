@@ -261,7 +261,7 @@ export function DiscoveryForm({ worldId, listed, current, blocks, generation }: 
           <p>Untick it and the samples leave our sitemap at once. Search engines may keep copies for a while.</p>
         ) : (
           <>
-            <p>Not yet, so search engines cannot list its samples:</p>
+            <p>Not yet, so its samples stay out of our sitemap:</p>
             <ul className={a.facts}>
               {blocks.map((b) => {
                 const { say, fix } = LISTING_BLOCKS[b];
@@ -282,7 +282,7 @@ export function DiscoveryForm({ worldId, listed, current, blocks, generation }: 
       </div>
       {listed && !current ? (
         <p className={a.hint}>
-          <b>This choice no longer holds.</b> The world changed after you made it: its rating, its ready mark, who can read it, or its books. Tick it again to allow it.
+          <b>This choice no longer holds.</b> The world changed after you made it: its rating, its ready mark, who can read it, or its books. {listable ? "Tick it again to allow it." : "Fix what is listed above, then tick it again."}
         </p>
       ) : null}
       <div className={a.actions}>

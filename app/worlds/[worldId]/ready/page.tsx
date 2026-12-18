@@ -537,8 +537,8 @@ function openingCaption(opening: TestOpening) {
 
 /** The checklist line for search engines: what is chosen, or what keeps the choice from being made. */
 function listingNow(search: DiscoveryConsent, blocks: ListingBlock[]): string {
+  if (blocks.length) return `Cannot be listed yet: ${blocks.map((b) => LISTING_BLOCKS[b].short).join(", ")}.`;
   if (search.current) return "You let search engines list this world’s sample stories.";
   if (search.listed) return "Your choice no longer holds. Choose again below.";
-  if (blocks.length) return `Cannot be listed yet: ${blocks.map((b) => LISTING_BLOCKS[b].short).join(", ")}.`;
-  return "Search engines do not list this world’s sample stories.";
+  return "This world’s sample stories are not in our sitemap.";
 }

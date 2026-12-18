@@ -4,7 +4,7 @@
 
 The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda99.workers.dev (Cloudflare account ruddhipanda99@gmail.com, **Workers Paid**, $5/month, already paid; the Free plan's 10 ms CPU limit can't run this app).
 Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
-Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=40`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=2` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
+Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=20`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=2` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
 
 Source: GitHub `origin` is https://github.com/rpPanda/interactive-fiction-stori.git. The repository has no deploy workflow, so a deploy runs from a local checkout (see Deploy). Pushing does not deploy.
 
@@ -510,7 +510,7 @@ To turn it off, set it to `"off"` (or remove it) and deploy: robots disallows ev
 ## Costs
 
 - **Workers Paid, $5/month**: covers the Worker, Hyperdrive, Queues and R2 within their included allowances. Neon is on the free tier. The domain is paid separately at Namecheap.
-- **OpenAI and Anthropic**: reader stories on the site's keys are held to `STORY_MONTHLY_USD=40` a UTC calendar month, and each reader to `SITE_USER_DAILY_USD` a day. Readers who bring their own key pay their own provider. See "Providers, keys and the monthly budget (BYOK)" below. Book building is capped per book by the author, counts toward the same monthly budget when it is on the site's keys, and is open only to authors.
+- **OpenAI and Anthropic**: reader stories on the site's keys are held to `STORY_MONTHLY_USD=20` a UTC calendar month, and each reader to `SITE_USER_DAILY_USD` a day. Readers who bring their own key pay their own provider. See "Providers, keys and the monthly budget (BYOK)" below. Book building is capped per book by the author, counts toward the same monthly budget when it is on the site's keys, and is open only to authors.
 - **What could cost more**: R2 storage over 10 GB, Queues operations over the included amount, Worker requests/CPU over the plan's included usage, Neon over 0.5 GB or its free compute hours. Pictures are small, so R2 is unlikely to be the first.
 - The monthly counter ignores `model_call` rows that `cloud:copy` brings from local (see below), so copying no longer uses up the cloud budget.
 
@@ -589,7 +589,7 @@ Production vars in `wrangler.jsonc`:
 
 | Var | Value | Meaning |
 | --- | --- | --- |
-| `STORY_MONTHLY_USD` | `40` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
+| `STORY_MONTHLY_USD` | `20` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
 | `SITE_USER_DAILY_USD` | off unless set; production sets `2` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
 
@@ -617,9 +617,9 @@ The cover cap `PLATE_CAP_USD` ($2) follows the same rule: it counts site-paid co
 
 ### Reservations
 
-Site-paid work reserves its worst case in `spend_reservation` before it starts, under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. The worst case is the most one call can cost at its caps: its input bound at the full input rate, and its output cap at the output rate, rounded up to the cent. Work starts only if `spent this month + held + this reservation` is no more than `STORY_MONTHLY_USD`. *Spent* is the recorded cost of this site's calls this UTC month, and a row with no cost counts $0.20. *Held* is every reservation still counting, plus the world index's holds. A reservation counts for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`) and is released when its work ends, after its calls are recorded. If the release fails, the row expires, and expired rows are deleted the next time one is made. Work that does not fit is paused, not failed: a reader is told that writing on the site's keys is paused for now (`src/story/service.ts`).
+Site-paid work reserves what its calls may cost, in `spend_reservation` before it starts (a measured call at four times its live-site average, else at its worst case: `src/story/service.ts`), under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. Work starts only if `spent this month + held + this reservation` is no more than `STORY_MONTHLY_USD`. *Spent* is the recorded cost of this site's calls this UTC month, and a row with no cost counts $0.20. *Held* is every reservation still counting, plus the world index's holds. A reservation is released when its work ends, after its calls are recorded. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made. Work that does not fit is paused, not failed: a reader is told that writing on the site's keys is paused for now (`src/story/service.ts`).
 
-On 18 December the cap went from $20 to $40 for the beta (commit `68497d1`), because chapter reservations, each held at its cap, had paused three of the five pilot readers. The reservation sizes are being revised on branch `roadmap/resv`, so this section gives the rule and not the sizes.
+The cap was raised from $20 to $40 for the beta on 18 December (commit `68497d1`), when chapter reservations held at their worst case had paused three of the five pilot readers. Measured calls then began to reserve four times their live average (commit `0dbd278`), and the cap went back to $20 (commit `83473b1`).
 
 ### Who pays for a build that paused
 

@@ -73,9 +73,23 @@ export const LIMITS = {
   writing: Number(process.env.STORY_WRITING_AT_ONCE ?? 4),
 };
 /**
- * The most each kind of paid work can cost, from its enforced caps, reserved before it starts. Measured costs are a
- * fraction of these (a chapter about $0.02, a plan about $0.05).
+ * What paid work reserves before it starts: the most its calls can cost at their caps, except for a kind of call measured on
+ * the live site (December 2026, on the site's keys). A measured call reserves HIGH_ESTIMATE times its average cost there: the
+ * top of the 3 to 4 times a reservation must stay above what a call typically costs, so a retry or a long answer still fits.
+ * It never exceeds the worst case, and a kind of call not measured keeps its worst case.
  */
+const HIGH_ESTIMATE = 4;
+/** A story-chapter call on gpt-6-luna: $0.832 over 141 calls (9,577 output tokens on average). */
+const CHAPTER_CALL_TYPICAL_USD = 0.0059;
+/** A story-plan call on gpt-6.1-terra: $3.222 over 64 calls (9,001 output tokens on average). */
+const PLAN_CALL_TYPICAL_USD = 0.0503;
+/**
+ * A story-memory call on gpt-6-luna: 2,752 output tokens on average. Its input was not recorded, so it is taken as a chapter
+ * call's (about 11,000 tokens, at the ceiling's cache-write rate), which makes $0.0028 a call.
+ */
+const MEMORY_CALL_TYPICAL_USD = 0.0028;
+/** A call's worst case, or its high estimate when that is lower. */
+const measuredUsd = (worstUsd: number, typicalUsd: number) => Math.min(worstUsd, HIGH_ESTIMATE * typicalUsd);
 /**
  * The caps the calls that read a chapter have for the longest chapter there can be (chapter-size.ts): a chapter's own calls
  * have caps that derive from its length, and a reservation holds the most any of them can cost.
@@ -93,13 +107,18 @@ const fallbackUsd = (tier: "strong" | "small", input: number, output: number) =>
 };
 /** One structured request at its caps, by the route callStructured takes: two attempts on the site's model, then one on the fallback provider's. */
 const requestUsd = (role: "strong" | "small", input: number, output: number) => 2 * primaryUsd(role, input, output) + fallbackUsd(role, input, output);
+/** One request of a measured kind: its attempts on the site's model held to the high estimate, the fallback provider's attempt at its worst. */
+const measuredRequestUsd = (role: "strong" | "small", input: number, output: number, typicalUsd: number) =>
+  measuredUsd(2 * primaryUsd(role, input, output), typicalUsd) + fallbackUsd(role, input, output);
+/** One memory call (a check, or the recorder) at the longest chapter's caps. */
+const MEMORY_REQUEST_USD = measuredRequestUsd("small", MEMORY_AT_LONGEST.maxInputTokens, MEMORY_AT_LONGEST.maxOutputTokens, MEMORY_CALL_TYPICAL_USD);
+/** One planning request (a plan's, a part's or an act's) at its caps on the strong model. */
+const PLAN_REQUEST_USD = measuredRequestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP, PLAN_CALL_TYPICAL_USD);
 /**
- * Remembering up to MEMORY_BACKLOG chapters (each a check and a recording on Luna, every attempt by its route at their
- * caps, the fallback provider's included, and its embedding requests), and the five writers' recalls (two embedding requests each).
+ * Remembering up to MEMORY_BACKLOG chapters (each a check and a recording on Luna, every request held as MEMORY_REQUEST_USD gives
+ * it, and its embedding requests), and the five writers' recalls (two embedding requests each).
  */
-const MEMORY_USD =
-  MEMORY_BACKLOG * (MEMORY_CALLS.structured * requestUsd("small", MEMORY_AT_LONGEST.maxInputTokens, MEMORY_AT_LONGEST.maxOutputTokens) + MEMORY_CALLS.embeds * EMBED_MAX_USD) +
-  5 * 2 * EMBED_MAX_USD;
+const MEMORY_USD = MEMORY_BACKLOG * (MEMORY_CALLS.structured * MEMORY_REQUEST_USD + MEMORY_CALLS.embeds * EMBED_MAX_USD) + 5 * 2 * EMBED_MAX_USD;
 /** The chapters one writer run has in hand at once: the current one, and one behind each choice offered after it. */
 const CHAPTERS_AT_ONCE = 1 + OFFER_MAX;
 /**
@@ -111,8 +130,8 @@ const WRITER_USD = primaryUsd("prose", CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
 const WRITER_RETRY_USD = primaryUsd("prose", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP));
 /** One attempt on the fallback provider's strong model, the chapter writer's last resort on the site's keys. */
 const WRITER_FALLBACK_USD = fallbackUsd("strong", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP));
-/** A chapter of one piece written, every attempt by its route: the first on the site's model, the retries at the raised cap, then the fallback provider's one. */
-const CHAPTER_WRITE_USD = WRITER_USD + (WRITE_ATTEMPTS - 1) * WRITER_RETRY_USD + WRITER_FALLBACK_USD;
+/** A chapter of one piece written: its attempts on the site's model (the first, then the retries at the raised cap) held to a chapter call's high estimate, then the fallback provider's one at its worst. */
+const CHAPTER_WRITE_USD = measuredUsd(WRITER_USD + (WRITE_ATTEMPTS - 1) * WRITER_RETRY_USD, CHAPTER_CALL_TYPICAL_USD) + WRITER_FALLBACK_USD;
 /** The most scenes a chapter has: the most of any genre's pacing, or of its sections, which a chapter has at least one scene each. */
 const SCENES_AT_MOST = Math.max(DEFAULT_PACING.scenes.max, ...listPacks("genre").flatMap((g) => [g.telling.maxSections, ...Object.values(g.pacing).map((p) => p.scenes?.max ?? 0)]));
 /**
@@ -137,13 +156,13 @@ const FIXED_FACTS_USD = FIXED_TRIES * requestUsd("small", FIXED_INPUT_CAP, FIXED
 /** The reader's world after a story: a reflection, a chronicle and a look for what to read next, each one structured request at its caps on the small model, every attempt by its route (two on the site's model, one on the fallback provider's, which may cost more). */
 const WORLD_USD = [REFLECT_CAPS, CHRONICLER_CAPS, NEXT_CAPS].reduce((sum, c) => sum + requestUsd("small", c.maxInputTokens, c.maxOutputTokens), 0);
 /** What the checks and the writer add to a reservation, as the caps, counts and routes above make them. */
-export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, scenesAtMost: SCENES_AT_MOST, sceneWriter: SCENE_WRITER_USD, sceneChapterWrite: SCENES_WRITE_USD, writer: WRITER_USD, writerAttempts: WRITE_ATTEMPTS, writerFallback: WRITER_FALLBACK_USD, chapterWrite: CHAPTER_WRITE_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD, world: WORLD_USD };
+export const RESERVE_PARTS = { chaptersAtOnce: CHAPTERS_AT_ONCE, scenesAtMost: SCENES_AT_MOST, sceneWriter: SCENE_WRITER_USD, sceneChapterWrite: SCENES_WRITE_USD, writer: WRITER_USD, writerAttempts: WRITE_ATTEMPTS, writerFallback: WRITER_FALLBACK_USD, chapterWrite: CHAPTER_WRITE_USD, memoryRequest: MEMORY_REQUEST_USD, planRequest: PLAN_REQUEST_USD, reading: READING_USD, outputCheck: OUTPUT_CHECK_USD, fixedFacts: FIXED_FACTS_USD, world: WORLD_USD };
 /**
  * A chapter written ahead is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
- * checks (the general ones and the narrow one, at the memory caps) and the one repair, every attempt by its route, and the check's
+ * checks (the general ones and the narrow one, each held as MEMORY_REQUEST_USD gives it) and the one repair, every attempt by its route, and the check's
  * embedding requests; for the writers.
  */
-const LIVE_USD = CHAPTERS_AT_ONCE * ((CHECKS + NARROW_CHECKS) * requestUsd("small", MEMORY_AT_LONGEST.maxInputTokens, MEMORY_AT_LONGEST.maxOutputTokens) + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens) + 2 * EMBED_MAX_USD);
+const LIVE_USD = CHAPTERS_AT_ONCE * ((CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens) + 2 * EMBED_MAX_USD);
 /** A chapter's one polish call at both caps, one attempt, on the prose role's model. */
 const POLISH_USD = primaryUsd("prose", POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
 /** A chapter in scenes is polished as each scene ends: at most one call a scene, on the prose role's model. */
@@ -166,8 +185,8 @@ export const COST = {
   ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story in scenes. */
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
-  /** Two planning requests at both caps, and their spoiler checks on Luna. */
-  plan: 2 * primaryUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
+  /** Two planning requests, each held as PLAN_REQUEST_USD gives it, and their spoiler checks on Luna at their caps. */
+  plan: 2 * PLAN_REQUEST_USD + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
   /** A title's first chapter and the offer after it, which a new story writes in scenes: its writer's attempts at both caps, its polish call, the output check's reading of it (it streams live, so it is read and not repaired), and the preparation. */
   first: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
@@ -179,7 +198,7 @@ export const COST = {
  * included) and what a run may pass it by (one step), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the
  * briefs (two attempts, two rounds).
  */
-export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * requestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPUT_CAP) + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6);
+export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * PLAN_REQUEST_USD + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6);
 
 /** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches), and the check against the world's fixed facts that every new plan goes through. */
 export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length)) + FIXED_FACTS_USD;

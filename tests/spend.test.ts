@@ -212,6 +212,13 @@ describe("reservations against the site's month, shared across processes", () =>
     expect(await reserveSiteSpend(db, 2, monthly)).not.toBeNull();
   });
 
+  it("holds a burst of concurrent estimates to the month: the ones that fit are admitted and the rest refused", async () => {
+    await call({ at: new Date(), usd: 4 });
+    const results = await Promise.all(["r1", "r2", "r3", "r4", "r5"].map((reader) => reserveSiteSpend(db, 3, monthly, reader)));
+    expect(results.filter(Boolean)).toHaveLength(2);
+    expect(await held()).toHaveLength(2);
+  });
+
   it("holds the day window to the same reservations, and reserves nothing when no limit is set", async () => {
     expect(await reserveSiteSpend(db, 3, { dailyUsd: 4, monthlyUsd: null })).not.toBeNull();
     expect(await reserveSiteSpend(db, 2, { dailyUsd: 4, monthlyUsd: null })).toBeNull();

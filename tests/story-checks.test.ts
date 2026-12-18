@@ -194,6 +194,28 @@ describe("what the checks add to a reservation", () => {
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
   });
 
+  it("holds a typical chapter, plan and memory call at 3 to 4 times what it averaged on the live site, and below its worst case", async () => {
+    const { RESERVE_PARTS } = await reservesWith(null);
+    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    const { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } = await import("@/src/story/planner");
+    const { LONGEST_CHAPTER_WORDS } = await import("@/src/story/chapter-size");
+    const { memoryCaps } = await import("@/src/story/memory/record");
+    const { raisedOutputCap } = await import("@/src/llm/raise");
+    // The averages recorded on the live site in December 2026, as service.ts gives them: a chapter call, a plan call and a memory call.
+    const average = { chapter: 0.0059, plan: 0.0503, memory: 0.0028 };
+    const heldAt = (reserved: number, typical: number) => {
+      expect(reserved).toBeGreaterThanOrEqual(3 * typical - 1e-9);
+      expect(reserved).toBeLessThanOrEqual(4 * typical + 1e-9);
+    };
+    heldAt(RESERVE_PARTS.chapterWrite, average.chapter);
+    heldAt(RESERVE_PARTS.planRequest, average.plan);
+    heldAt(RESERVE_PARTS.memoryRequest, average.memory);
+    const longest = memoryCaps(LONGEST_CHAPTER_WORDS);
+    expect(RESERVE_PARTS.chapterWrite).toBeLessThan(usd(luna, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) + usd(luna, CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)));
+    expect(RESERVE_PARTS.planRequest).toBeLessThan(2 * usd(siteModelFor("strong"), PLAN_INPUT_CAP, PLAN_OUTPUT_CAP));
+    expect(RESERVE_PARTS.memoryRequest).toBeLessThan(2 * usd(luna, longest.maxInputTokens, longest.maxOutputTokens));
+  });
+
   it("prices each attempt by its route: a configured fallback provider whose model costs more raises every reservation to cover it", async () => {
     const without = await reservesWith(null);
     // claude-fable-5-2 is dearer than the site's own models ($8 and $40 per million, against $1 and $5, and $0.1 and $0.5).

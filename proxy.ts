@@ -22,6 +22,7 @@ import { siteSigninRequired } from "@/src/auth/site";
  * missing title and one that is not theirs get the same answer. A finished edition at exactly "/e/<publicId>" is also admitted;
  * its page checks the full session and a separate owner consent in the database. Nothing admitted here begins, writes or generates a story.
  * A shared sample's cover picture, "/t/<slug>/cover.png", is the one image admitted the same way; its handler checks the same test itself.
+ * "/robots.txt" and "/sitemap.xml" are admitted by GET or HEAD too; each lists only what PUBLIC_DISCOVERY allows (src/story/discovery.ts).
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
@@ -34,7 +35,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
 
-  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !isPublicEditionRead(request) && !(await hasSession(request))) {
+  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !isPublicEditionRead(request) && !isDiscoveryFile(request) && !(await hasSession(request))) {
     // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
     if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
     const here = new URL(request.nextUrl);
@@ -64,6 +65,11 @@ const PUBLIC_READ = /^(?:\/|\/t\/[^/]+(?:\/first|\/cover\.png)?)$/;
 /** A route-shaped exception only; the page rejects malformed and unknown addresses without revealing their status. */
 const isPublicEditionRead = (request: NextRequest) =>
   (request.method === "GET" || request.method === "HEAD") && /^\/e\/[^/]+$/.test(request.nextUrl.pathname);
+
+/** The two files a search engine reads first, at exactly these paths and by GET or HEAD only: no prefix and no wildcard. */
+const isDiscoveryFile = (request: NextRequest) =>
+  (request.method === "GET" || request.method === "HEAD") && DISCOVERY_FILES.includes(request.nextUrl.pathname);
+const DISCOVERY_FILES = ["/robots.txt", "/sitemap.xml"];
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
 function hasSession(request: NextRequest): Promise<boolean> {

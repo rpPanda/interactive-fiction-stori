@@ -83,6 +83,15 @@ describe("with the sign-in gate on", () => {
     expect((await outcome(request("/internalx"))).kind).toBe("redirect");
   });
 
+  it("lets a search engine read robots.txt and sitemap.xml by GET or HEAD, at exactly those paths", async () => {
+    for (const path of ["/robots.txt", "/sitemap.xml"]) {
+      for (const method of ["GET", "HEAD"]) expect(await outcome(request(path, { method })), `${method} ${path}`).toEqual({ kind: "next" });
+    }
+    expect((await outcome(request("/robots.txt-x"))).kind).toBe("redirect");
+    expect((await outcome(request("/sitemap.xml/x"))).kind).toBe("redirect");
+    expect(await outcome(request("/sitemap.xml", { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
+  });
+
   it("lets a request through that carries a genuinely signed session cookie", async () => {
     expect(await outcome(request("/worlds", { cookie }))).toEqual({ kind: "next" });
     expect(await outcome(request("/worlds", { cookie, method: "POST" }))).toEqual({ kind: "next" });

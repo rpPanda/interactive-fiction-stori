@@ -35,6 +35,7 @@ async function main() {
     const choice = modelsFor("small").primary;
     const system = "You write short literary prose.";
     const prompt = "Write one paragraph of about 120 words: a lodger climbs a London stair at night, in 1888.";
+    // The stream below is sent with no output cap, so this ceiling is an estimate.
     const admission = await admitCall(undefined, choice.model, tokenBound(system, prompt), 1_000);
     const started = performance.now();
     let firstChunkMs: number | null = null;

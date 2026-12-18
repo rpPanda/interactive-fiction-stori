@@ -110,7 +110,7 @@ export async function callStructured<I, O>(
   }
   const budget = currentBudget();
   const runId = ctx.runId ?? budget?.runId;
-  // Every attempt's cost has a ceiling: its request sized with its schema, and its output cap (the build's, when it has none).
+  // Every attempt's cost has a ceiling: its request sized with its schema, and its output cap. With no cap and no budget the build's ceiling is used but not sent, so it is an estimate.
   const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
   const inputTokens = tokenBound(request.system, request.prompt, schemaText);
   let lastError = "no attempt made";

@@ -35,7 +35,7 @@ export function isUnbilled(e: unknown): boolean {
 
 /** What one attempt holds against the build's cap until it is recorded, and the most it can cost. */
 export interface Admission {
-  /** The most the attempt can cost, its worst case to the cent: what its row records when the provider reported no usage and it may have been billed. */
+  /** The worst case of the admitted cap, to the cent: what its row records when the provider reported no usage and the attempt may have been billed. An estimate, not a guarantee, for a call sent without an output cap. */
   ceilingUsd: number;
   /** Counts what the attempt cost (the cost its row recorded) against a run's own cap, before the reservation is released. */
   settle(costUsd: number): void;
@@ -91,7 +91,7 @@ export interface CallRecord {
   parsed: unknown;
   finishReason: string | null;
   usage: LanguageModelUsage | undefined;
-  /** The most the attempt can cost (its admission's ceiling): recorded when there is no usage to price and it may have been billed. */
+  /** The worst case of the admitted cap, to the cent: recorded when there is no usage to price and the attempt may have been billed. An estimate, not a guarantee, for a call sent without an output cap. */
   ceilingUsd: number;
   /** The attempt cannot have been billed (see isUnbilled), so it records no cost. Set only when no output came back. */
   unbilled?: boolean;

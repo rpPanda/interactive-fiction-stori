@@ -12,7 +12,7 @@
 - Nine reader-observed short starts cost **$1.09**, so **$0.12 a start**. No reader has finished a story yet. *Measured.*
 - Planning on gpt-6.1-terra is **58.5%** of live spend. *Derived.*
 - A finished short is **not observed**. The estimate is **$0.14** if every start finishes, **$0.22** at a 60% finish rate and **$0.42** at 30%. *Derived, from assumed finish rates.*
-- At the $40 monthly cap, real spend admits about **270 starts a month** at the central cost, after overhead. That is about 90 readers starting three stories each. Reservations take more of that room. *Derived.*
+- At the **$20** monthly cap, real spend admits about **100 starts a month** (104 at the central cost, after overhead): about 34 readers starting three stories each. December's measured pace, scaled to a month, is $9.18, or 46% of the cap. *Derived.*
 
 ## 1. Sources
 
@@ -24,7 +24,8 @@
 | S4 | `src/llm/providers.ts` lines 121–149 | Model and effort per role, site keys | Code |
 | S5 | Owner's local runs: chapter one about $0.018; a finished short on legacy runs about $0.23 | Low and high cases | Measured by the owner; outside the ledger |
 | S6 | `docs/BETA-PILOT.md`; the owner's "about $0.39 real" for the pilot | Pilot size and stop rule | The $0.39 is not in the repo and does not reconcile with S1 (§8) |
-| S7 | `wrangler.jsonc` lines 42–44 | $40 monthly cap, $2 reader share, `SPEND_SITE` | Config |
+| S7 | `wrangler.jsonc` lines 42–44 | $20 monthly cap, $2 reader share, `SPEND_SITE` | Config |
+| S8 | `plan/roadmap/cost-compare.md` | Measured quality and cost of cheaper settings, three premises | Measured at n = 3, scratch database |
 
 The lines of S1 used here, as printed:
 
@@ -122,16 +123,18 @@ The three cases for c:
 - **Central, $0.121**: the nine measured starts (§3).
 - **High, $0.23**: the start runs to its ending, using the owner's finished legacy short (S5). That is conservative for a four-chapter short (§2 derives $0.10–$0.14).
 
-Monthly site spend (derived):
+Monthly site spend (derived), against the $20 cap:
 
-| Readers × stories each | Starts | Low | Central | High | Central as % of $40 |
+| Readers × stories each | Starts | Low | Central | High | Central as % of $20 |
 |---|---|---|---|---|---|
-| 10 × 1 | 10 | $7.55 | $8.58 | $9.67 | 21% |
-| 10 × 3 | 30 | $7.91 | $11.00 | $14.27 | 28% |
-| 50 × 1 | 50 | $8.27 | $13.42 | $18.87 | 34% |
-| 50 × 3 | 150 | $10.07 | $25.53 | $41.87 | 64% |
-| 200 × 1 | 200 | $10.97 | $31.58 | $53.37 | 79% |
-| 200 × 3 | 600 | $18.17 | $80.00 | $145.37 | 200% |
+| 10 × 1 | 10 | $7.55 | $8.58 | $9.67 | 43% |
+| 10 × 3 | 30 | $7.91 | $11.00 | $14.27 | 55% |
+| 50 × 1 | 50 | $8.27 | $13.42 | $18.87 | 67% |
+| 50 × 3 | 150 | $10.07 | $25.53 | $41.87 | 128% |
+| 200 × 1 | 200 | $10.97 | $31.58 | $53.37 | 158% |
+| 200 × 3 | 600 | $18.17 | $80.00 | $145.37 | 400% |
+
+**Measured next to the cap.** December's live spend was $5.51 in 18 days (S1). Scaled to 30 days it is **$9.18** (derived), or 46% of $20. It sits between the 10-reader and 50-reader central rows above.
 
 Assumptions, all of them:
 
@@ -146,27 +149,29 @@ Assumptions, all of them:
 
 ## 6. Where the caps sit
 
-**Monthly cap: $40** (`wrangler.jsonc` line 42; raised from $20 on 18 December, commit `68497d1`).
+**Monthly cap: $20** (`wrangler.jsonc` line 42). It was raised to $40 on 18 December (commit `68497d1`) and set back to $20 once the reservations were honest (commit `83473b1`).
 
-- Real spend only: $40 − $7.37 = $32.63 of room. That admits about **1,800 starts** at the low cost, **270** at the central and **140** at the high.
-- At one start each, the central case fills the cap at about 270 readers; at three each, about 90.
-- Reservations take more room. One plan held at its caps is about $0.18 (`src/llm/spend.ts` 35), more than a whole central start. Reservation sizes are being revised on `roadmap/resv`, so no admission figure is given here.
+- Real spend only: $20 − $7.37 = $12.63 of room. That admits about **700 starts** at the low cost, **104** at the central and **54** at the high.
+- At one start each, the central case fills the cap at about 104 readers; at three each, about 34 (18 in the high case).
+- Reservations hold room while work runs. Measured kinds now reserve four times their live average (commit `0dbd278`): a plan request $0.201, a chapter writer call $0.024, a memory request $0.011. A story's first chapter and offer reserve $0.23, the current chapter in scenes $0.615 and each chapter ahead $0.349 (`COST.first`, `COST.writeScenes`, `COST.aheadScenes`; `src/story/service.ts`, with no fallback provider). How many starts those let in at once is not computed here.
 
 **Per-reader daily share: $2 a day** (`wrangler.jsonc` line 44; settled spend, `src/story/service.ts` 191–194).
 
 - One reader reaches $2 in a day after about **9 starts** at the high cost, **17** at the central and **112** at the low. At one to three a month, it never binds.
-- Over 30 days, $2 a day is **$60** for one reader, more than the whole $40. The monthly cap, not the daily share, protects the room for other readers. When the monthly cap is reached, every reader is paused (`service.ts` 214).
+- Over 30 days, $2 a day is **$60** for one reader: three times the whole $20 cap. The monthly cap, not the daily share, protects the room for other readers. When the monthly cap is reached, every reader is paused (`service.ts` 214).
 
 ## 7. Levers
 
 | Lever | What it would save | Label |
 |---|---|---|
-| Plan on gpt-6-luna, not gpt-6.1-terra | About $2.9, or 90% of Terra plan spend, if each plan used the same tokens. Luna's output and uncached input cost a tenth of Terra's. On site keys Luna runs at xhigh effort (`providers.ts` 128), so its token count could rise. No Luna plan is measured. | Derived from list prices; claimed, not measured |
+| Plan on gpt-6-luna, not gpt-6.1-terra | About $2.9, or 90% of Terra plan spend, if each plan used the same tokens. Luna's output and uncached input cost a tenth of Terra's. On site keys Luna runs at xhigh effort (`providers.ts` 128), so its token count could rise. Quality measured at n = 3 (below). | Derived from list prices; quality measured at n = 3 |
 | Lower reasoning effort on plans | Not computed. Effort is fixed in `SITE_EFFORTS`. Reasoning tokens are stored per call (`src/llm/meter.ts` 138) but are not in S2. | Claimed, not measured |
 | More prompt caching on plans | At most $0.34, which is all of Terra's input cost (10.6% of plan spend). Plans are already 62% cached. | Upper bound derived; achievable share not measured |
 | Batch pricing for prepared plans | Not quantified. The price table is Standard tier only (`prices.ts` line 14), and no batch rate is in the repo. | Claimed, not measured |
 | Write only the chosen branch ahead (card C2) | Across all rows, undecided branches cost $0.52 and unused ones $0.35 (S1). The manual's "about a tenth of spend" is not reproduced: unused is 2.6% of all-row spend. C2 is not built. | Inputs measured; saving claimed, not measured |
 | Smaller picture reservations | A picture averages $0.0137 against a $0.06 ceiling (`prices.ts` line 78). The gap is room under the cap, not the bill. | Derived |
+
+**Measured lever results (S8).** [cost-compare.md](cost-compare.md): three premises on a scratch database, one run per cell. Cheaper chapter settings look fine at n = 3: medium passed the blocking checks on all three premises, at about $0.002 a chapter against about $0.006 at xhigh. The cheaper planner does not hold yet: gpt-6-luna at xhigh and at high wrote no plan in six calls, and at medium it passed two of three premises. The ten-premise check is the report's next step. No product setting changed.
 
 ## 8. What is not known
 
@@ -181,7 +186,7 @@ Assumptions, all of them:
 - **The unpriced-call overstatement fixed on 18 December.** Before the fix, a failed call with no output and no price counted $0.20 against the cap (`src/llm/spend.ts` 38; commit `64570d4`), and the pilot's hand check added $0.20 for each one (`docs/BETA-PILOT.md`). The cost report never counted that allowance, since it sums recorded costs. S1 shows no unpriced calls in the window. The number of such rows before migration 0044 is not in the brief, so the size of the earlier overstatement is unknown.
 - **Retries.** 95 calls and $0.37 across all rows (S1). The live split is not given.
 - **Legacy and current shorts.** $0.23 is a three-chapter legacy finish. Current shorts have four chapters.
-- **Real admissions.** These depend on reservation sizes, which are being revised on `roadmap/resv`.
+- **Real admissions.** The reservation sizes changed on main (commit `0dbd278`). How many starts the reserved room admits in practice is not measured.
 - **Prices.** Checked 8–9 December, Standard tier only.
 - **Novels.** Not estimated.
 
@@ -190,9 +195,9 @@ Assumptions, all of them:
 No price is recommended here. Each decision below names the evidence that would settle it.
 
 1. **Price, or free, for the next books.** Settled by a measured finish rate from the B1 starts, the cost of the finished ones (§3), and what five finishers say they would pay (B2 step 2). Neither exists yet.
-2. **Per-reader caps.** The $2 daily share is in place and allows $60 a month. Settled by the per-reader table on `/admin/spend` over at least 30 days, showing whether one reader takes a large share of the $40, and by the result of the reservation revision.
+2. **Per-reader caps.** The $2 daily share is in place and allows $60 a month, three times the $20 cap. Settled by the per-reader table on `/admin/spend` over at least 30 days, showing whether one reader takes a large share of the $20, and by what the reserved room lets in.
 3. **Own-key option.** Settled by how many finishers would bring their own key (B2 step 2) and by actual own-key calls over the same period; there were none in December. A reader's own key is held only to the monthly cap that reader sets (`docs/ARCHITECTURE.md` line 486).
-4. **Who pays for plans.** Planning is 62.7% of live spend, mostly Terra. Settled by a split of planning by purpose, from a forward-only change (S1, line 48), and a quality check of a cheaper plan model (§7).
-5. **Scale ceiling.** How many active readers the cap should carry. Settled by a measured cost per start over a few dozen starts with a stage split, and by the admissions the cap allows after the reservation revision. The B1 gate also applies: 4 of 5 reach a story unaided and 6 of 10 finish within seven days (`04-operations.md`, B1 step 5).
+4. **Who pays for plans.** Planning is 62.7% of live spend, mostly Terra. Settled by a split of planning by purpose, from a forward-only change (S1, line 48), and by a quality check of a cheaper plan model (§7, S8).
+5. **Scale ceiling.** How many active readers the cap should carry. Settled by a measured cost per start over a few dozen starts with a stage split, and by the admissions the cap allows with the reservations as they now stand. The B1 gate also applies: 4 of 5 reach a story unaided and 6 of 10 finish within seven days (`04-operations.md`, B1 step 5).
 
-Checked: every total re-added from S1 and S2, and every per-call average divided from S2. No production access and no paid calls.
+Checked: every total re-added from S1 and S2, and every per-call average divided from S2. Cap figures recomputed at $20 with the same method. No production access and no paid calls.

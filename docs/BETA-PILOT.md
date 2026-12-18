@@ -11,7 +11,7 @@
 - [ ] `hello@ifstori.website` forwards: send it one test mail from another address and see it arrive.
 
 ## The $5
-No code enforces it. Only the $40 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
+No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
 Read the line `Of which live (site set): $…` (the pilot's real spend; the `Payers` line also counts copied test rows), and add $0.20 for each unpriced story call the report names (none on 18 December). **At $4, stop handing out logins and starting stories.**
 Each start also makes the site write a replacement title, which is extra cost. The shelf is the same for everyone, so readers may pick any listed title, not only the featured ones.

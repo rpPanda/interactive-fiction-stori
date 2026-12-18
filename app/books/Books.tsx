@@ -119,7 +119,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           }
           if (!next || "error" in next) return;
           if (next.status === "ready" && next.title && world) keepAskedTitle(askKey, world, next.title, undefined, notify ? askKey : undefined);
-          if (next.status === "ready" && notice !== "pending" && notice !== "attempting") return;
+          if (next.status === "ready" && notice !== "pending") return;
         } catch {
           // The connection dropped; the title is still being planned. Ask again shortly.
         }

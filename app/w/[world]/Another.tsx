@@ -168,7 +168,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
             checked={emailWhenReady}
             onChange={(event) => setEmailWhenReady(event.currentTarget.checked)}
           />
-          <span>Email me when this is ready</span>
+          <span>Email me once when this is ready</span>
         </label>
       ) : session?.user ? (
         <p className={styles.noticeHint}>

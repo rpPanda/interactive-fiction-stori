@@ -109,7 +109,15 @@ Known gaps:
 - O2: R2 restore, traffic switch, an independent snapshot and returning to the original target are untested; full sign-off is open.
 - BETA-PILOT's other boxes are open: you reading the featured stories, and the `hello@` test mail.
 
-Not built: O4 ("tell me when it's ready" email) needs B1's wait evidence and a verified-email path; the B1 pilot itself is yours to run.
+Built, not deployed, not verified live: O4, "Email me once when this is ready" (migration 0043). It sends real mail, so only you can verify it; it needs the Cloudflare `EMAIL` binding and `MAIL_FROM`, as password reset does. The B1 pilot itself is yours to run. After the deploy (docs/DEPLOY.md, migrate first):
+
+- [ ] **Verify your address.** Signed in as yourself, open `/account`. Expected: an "Email verification" section with **Send verification link**. Press it. Expected: "Check your inbox for a verification link." and a mail from `no-reply@ifstori.website` ("Verify your ifstori email") with a link to `/email/verify?user=…&token=…`. Open it and press **Verify email address**. Expected: back on Account, "Your email address is verified." Open the same link again. Expected: "invalid or has expired" on Account. (Pressing **Send verification link** a fourth time within ten minutes says to wait; the limit is three.)
+- [ ] **Ready mail, COSTS.** On a world page, tick "Email me once when this is ready" above "Ask for a story" and ask for one (a start on the site's keys, about $0.013–0.023). Expected: `/books` shows it under Being planned with "We'll email you when it is ready." and **Cancel ready email**. Close the browser. Expected within a few minutes: one mail, "A story is ready for you", neutral text and a link. The link opens sign-in and, once signed in, `/books`, where the title is under Ready for you with "A ready email was sent." Wait longer: no second mail for the same request.
+- [ ] **Cancel.** Ask once more with the box ticked and press **Cancel ready email** at once. Expected: "Ready email cancelled." and no mail when the story is ready.
+- [ ] **Not offered when it should not be.** Signed out: no checkbox. Signed in with an unverified address: no checkbox, a link to Account instead. Sign-up is unchanged and asks for no verification.
+- Not tested for you: delivery to a real inbox, spam placement and the 10 s send limit on Cloudflare. A send that times out is recorded as failed and not retried, so a mail arriving after "could not be sent" is possible.
+
+Rolling back: the previous Worker ignores the new columns; a reader who ticked the box simply gets no mail. Nothing in the database needs undoing.
 
 ## If something is wrong
 

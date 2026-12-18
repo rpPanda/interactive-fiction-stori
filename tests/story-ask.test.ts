@@ -25,6 +25,9 @@ vi.mock("@/src/story/planner", async (original) => ({
     return planner.result;
   }),
 }));
+// Mail is a stub: nothing here sends a message.
+const mail = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("@/src/cloudflare/env", () => ({ cloudflareEnv: () => ({ EMAIL: { send: mail.send } }) }));
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
 const writer = vi.hoisted(() => ({ chapters: 0, fail: false }));
@@ -74,7 +77,19 @@ describe("asking for another title", () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
     await drop();
   });
+  const mailEnv = { MAIL_FROM: process.env.MAIL_FROM, BETTER_AUTH_URL: process.env.BETTER_AUTH_URL };
+  beforeAll(() => {
+    process.env.MAIL_FROM = "no-reply@ifstori.website";
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  });
+  afterAll(() => {
+    for (const [name, value] of Object.entries(mailEnv)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
   beforeEach(() => {
+    mail.send.mockReset().mockResolvedValue({ messageId: "stubbed" });
     planner.calls = 0;
     planner.during = null;
     writer.chapters = 0;
@@ -274,5 +289,122 @@ describe("asking for another title", () => {
     expect(page?.places).toEqual([{ name: "Brook Street", line: "A street of lamps." }]);
     expect(JSON.stringify(page)).not.toMatch(/forged/);
     expect(await worldPage(db, await world("Not ready", false))).toBeNull();
+  });
+
+  describe("the ready email", () => {
+    let service: typeof import("@/src/story/service");
+    let readyNotice: typeof import("@/src/story/ready-notice");
+    beforeAll(async () => {
+      service = await import("@/src/story/service");
+      readyNotice = await import("@/src/story/ready-notice");
+    });
+
+    const reader = async (email: string, verified = true) => {
+      const id = randomUUID();
+      await db.insertInto("auth_user").values({ id, name: "Reader", email, email_verified: verified }).execute();
+      return id;
+    };
+    const openWorld = async () => {
+      const confirmer = await reader(`c-${randomUUID().slice(0, 8)}@example.com`);
+      await db.updateTable("work").set({ rights_confirmed_by: confirmer, rights_confirmed_at: new Date() }).where("id", "=", workId).execute();
+      const id = await world(`Notice world ${randomUUID().slice(0, 8)}`);
+      await db.updateTable("world").set({ visibility: "public" }).where("id", "=", id).execute();
+      return id;
+    };
+    /** A request made with the email ticked, not yet planned. */
+    const asked = async () => {
+      const email = `r-${randomUUID().slice(0, 8)}@example.com`;
+      const readerId = await reader(email);
+      const worldId = await openWorld();
+      const key = randomUUID();
+      const made = await askForTitle(db, worldId, key, Infinity, { readerId, keyOwner: null }, { readerId, isAdmin: false, linkKeys: [] }, {}, true);
+      expect(made).toEqual({ ok: true, fresh: true });
+      planner.result = { ok: true, plan: ahead(), callIds: [] };
+      return { readerId, worldId, key, email };
+    };
+    const notice = async (key: string) => (await db.selectFrom("story_plan_pool").select("ready_notice").where("begin_key", "=", `ask/${key}`).executeTakeFirstOrThrow()).ready_notice;
+
+    it("sends one neutral email once the request is ready, however often completion repeats", async () => {
+      const { key, email } = await asked();
+      expect(mail.send).not.toHaveBeenCalled();
+      await Promise.all([service.planAsked(key), service.planAsked(key), service.planAsked(key)]);
+      await service.planAsked(key);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const sent = mail.send.mock.calls[0][0] as { to: string; text: string; subject: string };
+      expect(sent.to).toBe(email);
+      expect(new URL(sent.text.match(/https?:\/\/\S+/)![0]).search).toBe("?next=%2Fbooks");
+      expect(`${sent.subject} ${sent.text}`).not.toMatch(/Asked For|Agnes|lamps|ask\//);
+      expect(await notice(key)).toBe("sent");
+    });
+
+    it("is offered only to a verified address, and leaves no request behind when refused", async () => {
+      const unverified = await reader(`u-${randomUUID().slice(0, 8)}@example.com`, false);
+      const worldId = await openWorld();
+      const key = randomUUID();
+      expect(await askForTitle(db, worldId, key, Infinity, { readerId: unverified, keyOwner: null }, undefined, {}, true)).toEqual({ ok: false, reason: "verification-required" });
+      expect(await askForTitle(db, worldId, key, Infinity, undefined, undefined, {}, true)).toEqual({ ok: false, reason: "verification-required" });
+      expect(await askedTitle(db, key)).toBeNull();
+      // Unticked, the same reader's request is plain: no consent is recorded and nothing is sent.
+      expect(await askForTitle(db, worldId, key, Infinity, { readerId: unverified, keyOwner: null }, undefined, {}, false)).toEqual({ ok: true, fresh: true });
+      planner.result = { ok: true, plan: ahead(), callIds: [] };
+      await service.planAsked(key);
+      expect(await notice(key)).toBe("none");
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing for a request cancelled while pending, and only its owner can cancel", async () => {
+      const { readerId, key } = await asked();
+      expect(await readyNotice.cancelAskedReadyNotice(db, key, randomUUID())).toBe(false);
+      expect(await readyNotice.cancelAskedReadyNotice(db, key, readerId)).toBe(true);
+      await service.planAsked(key);
+      expect(await askedTitle(db, key)).toMatchObject({ status: "ready" });
+      expect(mail.send).not.toHaveBeenCalled();
+      // Once the attempt is claimed it can no longer be cancelled.
+      const late = await asked();
+      await service.planAsked(late.key);
+      expect(await readyNotice.cancelAskedReadyNotice(db, late.key, late.readerId)).toBe(false);
+    });
+
+    it("rechecks at send time: a changed address, an unverified one, a deleted account and a world closed since the ask each stop it", async () => {
+      const changed = await asked();
+      await db.updateTable("auth_user").set({ email: `new-${randomUUID().slice(0, 8)}@example.com` }).where("id", "=", changed.readerId).execute();
+      const unverified = await asked();
+      await db.updateTable("auth_user").set({ email_verified: false }).where("id", "=", unverified.readerId).execute();
+      const deleted = await asked();
+      await db.deleteFrom("auth_user").where("id", "=", deleted.readerId).execute();
+      const closed = await asked();
+      await db.updateTable("world").set({ visibility: "private" }).where("id", "=", closed.worldId).execute();
+      const all = [changed, unverified, deleted, closed];
+      for (const r of all) await service.planAsked(r.key);
+      expect(mail.send).not.toHaveBeenCalled();
+      for (const r of all) expect(await notice(r.key)).toBe("cancelled");
+    });
+
+    it("does not fail the story when the provider fails, and never sends that request again", async () => {
+      const { key } = await asked();
+      mail.send.mockRejectedValue(new Error("provider detail"));
+      await expect(service.planAsked(key)).resolves.not.toThrow();
+      expect(await askedTitle(db, key)).toMatchObject({ status: "ready" });
+      expect(await notice(key)).toBe("failed");
+      mail.send.mockResolvedValue({ messageId: "later" });
+      await service.planAsked(key);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+
+      // A claim whose outcome is unknown (the process stopped mid-send) is left alone, not resent.
+      const stuck = await asked();
+      await db.updateTable("story_plan_pool").set({ ready_notice: "attempting" }).where("begin_key", "=", `ask/${stuck.key}`).execute();
+      await service.planAsked(stuck.key);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect(await notice(stuck.key)).toBe("attempting");
+    });
+
+    it("waits while the request is not ready, then sends once it is", async () => {
+      const { key } = await asked();
+      await readyNotice.sendAskedReadyNotice(db, key);
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(await notice(key)).toBe("pending");
+      await service.planAsked(key);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+    });
   });
 });

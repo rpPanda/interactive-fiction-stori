@@ -11,9 +11,9 @@ import { requestEmailVerification } from "./actions";
 
 const NOT_CURRENT = "That isn't your current password.";
 
-export function EmailVerification({ verified }: { verified: boolean }) {
+export function EmailVerification({ verified, linkInvalid = false }: { verified: boolean; linkInvalid?: boolean }) {
   const [pending, start] = useTransition();
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(linkInvalid ? "That verification link is invalid or has expired. Send a new one." : null);
 
   if (verified) return <p className={styles.fine} role="status">Your email address is verified.</p>;
 

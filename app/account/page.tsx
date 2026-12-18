@@ -9,15 +9,16 @@ import { ChangePassword, EmailVerification, SignOutButton } from "./forms";
 
 export const metadata: Metadata = { title: "Account" };
 
-export default function AccountPage() {
+export default function AccountPage({ searchParams }: { searchParams: Promise<{ verification?: string | string[] }> }) {
   return (
     <Suspense fallback={null}>
-      <Account />
+      <Account searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Account() {
+async function Account({ searchParams }: { searchParams: Promise<{ verification?: string | string[] }> }) {
+  const { verification } = await searchParams;
   const user = await getSessionUser();
   if (!user) redirect("/sign-in?next=%2Faccount");
 
@@ -49,7 +50,7 @@ async function Account() {
 
       <section className={styles.section} aria-labelledby="email-heading">
         <h2 id="email-heading">Email verification</h2>
-        <EmailVerification verified={user.emailVerified} />
+        <EmailVerification verified={user.emailVerified} linkInvalid={verification === "invalid"} />
       </section>
 
       <section className={styles.section} aria-labelledby="password-heading">

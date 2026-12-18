@@ -60,8 +60,8 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, terms
   const worldId = isId ? worldSlugOrId : found && worldAccess(viewer, found.gate) ? found.id : null;
   if (!worldId) return { error: NOT_READY_FOR_STORY };
   const who = await whoNow(db, { create: true });
-  const { emailWhenReady = false, ...terms } = wanted.data;
-  const asked = await ask(worldId, askKey, who, viewer, terms, emailWhenReady);
+  const { emailWhenReady = false, ...planTerms } = wanted.data;
+  const asked = await ask(worldId, askKey, who, viewer, planTerms, emailWhenReady);
   if (!asked.ok) {
     if (asked.reason === "busy") return { busy: true };
     if (asked.reason === "genre") return { error: "This world does not offer that kind of story." };
@@ -92,7 +92,8 @@ async function statusFor(askKey: string, readerId: string | null): Promise<Exclu
     readyNotice === undefined ? result : { ...result, readyNotice };
   if (!(await mayGoOn(standing.world))) return withNotice({ error: WORLD_CLOSED });
   const asked = await askedOf(db, standing.row);
-  if (asked.status === "planning") later({ kind: "ask", askKey });
+  // A ready request whose email is still pending (the process stopped between the two) is handed to the same path, which sends it once.
+  if (asked.status === "planning" || (asked.status === "ready" && standing.row.ready_notice === "pending")) later({ kind: "ask", askKey });
   // A planned title comes with its drawn cover, when it has one.
   return withNotice(asked.title ? { ...asked, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : asked);
 }

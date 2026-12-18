@@ -129,7 +129,10 @@ describe("the breakdowns", () => {
     ]);
     expect(month.readers.shown[0]).toMatchObject({ label: "Ann Lee", email: "ann@example.com", calls: 2, usd: 2 });
     expect(month.readers.shown.map((r) => r.label).sort()).toEqual(["Ann Lee", "Bob Hale", "No reader (builds, system)"]);
-    expect(month.payers).toEqual({ site: { calls: 3, usd: 1 }, own: { calls: 1, usd: 1.5 } });
+    expect(month.payers).toEqual([
+      { payer: "site", calls: 3, usd: 1 },
+      { payer: "own", calls: 1, usd: 1.5 },
+    ]);
     expect((await report("month", "own")).totals).toMatchObject({ usd: 1.5, calls: 1 });
   });
 
@@ -155,8 +158,32 @@ describe("the site's keys", () => {
 
     const month = await report("month");
     expect(month.totals.usd).toBe(5);
-    expect(month.payers).toEqual({ site: { calls: 1, usd: 1 }, own: { calls: 1, usd: 4 } });
+    expect(month.payers).toEqual([
+      { payer: "site", calls: 1, usd: 1 },
+      { payer: "own", calls: 1, usd: 4 },
+    ]);
     expect((await monthlyCap(db, NOW)).spentUsd).toBe(1);
+  });
+
+  it("show the payers the filter chooses, and their rows add up to the page total for each filter", async () => {
+    vi.stubEnv("SPEND_SITE", "alpha");
+    await call({ at: "2026-12-18T01:00:00Z", usd: 1, site: "alpha" });
+    await call({ at: "2026-12-18T02:00:00Z", usd: 10, site: "beta" });
+    await call({ at: "2026-12-18T03:00:00Z", usd: 100 });
+    await call({ at: "2026-12-18T04:00:00Z", usd: 4, owner: "ann", reader: "ann", site: "beta" });
+    await call({ at: "2026-12-18T05:00:00Z", usd: 2, owner: "bob", reader: "bob", site: "alpha" });
+
+    expect((await report("month", "all")).payers).toEqual([
+      { payer: "site", calls: 1, usd: 1 },
+      { payer: "own", calls: 2, usd: 6 },
+    ]);
+    expect((await report("month", "site")).payers).toEqual([{ payer: "site", calls: 1, usd: 1 }]);
+    expect((await report("month", "own")).payers).toEqual([{ payer: "own", calls: 2, usd: 6 }]);
+    for (const payer of ["all", "site", "own"] as const) {
+      const { totals, payers } = await report("month", payer);
+      expect(payers.reduce((sum, p) => sum + p.usd, 0)).toBeCloseTo(totals.usd);
+      expect(payers.reduce((sum, p) => sum + p.calls, 0)).toBe(totals.calls);
+    }
   });
 
   it("show the monthly cap as admission reads it: spent this month, held by work running, and the room left", async () => {

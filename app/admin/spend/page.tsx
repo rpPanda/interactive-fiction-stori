@@ -26,6 +26,7 @@ type Props = { searchParams: Promise<{ period?: string | string[]; payer?: strin
 
 const PERIOD_WORDS: Record<Period, string> = { today: "Today", week: "Last 7 days", month: "This month", "last-month": "Last month" };
 const PAYER_WORDS: Record<Payer, string> = { all: "Everyone", site: "The site’s keys", own: "Readers’ own keys" };
+const PAYER_NOTE: Record<Exclude<Payer, "all">, string> = { site: "Counts against the monthly cap", own: "No cap" };
 
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const whole = new Intl.NumberFormat("en-GB");
@@ -58,7 +59,6 @@ async function Spend({ searchParams }: Props) {
   const period = parsePeriod(query.period);
   const payer = parsePayer(query.payer);
   const { bounds, totals, days, utilities, models, readers, payers, cap } = await spendReport(viewerDb(), period, payer, new Date());
-  const paidUsd = payers.site.usd + payers.own.usd;
   const peakDay = Math.max(0, ...days.map((d) => d.usd));
   const inputTokens = models.reduce((n, m) => n + m.inputTokens, 0);
   const cachedTokens = models.reduce((n, m) => n + m.cachedTokens, 0);
@@ -374,26 +374,19 @@ async function Spend({ searchParams }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <th scope="row">
-                      The site’s keys
-                      <small>Counts against the monthly cap</small>
-                    </th>
-                    <td className={s.num}>{whole.format(payers.site.calls)}</td>
-                    <td className={s.num}>{usd(payers.site.usd)}</td>
-                    <td className={s.num}>{share(payers.site.usd, paidUsd)}</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      Readers’ own keys
-                      <small>No cap</small>
-                    </th>
-                    <td className={s.num}>{whole.format(payers.own.calls)}</td>
-                    <td className={s.num}>{usd(payers.own.usd)}</td>
-                    <td className={s.num}>{share(payers.own.usd, paidUsd)}</td>
-                  </tr>
+                  {payers.map((p) => (
+                    <tr key={p.payer}>
+                      <th scope="row">
+                        {PAYER_WORDS[p.payer]}
+                        <small>{PAYER_NOTE[p.payer]}</small>
+                      </th>
+                      <td className={s.num}>{whole.format(p.calls)}</td>
+                      <td className={s.num}>{usd(p.usd)}</td>
+                      <td className={s.num}>{share(p.usd, totals.usd)}</td>
+                    </tr>
+                  ))}
                 </tbody>
-                <Total label="All payers" calls={payers.site.calls + payers.own.calls} amount={paidUsd} total={paidUsd} />
+                <Total label="Total" calls={totals.calls} amount={totals.usd} total={totals.usd} />
               </table>
             </Scroll>
           </section>

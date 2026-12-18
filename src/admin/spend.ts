@@ -62,6 +62,10 @@ export interface ReaderSpend extends Spend {
   email: string | null;
 }
 
+export interface PayerSpend extends Spend {
+  payer: Exclude<Payer, "all">;
+}
+
 export interface MonthlyCap {
   capUsd: number | null;
   spentUsd: number;
@@ -76,7 +80,7 @@ export interface SpendReport {
   utilities: (Spend & { stage: string })[];
   models: (Spend & { provider: string; model: string; inputTokens: number; cachedTokens: number; outputTokens: number })[];
   readers: { shown: ReaderSpend[]; others: (Spend & { readers: number }) | null };
-  payers: { site: Spend; own: Spend };
+  payers: PayerSpend[];
   cap: MonthlyCap | null;
 }
 
@@ -91,7 +95,7 @@ export async function spendReport(db: Db, period: Period, payer: Payer, now: Dat
     utilitiesOf(db, bounds, payer),
     modelsOf(db, bounds, payer),
     readersOf(db, bounds, payer),
-    payersOf(db, bounds),
+    payersOf(db, bounds, payer),
     period === "month" ? monthlyCap(db, now) : null,
   ]);
   return { bounds, totals, days, utilities, models, readers, payers, cap };
@@ -191,16 +195,17 @@ export function topReaders(rows: ReaderSpend[], top = 20): SpendReport["readers"
   };
 }
 
-async function payersOf(db: Db, bounds: Bounds): Promise<SpendReport["payers"]> {
-  const rows = await callsIn(db, bounds, "all")
+/** The payers the filter shows, each with its calls and spend: both for everyone, only the chosen one otherwise. */
+async function payersOf(db: Db, bounds: Bounds, payer: Payer): Promise<SpendReport["payers"]> {
+  const rows = await callsIn(db, bounds, payer)
     .select([sql<boolean>`key_owner is not null`.as("own"), COUNT.as("calls"), SPEND.as("usd")])
     .groupBy(sql`key_owner is not null`)
     .execute();
-  const of = (own: boolean): Spend => {
-    const row = rows.find((r) => r.own === own);
-    return { calls: Number(row?.calls ?? 0), usd: Number(row?.usd ?? 0) };
-  };
-  return { site: of(false), own: of(true) };
+  const shown: Exclude<Payer, "all">[] = payer === "all" ? ["site", "own"] : [payer];
+  return shown.map((paid) => {
+    const row = rows.find((r) => r.own === (paid === "own"));
+    return { payer: paid, calls: Number(row?.calls ?? 0), usd: Number(row?.usd ?? 0) };
+  });
 }
 
 /** The site's monthly cap as the admission check reads it: what it has spent and holds this UTC month, and the room left. */

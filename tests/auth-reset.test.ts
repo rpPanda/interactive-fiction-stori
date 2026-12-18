@@ -357,6 +357,9 @@ describe("password reset", () => {
       body: { email: "replay@example.com", password: NEW_PASSWORD },
       ip: "10.33.0.7",
     })).status).toBe(200);
+    // Receiving a reset link proves nothing about the address: it is not the verification the ready email needs.
+    const account = await testDb.db.selectFrom("auth_user").select("email_verified").where("email", "=", "replay@example.com").executeTakeFirstOrThrow();
+    expect(account.email_verified).toBe(false);
   });
 
   it("rejects an expired token on preview and reset POST", async () => {

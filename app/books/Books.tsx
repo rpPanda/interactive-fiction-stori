@@ -22,6 +22,8 @@ import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askedStatus } from "@/app/w/actions";
+import { cancelReadyNotice } from "./actions";
+import type { ReadyNotice } from "@/src/story/ask";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
 import styles from "./books.module.css";
 
@@ -55,6 +57,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
   const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
   const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
   const [closed, setClosed] = useState<Record<string, boolean>>({}); // stories whose world has been closed by its author
+  const [readyNotices, setReadyNotices] = useState<Record<string, ReadyNotice>>({});
 
   // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
   const ids = shelf ? [...shelf.reading, ...shelf.finished].flatMap((b) => (b.storyId ? [b.storyId] : [])) : [];
@@ -90,22 +93,33 @@ export function Books({ tonight }: { tonight: ReactNode }) {
   // A title asked for turns into its own edition as soon as it is planned, whichever page the reader is on.
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [notStarted, setNotStarted] = useState(false); // the browser would not keep the finished edition beside a new one
-  const waiting = JSON.stringify(shelf?.asked.map((a) => [a.key, a.world]) ?? []);
+  // Requests still being planned, and planned ones whose ready email is still outstanding, are read from the server.
+  const waiting = JSON.stringify(
+    shelf
+      ? [
+          ...shelf.asked.map((a) => ({ askKey: a.key, world: a.world as string | null, notify: a.emailWhenReady === true })),
+          ...shelf.ready.flatMap((b) => (b.edition.readyNoticeAskKey ? [{ askKey: b.edition.readyNoticeAskKey, world: null, notify: true }] : [])),
+        ]
+      : [],
+  );
   useEffect(() => {
     let live = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    for (const [askKey, world] of JSON.parse(waiting) as [string, string][]) {
+    for (const { askKey, world, notify } of JSON.parse(waiting) as { askKey: string; world: string | null; notify: boolean }[]) {
       const poll = async () => {
         try {
           const next = await askedStatus(askKey);
           if (!live) return;
+          const notice = next && "readyNotice" in next ? next.readyNotice : undefined;
+          if (notify && notice) setReadyNotices((n) => ({ ...n, [askKey]: notice }));
           const message = askStatusFailure(next);
           if (message !== null) {
             setFailed((f) => ({ ...f, [askKey]: message }));
             return;
           }
           if (!next || "error" in next) return;
-          if (next.status === "ready" && next.title) return keepAskedTitle(askKey, world, next.title);
+          if (next.status === "ready" && next.title && world) keepAskedTitle(askKey, world, next.title, undefined, notify ? askKey : undefined);
+          if (next.status === "ready" && notice !== "pending") return;
         } catch {
           // The connection dropped; the title is still being planned. Ask again shortly.
         }
@@ -157,7 +171,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
               </h2>
               <ul className={styles.books}>
                 {shelf.asked.map((a) => (
-                  <AskedRow key={a.key} ask={a} now={now} failed={failed[a.key] ?? null} />
+                  <AskedRow key={a.key} ask={a} now={now} failed={failed[a.key] ?? null} notice={readyNotices[a.key]} />
                 ))}
               </ul>
             </section>
@@ -171,7 +185,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
               </h2>
               <ul className={styles.books}>
                 {shelf.ready.map((b) => (
-                  <ReadyRow key={b.key} book={b} />
+                  <ReadyRow key={b.key} book={b} notice={b.edition.readyNoticeAskKey ? readyNotices[b.edition.readyNoticeAskKey] : undefined} />
                 ))}
               </ul>
             </section>
@@ -317,7 +331,7 @@ function FinishedRow({
   );
 }
 
-function ReadyRow({ book }: { book: Book }) {
+function ReadyRow({ book, notice }: { book: Book; notice?: ReadyNotice }) {
   const rest = [book.world, book.telling].filter(Boolean).join(" · ");
   return (
     <li className={styles.book}>
@@ -329,6 +343,7 @@ function ReadyRow({ book }: { book: Book }) {
         <p className={styles.when}>It is ready to open.</p>
       </div>
       <div className={styles.acts}>
+        {book.edition.readyNoticeAskKey ? <ReadyNoticeControl askKey={book.edition.readyNoticeAskKey} status={notice} /> : null}
         <Link href={book.href} className="textlink" aria-label={`Read the back cover of ${book.title}`}>
           Read its back cover
         </Link>
@@ -337,7 +352,7 @@ function ReadyRow({ book }: { book: Book }) {
   );
 }
 
-function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: string | null }) {
+function AskedRow({ ask, now, failed, notice }: { ask: Asked; now: number; failed: string | null; notice?: ReadyNotice }) {
   const slow = askPhase(undefined, ask.at, now, ask.length) === "slow";
   const blank: CoverTitle = {
     slug: `ask-${ask.key}`,
@@ -369,7 +384,52 @@ function AskedRow({ ask, now, failed }: { ask: Asked; now: number; failed: strin
             Remove
           </button>
         </div>
+      ) : ask.emailWhenReady ? (
+        <div className={styles.acts}>
+          <ReadyNoticeControl askKey={ask.key} status={notice} />
+        </div>
       ) : null}
     </li>
+  );
+}
+
+const NOTICE_LINES: Record<ReadyNotice, string> = {
+  none: "",
+  pending: "We’ll email you when it is ready.",
+  attempting: "A ready email is being sent, or could not be. It will not be sent again.",
+  sent: "A ready email was sent.",
+  failed: "The ready email could not be sent. It will not be sent again.",
+  cancelled: "No ready email will be sent.",
+};
+
+function ReadyNoticeControl({ askKey, status }: { askKey: string; status?: ReadyNotice }) {
+  const [cancelled, setCancelled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const current = cancelled ? "cancelled" : status;
+  if (!current || current === "none") return null;
+
+  async function cancel() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (await cancelReadyNotice(askKey)) setCancelled(true);
+      else setProblem("Could not cancel: the email may already have started. Try again.");
+    } catch {
+      setProblem("We could not cancel the email. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className={styles.when} role="status">{problem ?? NOTICE_LINES[current]}</p>
+      {current === "pending" ? (
+        <button type="button" className="textlink" onClick={cancel} disabled={busy}>
+          Cancel ready email
+        </button>
+      ) : null}
+    </div>
   );
 }

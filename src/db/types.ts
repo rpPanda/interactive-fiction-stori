@@ -515,6 +515,8 @@ export interface StoryPlanPool {
   plan: Json;
   plan_world_id: string | null;
   plan_world_ops: number | null;
+  ready_notice_email: string | null;
+  ready_notice: Generated<string>;
   reader_id: string | null;
   reader_world_id: string | null;
   story_id: string | null;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import styles from "@/app/sign-in/card.module.css";
 import { Stage } from "@/app/sign-in/stage";
 import { parseEmailVerificationInput } from "@/src/auth/verification";
@@ -9,7 +10,15 @@ export const metadata: Metadata = { title: "Verify your email" };
 
 type Props = { searchParams: Promise<{ user?: string | string[]; token?: string | string[] }> };
 
-export default async function VerifyEmailPage({ searchParams }: Props) {
+export default function VerifyEmailPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmail searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function VerifyEmail({ searchParams }: Props) {
   const { user, token } = await searchParams;
   const input = parseEmailVerificationInput(Array.isArray(user) ? null : user, Array.isArray(token) ? null : token);
 

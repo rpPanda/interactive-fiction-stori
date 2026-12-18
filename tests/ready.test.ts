@@ -8,7 +8,7 @@ import { applyEdits, editHistory, undoBody } from "@/src/world/edits";
 import { describeOperation } from "@/src/world/describe";
 import { loadOperations } from "@/src/world/log";
 import { OperationBody } from "@/src/world/operations";
-import { markReady, readiness, readyWorlds, setRating, unmarkReady } from "@/src/world/ready";
+import { listingBlocks, markReady, readiness, readyWorlds, setRating, unmarkReady } from "@/src/world/ready";
 import { apply, emptyWorld, OperationRejected, replay } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
 
@@ -131,5 +131,21 @@ describe("rating and ready in the reducer", () => {
     expect(describeOperation({ kind: "world.rating.set", rating: "teens" }, {})).toBe("Rated the world \u201cTeens and up\u201d");
     expect(describeOperation({ kind: "world.ready" }, {})).toBe("Marked the world ready for a story");
     expect(describeOperation({ kind: "world.unready" }, {})).toMatch(/off the shelf/);
+  });
+});
+
+describe("what keeps a world's sample stories from being listed", () => {
+  const open = { visibility: "public", removed_at: null, archived_at: null };
+  const ready = { rating: "everyone" as const, readyAt: new Date() };
+  it.each([
+    ["a world open to everyone, rated, ready and neither taken down nor archived: nothing blocks it", open, ready, []],
+    ["a world open to some people only: not open to everyone", { ...open, visibility: "unlisted" }, ready, ["not-public"]],
+    ["a private world: not open to everyone", { ...open, visibility: "private" }, ready, ["not-public"]],
+    ["a world with no rating: no rating", open, { ...ready, rating: null }, ["no-rating"]],
+    ["a world not marked ready: not marked ready", open, { ...ready, readyAt: null }, ["not-ready"]],
+    ["a world taken down: taken down", { ...open, removed_at: new Date() }, ready, ["taken-down"]],
+    ["an archived world: archived", { ...open, archived_at: new Date() }, ready, ["archived"]],
+  ])("%s", (_, world, state, blocks) => {
+    expect(listingBlocks(world, state)).toEqual(blocks);
   });
 });

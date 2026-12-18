@@ -17,11 +17,11 @@ import { getProfile, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { DIALS, DIAL_KEYS, dialLines, dialWords, VIBE_ERA_MAX, VIBE_TEXT_MAX } from "@/lib/vibe";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
-import { discoveryConsent, readiness } from "@/src/world/ready";
+import { discoveryConsent, listingBlocks, readiness, type DiscoveryConsent } from "@/src/world/ready";
 import { pinFor, publishedVersions } from "@/src/world/snapshot";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
-import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
+import { LISTING_BLOCKS, TAKEN_DOWN, WHO_CAN_READ, type ListingBlock } from "@/src/publishing/messages";
 import { visibilityOf } from "@/src/publishing/visibility";
 import { ConfirmRights, DiscoveryForm, MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
 import { unconfirmedSources } from "@/src/publishing/rights";
@@ -92,7 +92,7 @@ async function Ready({ params, searchParams }: Props) {
   const note = profile.rating?.text;
   const suggested = suggestRating(note);
   const rights = front[0];
-  const listable = Boolean(ready.rating && ready.readyAt && visibilityOf(world.visibility) === "public" && !world.removed_at && !world.archived_at);
+  const blocks = listingBlocks(world, ready);
   const ratingOptions = RATINGS.map((r) => ({ value: r, label: RATING_LABEL[r] }));
 
   const lines: Line[] = [
@@ -200,6 +200,22 @@ async function Ready({ params, searchParams }: Props) {
         </Link>
       ),
     },
+    ...(search
+      ? [
+          {
+            key: "search",
+            state: search.current ? "On" : "Off",
+            note: "Not required",
+            title: "Search engines",
+            now: <p>{listingNow(search, blocks)}</p>,
+            change: (
+              <a href="#search" className={a.link}>
+                {search.listed ? "Change below" : "Choose below"}
+              </a>
+            ),
+          } satisfies Line,
+        ]
+      : []),
     {
       key: "romance",
       state: "Done",
@@ -210,7 +226,7 @@ async function Ready({ params, searchParams }: Props) {
     },
   ];
   const todo = lines.filter((l) => l.todo).length;
-  const wait = (open ? 1 : 0) + (people.total && people.checked < people.total ? 1 : 0);
+  const wait = (open ? 1 : 0) + (people.total && people.checked < people.total ? 1 : 0) + (search && !search.current ? 1 : 0);
   const done = lines.length - todo - wait;
 
   return (
@@ -221,7 +237,7 @@ async function Ready({ params, searchParams }: Props) {
         <div className={a.intro}>
           <h1 className={a.title}>Ready for a story</h1>
           <p className={a.lede}>
-            Everything that decides what a story set in {world.name} can draw on, on one sheet.{" "}
+            Everything that decides what a story set in {world.name} can draw on, on one sheet.{search ? " It also says whether search engines list its samples." : null}{" "}
             {ready.readyAt
               ? "It is marked ready; you can keep correcting it."
               : todo
@@ -355,7 +371,7 @@ async function Ready({ params, searchParams }: Props) {
           )}
         </section>
 
-        <section className={a.section} id="rating" aria-labelledby="rating-h">
+        <section className={a.section} id="rating" aria-labelledby="rating-h" tabIndex={-1}>
           <h2 id="rating-h" className={s.heading}>
             Rating
           </h2>
@@ -372,7 +388,7 @@ async function Ready({ params, searchParams }: Props) {
           )}
         </section>
 
-        <section className={a.section} id="who" aria-labelledby="who-h">
+        <section className={a.section} id="who" aria-labelledby="who-h" tabIndex={-1}>
           <h2 id="who-h" className={s.heading}>
             Who can read it
           </h2>
@@ -393,12 +409,12 @@ async function Ready({ params, searchParams }: Props) {
         </section>
 
         {search ? (
-          <section className={a.section} id="search" aria-labelledby="search-h">
+          <section className={a.section} id="search" aria-labelledby="search-h" tabIndex={-1}>
             <h2 id="search-h" className={s.heading}>
               Search engines
             </h2>
             {editing ? (
-              <DiscoveryForm worldId={worldId} listed={search.listed} current={search.current} listable={listable} generation={Number(world.guest_edition_generation)} />
+              <DiscoveryForm worldId={worldId} listed={search.listed} current={search.current} blocks={blocks} generation={Number(world.guest_edition_generation)} />
             ) : (
               <p className={a.lede}>{search.current ? "Search engines may list this world’s sample stories." : "Search engines do not list this world’s sample stories."}</p>
             )}
@@ -495,7 +511,7 @@ async function Ready({ params, searchParams }: Props) {
         ) : (
           <section className={a.press} aria-labelledby="press-h">
             <div>
-              <h2 id="press-h" className={s.heading} style={{ marginBottom: "0.75rem" }}>
+              <h2 id="press-h" className={s.heading} style={{ marginBottom: "0.75rem" }} tabIndex={-1}>
                 When you mark it ready
               </h2>
               <ul>
@@ -517,4 +533,12 @@ function openingCaption(opening: TestOpening) {
     return `From the opening of a test story written in this world${opening.at ? ` on ${dateFormat.format(opening.at)}` : ""}.`;
   }
   return `From ${opening.title}. No test story has been written in this world yet.`;
+}
+
+/** The checklist line for search engines: what is chosen, or what keeps the choice from being made. */
+function listingNow(search: DiscoveryConsent, blocks: ListingBlock[]): string {
+  if (search.current) return "You let search engines list this world’s sample stories.";
+  if (search.listed) return "Your choice no longer holds. Choose again below.";
+  if (blocks.length) return `Cannot be listed yet: ${blocks.map((b) => LISTING_BLOCKS[b].short).join(", ")}.`;
+  return "Search engines do not list this world’s sample stories.";
 }

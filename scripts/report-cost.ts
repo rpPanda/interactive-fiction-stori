@@ -19,6 +19,13 @@ import {
 
 const USAGE = "Usage: npx tsx scripts/report-cost.ts --from YYYY-MM-DD --to YYYY-MM-DD";
 
+/** The calls in the window with no cost recorded, by stage and model. Every call records a cost now; only older rows can lack one. */
+function unpricedLine(rows: { stage: string; model: string; calls: number }[]): string {
+  if (!rows.length) return "Unpriced calls: none; every call in the window has a cost recorded.";
+  const total = rows.reduce((n, row) => n + row.calls, 0);
+  return `Unpriced calls (no cost recorded): ${total}: ${rows.map((row) => `${row.stage} on ${row.model} x${row.calls}`).join("; ")}.`;
+}
+
 const callFields = [
   "id",
   "created_at as createdAt",
@@ -52,7 +59,7 @@ async function main() {
 
   const db = createDb();
   try {
-    const report = await db.transaction().execute(async (trx) => {
+    const { report, unpriced } = await db.transaction().execute(async (trx) => {
       await sql`set transaction read only`.execute(trx);
       const milestoneTablePresent =
         (await sql<{ present: boolean }>`select to_regclass('public.reading_milestone') is not null as present`.execute(trx)).rows[0]?.present ?? false;
@@ -188,7 +195,7 @@ async function main() {
           .execute()) as CostCall[];
       }
 
-      return aggregateCostReport({
+      const report = aggregateCostReport({
         ...window,
         calls,
         cohortCalls,
@@ -199,8 +206,19 @@ async function main() {
         choices,
         poolLinks,
       });
+      const unpriced = await trx
+        .selectFrom("model_call")
+        .select(["stage", "model", sql<number>`count(*)::int`.as("calls")])
+        .where("cost_usd", "is", null)
+        .where("created_at", ">=", window.from)
+        .where("created_at", "<", window.to)
+        .groupBy(["stage", "model"])
+        .orderBy("calls", "desc")
+        .execute();
+      return { report, unpriced };
     });
     console.log(formatCostReport(report));
+    console.log(unpricedLine(unpriced));
   } finally {
     await db.destroy();
   }

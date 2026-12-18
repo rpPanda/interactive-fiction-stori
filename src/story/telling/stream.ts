@@ -125,7 +125,8 @@ export async function streamProse(
         });
         if (streamError !== undefined) {
           error = streamError instanceof Error ? streamError.message : String(streamError);
-          unbilled = isUnbilled(streamError);
+          // Text that came back before the failure may have been billed, so the attempt is not unbilled.
+          unbilled = isUnbilled(streamError) && !text;
         }
         else if (finishReason === "length") error = "truncated: finish reason length";
         // The provider's refusal: Anthropic's refusal stop reason arrives as content-filter.
@@ -136,7 +137,7 @@ export async function streamProse(
         else if (meta.minWords !== undefined && wordsIn(text) < meta.minWords) error = `short: ${wordsIn(text)} words, at least ${meta.minWords}`;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
-        unbilled = isUnbilled(e);
+        unbilled = isUnbilled(e) && !text;
       }
       if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
       const latencyMs = Math.round(performance.now() - started);

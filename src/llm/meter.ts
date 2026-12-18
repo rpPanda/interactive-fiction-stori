@@ -93,7 +93,7 @@ export interface CallRecord {
   usage: LanguageModelUsage | undefined;
   /** The most the attempt can cost (its admission's ceiling): recorded when there is no usage to price and it may have been billed. */
   ceilingUsd: number;
-  /** The attempt cannot have been billed (see isUnbilled): it records no cost. */
+  /** The attempt cannot have been billed (see isUnbilled), so it records no cost. Set only when no output came back. */
   unbilled?: boolean;
   latencyMs: number;
   attempt: number;
@@ -105,14 +105,14 @@ export interface CallRecord {
 
 /**
  * Writes one model_call row. Every call is recorded, including failures, and every row ends with a cost: the provider's usage at
- * the price table when it reported some; else nothing for an attempt that cannot have been billed, or that the provider failed on
- * its server (a finish of "error"); else the attempt's ceiling, for output or a finish that came back without usage, and for an
- * attempt that may have been billed for part of what it produced.
+ * the price table when it reported some; else nothing for an attempt that cannot have been billed, or for a provider failure (a
+ * finish of "error") that produced no output; else the attempt's ceiling, for output or a finish that came back without usage, and
+ * for an attempt that may have been billed for part of what it produced.
  */
 export async function recordCall(db: Db, r: CallRecord): Promise<{ id: string; costUsd: number }> {
   const id = randomUUID();
   const priced = r.usage ? costOf(r.choice.model, r.usage) : null;
-  const costUsd = priced ?? (r.unbilled || r.finishReason === "error" ? 0 : r.ceilingUsd);
+  const costUsd = priced ?? (r.unbilled || (r.finishReason === "error" && !r.rawOutput) ? 0 : r.ceilingUsd);
   const settings = { reasoningEffort: r.choice.reasoningEffort };
   await db
     .insertInto("model_call")

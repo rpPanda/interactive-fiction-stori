@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { APICallError } from "ai";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
@@ -407,6 +408,29 @@ describe("what a call records as its cost", () => {
     const result = await callStructured({ db, stage: "t", tier: "small", noRetry: true, maxOutputTokens: 300 }, prompt, { n: 15 });
     expect(result.ok).toBe(false);
     expect(await lastRow()).toMatchObject({ finish_reason: "length", input_tokens: null, cost_usd: "0.010000" });
+  });
+
+  it("is the ceiling, not zero, when text came back before the stream failed", async () => {
+    const url = "https://api.openai.com/v1/chat/completions";
+    const piece = `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { role: "assistant", content: "Once" }, finish_reason: null }] })}\n\n`;
+    const failures = [
+      new APICallError({ message: "HTTP 500: the stream failed", url, requestBodyValues: {}, statusCode: 500 }),
+      new APICallError({ message: "Cannot connect to API: Connect Timeout Error", url, requestBodyValues: {}, cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }), isRetryable: true }),
+    ];
+    for (const failure of failures) {
+      let pulls = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          pulls += 1;
+          if (pulls === 1) controller.enqueue(new TextEncoder().encode(piece));
+          else setTimeout(() => controller.error(failure), 0);
+        },
+      });
+      stubNetwork(() => new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }));
+      const done = await streamProse(db, roleChoice("prose", "high"), { id: "test.prose", version: 1, system: "Write.", prompt: "A page." }, { stage: "t", unit: "u", maxOutputTokens: 1_000, noRetry: true });
+      expect(done.error).not.toBeNull();
+      expect(await lastRow()).toMatchObject({ raw_output: "Once", input_tokens: null, cost_usd: "0.010000" });
+    }
   });
 
   it("refuses a model with no price before anything is sent", async () => {

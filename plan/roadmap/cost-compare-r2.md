@@ -1,6 +1,6 @@
 # Cheaper or faster model settings, round 2: ten premises
 
-Status: premises and rules fixed before any paid call. Results are added below after the runs. Round 1 is `plan/roadmap/cost-compare.md`. No product setting changed: `SITE_MODELS` and `SITE_EFFORTS` in `src/llm/providers.ts` are as they were. Script: `scripts/cost-compare.ts`. Raw outputs stay in the local temporary folder `rm/cmp2/`.
+Status: the run stopped at the spend line on 18 December 2026 (UTC), with no planning, chapter or judge result. The premises and rules below were fixed before any paid call; the outcome is under "Result". Round 1 is `plan/roadmap/cost-compare.md`. No product setting changed: `SITE_MODELS` and `SITE_EFFORTS` in `src/llm/providers.ts` are as they were. Script: `scripts/cost-compare.ts`. Raw outputs stay in the local temporary folder `rm/cmp2/`.
 
 ## Premises
 
@@ -58,3 +58,56 @@ Fixed before the runs:
 12. **Stops.** $0.95 known; two failed attempts at one step; 150 minutes wall.
 
 Spend plan: plans about $0.58 (ten Terra-high at about $0.05, ten luna-medium at about $0.008), chapters about $0.09, judging about $0.16. About $0.83 in all, under the $0.95 stop line and the $1.10 card cap.
+
+## Result: stopped at the spend line, no comparison
+
+The card stopped after its first planning step. Known spend is **$1.05** (`npm run report:cost`, window 17 to 20 December UTC): past the $0.95 stop line and the about $0.9 the owner approved, and $0.05 under the $1.10 card cap. No plan came back on either arm, so no question has a result. Chapters and the judge were not run.
+
+### What ran
+
+Planning began at 17:45:07 UTC with terra-high and luna-medium over the ten premises, three calls at a time, the 240-second deadline, and one retry per failed call. Every call in the ledger is terra-high:
+
+| Premise | Attempt | Ended (UTC) | Outcome | Ledger |
+|---|---|---|---|---|
+| 1 short-wry | 1, then retry | 17:49:09, 17:53:10 | aborted at the 240 s deadline, both attempts | $0.15, $0.15 |
+| 2 short-dark | 1, then retry | 17:49:09, 17:53:10 | aborted at 240 s, both attempts | $0.15, $0.15 |
+| 3 short-second-person | 1, then retry | 17:49:09, 17:53:10 | aborted at 240 s, both attempts | $0.15, $0.15 |
+| 4 short-alternating | 1 | 17:57:11 | aborted at 240 s; its retry was refused by the cap | $0.15 |
+
+Seven calls, zero plans, $1.05. The cap refused everything else before a call was sent, so it cost nothing. Premises 5 to 10 and all ten luna-medium calls never ran. None was dropped for a result.
+
+### Why the spend passed the line
+
+1. An aborted call returns no usage, so the ledger records its worst case, $0.15 for terra-high (`recordCall`, `src/llm/meter.ts`). The provider's real bill for these calls may be lower. This run cannot tell.
+2. The retry on the deadline doubled the charge for premises 1 to 3 (rule 3 counted a deadline as a network failure). Stopping after the first three aborted attempts would have held the spend at $0.45.
+3. The cap admits a call while known spend plus calls in flight is under it, so premise 4's first attempt was admitted at $0.90 and took the ledger to $1.05. Every phase used the stop line as its cap (rule 8, amended before any paid call), and I did not check the ledger between jobs, which would have caught it.
+
+### Why the calls ran long
+
+Round 1 ran the same three premises, on the same planner and at the same concurrency, and got plans in 172 to 189 s (`plan/roadmap/cost-compare.md`). Today all seven ran to the 240-second deadline. The code path is the same apart from the deadline signal. The likeliest cause is a slower provider today, but this run cannot establish that.
+
+### Verdicts
+
+- **Planning: not decided.** No plan on either arm, so there is no pass or fail count and no cost or latency per plan beyond the seven aborted calls.
+- **Chapters: not run.**
+- **Judge: not run.**
+- **Savings: not measured this round.** Round 1's figures (n=3) remain the only measured ones: planner $0.050 on terra-high against $0.0075 on luna-medium; chapter writer $0.0058 at xhigh against $0.0021 at medium.
+
+### Ledger and cleanup
+
+- `npm run report:cost`, 17 to 20 December UTC: 7 calls, known spend $1.050000, all priced, all on the cost-compare owner's key, none unpriced. Round 1's $0.463 is on its own database and is not counted here.
+- Raw files in `rm/cmp2/`: `plan.log`, `plan.json` (premises 1 to 3), `report-cost.txt`, `model_call-export.csv` (the seven rows), `analyze.mjs` (the table helper, not run on results).
+- The scratch database `eoo_cmp_r2_20261218` was dropped after the report and the export.
+
+### What a continuation needs
+
+No paid call was made after the line. Continuing needs the owner to approve spend beyond $1.05 and a new scratch database. Before any paid call:
+
+- Check the provider first, with one terra-high call under a longer deadline (about $0.05 if it answers, $0.15 if aborted). The 240 s deadline may be too short for today's latency.
+- No retry after a deadline abort, and a stop at the first aborted attempt, read from the ledger.
+- A cap of about $0.80 (the stop line less one terra-high ceiling), with the ledger read after each job.
+- Luna-medium on the ten premises first (about $0.08 in total), because it is the cheap arm and shows whether the planner answers in time.
+
+### Not verified
+
+Every planning, chapter and judge figure in the brief's questions. Whether the provider is still slow, and the real bill for aborted calls. Whether a longer deadline would pass. Premises 7 and 9 (held out in the golden file) were not run, so their held-out status is unchanged. The Holmes world was not run, for the reason given under "Not used".

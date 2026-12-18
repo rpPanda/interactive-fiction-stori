@@ -9,6 +9,7 @@ import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 import { previewOf, type Preview } from "@/src/story/prepared";
+import { titleRobots } from "@/src/story/discovery";
 import { sampleMetadata } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
 import styles from "./first.module.css";
@@ -17,7 +18,11 @@ export const instant = false;
 
 export async function generateMetadata({ params }: PageProps<"/t/[slug]/first">): Promise<Metadata> {
   await connection();
-  return sampleMetadata(storyDb(), (await params).slug, "/first", { title: "The first chapter" });
+  const db = storyDb();
+  const slug = (await params).slug;
+  const metadata = await sampleMetadata(db, slug, "/first", { title: "The first chapter" });
+  const robots = await titleRobots(db, slug);
+  return robots ? { ...metadata, robots } : metadata;
 }
 
 /**

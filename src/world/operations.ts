@@ -526,6 +526,12 @@ export const OperationBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.controls.set"), controls: WorldControls }),
   z.object({ kind: z.literal("title.desk.set"), planId: id, desk: TitleDesk.nullable() }),
   /**
+   * Whether search engines may list the world's sample stories (G4), as the author chose it, with the world's eligibility generation
+   * (migration 0042) at that moment. A choice whose generation has moved on no longer holds (src/world/ready.ts). Like the three above,
+   * it sits in no batch and no undo, and it changes nothing a story reads (NOT_CONTENT in src/story/pool.ts).
+   */
+  z.object({ kind: z.literal("world.discovery.set"), listed: z.boolean(), generation: z.number().int().nonnegative() }),
+  /**
    * Publishes the world as it stands: stories begun from now pin to this operation's seq (pinFor in snapshot.ts). With
    * `of`, the seq of an earlier published version, it publishes that version again, which is how an author rolls back:
    * stories pin to the earlier version's seq. Like the three above it never sits in a batch, since pinFor reads the

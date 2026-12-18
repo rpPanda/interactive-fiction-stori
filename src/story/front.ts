@@ -1,29 +1,32 @@
 // What the signed-out front page reads: the same titles as the shelf, with their pictures, the first of them whose opening a visitor
-// with no account may read, and up to three of the listed worlds, each with a picture from one of its own titles when it has one.
-// Server only; no model is called and nothing is begun.
+// with no account may read, up to three of the listed worlds, each with a picture from one of its own titles when it has one, and
+// the sample stories that open the page while discovery is on (src/story/discovery.ts). Server only; no model is called and nothing
+// is begun.
 import type { Db } from "@/src/db";
 import { GENRES } from "@/lib/catalogue";
 import { coverOf, sourceLine } from "@/lib/titles";
 import type { LandingCover, LandingPreview, LandingWorld } from "@/components/Landing";
 import { signupOpen } from "@/src/auth/site";
-import { platesFor } from "@/src/plates";
+import { platesFor, type Plate } from "@/src/plates";
 import type { Viewer } from "@/src/publishing/visibility";
 import { cardOf } from "./card";
+import { indexableTitles } from "./discovery";
 import { previewOf } from "./prepared";
 import { readyWorldsWithTitles, titlesInWorld, tonightsTitles, type Title } from "./titles";
 
 const WORLDS = 3;
+const START_GROUP = 3;
 
 /** No session, no privileges and no share keys: what the front page may show anyone. */
 const VISITOR: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 
-export async function landingData(db: Db, now: Date): Promise<{ covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean }> {
+export async function landingData(
+  db: Db,
+  now: Date,
+): Promise<{ covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
   const [tonight, listed] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);
   const plates = await platesFor(db, tonight);
-  const covers = tonight.map((t) => {
-    const card = cardOf(t, plates[t.slug]);
-    return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}` };
-  });
+  const { picks, covers } = await startGroup(db, tonight.map((t) => shelfCover(t, plates)));
   const preview = firstPreview(db, tonight);
 
   const worlds: LandingWorld[] = [];
@@ -35,7 +38,27 @@ export async function landingData(db: Db, now: Date): Promise<{ covers: LandingC
   }
   // Worlds with a picture first, then the rest, three at most.
   worlds.sort((a, b) => Number(Boolean(b.picture)) - Number(Boolean(a.picture)));
-  return { covers, worlds: worlds.slice(0, WORLDS), preview: await preview, signUpOpen: signupOpen() };
+  return { covers, worlds: worlds.slice(0, WORLDS), preview: await preview, signUpOpen: signupOpen(), picks };
+}
+
+/**
+ * The "Start with these stories" group: the first sample stories that search engines may list (indexableTitles), up to three. Each is
+ * taken off the shelf below, so no title shows twice on the front page. Nothing while discovery is off, and nothing when that would
+ * leave the shelf empty.
+ */
+async function startGroup(db: Db, shelf: LandingCover[]): Promise<{ picks: LandingCover[]; covers: LandingCover[] }> {
+  const samples = (await indexableTitles(db)).slice(0, START_GROUP);
+  const hrefs = new Set(samples.map((t) => `/t/${t.slug}`));
+  const covers = shelf.filter((c) => !hrefs.has(c.href));
+  if (!samples.length || !covers.length) return { picks: [], covers: shelf };
+  const plates = await platesFor(db, samples);
+  return { picks: samples.map((t) => shelfCover(t, plates)), covers };
+}
+
+/** A title as the front page shows it: its cover, its back-cover address, and its genre and world line. */
+function shelfCover(t: Title, plates: Record<string, Plate | null>): LandingCover {
+  const card = cardOf(t, plates[t.slug]);
+  return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}` };
 }
 
 /**

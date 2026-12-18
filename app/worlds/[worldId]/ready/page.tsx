@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { requireWorld } from "@/src/auth/access";
+import { publicDiscoveryOn } from "@/src/auth/site";
 import "@/lib/font-faces.css";
 import { lookStyle } from "@/lib/look";
 import { freePlans } from "@/src/story/pool";
@@ -16,13 +17,13 @@ import { getProfile, passageHref, topLabels, UUID, viewerDb } from "@/src/viewer
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { DIALS, DIAL_KEYS, dialLines, dialWords, VIBE_ERA_MAX, VIBE_TEXT_MAX } from "@/lib/vibe";
 import { RATING_LABEL, RATINGS } from "@/src/world/operations";
-import { readiness } from "@/src/world/ready";
+import { discoveryConsent, readiness } from "@/src/world/ready";
 import { pinFor, publishedVersions } from "@/src/world/snapshot";
 import { ActionForm } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
 import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
 import { visibilityOf } from "@/src/publishing/visibility";
-import { ConfirmRights, MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
+import { ConfirmRights, DiscoveryForm, MarkReady, PublishVersion, RatingForm, RollBack, TakeOffShelf, WhoCanRead } from "../../ready-forms";
 import { unconfirmedSources } from "@/src/publishing/rights";
 import { ControlsForm } from "../../controls-form";
 import { PACK_CHOICES } from "../../controls-data";
@@ -61,6 +62,7 @@ async function Ready({ params, searchParams }: Props) {
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
   const unconfirmed = await unconfirmedSources(db, worldId);
+  const search = publicDiscoveryOn() ? await discoveryConsent(db, worldId) : null;
   const [front, open, looks, ready, { profile }, always, opening, labels, plans, people, slug, versions, latest, held, characters, desk] = await Promise.all([
     getFront(db, worldId),
     openQuestions(db, worldId),
@@ -90,6 +92,7 @@ async function Ready({ params, searchParams }: Props) {
   const note = profile.rating?.text;
   const suggested = suggestRating(note);
   const rights = front[0];
+  const listable = Boolean(ready.rating && ready.readyAt && visibilityOf(world.visibility) === "public" && !world.removed_at && !world.archived_at);
   const ratingOptions = RATINGS.map((r) => ({ value: r, label: RATING_LABEL[r] }));
 
   const lines: Line[] = [
@@ -388,6 +391,19 @@ async function Ready({ params, searchParams }: Props) {
             <p className={a.lede}>{world.removed_at ? TAKEN_DOWN : WHO_CAN_READ.find((o) => o.value === visibilityOf(world.visibility))?.label}</p>
           )}
         </section>
+
+        {search ? (
+          <section className={a.section} id="search" aria-labelledby="search-h">
+            <h2 id="search-h" className={s.heading}>
+              Search engines
+            </h2>
+            {editing ? (
+              <DiscoveryForm worldId={worldId} listed={search.listed} current={search.current} listable={listable} generation={Number(world.guest_edition_generation)} />
+            ) : (
+              <p className={a.lede}>{search.current ? "Search engines may list this world’s sample stories." : "Search engines do not list this world’s sample stories."}</p>
+            )}
+          </section>
+        ) : null}
 
         <section className={a.section} id="defaults" aria-labelledby="defaults-h">
           <h2 id="defaults-h" className={s.heading}>

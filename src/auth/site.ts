@@ -9,3 +9,8 @@ export function siteSigninRequired(): boolean {
 export function signupOpen(): boolean {
   return process.env.SIGNUP !== "off";
 }
+
+/** When on, the front page and the approved sample titles are listed to search engines (src/story/discovery.ts). Off by default. */
+export function publicDiscoveryOn(): boolean {
+  return process.env.PUBLIC_DISCOVERY === "on";
+}

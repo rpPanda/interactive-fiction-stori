@@ -377,3 +377,42 @@ describe("embeddings under a reader's scope", () => {
     expect(seen.map((r) => r.headers.authorization)).toEqual([`Bearer ${READER_KEY}`]);
   });
 });
+
+describe("what a call records as its cost", () => {
+  const answer = (body: object, status = 200) => () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const unreachable = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }) });
+  const cut = { ...chatCompletion, choices: [{ index: 0, message: { role: "assistant", content: '{"ok":' }, finish_reason: "length" }], usage: undefined };
+
+  it("is the provider's usage at the price table when the provider reports it", async () => {
+    stubNetwork(answer({ ...chatCompletion, usage: { prompt_tokens: 100_000, completion_tokens: 50_000, total_tokens: 150_000 } }));
+    expect(await callStructured({ db, stage: "t", tier: "small", noRetry: true }, prompt, { n: 12 })).toMatchObject({ ok: true });
+    expect(await lastRow()).toMatchObject({ model: "gpt-6-luna", input_tokens: 100_000, cost_usd: "0.035000" });
+  });
+
+  it("is zero when the provider turned the request away or it never connected, with or without a budget", async () => {
+    stubNetwork(answer({ error: { message: "Unsupported parameter: 'max_tokens'" } }, 400));
+    await callStructured({ db, stage: "t", tier: "small", noRetry: true }, prompt, { n: 13 });
+    expect(await lastRow()).toMatchObject({ input_tokens: null, cost_usd: "0.000000" });
+
+    stubNetwork(() => {
+      throw unreachable;
+    });
+    const budget = new BuildBudget({ check: async () => ({ spentUsd: 0, capUsd: 10, stopped: false }) });
+    await withBudget(budget, () => callStructured({ db, stage: "t", tier: "small", noRetry: true }, prompt, { n: 14 }));
+    expect(await lastRow()).toMatchObject({ error: expect.stringContaining("Connect Timeout"), cost_usd: "0.000000" });
+  });
+
+  it("is the request's ceiling, to the cent, when output came back without usage", async () => {
+    stubNetwork(answer(cut));
+    const result = await callStructured({ db, stage: "t", tier: "small", noRetry: true, maxOutputTokens: 300 }, prompt, { n: 15 });
+    expect(result.ok).toBe(false);
+    expect(await lastRow()).toMatchObject({ finish_reason: "length", input_tokens: null, cost_usd: "0.010000" });
+  });
+
+  it("refuses a model with no price before anything is sent", async () => {
+    const seen = stubNetwork();
+    const unpriced = { ...roleChoice("small", "low"), model: "a-model-with-no-price" };
+    await expect(callStructured({ db, stage: "t", tier: "small", choice: unpriced, noRetry: true }, prompt, { n: 16 })).rejects.toThrow(/no price is known for a-model-with-no-price/i);
+    expect(seen).toHaveLength(0);
+  });
+});

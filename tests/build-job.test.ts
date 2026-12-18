@@ -399,7 +399,7 @@ describe("the cap", () => {
     const calls = await db.selectFrom("model_call").innerJoin("builder_run", "builder_run.id", "model_call.run_id").select(["model_call.request", "model_call.cost_usd"]).where("builder_run.world_id", "=", world_id!).execute();
     const cost = (n: number) => calls.find((c) => (c.request as { prompt: string }).prompt === `Question ${n}`)?.cost_usd;
     expect(Number(cost(1))).toBeGreaterThan(0.019);
-    expect(cost(2)).toBeNull();
+    expect(Number(cost(2))).toBe(0);
     expect(await spentOnWorld(db, world_id!)).toBeCloseTo(Number(cost(1)), 6);
   });
 

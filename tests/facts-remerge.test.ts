@@ -64,6 +64,7 @@ vi.mock("@/src/llm/call", async (importOriginal) => {
         parsed: output,
         finishReason: "stop",
         usage: undefined,
+        ceilingUsd: 0,
         latencyMs: 1,
         attempt: 1,
         fallbackUsed: false,

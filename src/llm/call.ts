@@ -2,7 +2,7 @@ import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage }
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
-import { admitCall, isRejected, recordCall, tokenBound } from "./meter";
+import { admitCall, isUnbilled, recordCall, tokenBound } from "./meter";
 import { modelsFor, siteFallback, type ModelChoice, type Tier } from "./providers";
 import { redactSecrets } from "./redact";
 import { currentKeyScope } from "./scope";
@@ -110,9 +110,9 @@ export async function callStructured<I, O>(
   }
   const budget = currentBudget();
   const runId = ctx.runId ?? budget?.runId;
-  // Under a budget every call has an output ceiling, so its cost has a ceiling too; the request is sized with its schema.
+  // Every attempt's cost has a ceiling: its request sized with its schema, and its output cap (the build's, when it has none).
   const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
-  const inputTokens = budget ? tokenBound(request.system, request.prompt, schemaText) : 0;
+  const inputTokens = tokenBound(request.system, request.prompt, schemaText);
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
@@ -122,7 +122,7 @@ export async function callStructured<I, O>(
     // Every attempt is paid for, so each is admitted against the build's cap when there is one.
     const admission = await admitCall(budget, choice.model, inputTokens, maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS);
     try {
-      let rejected = false;
+      let unbilled = false;
       const started = performance.now();
       let rawOutput: string | null = null;
       let parsed: unknown;
@@ -156,12 +156,10 @@ export async function callStructured<I, O>(
           error = `no valid object: ${e.cause instanceof Error ? e.cause.message : e.message}`;
         } else {
           error = e instanceof Error ? e.message : String(e);
-          rejected = isRejected(e);
+          unbilled = isUnbilled(e);
         }
       }
       if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
-      // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
-      const chargeUsd = admission.chargeUsd(choice.model, usage, rejected);
 
       const { id, costUsd } = await recordCall(ctx.db, {
         runId,
@@ -179,7 +177,8 @@ export async function callStructured<I, O>(
         attempt: index + 1,
         fallbackUsed,
         error,
-        chargeUsd,
+        ceilingUsd: admission.ceilingUsd,
+        unbilled,
       });
       admission.settle(costUsd);
       attemptIds.push(id);

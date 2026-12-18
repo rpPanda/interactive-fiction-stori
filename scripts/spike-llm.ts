@@ -5,6 +5,7 @@ import { streamText } from "ai";
 import { createDb } from "@/src/db";
 import { startTelemetry } from "@/src/telemetry";
 import { callStructured, providerOptionsFor, recordCall } from "@/src/llm/call";
+import { admitCall, tokenBound } from "@/src/llm/meter";
 import { modelsFor } from "@/src/llm/providers";
 import { SurveyOutput, surveyPrompt } from "@/src/builder/survey/prompt";
 
@@ -34,6 +35,7 @@ async function main() {
     const choice = modelsFor("small").primary;
     const system = "You write short literary prose.";
     const prompt = "Write one paragraph of about 120 words: a lodger climbs a London stair at night, in 1888.";
+    const admission = await admitCall(undefined, choice.model, tokenBound(system, prompt), 1_000);
     const started = performance.now();
     let firstChunkMs: number | null = null;
     let chunks = 0;
@@ -56,6 +58,7 @@ async function main() {
       parsed: undefined,
       finishReason,
       usage,
+      ceilingUsd: admission.ceilingUsd,
       latencyMs: Math.round(performance.now() - started),
       attempt: 1,
       fallbackUsed: false,

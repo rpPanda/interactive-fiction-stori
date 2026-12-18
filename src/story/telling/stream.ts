@@ -2,7 +2,7 @@ import { streamText, type LanguageModelUsage } from "ai";
 import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
-import { admitCall, isRejected, recordCall, tokenBound } from "@/src/llm/meter";
+import { admitCall, isUnbilled, recordCall, tokenBound } from "@/src/llm/meter";
 import { siteFallback, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
@@ -77,7 +77,7 @@ export async function streamProse(
   }
   const firstStarted = performance.now();
   const budget = currentBudget();
-  const inputTokens = budget ? tokenBound(prompt.system, prompt.prompt) : 0;
+  const inputTokens = tokenBound(prompt.system, prompt.prompt);
   const fallback = !meta.noRetry && primary.keyOwner == null && STORY_STAGES.includes(meta.stage) ? siteFallback("strong") : null;
   const attempts = meta.noRetry ? [primary] : [primary, primary, ...(fallback ? [fallback] : [])];
   for (const [index, choice] of attempts.entries()) {
@@ -92,7 +92,7 @@ export async function streamProse(
       let usage: LanguageModelUsage | undefined;
       let finishReason: string | null = null;
       let error: string | null = null;
-      let rejected = false;
+      let unbilled = false;
       try {
         const result = streamText({
           model: choice.languageModel,
@@ -125,7 +125,7 @@ export async function streamProse(
         });
         if (streamError !== undefined) {
           error = streamError instanceof Error ? streamError.message : String(streamError);
-          rejected = isRejected(streamError);
+          unbilled = isUnbilled(streamError);
         }
         else if (finishReason === "length") error = "truncated: finish reason length";
         // The provider's refusal: Anthropic's refusal stop reason arrives as content-filter.
@@ -136,11 +136,9 @@ export async function streamProse(
         else if (meta.minWords !== undefined && wordsIn(text) < meta.minWords) error = `short: ${wordsIn(text)} words, at least ${meta.minWords}`;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
-        rejected = isRejected(e);
+        unbilled = isUnbilled(e);
       }
       if (error) error = redactSecrets(error, currentKeyScope()?.apiKey);
-      // An attempt that may have been billed but reported no usage is charged what was reserved for it, not nothing.
-      const chargeUsd = admission.chargeUsd(choice.model, usage, rejected);
       const latencyMs = Math.round(performance.now() - started);
       const { id, costUsd } = await recordCall(db, {
         stage: meta.stage,
@@ -157,7 +155,8 @@ export async function streamProse(
         attempt: meta.attempt ?? attempt,
         fallbackUsed: meta.fallbackUsed === true || choice !== primary,
         error,
-        chargeUsd,
+        ceilingUsd: admission.ceilingUsd,
+        unbilled,
         settingsExtra: firstTextMs === null ? undefined : { firstTextMs },
       });
       admission.settle(costUsd);
@@ -166,7 +165,7 @@ export async function streamProse(
       total.inputTokens += usage?.inputTokens ?? 0;
       total.outputTokens += usage?.outputTokens ?? 0;
       total.reasoningTokens += usage?.outputTokenDetails.reasoningTokens ?? 0;
-      total.costUsd += costUsd ?? 0;
+      total.costUsd += costUsd;
       // Measured from the first attempt's start, so a retry's whole wait counts, logging included.
       total.firstTextMs = firstTextMs === null ? null : Math.round(started - firstStarted) + firstTextMs;
       total.latencyMs = Math.round(started - firstStarted) + latencyMs;

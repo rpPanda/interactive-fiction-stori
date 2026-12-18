@@ -216,6 +216,16 @@ describe("what the checks add to a reservation", () => {
     expect(RESERVE_PARTS.memoryRequest).toBeLessThan(2 * usd(luna, longest.maxInputTokens, longest.maxOutputTokens));
   });
 
+  it("pins the models and prices the live averages were measured on, so a change to either means measuring again (service.ts)", () => {
+    expect(siteModelFor("prose")).toBe("gpt-6-luna");
+    expect(siteModelFor("small")).toBe("gpt-6-luna");
+    expect(siteModelFor("strong")).toBe("gpt-6.1-terra");
+    expect(usd("gpt-6-luna", 100_000, 0)).toBeCloseTo(0.0125, 10);
+    expect(usd("gpt-6-luna", 0, 100_000)).toBeCloseTo(0.05, 10);
+    expect(usd("gpt-6.1-terra", 100_000, 0)).toBeCloseTo(0.125, 10);
+    expect(usd("gpt-6.1-terra", 0, 100_000)).toBeCloseTo(0.5, 10);
+  });
+
   it("prices each attempt by its route: a configured fallback provider whose model costs more raises every reservation to cover it", async () => {
     const without = await reservesWith(null);
     // claude-fable-5-2 is dearer than the site's own models ($8 and $40 per million, against $1 and $5, and $0.1 and $0.5).

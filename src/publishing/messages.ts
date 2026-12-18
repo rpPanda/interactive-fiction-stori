@@ -4,6 +4,7 @@ export const NOT_READY_FOR_STORY = "This world is not ready for a story yet.";
 export const TAKEN_DOWN = "Taken down after a report. It can’t be opened to readers until it is restored.";
 export const MARK_READY_FIRST = "Mark it ready first.";
 export const DISCOVERY_NEEDS_PUBLIC = "Mark the world ready and list it to everyone on ifstori before you let search engines list its samples.";
+export const DISCOVERY_STALE = "This world changed after the page was shown. Reload the page and choose again.";
 
 /** The three choices of who can read a world, as the author sees them. */
 export const WHO_CAN_READ = [

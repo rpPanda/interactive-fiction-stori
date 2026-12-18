@@ -239,18 +239,19 @@ export function WhoCanRead({ worldId, current, shareKey, worldPath, takenDown }:
 }
 
 /** The author's choice on search listing: one option, shown as the other choices on this page are. `listable`: the world may be listed at all yet. */
-export function DiscoveryForm({ worldId, listed, current, listable }: { worldId: string; listed: boolean; current: boolean; listable: boolean }) {
+export function DiscoveryForm({ worldId, listed, current, listable, generation }: { worldId: string; listed: boolean; current: boolean; listable: boolean; generation: number }) {
   const [state, action, pending] = useActionState(setDiscoveryListing, null);
   return (
     <form action={action} aria-busy={pending} className={a.ratingForm}>
       <input type="hidden" name="worldId" value={worldId} />
+      <input type="hidden" name="generation" value={generation} />
       <fieldset disabled={!listable || pending}>
         <legend className="visually-hidden">Whether search engines may list this world’s sample stories</legend>
         <div className={a.options}>
           <label className={a.option}>
             <input type="checkbox" name="listed" defaultChecked={current} aria-describedby="search-note" />
             <b>Let search engines list this world’s sample stories</b>
-            <small>Each sample story anyone can already read without an account, with its back cover and first chapter, may then appear in search results.</small>
+            <small>The back cover of each sample story anyone can already read without an account may then appear in search results. The first chapter stays readable without an account but is not listed.</small>
           </label>
         </div>
       </fieldset>

@@ -499,8 +499,8 @@ Off by default, and nothing is listed while it is off. With `PUBLIC_DISCOVERY=on
 
 To turn it on (the owner's decision: a config change in `wrangler.jsonc` and a deploy):
 
-1. Authors choose it per world on their Ready page ("Search engines"). Nothing is listed for a world until its author does.
-2. Set `"PUBLIC_DISCOVERY": "on"` in the vars of `wrangler.jsonc`, and deploy as in "Deploy" above.
+1. Set `"PUBLIC_DISCOVERY": "on"` in the vars of `wrangler.jsonc`, and deploy as in "Deploy" above. The Ready page shows the "Search engines" choice only while the switch is on, and nothing is listed until an author makes it, so this step alone lists the front page and nothing else.
+2. Authors choose it per world on their Ready page ("Search engines"). Nothing is listed for a world until its author does.
 3. Check the live site while signed out: `/robots.txt` allows only `/` and the listed back covers; `/sitemap.xml` lists the same addresses; each listed back cover answers without a sign-in redirect.
 
 To turn it off, set it to `"off"` (or remove it) and deploy: robots disallows everything at once, though search engines may keep copies for a while. Nothing here tracks visitors; see "Reports" in `docs/MEASUREMENT.md` for where organic visits are read.

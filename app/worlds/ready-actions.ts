@@ -9,7 +9,7 @@ import { authorizeWork, authorizeWorld, type Need } from "@/src/auth/access";
 import { publicDiscoveryOn } from "@/src/auth/site";
 import { isRightsAnswer } from "@/src/corpus/upload";
 import { currentReader } from "@/src/identity/reader";
-import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
+import { DISCOVERY_STALE, MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
 import { confirmRights, rightsRefusal, unconfirmedSources } from "@/src/publishing/rights";
 import { newShareKey, type Visibility } from "@/src/publishing/visibility";
 import { retireStaleTitles } from "@/src/story/pool";
@@ -193,7 +193,10 @@ export async function confirmSourceRights(_: ReadyResult, form: FormData): Promi
 export async function setDiscoveryListing(_: ReadyResult, form: FormData): Promise<ReadyResult> {
   return authorizedRun(form, "edit", async (worldId) => {
     if (!publicDiscoveryOn()) throw new OperationRejected("Letting search engines list stories is switched off on this server.");
-    await setDiscovery(viewerDb(), worldId, form.get("listed") === "on", ACTOR);
+    const listed = form.get("listed") === "on";
+    const shownAt = z.coerce.number().int().nonnegative().safeParse(form.get("generation"));
+    if (listed && !shownAt.success) throw new OperationRejected(DISCOVERY_STALE);
+    await setDiscovery(viewerDb(), worldId, listed, ACTOR, shownAt.success ? shownAt.data : undefined);
   });
 }
 

@@ -3,7 +3,7 @@ import type { Db } from "@/src/db";
 import { applyEdits, applyEditsInTransaction } from "./edits";
 import type { OperationBody, Rating } from "./operations";
 import { OperationRejected } from "./reducer";
-import { DISCOVERY_NEEDS_PUBLIC } from "@/src/publishing/messages";
+import { DISCOVERY_NEEDS_PUBLIC, DISCOVERY_STALE } from "@/src/publishing/messages";
 import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
 
 const KINDS = ["world.rating.set", "world.ready", "world.unready"];
@@ -120,9 +120,10 @@ export async function discoveryConsent(db: Db, worldId: string): Promise<Discove
 /**
  * Records the author's choice on search listing. Listing needs a world ready for a story with a rating, public, not taken down and
  * not archived; taking the choice back needs none of that. A choice already in force changes nothing. The world row is locked for the
- * whole write, so the generation recorded is the one the choice is made against.
+ * whole write, so the generation recorded is the one the choice is made against. A form passes the generation it was drawn at as
+ * `shownAt`: listing from a page the world has since moved past is refused, so a stale tick never renews a choice unseen.
  */
-export async function setDiscovery(db: Db, worldId: string, listed: boolean, actor: string): Promise<void> {
+export async function setDiscovery(db: Db, worldId: string, listed: boolean, actor: string, shownAt?: number): Promise<void> {
   await db.transaction().execute(async (trx) => {
     const world = await trx
       .selectFrom("world")
@@ -131,6 +132,7 @@ export async function setDiscovery(db: Db, worldId: string, listed: boolean, act
       .forUpdate()
       .executeTakeFirstOrThrow();
     const now = await discoveryConsent(trx, worldId);
+    if (listed && shownAt !== undefined && shownAt !== Number(world.guest_edition_generation)) throw new OperationRejected(DISCOVERY_STALE);
     if (listed ? now.current : !now.listed) return;
     if (listed) {
       const { rating, readyAt } = await readiness(trx, worldId);

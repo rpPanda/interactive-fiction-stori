@@ -398,7 +398,7 @@ async function Ready({ params, searchParams }: Props) {
               Search engines
             </h2>
             {editing ? (
-              <DiscoveryForm worldId={worldId} listed={search.listed} current={search.current} listable={listable} />
+              <DiscoveryForm worldId={worldId} listed={search.listed} current={search.current} listable={listable} generation={Number(world.guest_edition_generation)} />
             ) : (
               <p className={a.lede}>{search.current ? "Search engines may list this world’s sample stories." : "Search engines do not list this world’s sample stories."}</p>
             )}

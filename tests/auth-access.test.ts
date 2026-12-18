@@ -463,7 +463,8 @@ describe("letting search engines list a world's samples", () => {
   it("is the world's author's to choose, or the superadmin's, and refused to anyone else in the words for a world that is nothing", async () => {
     const { setDiscoveryListing } = await import("@/app/worlds/ready-actions");
     const { DISCOVERY_NEEDS_PUBLIC } = await import("@/src/publishing/messages");
-    const choose = () => setDiscoveryListing(null, form({ worldId: worlds.A, listed: "on" }));
+    const generation = String((await db.selectFrom("world").select("guest_edition_generation").where("id", "=", worlds.A).executeTakeFirstOrThrow()).guest_edition_generation);
+    const choose = () => setDiscoveryListing(null, form({ worldId: worlds.A, listed: "on", generation }));
     const nothing = { ok: false, error: "We can't find this world." };
     const saved = process.env.PUBLIC_DISCOVERY;
     try {

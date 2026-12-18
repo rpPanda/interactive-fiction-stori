@@ -17,7 +17,8 @@ import { landingData } from "@/src/story/front";
 import { PROTAGONIST } from "@/src/story/pool";
 import { titleSlug, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
-import { markReady, setDiscovery, setRating } from "@/src/world/ready";
+import { DISCOVERY_STALE } from "@/src/publishing/messages";
+import { discoveryConsent, markReady, setDiscovery, setRating } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
@@ -649,6 +650,18 @@ describe("the sample stories search engines may list, and the front page's start
     await setRating(db, author.worldId, "adults", author.actor);
     expect(await sitemapFor(db)).toEqual(home);
     expect(await robotsFor(db)).toEqual({ rules: { userAgent: "*", allow: ["/$"], disallow: "/" }, sitemap: `${origin}/sitemap.xml` });
+  });
+
+  it("refuses to list from a page the world has moved past, so a stale tick never renews a choice unseen", async () => {
+    const generation = async () => Number((await db.selectFrom("world").select("guest_edition_generation").where("id", "=", author.worldId).executeTakeFirstOrThrow()).guest_edition_generation);
+    const shown = await generation();
+    await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", author.worldId).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", author.worldId).execute();
+    expect(await generation()).toBeGreaterThan(shown);
+    await expect(setDiscovery(db, author.worldId, true, author.actor, shown)).rejects.toThrow(DISCOVERY_STALE);
+    expect((await discoveryConsent(db, author.worldId)).listed).toBe(false);
+    await setDiscovery(db, author.worldId, true, author.actor, await generation());
+    expect((await discoveryConsent(db, author.worldId)).current).toBe(true);
   });
 
   it("starts the front page with the first three samples that may be listed, taken off its shelf so that none shows twice, and only while discovery is on", async () => {

@@ -40,7 +40,7 @@ import { lookData, lookStyle, lookWords, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { SamplePaths } from "@/lib/reading";
-import { fill, numberWord, type Place } from "@/lib/reading-text";
+import { fill, namedViewpoint, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
 import { authClient } from "@/src/auth/client";
@@ -578,7 +578,7 @@ function Book({
   const ready = edition !== undefined;
   const name = edition?.name ?? t.defaultName;
   // Whom the story is with, for the page to name in a choice: the story's own word, then what the title said.
-  const who = (liveView as { viewpoint?: string | null } | null)?.viewpoint ?? edition?.viewpoint ?? t.viewpoint;
+  const who = namedViewpoint((liveView as { viewpoint?: string | null } | null)?.viewpoint ?? edition?.viewpoint ?? t.viewpoint);
   const number = edition?.number;
   const wholeChapter = persist ? storedWhole : (localWhole ?? storedWhole);
   // The reader's comfort wins over the kit, within the floor: the page's light follows the device until it is chosen.

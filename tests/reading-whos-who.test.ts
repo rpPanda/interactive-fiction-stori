@@ -8,7 +8,7 @@ import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import { allTitles } from "@/lib/catalogue";
 import { getStory } from "@/lib/reading";
-import { fill, namedIn } from "@/lib/reading-text";
+import { fill, namedIn, namedViewpoint } from "@/lib/reading-text";
 import { compile, type SampleStory } from "@/lib/story";
 import type { Db } from "@/src/db";
 import { briefFor } from "@/src/story/director";
@@ -51,6 +51,13 @@ describe("reader name placeholders", () => {
   ])("uses the first name after leading honorifics and joiners in %s", (name, first) => {
     expect(fill("What does {first} do?", name)).toBe(`What does ${first} do?`);
     expect(fill("{name}", name)).toBe(name);
+  });
+});
+
+describe("whom a story is with", () => {
+  it("is no one when a legacy plan shows its nameless protagonist as 'The protagonist', so the choice asks 'What happens next?'", () => {
+    expect([namedViewpoint("The protagonist"), namedViewpoint("the protagonist"), namedViewpoint(null), namedViewpoint(undefined), namedViewpoint("")]).toEqual([null, null, null, null, null]);
+    expect(namedViewpoint("Dr. Watson")).toBe("Dr. Watson");
   });
 });
 

@@ -151,14 +151,14 @@ Assumptions, all of them:
 
 **Monthly cap: $20** (`wrangler.jsonc` line 42). It was raised to $40 on 18 December (commit `68497d1`) and set back to $20 once the reservations were honest (commit `83473b1`).
 
-- Real spend only: $20 − $7.37 = $12.63 of room. That admits about **700 starts** at the low cost, **104** at the central and **54** at the high.
+- Real spend only: $20 − $7.37 = $12.63 of room. That admits about **700 starts** at the low cost, **104** at the central and **54** at the high. *Derived.*
 - At one start each, the central case fills the cap at about 104 readers; at three each, about 34 (18 in the high case).
-- Reservations hold room while work runs. Measured kinds now reserve four times their live average (commit `0dbd278`): a plan request $0.201, a chapter writer call $0.024, a memory request $0.011. A story's first chapter and offer reserve $0.23, the current chapter in scenes $0.615 and each chapter ahead $0.349 (`COST.first`, `COST.writeScenes`, `COST.aheadScenes`; `src/story/service.ts`, with no fallback provider). How many starts those let in at once is not computed here.
+- Reservations hold room while work runs. Measured kinds now reserve four times their live average (commit `0dbd278`): a plan request $0.201, a chapter writer call $0.024, a memory request $0.011. A story's first chapter and offer reserve $0.23, the current chapter in scenes $0.615 and each chapter ahead $0.349 (`COST.first`, `COST.writeScenes`, `COST.aheadScenes`; `src/story/service.ts`, with no fallback provider). *Derived from the live averages and main's caps.* How many starts those let in at once is not computed here.
 
 **Per-reader daily share: $2 a day** (`wrangler.jsonc` line 44; settled spend, `src/story/service.ts` 191–194).
 
-- One reader reaches $2 in a day after about **9 starts** at the high cost, **17** at the central and **112** at the low. At one to three a month, it never binds.
-- Over 30 days, $2 a day is **$60** for one reader: three times the whole $20 cap. The monthly cap, not the daily share, protects the room for other readers. When the monthly cap is reached, every reader is paused (`service.ts` 214).
+- One reader reaches $2 in a day after about **9 starts** at the high cost, **17** at the central and **112** at the low. At one to three a month, it never binds. *Derived.*
+- Over 30 days, $2 a day is **$60** for one reader: three times the whole $20 cap. *Derived.* The monthly cap, not the daily share, protects the room for other readers. When the monthly cap is reached, every reader is paused (`service.ts` 214).
 
 ## 7. Levers
 

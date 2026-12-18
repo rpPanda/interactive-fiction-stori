@@ -3,7 +3,7 @@ import type { Db } from "@/src/db";
 import { applyEdits, applyEditsInTransaction } from "./edits";
 import type { OperationBody, Rating } from "./operations";
 import { OperationRejected } from "./reducer";
-import { DISCOVERY_NEEDS_PUBLIC, DISCOVERY_STALE } from "@/src/publishing/messages";
+import { DISCOVERY_NEEDS_PUBLIC, DISCOVERY_STALE, type ListingBlock } from "@/src/publishing/messages";
 import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
 
 const KINDS = ["world.rating.set", "world.ready", "world.unready"];
@@ -118,6 +118,20 @@ export async function discoveryConsent(db: Db, worldId: string): Promise<Discove
 }
 
 /**
+ * What keeps a world's sample stories from being listed, in the order the Ready page shows them; empty when nothing does.
+ * Listing needs a rating, a ready mark, everyone on ifstori, and a world that is neither taken down nor archived.
+ */
+export function listingBlocks(world: { visibility: string; removed_at: Date | null; archived_at: Date | null }, { rating, readyAt }: Readiness): ListingBlock[] {
+  const blocks: ListingBlock[] = [];
+  if (world.removed_at) blocks.push("taken-down");
+  if (world.archived_at) blocks.push("archived");
+  if (visibilityOf(world.visibility) !== "public") blocks.push("not-public");
+  if (!rating) blocks.push("no-rating");
+  if (!readyAt) blocks.push("not-ready");
+  return blocks;
+}
+
+/**
  * Records the author's choice on search listing. Listing needs a world ready for a story with a rating, public, not taken down and
  * not archived; taking the choice back needs none of that. A choice already in force changes nothing. The world row is locked for the
  * whole write, so the generation recorded is the one the choice is made against. A form passes the generation it was drawn at as
@@ -134,10 +148,7 @@ export async function setDiscovery(db: Db, worldId: string, listed: boolean, act
     const now = await discoveryConsent(trx, worldId);
     if (listed && shownAt !== undefined && shownAt !== Number(world.guest_edition_generation)) throw new OperationRejected(DISCOVERY_STALE);
     if (listed ? now.current : !now.listed) return;
-    if (listed) {
-      const { rating, readyAt } = await readiness(trx, worldId);
-      if (!rating || !readyAt || visibilityOf(world.visibility) !== "public" || world.removed_at || world.archived_at) throw new OperationRejected(DISCOVERY_NEEDS_PUBLIC);
-    }
+    if (listed && listingBlocks(world, await readiness(trx, worldId)).length) throw new OperationRejected(DISCOVERY_NEEDS_PUBLIC);
     const { rejected } = await applyEditsInTransaction(trx, worldId, [{ kind: "world.discovery.set", listed, generation: Number(world.guest_edition_generation) }], actor);
     if (rejected.length) throw new OperationRejected(rejected[0].reason);
   });

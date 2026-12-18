@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { ask } from "./actions";
-import { TAKEN_DOWN, WHO_CAN_READ } from "@/src/publishing/messages";
+import { LISTING_BLOCKS, TAKEN_DOWN, WHO_CAN_READ, type ListingBlock } from "@/src/publishing/messages";
 import { chooseRating, confirmSourceRights, markWorldReady, publishVersion, rollBackToVersion, setDiscoveryListing, setWorldVisibility, takeOffShelf, type ReadyResult } from "./ready-actions";
 import { RIGHTS } from "./rights-options";
 import a from "./author.module.css";
@@ -238,9 +238,10 @@ export function WhoCanRead({ worldId, current, shareKey, worldPath, takenDown }:
   );
 }
 
-/** The author's choice on search listing: one option, shown as the other choices on this page are. `listable`: the world may be listed at all yet. */
-export function DiscoveryForm({ worldId, listed, current, listable, generation }: { worldId: string; listed: boolean; current: boolean; listable: boolean; generation: number }) {
+/** The author's choice on search listing: one option, shown as the other choices on this page are. `blocks`: what keeps the world from being listed yet; none when it may be. */
+export function DiscoveryForm({ worldId, listed, current, blocks, generation }: { worldId: string; listed: boolean; current: boolean; blocks: ListingBlock[]; generation: number }) {
   const [state, action, pending] = useActionState(setDiscoveryListing, null);
+  const listable = blocks.length === 0;
   return (
     <form action={action} aria-busy={pending} className={a.ratingForm}>
       <input type="hidden" name="worldId" value={worldId} />
@@ -255,12 +256,33 @@ export function DiscoveryForm({ worldId, listed, current, listable, generation }
           </label>
         </div>
       </fieldset>
-      <p id="search-note" className={a.hint}>
-        {listable ? "Untick it and the samples leave our sitemap at once. Search engines may keep copies for a while." : "You can allow this once the world is ready for a story and listed to everyone on ifstori."}
-      </p>
+      <div id="search-note" className={a.hint}>
+        {listable ? (
+          <p>Untick it and the samples leave our sitemap at once. Search engines may keep copies for a while.</p>
+        ) : (
+          <>
+            <p>Not yet, so its samples stay out of our sitemap:</p>
+            <ul className={a.facts}>
+              {blocks.map((b) => {
+                const { say, fix } = LISTING_BLOCKS[b];
+                return (
+                  <li key={b}>
+                    <span>{say}</span>
+                    {fix ? (
+                      <a href={fix.href} className={a.link}>
+                        {fix.text}
+                      </a>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
       {listed && !current ? (
         <p className={a.hint}>
-          <b>This choice no longer holds.</b> The world changed after you made it: its rating, its ready mark, who can read it, or its books. Tick it again to allow it.
+          <b>This choice no longer holds.</b> The world changed after you made it: its rating, its ready mark, who can read it, or its books. {listable ? "Tick it again to allow it." : "Fix what is listed above, then tick it again."}
         </p>
       ) : null}
       <div className={a.actions}>

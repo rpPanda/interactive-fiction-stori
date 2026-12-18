@@ -6,6 +6,16 @@ export const MARK_READY_FIRST = "Mark it ready first.";
 export const DISCOVERY_NEEDS_PUBLIC = "Mark the world ready and list it to everyone on ifstori before you let search engines list its samples.";
 export const DISCOVERY_STALE = "This world changed after the page was shown. Reload the page and choose again.";
 
+/** Why a world's sample stories cannot be listed yet: `short` for the checklist line, `say` and the fix beside the choice. */
+export const LISTING_BLOCKS = {
+  "taken-down": { short: "taken down", say: "Taken down, so it cannot be listed until it is restored.", fix: null },
+  archived: { short: "archived", say: "Archived, so it cannot be listed.", fix: null },
+  "not-public": { short: "not open to everyone on ifstori", say: "Not open to everyone on ifstori.", fix: { text: "Change who can read it", href: "#who" } },
+  "no-rating": { short: "no rating", say: "No rating yet.", fix: { text: "Choose a rating", href: "#rating" } },
+  "not-ready": { short: "not marked ready", say: "Not marked ready for a story.", fix: { text: "Mark it ready", href: "#press-h" } },
+} as const;
+export type ListingBlock = keyof typeof LISTING_BLOCKS;
+
 /** The three choices of who can read a world, as the author sees them. */
 export const WHO_CAN_READ = [
   { value: "private", label: "Only you, to try it yourself", note: "Nobody else can find it or begin a story. You can begin a story in it straight away." },

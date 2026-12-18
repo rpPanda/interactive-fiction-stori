@@ -89,7 +89,7 @@ async function statusFor(askKey: string, readerId: string | null): Promise<Exclu
   if (!standing) return null;
   const readyNotice = standing.row.reader_id === readerId ? readyNoticeOf(standing.row.ready_notice) : undefined;
   const withNotice = <T extends object>(result: T): T & { readyNotice?: ReadyNotice } =>
-    readyNotice === undefined ? result : { ...result, readyNotice };
+    readyNotice === undefined || readyNotice === "none" ? result : { ...result, readyNotice };
   if (!(await mayGoOn(standing.world))) return withNotice({ error: WORLD_CLOSED });
   const asked = await askedOf(db, standing.row);
   // A ready request whose email is still pending (the process stopped between the two) is handed to the same path, which sends it once.

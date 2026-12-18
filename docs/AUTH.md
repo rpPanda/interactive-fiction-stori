@@ -104,8 +104,7 @@ Rights come from the `auth_user` row behind the session on every request, so a g
 sign up with any address, including one that looks like the owner's: it grants nothing. `deleteUser` off until the owner
 decides (section 8).
 
-**Spend cap per user.** Everyone except admins has a daily cap on site-key spend, `SITE_USER_DAILY_USD` (default 0.50,
-per user per UTC day). The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
+**Spend cap per user.** Everyone except the superadmin has a daily cap on site-key spend, `SITE_USER_DAILY_USD` (off unless set; production sets 2): what one reader's story work and covers settled in the last 24 hours, a rolling window and not a UTC day. The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
 
 **Site switches** (`src/auth/site.ts`, read per request): `SITE_SIGNIN_REQUIRED=on` makes every page except the sign-in
 pages and the auth API need a signed-in user (off by default; production sets it on in `wrangler.jsonc`). The signed-out exceptions are the front page, a title's back cover and its prepared first chapter, for GET and HEAD only (`PUBLIC_READ` in `proxy.ts`, committed in `84c4d29`, `0fca7e4` and `368c7d5`); see [ARCHITECTURE](ARCHITECTURE.md), "Follow-up, 11 December 2026". `proxy.ts` checks only the session cookie's signature

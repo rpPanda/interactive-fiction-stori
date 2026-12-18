@@ -100,8 +100,9 @@ Shipped: self-service password reset by email, live since 17 December and verifi
 - [ ] **2ND PROFILE**: sign in as Pilot Reader 1 with the details from the file. Expected: signed in; **Your books** is empty. Do not open a book: it costs, and it would start that reader's record before the pilot. Sign out. Repeat for 2–5 if you wish.
 - [ ] Run the cost check from docs/BETA-PILOT.md ("The $5"):
   `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
-  Expected: read `Of which live (site set): $…`; add about $0.20 per unpriced call. At $4, stop handing out logins.
+  Expected: read `Of which live (site set): $…`; add $0.20 for each unpriced story call the report names (none in the window on 18 December). At $4, stop handing out logins.
 - [ ] Optional, month to date: the SQL query in docs/DEPLOY.md, "Checking the month's spend". Expected: below the $20 `STORY_MONTHLY_USD`.
+- [ ] Signed in as the superadmin, open https://ifstori.website/admin/spend. Expected: the month's figures show, and "No price recorded" reads 0.
 - [ ] Contact address: send a test mail to hello@ifstori.website from another address. Expected: it arrives in ruddhipanda99+ifstori@gmail.com. The alias is set at the registrar (Namecheap) by you; nobody has tested it yet, and Cloudflare Email Routing is not used (the registrar's forwarding records are in the DNS).
 
 Known gaps:

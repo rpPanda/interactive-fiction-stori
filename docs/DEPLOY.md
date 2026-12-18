@@ -558,7 +558,7 @@ Whichever agent work kind uses it carries `chunk` in its message and restores in
 
 ## Known limits (from review, not fixed)
 
-- Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so up to six queue consumers (`max_concurrency` 6 in `wrangler.jsonc`) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A call that was sent but never priced counts $0.20 against the month.
+- Paid story work on the site's keys is held to `STORY_MONTHLY_USD` by recorded spend plus reservations in the database (`spend_reservation`, taken under an advisory lock), so up to six queue consumers (`max_concurrency` 6 in `wrangler.jsonc`) cannot both pass the check. A reservation that is never released (a crashed Worker, or a release that failed) is not cleaned up by anyone: it stops counting 30 minutes after it was made, and until then it holds its share of the month back. A row with no recorded cost counts $0.20 against the month. Only older rows can lack one, such as failed calls that kept output text (migration 0044 priced the rest); every new call records a cost.
 - A book's build is one queue delivery, and a queue consumer is cut off after 15 minutes. The runner's lease then lapses after a minute and the reading page re-queues the build when someone opens it; with nobody watching, a build longer than 15 minutes waits until the page is opened. A build still held by a runner whose lease has not lapsed is not run twice, but a runner cut off in the middle of a stage can finish that stage's write after another has taken over. Both are the lease design's, noted in review of the invitation work, not fixed. A short book (under about 30,000 words) finishes in one delivery.
 - An author promoted to superadmin keeps the payer recorded on a build they started earlier (their own key); new work is on the site's.
 - A held database lock uses one pooled connection and its work another; many simultaneous memory jobs on one instance could wait on the pool.
@@ -617,7 +617,9 @@ The cover cap `PLATE_CAP_USD` ($2) follows the same rule: it counts site-paid co
 
 ### Reservations
 
-Site-paid work reserves what its calls may cost, in `spend_reservation` before it starts (a measured call at four times its live-site average, else at its worst case: `src/story/service.ts`), under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. A reservation is released when its work ends. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made.
+Site-paid work reserves what its calls may cost, in `spend_reservation` before it starts (a measured call at four times its live-site average, else at its worst case: `src/story/service.ts`), under an advisory lock shared by every Worker and queue consumer, so `max_concurrency` (6 in `wrangler.jsonc`) does not change that. Work starts only if `spent this month + held + this reservation` is no more than `STORY_MONTHLY_USD`. *Spent* is the recorded cost of this site's calls this UTC month, and a row with no cost counts $0.20. *Held* is every reservation still counting, plus the world index's holds. A reservation is released when its work ends, after its calls are recorded. If the release fails, it is left alone and expires: a reservation counts only for 30 minutes (`RESERVATION_MINUTES` in `src/llm/spend.ts`), and expired rows are deleted the next time one is made. Work that does not fit is paused, not failed: a reader is told that writing on the site's keys is paused for now (`src/story/service.ts`).
+
+The cap was raised from $20 to $40 for the beta on 18 December (commit `68497d1`), when chapter reservations held at their worst case had paused three of the five pilot readers. Measured calls then began to reserve four times their live average (commit `0dbd278`), and the cap went back to $20 (commit `83473b1`).
 
 ### Who pays for a build that paused
 
@@ -635,4 +637,6 @@ where key_owner is null
   and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
 ```
 
-Calls that were sent but never priced count $0.20 each against the limit and are not in this sum, so the limit can trip slightly before this number reaches 20.
+Rows with no recorded cost count $0.20 each against the limit and are not in this sum (see Known limits), so the limit can trip slightly before this number reaches the cap.
+
+The superadmin sees the same month at `/admin/spend`, linked from `/admin`. It has period filters (today, last 7 days, this month, last month) and payer filters (everyone, the site's keys, readers' own keys), totals, a cap panel (cap, spent, held and room left, this month only), and tables by day, utility, model, reader and payer. It adds up only the columns it needs, never a prompt, a response or story text, but its reader table shows names and emails. Totals count a call with no price as nothing; the cap panel counts it at its worst case, as the cap does. "No price recorded" should read 0.

@@ -209,6 +209,33 @@
   color: var(--ink);
 }
 
+.noticeChoice {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.25rem 0 0.5rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.noticeChoice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.noticeChoice input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.noticeHint {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
 .ask {
   align-self: flex-start;
   font-size: 1.0625rem;

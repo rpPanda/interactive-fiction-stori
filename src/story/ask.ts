@@ -20,6 +20,9 @@ import { NarrationTerms, type Canon, type Length } from "./terms";
 import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
+export type ReadyNotice = "none" | "pending" | "attempting" | "sent" | "failed" | "cancelled";
+const READY_NOTICES: readonly ReadyNotice[] = ["none", "pending", "attempting", "sent", "failed", "cancelled"];
+export const readyNoticeOf = (value: string): ReadyNotice => (READY_NOTICES.includes(value as ReadyNotice) ? (value as ReadyNotice) : "none");
 
 const keyOf = (askKey: string) => `${ASK_PREFIX}${askKey}`;
 /** What an ask wants besides its canon and length and the cast: a genre other than the default, and how it is told. */
@@ -74,15 +77,28 @@ export async function askForTitle(
    * What the reader wants that changes what is planned: "begins after they end", a medium or novel length, a genre the world
    * offers, who is in the cast and where the story begins; and how it is told, which goes with the plan to the begin. The
    * others are applied when the story begins.
-   */
+  */
   terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {},
-): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" | "genre" }> {
+  emailWhenReady = false,
+): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" | "genre" | "verification-required" }> {
   return db.transaction().execute(async (trx) => {
     // The same lock as begins, so the hourly limit holds across both.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     if (await trx.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) return { ok: true as const, fresh: false };
     if (!(await lockReadyWorld(trx, worldId, viewer))) return { ok: false as const, reason: "not-ready" as const };
     if (terms.genre && !(await offersGenre(trx, worldId, terms.genre))) return { ok: false as const, reason: "genre" as const };
+    let readyNoticeEmail: string | null = null;
+    if (emailWhenReady) {
+      const verified = who.readerId
+        ? await sql<{ email: string }>`
+            select email from auth_user
+            where id = ${who.readerId} and email_verified = true
+            for share
+          `.execute(trx)
+        : undefined;
+      if (!verified?.rows[0]) return { ok: false as const, reason: "verification-required" as const };
+      readyNoticeEmail = verified.rows[0].email;
+    }
     const lastHour = await trx
       .selectFrom("story_plan_pool")
       .select((eb) => eb.fn.countAll<string>().as("n"))
@@ -94,13 +110,29 @@ export async function askForTitle(
     const cast: CastTerms = { ...(isCustomCast(terms) ? terms : {}), ...(own ? { readerWorldId: own.id } : {}) };
     await trx
       .insertInto("story_plan_pool")
-      .values({ id: randomUUID(), world_id: worldId, reader_world_id: own?.id ?? null, plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, cast, terms)), taken_at: sql`now()`, begin_key: keyOf(askKey), key_owner: who.keyOwner, reader_id: who.readerId })
+      .values({
+        id: randomUUID(),
+        world_id: worldId,
+        reader_world_id: own?.id ?? null,
+        plan: JSON.stringify(planning(terms.canon === "after" ? "after" : undefined, terms.length === "medium" || terms.length === "novel" ? terms.length : undefined, cast, terms)),
+        taken_at: sql`now()`,
+        begin_key: keyOf(askKey),
+        key_owner: who.keyOwner,
+        reader_id: who.readerId,
+        ready_notice: emailWhenReady ? "pending" : "none",
+        ready_notice_email: readyNoticeEmail,
+      })
       .execute();
     return { ok: true as const, fresh: true };
   });
 }
 
-type AskRow = Row & { key_owner: string | null; reader_id: string | null };
+type AskRow = Row & {
+  key_owner: string | null;
+  reader_id: string | null;
+  ready_notice: string;
+  ready_notice_email: string | null;
+};
 
 /**
  * An ask as the reader it is for may see it: its row and its world's gate, in one lookup scoped to that reader. An ask made from a reader's
@@ -119,6 +151,8 @@ export async function askStanding(db: Db, askKey: string, readerId: string | nul
       "story_plan_pool.story_id as story_id",
       "story_plan_pool.key_owner as key_owner",
       "story_plan_pool.reader_id as reader_id",
+      "story_plan_pool.ready_notice as ready_notice",
+      "story_plan_pool.ready_notice_email as ready_notice_email",
       "world.owner_id as owner_id",
       "world.visibility as visibility",
       "world.share_key as share_key",
@@ -132,8 +166,17 @@ export async function askStanding(db: Db, askKey: string, readerId: string | nul
   return { row, world: { owner_id, visibility: visibilityOf(visibility), share_key, removed_at } };
 }
 
-async function requestRow(db: Db, askKey: string): Promise<(Row & { key_owner: string | null; reader_id: string | null }) | null> {
-  return (await db.selectFrom("story_plan_pool").select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id"]).where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) ?? null;
+async function requestRow(
+  db: Db,
+  askKey: string,
+): Promise<(Row & { key_owner: string | null; reader_id: string | null; ready_notice: string; ready_notice_email: string | null }) | null> {
+  return (
+    (await db
+      .selectFrom("story_plan_pool")
+      .select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id", "ready_notice", "ready_notice_email"])
+      .where("begin_key", "=", keyOf(askKey))
+      .executeTakeFirst()) ?? null
+  );
 }
 
 const stateOf = (plan: unknown): { ask?: string; problems?: string[]; canon?: Canon; length?: Length } => (plan && typeof plan === "object" ? (plan as { ask?: string; problems?: string[]; canon?: Canon; length?: Length }) : {});

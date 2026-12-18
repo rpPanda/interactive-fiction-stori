@@ -11,6 +11,7 @@ import { Cover, type CoverTitle } from "@/components/Cover";
 import { knownGenre } from "@/lib/catalogue";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
+import { authClient } from "@/src/auth/client";
 import { planningTime } from "@/lib/titles";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
@@ -19,7 +20,15 @@ import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
 /** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), its genre, and its own cast and way in; and how it is told, which goes with it to the begin. */
-type Terms = { canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
+type Terms = {
+  canon?: "after";
+  length?: "medium" | "novel";
+  cast?: CastSettings;
+  seat?: string;
+  genre?: string;
+  narration?: NarrationTerms;
+  emailWhenReady?: boolean;
+};
 type Kept = { key: string; world: string; at: number } & Terms;
 type AskProblem = { message: string; key?: string };
 
@@ -46,10 +55,17 @@ const termsOf = (start: StartAsk, own: Pick<Terms, "cast" | "seat" | "genre" | "
 const keptCast = ({ cast, seat }: { cast?: CastSettings; seat?: string }): Terms => (isCustomCast({ cast, seat }) ? { ...(cast ? { cast } : {}), ...(seat ? { seat } : {}) } : {});
 /** The genre and the narration the reader asked for, when there is one. */
 const keptKind = ({ genre, narration }: Pick<Terms, "genre" | "narration">): Terms => ({ ...(genre ? { genre } : {}), ...(narration && Object.keys(narration).length ? { narration } : {}) });
-const keptTerms = ({ canon, length, cast, seat, genre, narration }: Terms): Terms => ({ ...(canon ? { canon } : {}), ...(length ? { length } : {}), ...keptCast({ cast, seat }), ...keptKind({ genre, narration }) });
+const keptTerms = ({ canon, length, cast, seat, genre, narration, emailWhenReady }: Terms): Terms => ({
+  ...(canon ? { canon } : {}),
+  ...(length ? { length } : {}),
+  ...keptCast({ cast, seat }),
+  ...keptKind({ genre, narration }),
+  ...(emailWhenReady ? { emailWhenReady: true } : {}),
+});
 
 export function Another({ world, worldName, startWith, startTerms, genres = [] }: Props) {
   const editions = useEditions();
+  const { data: session } = authClient.useSession();
   const stored = (editions ?? [])
     .filter(([slug, e]) => slug.startsWith(ASKED) && e.ask?.world === worldName)
     .map(([, e]) => e.ask!)
@@ -59,8 +75,10 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   const [ready, setReady] = useState<CoverTitle | null>(null);
   const [problem, setProblem] = useState<AskProblem | null>(null);
   const [sending, setSending] = useState<string | null>(null);
+  const [emailWhenReady, setEmailWhenReady] = useState(false);
   const [, start] = useTransition();
   const ask = stored ?? kept;
+  const canEmailWhenReady = session?.user.emailVerified === true;
 
   function submit(next: Kept) {
     const { key } = next;
@@ -68,6 +86,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
     setReady(null);
     setKept(next);
     setSending(key);
+    setEmailWhenReady(false);
     saveEdition(askSlug(key), { ask: next });
     start(async () => {
       let result: Awaited<ReturnType<typeof askForAnother>>;
@@ -87,7 +106,10 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   }
 
   function again(terms: Terms = {}) {
-    const next = newAsk(worldName, keptTerms(terms));
+    const next = newAsk(worldName, {
+      ...keptTerms(terms),
+      emailWhenReady: canEmailWhenReady && emailWhenReady,
+    });
     if (ask) removeEdition(askSlug(ask.key));
     submit(next);
   }
@@ -100,7 +122,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   }
 
   function done(key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null, narration = ask?.narration) {
-    keepAskedTitle(key, worldName, title, narration);
+    keepAskedTitle(key, worldName, title, narration, ask?.emailWhenReady ? key : undefined);
     setKept(null);
     setProblem(null);
     setReady(picture ? { ...title, cover: picture } : title);
@@ -139,6 +161,20 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
 
   return (
     <div className={styles.slot}>
+      {canEmailWhenReady ? (
+        <label className={styles.noticeChoice}>
+          <input
+            type="checkbox"
+            checked={emailWhenReady}
+            onChange={(event) => setEmailWhenReady(event.currentTarget.checked)}
+          />
+          <span>Email me when this is ready</span>
+        </label>
+      ) : session?.user ? (
+        <p className={styles.noticeHint}>
+          <Link href="/account" className="textlink">Verify your email</Link> to get a ready email.
+        </p>
+      ) : null}
       <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
         Ask for a story
       </button>

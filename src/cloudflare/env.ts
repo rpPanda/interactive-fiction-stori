@@ -18,7 +18,7 @@ export interface R2ObjectBody extends R2ObjectHead {
 }
 
 export interface EmailBinding {
-  send(message: { to: string; from: string; subject: string; html: string; text: string }): Promise<{ messageId: string }>;
+  send(message: { to: string; from: string; subject: string; html?: string; text?: string }): Promise<{ messageId: string }>;
 }
 export interface R2Bucket {
   head(key: string): Promise<R2ObjectHead | null>;

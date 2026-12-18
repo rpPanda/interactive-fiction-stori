@@ -1,14 +1,49 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Alert, Notice, PasswordField, useMounted } from "../sign-in/fields";
 import styles from "../sign-in/card.module.css";
 import { explain, MIN_PASSWORD, NETWORK } from "../sign-in/messages";
 import { authClient } from "@/src/auth/client";
 import { signOutClearing, SIGN_OUT_UNSAVED, UnsavedBooksError } from "@/lib/library-sync";
+import { requestEmailVerification } from "./actions";
 
 const NOT_CURRENT = "That isn't your current password.";
+
+export function EmailVerification({ verified }: { verified: boolean }) {
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+
+  if (verified) return <p className={styles.fine} role="status">Your email address is verified.</p>;
+
+  return (
+    <div>
+      <p className={styles.fine}>Verify your email address to receive ready emails for stories you ask for.</p>
+      <button
+        type="button"
+        className={styles.ghost}
+        onClick={() => {
+          setMessage(null);
+          start(async () => {
+            try {
+              const result = await requestEmailVerification();
+              setMessage(result.message);
+            } catch {
+              setMessage("We couldn't send the link. Try again later.");
+            }
+          });
+        }}
+        disabled={pending}
+        aria-busy={pending}
+        style={{ marginTop: "1rem" }}
+      >
+        Send verification link
+      </button>
+      {message ? <p className={styles.fine} role="status" aria-live="polite">{message}</p> : null}
+    </div>
+  );
+}
 
 export function ChangePassword() {
   const [error, setError] = useState<string | null>(null);

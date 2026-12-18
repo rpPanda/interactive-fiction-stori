@@ -39,6 +39,7 @@ import { shelfSlots, type ShelfSlot } from "./genres";
 import { Terms, type Canon, type Length } from "./terms";
 import { eligibleTitles, findTitle } from "./titles";
 import { askedTitle, askForTitle, failRequest, planRequest, waitingRequest, worldIsReady, type AskExtras } from "./ask";
+import { sendAskedReadyNotice } from "./ready-notice";
 import { titlesAwaitingFirstChapter, writeFirstChapter } from "./shelf";
 import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
@@ -469,8 +470,14 @@ async function preparing<T>(payer: Payer, work: (models: boolean) => Promise<T>)
  * and the first chapter. `viewer` is checked against the world's visibility under its lock. `terms` are what the reader
  * wants that changes what is planned ("begins after they end", a medium or novel length).
  */
-export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY, viewer?: Viewer, terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {}) =>
-  askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer, terms);
+export const askForAnother = (
+  worldId: string,
+  askKey: string,
+  who: Who = NOBODY,
+  viewer?: Viewer,
+  terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {},
+  emailWhenReady = false,
+) => askForTitle(storyDb(), worldId, askKey, LIMITS.beginsPerHour, who, viewer, terms, emailWhenReady);
 
 /**
  * Plans a waiting request, then writes its first chapter and offer, each under a budget reservation; it is shown as
@@ -482,7 +489,7 @@ export const askForAnother = (worldId: string, askKey: string, who: Who = NOBODY
 export async function planAsked(askKey: string) {
   const db = storyDb();
   const payer = await payerOf(db, await askWho(db, askKey));
-  return paid(`ask/${askKey}`, payer.readerPaid ? null : 0, async () => {
+  const result = await paid(`ask/${askKey}`, payer.readerPaid ? null : 0, async () => {
     const waiting = await waitingRequest(db, askKey);
     if (!waiting) return;
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
@@ -507,6 +514,8 @@ export async function planAsked(askKey: string) {
       if (await worldIsReady(db, waiting.worldId)) await writeFirstChapter(db, first);
     });
   });
+  await sendAskedReadyNotice(db, askKey);
+  return result;
 }
 
 /** Why paid work for a payer was refused, as the reader is told it (planAsked). */

@@ -5,7 +5,7 @@ import styles from "../sign-in/card.module.css";
 import { Stage } from "../sign-in/stage";
 import { ROLE_WORDS } from "@/src/auth/roles";
 import { getSessionUser } from "@/src/auth/session";
-import { ChangePassword, SignOutButton } from "./forms";
+import { ChangePassword, EmailVerification, SignOutButton } from "./forms";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -46,6 +46,11 @@ async function Account() {
           <dd>{ROLE_WORDS[user.role]}</dd>
         </div>
       </dl>
+
+      <section className={styles.section} aria-labelledby="email-heading">
+        <h2 id="email-heading">Email verification</h2>
+        <EmailVerification verified={user.emailVerified} />
+      </section>
 
       <section className={styles.section} aria-labelledby="password-heading">
         <h2 id="password-heading">Change password</h2>

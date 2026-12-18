@@ -45,7 +45,19 @@ export type Edition = {
   begunAt?: number; // when this edition was first saved; a new edition starts it again
   // A title asked for on a world page and still being planned. It has no slug yet, so the record is kept under
   // askSlug(key); when the title is ready it is replaced by a normal edition (slice 3 does both).
-  ask?: { key: string; world: string; at: number; canon?: "after"; length?: "medium" | "novel"; cast?: CastSettings; seat?: string; genre?: string; narration?: NarrationTerms };
+  ask?: {
+    key: string;
+    world: string;
+    at: number;
+    canon?: "after";
+    length?: "medium" | "novel";
+    cast?: CastSettings;
+    seat?: string;
+    genre?: string;
+    narration?: NarrationTerms;
+    emailWhenReady?: boolean;
+  };
+  readyNoticeAskKey?: string;
   choice?: string; // before 9 December 2026: the one choice made; read as made[0]
   beatAfter?: number; // before 9 December 2026: paragraphs read after that choice
 };
@@ -317,8 +329,24 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
  * A title asked for turns into its own edition once it is planned: the record kept under askSlug(key) is replaced by
  * one under the title's slug, holding what Your books needs to list it (it has no story until it is opened).
  */
-export function keepAskedTitle(askKey: string, world: string, t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length; genre?: string }, narration?: NarrationTerms) {
-  saveEdition(t.slug, { title: t.title, hook: t.hook, question: t.question, world, telling: t.tellingLine, ...(t.length ? { length: t.length } : {}), ...(t.genre ? { genre: t.genre } : {}), ...(narration ? { narration } : {}) });
+export function keepAskedTitle(
+  askKey: string,
+  world: string,
+  t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length; genre?: string },
+  narration?: NarrationTerms,
+  readyNoticeAskKey?: string,
+) {
+  saveEdition(t.slug, {
+    title: t.title,
+    hook: t.hook,
+    question: t.question,
+    world,
+    telling: t.tellingLine,
+    ...(t.length ? { length: t.length } : {}),
+    ...(t.genre ? { genre: t.genre } : {}),
+    ...(narration ? { narration } : {}),
+    ...(readyNoticeAskKey ? { readyNoticeAskKey } : {}),
+  });
   removeEdition(askSlug(askKey));
 }
 

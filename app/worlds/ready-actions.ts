@@ -6,9 +6,10 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { authorizeWork, authorizeWorld, type Need } from "@/src/auth/access";
+import { publicDiscoveryOn } from "@/src/auth/site";
 import { isRightsAnswer } from "@/src/corpus/upload";
 import { currentReader } from "@/src/identity/reader";
-import { MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
+import { DISCOVERY_STALE, MARK_READY_FIRST, TAKEN_DOWN } from "@/src/publishing/messages";
 import { confirmRights, rightsRefusal, unconfirmedSources } from "@/src/publishing/rights";
 import { newShareKey, type Visibility } from "@/src/publishing/visibility";
 import { retireStaleTitles } from "@/src/story/pool";
@@ -17,7 +18,7 @@ import { inWords } from "@/src/world/describe";
 import { applyEdits, assertEditing, EditingOff } from "@/src/world/edits";
 import { NAME_MAX, RATINGS, type OperationBody } from "@/src/world/operations";
 import { OperationRejected, publishRefusal } from "@/src/world/reducer";
-import { markReady, readiness, setRating, unmarkReady } from "@/src/world/ready";
+import { markReady, readiness, setDiscovery, setRating, unmarkReady } from "@/src/world/ready";
 import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { later } from "@/src/work";
 import { controlsFromForm } from "./controls-data";
@@ -182,6 +183,20 @@ export async function confirmSourceRights(_: ReadyResult, form: FormData): Promi
     if (!book.ok) throw new OperationRejected(book.message);
     if (!book.reader) throw new OperationRejected("Sign in to confirm the rights.");
     await confirmRights(db, workId, answer, book.reader.id);
+  });
+}
+
+/**
+ * Lets search engines list the world's sample stories, or takes that back. The same check as the rating; refused in words while
+ * discovery is switched off on this server (src/auth/site.ts), after the world has been found to be the reader's to change.
+ */
+export async function setDiscoveryListing(_: ReadyResult, form: FormData): Promise<ReadyResult> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    if (!publicDiscoveryOn()) throw new OperationRejected("Letting search engines list stories is switched off on this server.");
+    const listed = form.get("listed") === "on";
+    const shownAt = z.coerce.number().int().nonnegative().safeParse(form.get("generation"));
+    if (listed && !shownAt.success) throw new OperationRejected(DISCOVERY_STALE);
+    await setDiscovery(viewerDb(), worldId, listed, ACTOR, shownAt.success ? shownAt.data : undefined);
   });
 }
 

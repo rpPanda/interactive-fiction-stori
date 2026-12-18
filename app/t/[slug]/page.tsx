@@ -14,6 +14,7 @@ import { signupOpen, siteSigninRequired } from "@/src/auth/site";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
+import { titleRobots } from "@/src/story/discovery";
 import { previewOf } from "@/src/story/prepared";
 import { publicOrigin, sampleMetadata, sharedSample } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
@@ -26,7 +27,11 @@ export const instant = false;
 
 export async function generateMetadata({ params }: PageProps<"/t/[slug]">): Promise<Metadata> {
   await connection();
-  return sampleMetadata(storyDb(), (await params).slug, "", { title: "The back cover" });
+  const db = storyDb();
+  const slug = (await params).slug;
+  const metadata = await sampleMetadata(db, slug, "", { title: "The back cover" });
+  const robots = await titleRobots(db, slug);
+  return robots ? { ...metadata, robots } : metadata;
 }
 
 export default async function BackCover({ params }: PageProps<"/t/[slug]">) {

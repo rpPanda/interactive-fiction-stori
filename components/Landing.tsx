@@ -11,7 +11,7 @@ export type LandingWorld = { name: string; from: string | null; about: string | 
 /** The title a visitor with no account can read the first chapter of: its slug and the title as readers see it. */
 export type LandingPreview = { slug: string; title: string };
 
-type Props = { covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean };
+type Props = { covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks?: LandingCover[] };
 
 const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
 
@@ -19,7 +19,7 @@ const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(ne
  * The signed-out front page: what ifstori does, said early and shown with a book beside the story written from it. It is
  * the way in's own look; the one new surface is the cream page a book is printed on, used for the two passages.
  */
-export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
+export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Props) {
   const account = signUpOpen ? { href: "/sign-up", label: "Make an account" } : { href: "/sign-in", label: "Sign in" };
   const begin = signUpOpen ? "Make an account or sign in to begin." : "Sign-up is closed for now. Sign in to begin.";
   return (
@@ -108,6 +108,15 @@ export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
             </Row>
           ) : null}
 
+          {picks.length ? (
+            <section className={styles.row} aria-labelledby="start-h">
+              <div>
+                <h2 id="start-h">Start with these stories</h2>
+              </div>
+              <CoverShelf covers={picks} />
+            </section>
+          ) : null}
+
           {covers.length ? (
             <Row
               id="r2"
@@ -130,19 +139,7 @@ export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
                 )
               }
             >
-              <ol className={styles.shelf}>
-                {covers.map((c, i) => (
-                  <li key={c.title.slug}>
-                    <Link href={c.href} className={styles.coverLink} aria-label={`${c.title.title}. Read its back cover.`}>
-                      <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" priority={i === 0} />
-                    </Link>
-                    <p className={styles.coverNote}>
-                      <b>{c.kind}</b>
-                      <small>From about 20 minutes</small>
-                    </p>
-                  </li>
-                ))}
-              </ol>
+              <CoverShelf covers={covers} />
             </Row>
           ) : null}
 
@@ -223,6 +220,24 @@ export function Landing({ covers, worlds, preview, signUpOpen }: Props) {
         </div>
       </footer>
     </>
+  );
+}
+
+function CoverShelf({ covers }: { covers: LandingCover[] }) {
+  return (
+    <ol className={styles.shelf}>
+      {covers.map((c, i) => (
+        <li key={c.title.slug}>
+          <Link href={c.href} className={styles.coverLink} aria-label={`${c.title.title}. Read its back cover.`}>
+            <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" priority={i === 0} />
+          </Link>
+          <p className={styles.coverNote}>
+            <b>{c.kind}</b>
+            <small>From about 20 minutes</small>
+          </p>
+        </li>
+      ))}
+    </ol>
   );
 }
 

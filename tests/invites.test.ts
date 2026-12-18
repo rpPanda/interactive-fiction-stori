@@ -312,6 +312,17 @@ describe("the admin page", () => {
     await as("boss");
     await expect(show(layout, { children: "ADMIN CHROME" })).resolves.toContain("ADMIN CHROME");
   });
+
+  it("shows the model spend page to the superadmin only", async () => {
+    const spend = () => import("@/app/admin/spend/page");
+    const props = { searchParams: Promise.resolve({}) };
+    for (const who of ["writer", "reader", null] as const) {
+      await as(who);
+      await expect(show(spend, props)).rejects.toThrow("NEXT_NOT_FOUND");
+    }
+    await as("boss");
+    await expect(show(spend, props)).resolves.toContain("Model spend");
+  });
 });
 
 describe("promoting and demoting", () => {

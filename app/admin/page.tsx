@@ -248,6 +248,12 @@ async function Admin() {
       </p>
 
       <p className={a.hint}>
+        <Link href="/admin/spend" className={a.link}>
+          Model spend
+        </Link>
+      </p>
+
+      <p className={a.hint}>
         <Link href="/worlds" className={a.link}>
           Your worlds
         </Link>

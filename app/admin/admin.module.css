@@ -148,3 +148,205 @@
     justify-content: flex-start;
   }
 }
+
+/* Model spend (app/admin/spend): the period and payer choices, the figures, the monthly cap, and ledger tables that scroll in their own box. */
+
+.choose {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.choose nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.choose nav > span {
+  min-width: 6.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.choose a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.625rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.choose a:hover {
+  text-decoration-thickness: 3px;
+}
+
+.choose a[aria-current="page"] {
+  background: var(--ink);
+  color: var(--proof);
+  text-decoration: none;
+}
+
+.choose a:focus-visible,
+.scroll:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem 1.5rem;
+  margin: 0;
+}
+
+.figures > div {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  padding-top: 0.625rem;
+  border-top: 2px solid var(--ink);
+}
+
+.figures dt {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.figures small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.meter {
+  position: relative;
+  height: 1.25rem;
+  max-width: 40rem;
+  overflow: hidden;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.meter > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.meter > i:first-child {
+  background: var(--ink);
+}
+
+.meter > i:last-child {
+  background: var(--ink-step-2);
+}
+
+.scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 2px solid var(--ink);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger caption {
+  padding-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.ledger th,
+.ledger td {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ledger th {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.ledger th[scope="row"] {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ledger small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.ledger tfoot th,
+.ledger tfoot td {
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ledger .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger .barCell {
+  width: 30%;
+  padding-right: 0;
+}
+
+.wide {
+  min-width: 46rem;
+}
+
+.track {
+  display: block;
+  height: 0.5rem;
+  background: var(--wash);
+}
+
+.track > i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .choose nav > span {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .ledger .barCell {
+    width: 20%;
+  }
+}

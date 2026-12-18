@@ -47,5 +47,6 @@
     "MAIL_FROM": "no-reply@ifstori.website",
     "SITE_SIGNIN_REQUIRED": "on",
     "SIGNUP": "on",
+    "PUBLIC_DISCOVERY": "on",
   },
 }

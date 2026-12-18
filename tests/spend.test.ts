@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import { readerMonthSpend, readerSiteSpend24h, reservedSpend, reserveSiteSpend, siteSpend, siteUserDailyUsd } from "@/src/llm/spend";
@@ -229,5 +231,48 @@ describe("reservations against the site's month, shared across processes", () =>
     expect(await reservedSpend(db)).toBe(9);
     expect(await reserveSiteSpend(db, 2, monthly)).toBeNull();
     expect((await held()).filter((r) => r.site === "cloudflare")).toHaveLength(1);
+  });
+});
+
+describe("the backfill in migration 0044", () => {
+  it("records $0 for a failed call with no token counts and no output text, and changes no other row, whatever is run twice", async () => {
+    const row = async (fields: { error: string | null; cost_usd?: string; input_tokens?: number; output_tokens?: number; raw_output?: string }) => {
+      const id = randomUUID();
+      await db
+        .insertInto("model_call")
+        .values({ id, stage: "story-chapter", prompt_id: "p", prompt_version: 1, provider: "openai", model: "gpt-6-luna", settings: "{}", request_sha256: "x", request: "{}", latency_ms: 1, attempt: 1, fallback_used: false, cost_usd: null, input_tokens: null, output_tokens: null, ...fields })
+        .execute();
+      return id;
+    };
+    const refused = await row({ error: "HTTP 400: Unsupported parameter: 'max_tokens'" });
+    const unconnected = await row({ error: "Cannot connect to API: Connect Timeout Error" });
+    const overloaded = await row({ error: "HTTP 503: The server is overloaded or not ready yet." });
+    const serverFailed = await row({ error: "The server had an error processing your request." });
+    const withoutError = await row({ error: null });
+    const withInputTokens = await row({ error: "no valid object", input_tokens: 120 });
+    const withOutputTokens = await row({ error: "truncated: finish reason length", output_tokens: 80 });
+    const priced = await row({ error: null, cost_usd: "0.500000" });
+    const withOutputText = await row({ error: "Cannot connect to API: Connect Timeout Error", raw_output: "Once upon" });
+    const withEmptyOutput = await row({ error: "HTTP 400: Unsupported parameter: 'max_tokens'", raw_output: "" });
+    const costs = async () => Object.fromEntries((await db.selectFrom("model_call").select(["id", "cost_usd"]).execute()).map((r) => [r.id, r.cost_usd === null ? null : Number(r.cost_usd)]));
+
+    const migration = readFileSync("db/migrations/0044_price_failed_calls.sql", "utf8");
+    await sql.raw(migration).execute(db);
+    expect(await costs()).toEqual({
+      [refused]: 0,
+      [unconnected]: 0,
+      [overloaded]: 0,
+      [serverFailed]: 0,
+      [withoutError]: null,
+      [withInputTokens]: null,
+      [withOutputTokens]: null,
+      [withOutputText]: null,
+      [withEmptyOutput]: 0,
+      [priced]: 0.5,
+    });
+
+    const once = await costs();
+    await sql.raw(migration).execute(db);
+    expect(await costs()).toEqual(once);
   });
 });

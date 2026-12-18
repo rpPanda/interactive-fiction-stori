@@ -8,8 +8,8 @@ export const monthStartUtc = (now: Date) => new Date(Date.UTC(now.getUTCFullYear
 const nextMonthStartUtc = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
 /**
- * What a reader's own key has spent this UTC month, estimated from our prices. A call with no cost recorded was refused
- * by the provider or never priced, so it counts as nothing here.
+ * What a reader's own key has spent this UTC month, from the cost each call recorded. A row with no cost (only rows from
+ * before migration 0044) counts as nothing here.
  */
 export async function readerMonthSpend(db: Db, readerId: string, now = new Date()): Promise<number> {
   const row = await db
@@ -32,8 +32,8 @@ export const STORY_STAGES = ["story-plan", "story-chapter", "story-polish", "sto
 const SITE_DAILY_STAGES = [...STORY_STAGES, "look.draft"];
 
 /**
- * What any one capped story call can cost at most (a plan request at both caps, about $0.18). A call that was sent but
- * never reported its usage (a timeout, a dropped connection) is charged this, since it may still have been billed.
+ * What any one capped story call can cost at most (a plan request at both caps, about $0.18). Counts for a row with no cost
+ * recorded (from before migration 0044, or copied from another database), since it may have been billed.
  */
 export const UNKNOWN_CALL_USD = 0.2;
 
@@ -66,8 +66,8 @@ export function siteStorySpendLimits() {
 /**
  * What the site's own keys have spent (calls with no key owner). "day": story and kit-draft stages in the last 24 hours. "month":
  * every stage in the UTC calendar month of `now`, only calls made by this site when SPEND_SITE is set (read per call;
- * unset means no filter), so rows copied from another database never count. A story call with no cost recorded may
- * still have been billed, so it counts UNKNOWN_CALL_USD; any other stage records its own charge.
+ * unset means no filter), so rows copied from another database never count. A row with no cost recorded (only rows from
+ * before migration 0044) counts UNKNOWN_CALL_USD for a story stage, and the index's own for the world index.
  */
 export async function siteSpend(db: Db, window: "day" | "month", now = new Date()): Promise<number> {
   let query = db.selectFrom("model_call").where("key_owner", "is", null);

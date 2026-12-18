@@ -5,7 +5,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
 import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
-import { admitCall, isRejected, recordCall, requestSha256, tokenBound } from "./meter";
+import { admitCall, isUnbilled, recordCall, requestSha256, tokenBound } from "./meter";
 import type { ModelChoice } from "./providers";
 import { currentReaderId } from "./scope";
 
@@ -31,7 +31,7 @@ export interface StepMeta {
   resumeKey?: string;
   promptId: string;
   promptVersion: number;
-  /** The most one step may write; under a budget it is what the step reserves. */
+  /** The most one step may write: its cost ceiling, and what it reserves under a budget. */
   maxOutputTokens?: number;
   /** Read at each step, for what to keep in its row's settings besides the model's. */
   settings?: () => Record<string, unknown>;
@@ -105,7 +105,7 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
     wrapGenerate: async ({ doGenerate, params }) => {
       const budget = currentBudget();
       const request = stepRequest(params);
-      const admission = await admitCall(budget, meta.choice.model, budget ? tokenBound(JSON.stringify(request)) : 0, meta.maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS);
+      const admission = await admitCall(budget, meta.choice.model, tokenBound(JSON.stringify(request)), meta.maxOutputTokens ?? BUILD_MAX_OUTPUT_TOKENS);
       try {
         const started = performance.now();
         let result: StepResult | undefined;
@@ -135,7 +135,8 @@ export function meterSteps(meta: StepMeta): LanguageModelMiddleware {
           attempt: failures + 1,
           fallbackUsed: false,
           error,
-          chargeUsd: admission.chargeUsd(meta.choice.model, usage, thrown !== undefined && isRejected(thrown)),
+          ceilingUsd: admission.ceilingUsd,
+          unbilled: thrown !== undefined && isUnbilled(thrown),
           settingsExtra: { transport: transportOf(meta.choice), ...(meta.resumeKey ? { resume: meta.resumeKey } : {}), ...meta.settings?.() },
         });
         meta.log.calls.push({ id, costUsd });

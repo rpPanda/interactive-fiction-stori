@@ -2,7 +2,7 @@ import { embedMany } from "ai";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
-import { admitUsd, isRejected, recordCall } from "@/src/llm/meter";
+import { admitUsd, isUnbilled, recordCall } from "@/src/llm/meter";
 import { EMBEDDING_MODEL, embeddingModel } from "@/src/llm/providers";
 import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
@@ -62,7 +62,7 @@ export async function embedTexts(
       let error: string | null = null;
       let embedder: ReturnType<typeof embeddingModel> | undefined;
       let sent = false;
-      let rejected = false;
+      let unbilled = false;
       try {
         embedder = embeddingModel();
         sent = true;
@@ -71,7 +71,7 @@ export async function embedTexts(
         tokens = result.usage.tokens;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
-        rejected = isRejected(e);
+        unbilled = !sent || isUnbilled(e);
       }
       const usage =
         tokens === undefined
@@ -83,9 +83,6 @@ export async function embedTexts(
               inputTokenDetails: { noCacheTokens: tokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
               outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
             };
-      // A request that went out and came back with no usage (a timeout, a dropped connection) may still have been billed:
-      // it is charged what was reserved for it, so the run's cap does not lend that headroom out again.
-      const chargeUsd = sent ? admission.chargeUsd(EMBEDDING_MODEL, usage, rejected) : undefined;
       const { costUsd } = await recordCall(db, {
         stage: purpose.stage,
         unit,
@@ -97,7 +94,8 @@ export async function embedTexts(
         parsed: undefined,
         finishReason: embeddings ? "stop" : null,
         usage,
-        chargeUsd,
+        ceilingUsd: admission.ceilingUsd,
+        unbilled,
         latencyMs: Math.round(performance.now() - started),
         attempt,
         fallbackUsed: false,

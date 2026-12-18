@@ -337,6 +337,20 @@ describe("asking for another title", () => {
       expect(await notice(key)).toBe("sent");
     });
 
+    it("claims the attempt before sending: two sends racing for one pending request send once, and a claimed attempt cannot be cancelled", async () => {
+      const racing = await asked();
+      await service.planAsked(racing.key);
+      const pool = () => db.updateTable("story_plan_pool").where("begin_key", "=", `ask/${racing.key}`);
+      await pool().set({ ready_notice: "pending" }).execute();
+      mail.send.mockClear();
+      await Promise.all([readyNotice.sendAskedReadyNotice(db, racing.key), readyNotice.sendAskedReadyNotice(db, racing.key)]);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect(await notice(racing.key)).toBe("sent");
+      await pool().set({ ready_notice: "attempting" }).execute();
+      expect(await readyNotice.cancelAskedReadyNotice(db, racing.key, racing.readerId)).toBe(false);
+      expect(await notice(racing.key)).toBe("attempting");
+    });
+
     it("is offered only to a verified address, and leaves no request behind when refused", async () => {
       const unverified = await reader(`u-${randomUUID().slice(0, 8)}@example.com`, false);
       const worldId = await openWorld();

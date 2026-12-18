@@ -6,7 +6,7 @@ import { Stage } from "@/app/sign-in/stage";
 import { parseEmailVerificationInput } from "@/src/auth/verification";
 import { verifyEmail } from "./actions";
 
-export const metadata: Metadata = { title: "Verify your email" };
+export const metadata: Metadata = { title: "Verify your email", referrer: "no-referrer" };
 
 type Props = { searchParams: Promise<{ user?: string | string[]; token?: string | string[] }> };
 

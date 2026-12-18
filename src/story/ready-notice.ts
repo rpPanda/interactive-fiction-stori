@@ -120,7 +120,7 @@ export async function sendAskedReadyNotice(db: Db, askKey: string): Promise<void
       transport,
       claimed.email,
       "A story is ready for you",
-      `A story you asked for is ready. Sign in to see it: ${link}`,
+      `A story you asked for is ready. Open ifstori in the browser where you asked for it: ${link}`,
     );
   }
 

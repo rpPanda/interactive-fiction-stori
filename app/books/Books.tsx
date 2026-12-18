@@ -396,10 +396,10 @@ function AskedRow({ ask, now, failed, notice }: { ask: Asked; now: number; faile
 const NOTICE_LINES: Record<ReadyNotice, string> = {
   none: "",
   pending: "We’ll email you when it is ready.",
-  attempting: "A ready email is being sent.",
+  attempting: "A ready email is being sent, or could not be. It will not be sent again.",
   sent: "A ready email was sent.",
   failed: "The ready email could not be sent. It will not be sent again.",
-  cancelled: "Ready email cancelled.",
+  cancelled: "No ready email will be sent.",
 };
 
 function ReadyNoticeControl({ askKey, status }: { askKey: string; status?: ReadyNotice }) {
@@ -414,7 +414,7 @@ function ReadyNoticeControl({ askKey, status }: { askKey: string; status?: Ready
     setProblem(null);
     try {
       if (await cancelReadyNotice(askKey)) setCancelled(true);
-      else setProblem("It is too late to cancel: the email has already started.");
+      else setProblem("Could not cancel: the email may already have started. Try again.");
     } catch {
       setProblem("We could not cancel the email. Try again.");
     } finally {

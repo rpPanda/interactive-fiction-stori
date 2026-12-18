@@ -26,7 +26,7 @@ type Props = { searchParams: Promise<{ period?: string | string[]; payer?: strin
 
 const PERIOD_WORDS: Record<Period, string> = { today: "Today", week: "Last 7 days", month: "This month", "last-month": "Last month" };
 const PAYER_WORDS: Record<Payer, string> = { all: "Everyone", site: "The site’s keys", own: "Readers’ own keys" };
-const PAYER_NOTE: Record<Exclude<Payer, "all">, string> = { site: "Counts against the monthly cap", own: "No cap" };
+const PAYER_NOTE: Record<Exclude<Payer, "all">, string> = { site: "Counts against the monthly cap", own: "Each reader's own monthly cap, if set" };
 
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const whole = new Intl.NumberFormat("en-GB");

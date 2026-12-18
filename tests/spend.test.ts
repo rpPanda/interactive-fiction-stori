@@ -235,8 +235,8 @@ describe("reservations against the site's month, shared across processes", () =>
 });
 
 describe("the backfill in migration 0044", () => {
-  it("records $0 for a failed call with no token counts, and changes no other row, whatever is run twice", async () => {
-    const row = async (fields: { error: string | null; cost_usd?: string; input_tokens?: number; output_tokens?: number }) => {
+  it("records $0 for a failed call with no token counts and no output text, and changes no other row, whatever is run twice", async () => {
+    const row = async (fields: { error: string | null; cost_usd?: string; input_tokens?: number; output_tokens?: number; raw_output?: string }) => {
       const id = randomUUID();
       await db
         .insertInto("model_call")
@@ -252,6 +252,8 @@ describe("the backfill in migration 0044", () => {
     const withInputTokens = await row({ error: "no valid object", input_tokens: 120 });
     const withOutputTokens = await row({ error: "truncated: finish reason length", output_tokens: 80 });
     const priced = await row({ error: null, cost_usd: "0.500000" });
+    const withOutputText = await row({ error: "Cannot connect to API: Connect Timeout Error", raw_output: "Once upon" });
+    const withEmptyOutput = await row({ error: "HTTP 400: Unsupported parameter: 'max_tokens'", raw_output: "" });
     const costs = async () => Object.fromEntries((await db.selectFrom("model_call").select(["id", "cost_usd"]).execute()).map((r) => [r.id, r.cost_usd === null ? null : Number(r.cost_usd)]));
 
     const migration = readFileSync("db/migrations/0044_price_failed_calls.sql", "utf8");
@@ -264,6 +266,8 @@ describe("the backfill in migration 0044", () => {
       [withoutError]: null,
       [withInputTokens]: null,
       [withOutputTokens]: null,
+      [withOutputText]: null,
+      [withEmptyOutput]: 0,
       [priced]: 0.5,
     });
 

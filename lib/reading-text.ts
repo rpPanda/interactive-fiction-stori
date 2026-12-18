@@ -118,6 +118,9 @@ export function numberWord(n: number) {
 const HONORIFICS = new Set(["mr", "mrs", "miss", "ms", "dr", "sir", "lady", "lord", "captain", "capt", "colonel", "col", "rev", "reverend", "madame", "mme", "monsieur"]);
 const NAME_JOINERS = new Set(["and", "&"]);
 
+/** Whom a story is with, or null: a legacy plan with no protagonist name is shown as "The protagonist" (src/story/display-copy.ts), which is no name to ask after. */
+export const namedViewpoint = (who: string | null | undefined) => (who && !/^the protagonist$/i.test(who.trim()) ? who : null);
+
 /** {name} is the reader's full name, {first} the first word after any leading honorifics and joiners. */
 export function fill(text: string, name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);

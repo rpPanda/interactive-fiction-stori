@@ -493,6 +493,18 @@ The same pattern runs any script against the cloud database: `scripts/cloud/env.
   It asks for the new password at a hidden prompt (or reads `AUTH_PASSWORD`) and ends that account's sessions.
 - Google sign-in is off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set (secrets, via `npx wrangler secret put`).
 
+## Search engines: sample stories (PUBLIC_DISCOVERY)
+
+Off by default, and nothing is listed while it is off. With `PUBLIC_DISCOVERY=on` (a Worker var, read per request, so the switch needs no rebuild), search engines may list the sample stories that each world's author has chosen to share on the Ready page: at most three a world and twelve in all. `/robots.txt` then allows only the front page and those titles' back covers, `/sitemap.xml` lists the same addresses, the front page's "Start with these stories" group shows the first three, and a title page is indexed only while it is listed. With the switch off, robots disallows everything, the sitemap is empty, and the title pages emit nothing new.
+
+To turn it on (the owner's decision: a config change in `wrangler.jsonc` and a deploy):
+
+1. Authors choose it per world on their Ready page ("Search engines"). Nothing is listed for a world until its author does.
+2. Set `"PUBLIC_DISCOVERY": "on"` in the vars of `wrangler.jsonc`, and deploy as in "Deploy" above.
+3. Check the live site while signed out: `/robots.txt` allows only `/` and the listed back covers; `/sitemap.xml` lists the same addresses; each listed back cover answers without a sign-in redirect.
+
+To turn it off, set it to `"off"` (or remove it) and deploy: robots disallows everything at once, though search engines may keep copies for a while. Nothing here tracks visitors; see "Reports" in `docs/MEASUREMENT.md` for where organic visits are read.
+
 ## Costs
 
 - **Workers Paid, $5/month**: covers the Worker, Hyperdrive, Queues and R2 within their included allowances. Neon is on the free tier. The domain is paid separately at Namecheap.

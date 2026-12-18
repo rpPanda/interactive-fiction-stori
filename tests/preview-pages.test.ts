@@ -17,7 +17,7 @@ import { landingData } from "@/src/story/front";
 import { PROTAGONIST } from "@/src/story/pool";
 import { titleSlug, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
-import { markReady } from "@/src/world/ready";
+import { markReady, setDiscovery, setRating } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
@@ -27,6 +27,9 @@ import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page
 import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
 import { GET as coverPng, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
 import { sendSample } from "@/app/t/[slug]/CopySampleLink";
+import robots from "@/app/robots";
+import sitemap from "@/app/sitemap";
+import { robotsFor, sitemapFor, titleRobots } from "@/src/story/discovery";
 import { drawable, pictureWithinLimits } from "@/src/story/share";
 
 const mocked = vi.hoisted(() => ({
@@ -432,6 +435,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(pictureWithinLimits(wide)).toBe(false);
     expect(pictureWithinLimits(sample.slice(0, 20))).toBe(false);
   });
+
 });
 
 describe("the copy sample link", () => {
@@ -543,5 +547,122 @@ describe("the front page's first title for a visitor with no account", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("the sample stories search engines may list, and the front page's start group", () => {
+  const origin = "https://ifstori.example";
+  let db: Db;
+  let drop: () => Promise<void>;
+  let author: Awaited<ReturnType<typeof readyWorld>>;
+  let other: Awaited<ReturnType<typeof readyWorld>>;
+  let harbour: string[];
+  let leaky: string;
+  let quay: string;
+  const LEAKY = [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`];
+
+  async function readyWorld() {
+    const w = await buildWorld(db);
+    const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => expect((await applyEdits(db, w.worldId, bodies, w.actor)).rejected).toEqual([]);
+    await edit({ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" });
+    await edit({ kind: "world.profile.set", field: "summary", text: "A harbour town and its lamps.", passages: [] });
+    await markReady(db, w.worldId, w.actor);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
+    return w;
+  }
+
+  async function titleIn(worldId: string, name: string, paragraphs?: string[]) {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: worldId, plan: JSON.stringify(shelfPlan(name, "Quill")), world_seq: await pinFor(db, worldId) }).execute();
+    await writeTemplate(db, id, SENTENCE);
+    if (paragraphs) {
+      const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", id).executeTakeFirstOrThrow();
+      await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(paragraphs) }).where("story_id", "=", row.story_id).where("number", "=", 1).execute();
+    }
+    return titleSlug(name, id);
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    author = await readyWorld();
+    other = await readyWorld();
+    // Made first, so it comes first on the shelf: its chapter may not be shown to a visitor with no account, so it is never listed.
+    leaky = await titleIn(author.worldId, "The Leaky Harbour Room", LEAKY);
+    harbour = [];
+    for (const name of ["The Harbour Room", "The Second Harbour Room", "The Third Harbour Room", "The Fourth Harbour Room"]) harbour.push(await titleIn(author.worldId, name));
+    quay = await titleIn(other.worldId, "The Quay Room");
+  });
+  beforeEach(async () => {
+    await setDiscovery(db, author.worldId, false, author.actor);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  afterAll(async () => {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    await drop();
+  });
+
+  it("tells search engines nothing, and starts the front page with nothing, while discovery is off, as by default", async () => {
+    await setDiscovery(db, author.worldId, true, author.actor);
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    expect(await robotsFor(db)).toEqual({ rules: { userAgent: "*", disallow: "/" } });
+    expect(await sitemapFor(db)).toEqual([]);
+    expect(await robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
+    expect(await sitemap()).toEqual([]);
+    expect(await titleRobots(db, harbour[0])).toBeNull();
+    const data = await landingData(db, await databaseNow(db));
+    expect(data.picks).toEqual([]);
+    expect(renderToStaticMarkup(createElement(Landing, data))).not.toContain("Start with these stories");
+  });
+
+  it("lists the front page and the first three samples of the one world whose author chose it, and none of the other world's", async () => {
+    await setDiscovery(db, author.worldId, true, author.actor);
+    vi.stubEnv("PUBLIC_DISCOVERY", "on");
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    const listed = harbour.slice(0, 3);
+    expect(await sitemapFor(db)).toEqual([{ url: `${origin}/` }, ...listed.map((slug) => ({ url: `${origin}/t/${slug}` }))]);
+    expect(await sitemap()).toEqual(await sitemapFor(db));
+    expect(await robotsFor(db)).toEqual({ rules: { userAgent: "*", allow: ["/$", ...listed.map((slug) => `/t/${slug}$`)], disallow: "/" }, sitemap: `${origin}/sitemap.xml` });
+    expect(await titleRobots(db, harbour[0])).toEqual({ index: true, follow: true });
+    expect(await titleRobots(db, harbour[3])).toEqual({ index: false, follow: true });
+    expect(await titleRobots(db, leaky)).toEqual({ index: false, follow: true });
+    expect(await titleRobots(db, quay)).toEqual({ index: false, follow: true });
+  });
+
+  it("drops a sample at once when its author takes the choice back, or when the choice stops holding, and never brings it back by itself", async () => {
+    vi.stubEnv("PUBLIC_DISCOVERY", "on");
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    const home = [{ url: `${origin}/` }];
+    await setDiscovery(db, author.worldId, true, author.actor);
+    expect(await sitemapFor(db)).toHaveLength(4);
+    await setDiscovery(db, author.worldId, false, author.actor);
+    expect(await sitemapFor(db)).toEqual(home);
+    await setDiscovery(db, author.worldId, true, author.actor);
+    // Who may read the world is changed and changed back: that ends the choice, and making it public again does not restore it.
+    await db.updateTable("world").set({ visibility: "unlisted" }).where("id", "=", author.worldId).execute();
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", author.worldId).execute();
+    expect(await sitemapFor(db)).toEqual(home);
+    await setDiscovery(db, author.worldId, true, author.actor);
+    expect(await sitemapFor(db)).toHaveLength(4);
+    await setRating(db, author.worldId, "adults", author.actor);
+    expect(await sitemapFor(db)).toEqual(home);
+    expect(await robotsFor(db)).toEqual({ rules: { userAgent: "*", allow: ["/$"], disallow: "/" }, sitemap: `${origin}/sitemap.xml` });
+  });
+
+  it("starts the front page with the first three samples that may be listed, taken off its shelf so that none shows twice, and only while discovery is on", async () => {
+    await setDiscovery(db, author.worldId, true, author.actor);
+    const now = await databaseNow(db);
+    expect((await landingData(db, now)).picks).toEqual([]);
+    vi.stubEnv("PUBLIC_DISCOVERY", "on");
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    const data = await landingData(db, now);
+    const hrefs = harbour.slice(0, 3).map((slug) => `/t/${slug}`);
+    expect(data.picks.map((c) => c.href)).toEqual(hrefs);
+    for (const href of hrefs) expect(data.covers.map((c) => c.href)).not.toContain(href);
+    const html = renderToStaticMarkup(createElement(Landing, data));
+    expect(html).toContain("Start with these stories");
+    for (const href of hrefs) expect(html.split(`href="${href}"`).length - 1, href).toBe(1);
   });
 });

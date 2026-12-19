@@ -3,6 +3,7 @@
 // checker is shown to find contradictions that are planted on purpose.
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { BuildBudget, BuildHalt } from "@/src/llm/budget";
 import { namedChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
 import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
@@ -41,6 +42,30 @@ export interface ChapterResult {
 export const REPAIRS = 3;
 /** No call in a run may hang it: a dropped connection (a machine that slept) fails the call instead. */
 const CALL_MS = 180_000;
+/** The share of the cap at which no further paid call starts: the stop line. */
+export const STOP_LINE = 0.8;
+
+/** What every model call in the database has cost, earlier runs' included: the spend a cap is counted from. */
+export async function ledgerSpend(db: Db): Promise<number> {
+  const row = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
+    .executeTakeFirstOrThrow();
+  return Number(row.usd ?? 0);
+}
+
+/**
+ * The budget every paid call of the stress run is admitted against, under withBudget: spend is read from the ledger at each
+ * admission, a call starts only if that spend plus its worst case stays within the cap, and none starts once spend has reached the stop line.
+ */
+export function stressBudget(db: Db, capUsd: number): BuildBudget {
+  return new BuildBudget({
+    check: async () => {
+      const spentUsd = await ledgerSpend(db);
+      return { spentUsd, capUsd, stopped: spentUsd >= STOP_LINE * capUsd };
+    },
+  });
+}
 
 export async function runStress(
   db: Db,
@@ -58,86 +83,92 @@ export async function runStress(
   const results: ChapterResult[] = [];
 
   for (let n = 1; n <= Math.min(chapters, script.beats.length); n++) {
-    const stored = await db
-      .selectFrom("story_chapter")
-      .select("paragraphs")
-      .where("story_id", "=", storyId)
-      .where("number", "=", n)
-      .where("branch", "=", "stress")
-      .executeTakeFirst();
-    // A chapter a stopped run wrote is kept as it stands and never written again; only its memory is finished, if it was not.
-    // The ledger keeps no repair count, so a kept chapter counts none.
-    if (stored) {
-      const text = (stored.paragraphs as string[]).join("\n\n");
-      const { findings, done } = await remember(db, storyId, n, text);
-      const after = await loadStory(db, storyId);
+    try {
+      const stored = await db
+        .selectFrom("story_chapter")
+        .select("paragraphs")
+        .where("story_id", "=", storyId)
+        .where("number", "=", n)
+        .where("branch", "=", "stress")
+        .executeTakeFirst();
+      // A chapter a stopped run wrote is kept as it stands and never written again; only its memory is finished, if it was not.
+      // The ledger keeps no repair count, so a kept chapter counts none.
+      if (stored) {
+        const text = (stored.paragraphs as string[]).join("\n\n");
+        const { findings, done } = await remember(db, storyId, n, text);
+        const after = await loadStory(db, storyId);
+        texts.push(text);
+        results.push({ number: n, words: text.split(/\s+/).length, facts: Object.values(after.facts).filter((f) => f.chapter === n).length, repaired: 0, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
+        onChapter?.(results.at(-1)!, storyId);
+        continue;
+      }
+      const beat = script.beats[n - 1];
+      const brief: Brief = {
+        chapter: { number: n, of: script.beats.length },
+        setting: { place: beat.place, time: beat.time },
+        present: [script.protagonist.name, ...beat.present],
+        must: [...beat.events, ...(beat.callback && beat.callback !== "none" ? [`Bring this back from earlier: ${beat.callback}`] : [])],
+        should: [],
+        may: [],
+        mustNot: ["Do not contradict anything the established facts or the story so far say."],
+        hook: beat.hook,
+        targetWords: WORDS,
+      };
+      // A chapter the stopped run already opened is not opened again.
+      if (n > (await loadStory(db, storyId)).chapter) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
+      const state = await loadStory(db, storyId);
+      const unit = `story/${storyId}/stress/${n}`;
+      const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit }).then(inChapterOrder)).map(evidenceLine);
+      const ctx: ChapterContext = {
+        voice: { profile: voiceProfile(world), genreNotes: getPack("genre", "mystery", 1)!.writerNotes, tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
+        characters: brief.present.map((name) => ({
+          name,
+          sheet: name === script.protagonist.name ? `${name} (the protagonist), ${script.protagonist.about}.` : (script.cast.find((c) => c.name === name)?.sheet ?? name),
+        })),
+        places: [],
+        voicePassages: passages,
+        storySoFar: texts.length ? texts.slice(-2).map((t, i) => `Chapter ${n - Math.min(2, texts.length) + i}\n\n${t}`).join("\n\n") : "This is the first chapter.",
+        memory,
+        brief,
+      };
+      const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000, signal: AbortSignal.timeout(CALL_MS) });
+      if (written.error) {
+        results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], remembered: false, costUsd: written.costUsd, error: written.error });
+        onChapter?.(results.at(-1)!, storyId);
+        break;
+      }
+      let paragraphs = wholeParagraphs(written.text, true);
+      // Checked against the ledger and repaired before it is recorded, as a chapter is before a reader sees it.
+      // The last check always runs on the final text, and is the one recorded: what the checker still finds.
+      let repaired = 0;
+      let found: Finding[] | null = null;
+      for (let i = 0; ; i++) {
+        // A check that fails is tried once more before it counts, without using up a repair.
+        found =
+          (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS))) ??
+          (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}-retry`, AbortSignal.timeout(CALL_MS)));
+        if (!found?.length || i === REPAIRS) break;
+        const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS));
+        if (!fixed) break;
+        paragraphs = fixed;
+        repaired += found.length;
+      }
+      const text = paragraphs.join("\n\n");
       texts.push(text);
-      results.push({ number: n, words: text.split(/\s+/).length, facts: Object.values(after.facts).filter((f) => f.chapter === n).length, repaired: 0, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
+      await db
+        .insertInto("story_chapter")
+        .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
+        .execute();
+      // A check that failed twice leaves the chapter unremembered, which fails the gate, rather than checked afresh
+      // outside the repair loop.
+      const { findings, facts, done } = found ? await remember(db, storyId, n, text, { checked: found }) : { findings: [], facts: [], done: false };
+      results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
       onChapter?.(results.at(-1)!, storyId);
-      continue;
-    }
-    const beat = script.beats[n - 1];
-    const brief: Brief = {
-      chapter: { number: n, of: script.beats.length },
-      setting: { place: beat.place, time: beat.time },
-      present: [script.protagonist.name, ...beat.present],
-      must: [...beat.events, ...(beat.callback && beat.callback !== "none" ? [`Bring this back from earlier: ${beat.callback}`] : [])],
-      should: [],
-      may: [],
-      mustNot: ["Do not contradict anything the established facts or the story so far say."],
-      hook: beat.hook,
-      targetWords: WORDS,
-    };
-    // A chapter the stopped run already opened is not opened again.
-    if (n > (await loadStory(db, storyId)).chapter) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
-    const state = await loadStory(db, storyId);
-    const unit = `story/${storyId}/stress/${n}`;
-    const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit }).then(inChapterOrder)).map(evidenceLine);
-    const ctx: ChapterContext = {
-      voice: { profile: voiceProfile(world), genreNotes: getPack("genre", "mystery", 1)!.writerNotes, tone: settings.tone, narration: { person: "third", tense: "past", focus: script.protagonist.name } },
-      characters: brief.present.map((name) => ({
-        name,
-        sheet: name === script.protagonist.name ? `${name} (the protagonist), ${script.protagonist.about}.` : (script.cast.find((c) => c.name === name)?.sheet ?? name),
-      })),
-      places: [],
-      voicePassages: passages,
-      storySoFar: texts.length ? texts.slice(-2).map((t, i) => `Chapter ${n - Math.min(2, texts.length) + i}\n\n${t}`).join("\n\n") : "This is the first chapter.",
-      memory,
-      brief,
-    };
-    const written = await streamProse(db, writer(), writerPrompt(ctx), { stage: "stress-chapter", unit, maxOutputTokens: 6_000, maxInputTokens: 60_000, signal: AbortSignal.timeout(CALL_MS) });
-    if (written.error) {
-      results.push({ number: n, words: 0, facts: 0, repaired: 0, findings: [], remembered: false, costUsd: written.costUsd, error: written.error });
-      onChapter?.(results.at(-1)!, storyId);
+    } catch (e) {
+      // A halt (the cap or the stop line) ends the run where it stands: what was stored is kept, and the caller reads the halt from its budget.
+      if (!(e instanceof BuildHalt)) throw e;
       break;
     }
-    let paragraphs = wholeParagraphs(written.text, true);
-    // Checked against the ledger and repaired before it is recorded, as a chapter is before a reader sees it.
-    // The last check always runs on the final text, and is the one recorded: what the checker still finds.
-    let repaired = 0;
-    let found: Finding[] | null = null;
-    for (let i = 0; ; i++) {
-      // A check that fails is tried once more before it counts, without using up a repair.
-      found =
-        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS))) ??
-        (await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/repair${i}-retry`, AbortSignal.timeout(CALL_MS)));
-      if (!found?.length || i === REPAIRS) break;
-      const fixed = await repairChapter(db, state, paragraphs, found, `${unit}/repair${i}`, AbortSignal.timeout(CALL_MS));
-      if (!fixed) break;
-      paragraphs = fixed;
-      repaired += found.length;
-    }
-    const text = paragraphs.join("\n\n");
-    texts.push(text);
-    await db
-      .insertInto("story_chapter")
-      .values({ story_id: storyId, number: n, branch: "stress", brief: JSON.stringify(brief), title: `Chapter ${n}`, paragraphs: JSON.stringify(text.split("\n\n")), complete: true })
-      .execute();
-    // A check that failed twice leaves the chapter unremembered, which fails the gate, rather than checked afresh
-    // outside the repair loop.
-    const { findings, facts, done } = found ? await remember(db, storyId, n, text, { checked: found }) : { findings: [], facts: [], done: false };
-    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
-    onChapter?.(results.at(-1)!, storyId);
   }
   return { storyId, results };
 }
@@ -239,26 +270,32 @@ export async function checkPlants(db: Db, set: PlantSet, unit: string, { only }:
   if (problems.length) throw new Error(`plant set ${set.story}: ${problems.join("; ")}`);
   const results: PlantResult[] = [];
   for (const [i, plant] of set.plants.entries()) {
-    const host = await db
-      .selectFrom("story_chapter")
-      .select("paragraphs")
-      .where("story_id", "=", set.story)
-      .where("number", "=", plant.host)
-      .where("branch", "=", "stress")
-      .executeTakeFirstOrThrow();
-    const paragraphs = [...(host.paragraphs as string[])];
-    paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.sentence);
-    const before = ledgerBefore(state, plant.host);
-    if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
-    const sentence = plant.sentence.trim();
-    // A check that could not run is tried once more, as the stress loop does, so a dropped call is not scored as a miss.
-    const text = paragraphs.join("\n\n");
-    const checks =
-      (await checkChapter(db, set.story, before, text, `${unit}/${i}`, AbortSignal.timeout(CALL_MS), { only })) ??
-      (await checkChapter(db, set.story, before, text, `${unit}/${i}-retry`, AbortSignal.timeout(CALL_MS), { only }));
-    const hit = (findings: Finding[]) => findings.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)));
-    const by = { general: (checks?.general ?? []).map(hit), narrow: hit(checks?.narrow ?? []) };
-    results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, failed: checks === null, sentence });
+    try {
+      const host = await db
+        .selectFrom("story_chapter")
+        .select("paragraphs")
+        .where("story_id", "=", set.story)
+        .where("number", "=", plant.host)
+        .where("branch", "=", "stress")
+        .executeTakeFirstOrThrow();
+      const paragraphs = [...(host.paragraphs as string[])];
+      paragraphs.splice(Math.floor(paragraphs.length / 2), 0, plant.sentence);
+      const before = ledgerBefore(state, plant.host);
+      if (!before.facts[plant.factId]) throw new Error(`plant ${i}: ${plant.factId} is not in the ledger before chapter ${plant.host}`);
+      const sentence = plant.sentence.trim();
+      // A check that could not run is tried once more, as the stress loop does, so a dropped call is not scored as a miss.
+      const text = paragraphs.join("\n\n");
+      const checks =
+        (await checkChapter(db, set.story, before, text, `${unit}/${i}`, AbortSignal.timeout(CALL_MS), { only })) ??
+        (await checkChapter(db, set.story, before, text, `${unit}/${i}-retry`, AbortSignal.timeout(CALL_MS), { only }));
+      const hit = (findings: Finding[]) => findings.some((f) => f.factId === plant.factId && f.quote.length >= 20 && (sentence.includes(f.quote) || f.quote.includes(sentence)));
+      const by = { general: (checks?.general ?? []).map(hit), narrow: hit(checks?.narrow ?? []) };
+      results.push({ factId: plant.factId, kind: plant.kind, caught: by.narrow || by.general.some(Boolean), slip: plant.slip, by, failed: checks === null, sentence });
+    } catch (e) {
+      // A halt ends the scoring where it stands: the plants not yet checked are left out, and the caller reads the halt from its budget.
+      if (!(e instanceof BuildHalt)) throw e;
+      break;
+    }
   }
   return results;
 }

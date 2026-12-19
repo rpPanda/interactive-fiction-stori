@@ -1,11 +1,14 @@
 // A stress run that stopped goes on from its story: a chapter it finished is kept, not written, checked or paid for again, and a
 // chapter it wrote but did not finish is remembered without being written again. The writer and the memory calls are scripted;
 // nothing reaches a provider.
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { promisify } from "node:util";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
-import { runStress } from "@/eval/stress/run";
+import { runStress, stressBudget } from "@/eval/stress/run";
 import { Script } from "@/eval/stress/script";
+import { withBudget } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { PLAN } from "@/fixtures/stories/settlement";
@@ -24,25 +27,30 @@ vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<t
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 
 let writes = 0;
+const sent: string[] = [];
 const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
-const writer = new MockLanguageModelV4({
-  doStream: async () => {
-    writes++;
-    return {
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start" as const, warnings: [] },
-          { type: "text-start" as const, id: "t" },
-          { type: "text-delta" as const, id: "t", delta: "Agnes waited at the window.\n\n" },
-          { type: "text-delta" as const, id: "t", delta: "Mrs. Hudson came up with the post." },
-          { type: "text-end" as const, id: "t" },
-          { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage },
-        ],
-        chunkDelayInMs: null,
-      }),
-    };
-  },
-});
+/** A writer that streams one chapter and reports `reported` as its usage. */
+const streamed = (reported: typeof usage) =>
+  new MockLanguageModelV4({
+    doStream: async () => {
+      writes++;
+      sent.push("write");
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start" as const, warnings: [] },
+            { type: "text-start" as const, id: "t" },
+            { type: "text-delta" as const, id: "t", delta: "Agnes waited at the window.\n\n" },
+            { type: "text-delta" as const, id: "t", delta: "Mrs. Hudson came up with the post." },
+            { type: "text-end" as const, id: "t" },
+            { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage: reported },
+          ],
+          chunkDelayInMs: null,
+        }),
+      };
+    },
+  });
+const writer = streamed(usage);
 models.choice = { provider: "openai", model: "gpt-6-luna", reasoningEffort: "low", transport: "openai-compatible", keyOwner: null, languageModel: writer } as ModelChoice;
 
 const recorded = { ok: true, output: { reasoning: "Nothing new.", facts: [], retire: [] }, callId: "call", costUsd: 0, attemptIds: [] };
@@ -102,4 +110,85 @@ describe("a stress run that stopped", () => {
       await drop();
     }
   });
+});
+
+describe("a stress run under a cap", () => {
+  it("stops at the stop line before the next chapter's call, and keeps the chapter it wrote", async () => {
+    const { db, drop } = await createTestDb();
+    const choice = models.choice;
+    try {
+      writes = 0;
+      // Chapter 1's call reports a million input tokens: on Luna that is about $0.20, past the stop line of a $0.10 cap.
+      models.choice = { ...(choice as ModelChoice), languageModel: streamed({ ...usage, inputTokens: { total: 1_000_000, noCache: 1_000_000, cacheRead: 0, cacheWrite: 0 } }) };
+      vi.mocked(callStructured).mockReset().mockResolvedValue(recorded as never);
+      const worldId = randomUUID();
+      await db.insertInto("world").values({ id: worldId, name: "Quell" }).execute();
+      const budget = stressBudget(db, 0.1);
+
+      const { storyId, results } = await withBudget(budget, () => runStress(db, worldId, SCRIPT, { chapters: 3 }));
+
+      expect(budget.halt?.reason).toBe("stopped");
+      expect(writes).toBe(1);
+      expect(results.map((r) => [r.number, r.remembered])).toEqual([[1, true]]);
+      expect((await loadStory(db, storyId)).recorded).toEqual([1]);
+    } finally {
+      models.choice = choice;
+      await drop();
+    }
+  });
+
+  it("under a cap that holds, makes the same calls in the same order as under none", async () => {
+    const once = async (capUsd: number | null) => {
+      const { db, drop } = await createTestDb();
+      try {
+        sent.length = 0;
+        const worldId = randomUUID();
+        await db.insertInto("world").values({ id: worldId, name: "Quell" }).execute();
+        vi.mocked(callStructured).mockReset().mockImplementation(async (call) => {
+          sent.push(`record ${String(call.unit).replace(/^story\/[^/]+\//, "")}`);
+          return recorded as never;
+        });
+        const budget = capUsd === null ? null : stressBudget(db, capUsd);
+        const run = () => runStress(db, worldId, SCRIPT, { chapters: 3 });
+        const { results } = budget ? await withBudget(budget, run) : await run();
+        return { results, calls: [...sent], halt: budget?.halt ?? null };
+      } finally {
+        await drop();
+      }
+    };
+    const free = await once(null);
+    expect(free.calls).toEqual(["write", "record memory/1", "write", "record memory/2", "write", "record memory/3"]);
+    expect(await once(1000)).toEqual(free);
+  });
+});
+
+describe("scripts/stress.ts", () => {
+  const run = promisify(execFile);
+
+  it("refuses a paid run without --max-usd, and a cap too small for its first call halts it with exit 2 before any call", async () => {
+    const { db, url, drop } = await createTestDb();
+    const env = { ...process.env, DATABASE_URL: url, OPENAI_API_KEY: "placeholder-not-a-key", ANTHROPIC_API_KEY: "" };
+    try {
+      const refused = await run("npx", ["tsx", "scripts/stress.ts"], { env, cwd: process.cwd() }).then(
+        () => null,
+        (e: { stderr: string; code: number }) => e,
+      );
+      expect(refused).toMatchObject({ code: 1 });
+      expect(refused?.stderr).toMatch(/--max-usd is required/);
+
+      await db.insertInto("world").values({ id: randomUUID(), name: "The Adventures of Sherlock Holmes" }).execute();
+      const halted = await run("npx", ["tsx", "scripts/stress.ts", "--max-usd", "0.0001"], { env, cwd: process.cwd() }).then(
+        () => null,
+        (e: { stdout: string; code: number }) => e,
+      );
+      expect(halted).toMatchObject({ code: 2 });
+      expect(halted?.stdout).toMatch(/STOPPED: the cap of \$0\.0001 would be passed by the next call/);
+      expect(halted?.stdout).toMatch(/--resume /);
+      const calls = await db.selectFrom("model_call").select((eb) => eb.fn.countAll<string>().as("n")).executeTakeFirstOrThrow();
+      expect(Number(calls.n)).toBe(0);
+      expect(await db.selectFrom("story").select("id").execute()).toHaveLength(1);
+    } finally {
+      await drop();
+    }
+  }, 180_000);
 });

@@ -2,6 +2,7 @@
 // ledger and recording it. Done when a 100-chapter run has no contradiction the checker can find (plan, S2), and the
 // checker is shown to find contradictions that are planted on purpose.
 import { z } from "zod";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildBudget, BuildHalt } from "@/src/llm/budget";
 import { namedChoice } from "@/src/llm/providers";
@@ -45,24 +46,36 @@ const CALL_MS = 180_000;
 /** The share of the cap at which no further paid call starts: the stop line. */
 export const STOP_LINE = 0.8;
 
-/** What every model call in the database has cost, earlier runs' included: the spend a cap is counted from. */
-export async function ledgerSpend(db: Db): Promise<number> {
-  const row = await db
-    .selectFrom("model_call")
-    .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
-    .executeTakeFirstOrThrow();
-  return Number(row.usd ?? 0);
+/** When a run began, on the database's clock: the calls it counts are those recorded from then on. */
+export async function runStart(db: Db): Promise<Date> {
+  const { rows } = await sql<{ now: Date }>`select now() as now`.execute(db);
+  return rows[0].now;
 }
 
 /**
- * The budget every paid call of the stress run is admitted against, under withBudget: spend is read from the ledger at each
- * admission, a call starts only if that spend plus its worst case stays within the cap, and none starts once spend has reached the stop line.
+ * What the model calls recorded since `since` have cost, in the database the run uses, from every key owner (a second process on
+ * the same database counts too: conservative). A call with no recorded cost is counted apart, not as zero.
  */
-export function stressBudget(db: Db, capUsd: number): BuildBudget {
+export async function ledgerSince(db: Db, since: Date): Promise<{ usd: number; unpriced: number }> {
+  const row = await db
+    .selectFrom("model_call")
+    .select([sql<string>`coalesce(sum(cost_usd), 0)`.as("usd"), sql<string>`count(*) filter (where cost_usd is null)`.as("unpriced")])
+    .where("created_at", ">=", since)
+    .executeTakeFirstOrThrow();
+  return { usd: Number(row.usd), unpriced: Number(row.unpriced) };
+}
+
+/**
+ * The budget every paid call of the stress run is admitted against, under withBudget: spend is what the calls recorded since the
+ * run began have cost, read at each admission. A call starts only if that spend plus its worst case stays within the cap, and none
+ * starts once spend has reached the stop line. A call with no recorded cost holds spend at the cap: its cost is unknown, so the run stops.
+ */
+export function stressBudget(db: Db, capUsd: number, since: Date): BuildBudget {
   return new BuildBudget({
     check: async () => {
-      const spentUsd = await ledgerSpend(db);
-      return { spentUsd, capUsd, stopped: spentUsd >= STOP_LINE * capUsd };
+      const { usd, unpriced } = await ledgerSince(db, since);
+      if (unpriced) return { spentUsd: capUsd, capUsd, stopped: true };
+      return { spentUsd: usd, capUsd, stopped: usd >= STOP_LINE * capUsd };
     },
   });
 }
@@ -71,7 +84,7 @@ export async function runStress(
   db: Db,
   worldId: string,
   script: Script,
-  { chapters, onChapter, resume }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void; resume?: string },
+  { chapters, onChapter, resume, budget }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void; resume?: string; budget?: BuildBudget },
 ): Promise<{ storyId: string; results: ChapterResult[] }> {
   const settings = { protagonist: script.protagonist, tone: "wry", person: "third" as const };
   if (resume) await assertResumable(db, resume, worldId, chapters);
@@ -83,6 +96,8 @@ export async function runStress(
   const results: ChapterResult[] = [];
 
   for (let n = 1; n <= Math.min(chapters, script.beats.length); n++) {
+    // A refused call inside a check is swallowed there (the check returns null), so the halt is read here, before the next chapter.
+    if (budget?.halt) break;
     try {
       const stored = await db
         .selectFrom("story_chapter")
@@ -264,12 +279,14 @@ export interface PlantResult {
  * the middle of its host chapter and checked against the ledger as it stood before that chapter. Nothing is recorded.
  * A plant is caught only if the checker cites its exact fact and quotes the sentence.
  */
-export async function checkPlants(db: Db, set: PlantSet, unit: string, { only }: { only?: "narrow" } = {}): Promise<PlantResult[]> {
+export async function checkPlants(db: Db, set: PlantSet, unit: string, { only, budget }: { only?: "narrow"; budget?: BuildBudget } = {}): Promise<PlantResult[]> {
   const state = await loadStressStory(db, set.story);
   const problems = plantSetProblems(set, state);
   if (problems.length) throw new Error(`plant set ${set.story}: ${problems.join("; ")}`);
   const results: PlantResult[] = [];
   for (const [i, plant] of set.plants.entries()) {
+    // As in the chapters: a refused call inside a check is swallowed, so the halt is read before the next plant is scored.
+    if (budget?.halt) break;
     try {
       const host = await db
         .selectFrom("story_chapter")

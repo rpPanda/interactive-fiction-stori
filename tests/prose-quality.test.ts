@@ -205,12 +205,12 @@ describe("a weekday a plan's act names as its deadline", () => {
     expect(sentFor(state, briefFor(state))).toEqual(BEFORE_DEADLINE);
   });
 
-  it("names it to the director's must items, the writer and both graders, when a beat of the act names the weekday", () => {
+  it("names it to the writer and both graders, and adds no must item a section could fail to land, when a beat of the act names the weekday", () => {
     const plan = StoryPlan.parse({ ...PLAN, acts: PLAN.acts.map((a, i) => (i === 0 ? { ...a, deadline: "Saturday" } : a)) });
     const dated = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan, settings: SETTINGS } as StoryOperationBody }]);
     const brief = briefFor(dated);
     expect(brief.deadline).toBe("Saturday");
-    expect(brief.must).toContain("The story needs this done by Saturday, and the chapter names Saturday where that matters.");
+    expect(brief.must).toEqual(briefFor(state).must);
     const ctx = chapterContext(dated, brief, bare, [], "", false);
     expect(writerPrompt(ctx).prompt).toContain("Deadline: Saturday. State that weekday where the deadline matters.\n");
     expect(scenePrompt({ ...ctx, brief: { ...brief, scenes: SCENES } }, 1, [], []).prompt).toContain("Deadline: Saturday. State that weekday where the deadline matters.\n");

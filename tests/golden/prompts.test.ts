@@ -2,7 +2,8 @@
 // genre, now built from packs/genre/mystery@1. Each hash is of a prompt as the old engine (a08986a) wrote it: the system
 // text, and a render over the sample input below. A change to any of them is a prompt change, which bumps its version.
 // The spoiler check's two (leaks, leaksLong) are the exception: their text was changed on 10 December 2026 (versions 10 and 4, from
-// 7 and 1), and the hashes are of that text.
+// 7 and 1), and the hashes are of that text. So are the spine (version 90, from 6) and the part and its repair (version 4, from 3),
+// reworded on 19 December 2026 so that the cover, the cast's parts and the early beats keep the answer out.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { getPack } from "@/src/packs";
@@ -58,19 +59,19 @@ const expected: Record<string, unknown[]> = {
   ],
   "spine": [
     "8d16b37cbb06afe3",
-    6,
-    "fcf4839d385495fc",
+    90,
+    "9ad5b584edc725f4",
     "606a2821b365065a"
   ],
   "part": [
     "b084332ada1924e2",
-    3,
-    "154f1409e4b30955"
+    4,
+    "08efeb7e818b772d"
   ],
   "partRepair": [
     "e160b309218c53a1",
-    3,
-    "154f1409e4b30955"
+    4,
+    "08efeb7e818b772d"
   ],
   "leaks": [
     "9977cd7833396279",

@@ -187,13 +187,13 @@ function sentFor(state: StoryState, brief: Brief) {
   };
 }
 
-/** The same hashes, captured before a plan could name a deadline (at 7489128): a brief with none still sends these. */
+/** The same hashes, captured before a plan could name a deadline (at 7489128): a brief with none still sends these. The scene writer's two were captured again when its length became the least a scene may be (versions 15 and 16; 13 and 14 before). */
 const BEFORE_DEADLINE = {
   brief: "241d350733508d79",
   writer: ["telling.chapter", 11, "032b58c296cca063", "f256f83f3352b107"],
   writerTelling: ["telling.chapter", 12, "4fc81d4c9f6c72f9", "bc25b470dbfdb2fc"],
-  scene: ["telling.chapter", 13, "5043f5f04b52c562", "06491d125d86a02f"],
-  sceneTelling: ["telling.chapter", 14, "37dbab9ba1781358", "e31d254006a5658d"],
+  scene: ["telling.chapter", 15, "5b5c7f8c191244f6", "06491d125d86a02f"],
+  sceneTelling: ["telling.chapter", 16, "d52a0cdce66a73e3", "e31d254006a5658d"],
   grade: ["bedc75ac444e3031", "528da8908a37523b", "95c3d6bff81b1f24", "95c3d6bff81b1f24"],
   gradeSections: "92edd2b8d01ee28b",
 };

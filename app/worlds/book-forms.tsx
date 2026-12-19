@@ -204,6 +204,7 @@ export function StartForm({ workId, rights, cap }: { workId: string; rights: str
           <input name="cap" type="number" inputMode="decimal" min="0.5" max="1000" step="0.01" defaultValue={cap.toFixed(2)} required className={a.input} />
         </span>
       </label>
+      <p className={a.hint}>The estimate is what the book is likely to cost. The build also holds money back for the calls it has running, so it can pause before the spend reaches your limit. A limit comfortably above the “as much as” figure makes that less likely.</p>
       <div className={a.go2}>
         <button type="submit" className={a.button} disabled={pending}>
           {pending ? "Starting…" : "Start reading my book"}

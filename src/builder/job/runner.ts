@@ -70,6 +70,7 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
 const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
 const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
 const NOT_AUTHOR = "Building a world is for authors, and this account is no longer one.";
+const money = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
 
 /** The runner's lease was taken over: nothing more of this runner may be written. */
 class LeaseLost extends Error {}
@@ -241,12 +242,14 @@ async function buildRun(db: Db, jobId: string, worldId: string): Promise<string>
 type Owned = () => UpdateQueryBuilder<DB, "build_job", "build_job", UpdateResult>;
 
 /** Writes how the job ended. A job the author stopped stays stopped, and a runner that lost the job writes nothing. */
-async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number; heldByMonth: boolean }) {
+async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number; spentUsd: number; heldByMonth: boolean }) {
   if (halted?.reason === "stopped") return;
   const ending = () => owned().where("status", "=", "running");
   const finished = (name: StageName) => ["done", "partial"].includes(progress[name]?.state ?? "");
   if (halted) {
-    const why = limits.heldByMonth ? "The site's monthly budget is spent." : `We've reached the $${limits.capUsd.toFixed(2)} you set for this book.`;
+    const why = limits.heldByMonth
+      ? "The site's monthly budget is spent."
+      : `Paused with ${money(limits.spentUsd)} spent of the ${money(limits.capUsd)} you set for this book. The build holds money back for each call it has running, so it can stop before the spend reaches the limit, when there is no room left to start the next calls. A higher limit lets it carry on.`;
     await ending().set({ status: "paused", error: `${why} Everything read so far is kept.` }).execute();
     return;
   }

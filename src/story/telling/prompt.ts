@@ -331,12 +331,12 @@ const sceneSystem = (base: string, telling: boolean) => {
   out = replaced(
     out,
     "- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.",
-    "- Write to the length the scene brief gives. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. Do not pad to reach the bottom. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last.",
+    "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. A scene with few beats reaches its length by playing each one out in full on the page (the talk, the action, the detail of the place), never by summary and never by padding with what does not happen. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last.",
   );
   out = replaced(
     out,
     "- End on the hook. The last paragraph lands it and stops, on an image or a line of action or speech: no summary, no reflection afterwards, no moral, no hint of what the reader might choose next.",
-    "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. Only the people the scene brief lists as on stage take part in it. A scene ends where its own business ends, on an image or a line of action or speech, and stops: no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next.",
+    "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. Only the people the scene brief lists as on stage take part in it. A scene ends on an image or a line of action or speech, once its business is played out in full, and stops: no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next.",
   );
   out = replaced(
     out,
@@ -414,21 +414,24 @@ ${scene.should.length ? `Should items it may use: ${numbers(scene.should)}.\n` :
 /**
  * The prompt for one scene of a chapter written in scenes (src/story/scenes.ts): the chapter's brief, the scenes already written,
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
- * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops.
- * Version 13 is the scene writer of a story told as the chapter writer of version 11 tells it, 14 of one told under the telling profile.
+ * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
+ * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
+ * Version 15 is the scene writer of a story told as the chapter writer of version 11 tells it, 16 of one told under the telling profile;
+ * 13 and 14 were the wording before the scene's length became the least it may be.
  */
-export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = []): PromptText {
+export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
   const scene = c.brief.scenes![number - 1];
   const earlier = before.length
     ? `\n\n<chapter_so_far>\n${before.map((paragraphs, i) => `<scene number="${i + 1}">\n${data(plainChapter(paragraphs).text)}\n</scene>`).join("\n")}\n</chapter_so_far>`
     : "";
+  const retry = short === undefined ? "" : ` The last attempt at this scene ran to ${short} words, short of the ${scene.wordRange.min} it must reach: write the whole scene again from its start, at full length, playing each beat out on the page rather than summarising it.`;
   const begun = partial.length
     ? `\n\n<already_written>\n${data(plainChapter(partial).text)}\n</already_written>\n\nThe scene is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the scene, without repeating or changing anything already written. Output only the new paragraphs.`
-    : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.`;
+    : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.${retry}`;
   const telling = Boolean(c.voice.telling);
   return {
     id: "telling.chapter",
-    version: telling ? 14 : 13,
+    version: telling ? 16 : 15,
     system: telling ? SCENE_SYSTEM_TELLING : SCENE_SYSTEM,
     prompt: `${chapterInput(c, briefTextScenes(c))}${earlier}\n\n${sceneText(c, scene)}${begun}`,
   };

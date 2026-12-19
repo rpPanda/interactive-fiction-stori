@@ -169,13 +169,13 @@ describe("a story begun before scenes is what it always was", () => {
     expect(brief.wordRange).toEqual({ min: 1200, max: 1600 });
   });
 
-  it("is told apart from scenes in the prompts' versions: 13 for the plain sheet and 14 for the telling profile", () => {
+  it("is told apart from scenes in the prompts' versions: 15 for the plain sheet and 16 for the telling profile", () => {
     const brief = briefFor(at(["follow-ned"]));
     const plain = chapterContext(at(["follow-ned"]), brief, world, [], "so far", false);
-    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 13 });
+    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 15 });
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
-    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 14 });
+    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 16 });
     expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
   });
 });
@@ -390,7 +390,7 @@ describe("a live chapter, read as it is written", () => {
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
   });
 
-  it("asks a scene that stopped short again from its start: neither its first paragraph nor anything else it wrote goes into the next attempt", async () => {
+  it("asks a scene that stopped short again from its start, told the words it ran to: neither its first paragraph nor anything else it wrote goes into the next attempt", async () => {
     // Two paragraphs under the scene's floor: a first paragraph a cut-off would have kept is the one a short stop must not carry.
     calls.script = [{ text: "Cab stopped.\n\nHe paid.", ends: "stop" }, ...scripted(SCRIPT)];
     const storyId = await planned({});
@@ -398,6 +398,9 @@ describe("a live chapter, read as it is written", () => {
     expect(calls.prompts).toHaveLength(4);
     expect(calls.prompts[1]).toContain("Write scene 1 of 3");
     expect(calls.prompts[1]).not.toContain("Cab stopped.");
+    const brief = Brief.parse((await db.selectFrom("story_chapter").select("brief").where("story_id", "=", storyId).executeTakeFirstOrThrow()).brief);
+    expect(calls.prompts[1]).toContain(`The last attempt at this scene ran to 4 words, short of the ${brief.scenes![0].wordRange.min} it must reach`);
+    expect(calls.prompts[0]).not.toContain("The last attempt at this scene");
     expect(calls.stored[1]).toEqual([]);
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
   });

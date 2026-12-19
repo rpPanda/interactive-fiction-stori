@@ -38,6 +38,7 @@ import { BuildHalt } from "@/src/llm/budget";
 import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
+import { wordsIn } from "@/src/story/chapter-size";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
 import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, wordsOf } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
@@ -339,6 +340,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       let failures = 0;
       // The cap of the scene being written: the scene cap, and once raised the one retry a cut-off scene is given (a scene after it starts again at the scene cap).
       let sceneCap = SCENE_OUTPUT_CAP;
+      // The words the last attempt at this scene ran to, when it stopped short of its floor: the next attempt is told them, and begins again.
+      let shortWords: number | undefined;
       // The scenes with text in `written`, and of those the whole ones: for a live chapter what its stored paragraphs hold, for a held one what this run has written.
       let ledger = sceneStartsOf(written, current.scene_starts);
       let whole = scenesWhole(brief, written, ledger);
@@ -359,7 +362,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         abort = new AbortController();
         const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
         const owed = Math.max(0, Math.ceil(scenes[whole].wordRange.min * WORD_FLOOR) - wordsOf(partial));
-        const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial), {
+        const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial, shortWords), {
           stage: "story-chapter",
           unit: `${unit}/scene-${whole + 1}`,
           maxOutputTokens: sceneCap,
@@ -375,6 +378,9 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
           error = result.error;
           failures++;
           if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
+          // A scene that stopped short of its floor is written again from its start, told the words it ran to.
+          const ran = wordsIn(result.text);
+          shortWords = !result.cutOff && ran > 0 && ran < owed ? wordsOf(partial) + ran : undefined;
           // A cut-off scene carries what it wrote, in memory, into the next attempt, which goes on from it. Any other ending is no text
           // to go on from: the next attempt begins again from what was kept. A held chapter always begins again from what was kept.
           if (!holding && result.cutOff) {
@@ -403,6 +409,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         kept = { written, ledger };
         whole++;
         sceneCap = SCENE_OUTPUT_CAP;
+        shortWords = undefined;
       }
       if (!held) return;
       if (whole < scenes.length) {

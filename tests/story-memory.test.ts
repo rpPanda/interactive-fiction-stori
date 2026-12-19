@@ -1,13 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
-import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
+import type { Db } from "@/src/db";
+import { callStructured } from "@/src/llm/call";
+import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, findContradictions, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
+import { recall as recallFacts } from "@/src/story/memory/recall";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
 import { endsStory } from "@/src/story/telling/write";
 import { currentFacts, replayStory, StoryOperationRejected, takeAction, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
+vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn() }));
+
+const structuredCall = vi.mocked(callStructured);
+const recall = vi.mocked(recallFacts);
 const ops = (...bodies: StoryOperationBody[]): StoryOperation[] => bodies.map((body, i) => ({ id: randomUUID(), seq: i + 1, body, actor: "test" }));
 const start: StoryOperationBody = { kind: "story.start", plan: PLAN, settings: SETTINGS };
 const fact = (id: string, over: Partial<Fact> = {}): Fact => ({
@@ -21,6 +29,11 @@ const fact = (id: string, over: Partial<Fact> = {}): Fact => ({
   importance: 2,
   quote: "Hurd closed the day-book.",
   ...over,
+});
+
+beforeEach(() => {
+  structuredCall.mockReset();
+  recall.mockReset();
 });
 
 describe("the ledger", () => {
@@ -146,6 +159,77 @@ describe("the narrow check", () => {
     // A job's most is every structured call on all three routes (two site attempts, one fallback) and every embedding twice.
     expect(CALLS_PER_JOB).toBe(3 * MEMORY_CALLS.structured + 2 * MEMORY_CALLS.embeds);
     expect(2 * CALLS_PER_JOB).toBeLessThanOrEqual(MEMORY_CALLS_PER_CHAPTER);
+  });
+});
+
+describe("past partial events recalled with a different outcome", () => {
+  const cases = [
+    {
+      fact: fact("f1", {
+        subject: "Nell",
+        text: "During the flood, the rescue party turned back before reaching the mill.",
+        kind: "event",
+        quote: "During the flood, the rescue party turned back before reaching the mill.",
+      }),
+      chapter: "Years later, Nell remembered that flood. The rescue party had reached the mill before dawn.",
+      quote: "The rescue party had reached the mill before dawn.",
+    },
+    {
+      fact: fact("f2", {
+        subject: "Mara",
+        text: "The expedition was abandoned at the lower pass, before anyone reached the summit.",
+        kind: "event",
+        quote: "The expedition was abandoned at the lower pass, before anyone reached the summit.",
+      }),
+      chapter: "Mara thought of the first expedition. They had stood together on the summit before turning home.",
+      quote: "They had stood together on the summit before turning home.",
+    },
+    {
+      fact: fact("f3", {
+        subject: "the choir",
+        text: "At the spring fête, the choir sang the closing hymn.",
+        kind: "event",
+        quote: "At the spring fête, the choir sang the closing hymn.",
+      }),
+      chapter: "At the harvest fair, the choir sang the opening hymn.",
+      quote: null,
+    },
+  ];
+
+  it("flags two retellings that complete an earlier event, but not a new occasion", async () => {
+    structuredCall.mockImplementation(async (_context, prompt, input) => {
+      const chapter = (input as { chapter: string }).chapter;
+      const scenario = cases.find((candidate) => candidate.chapter === chapter);
+      const contradictions =
+        prompt.id === "story.memory.check" && scenario?.quote
+          ? [{ factId: scenario.fact.id, quote: scenario.quote, explanation: "The recollection changes how the earlier event ended." }]
+          : [];
+      const output = prompt.id === "story.memory.check" ? { reasoning: "Compare the recalled event with the ledger.", contradictions } : { reasoning: "No narrow finding.", findings: [] };
+      return { ok: true, output, callId: "mock", costUsd: 0, attemptIds: ["mock"] } as never;
+    });
+
+    for (const scenario of cases) {
+      structuredCall.mockClear();
+      const state = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [scenario.fact] }));
+      recall.mockResolvedValueOnce([{ ...scenario.fact, chapter: 1, score: 1 }]);
+
+      const findings = await findContradictions({} as Db, "test-story", state, scenario.chapter, "test-memory-check");
+
+      expect(findings?.map(({ factId, quote }) => ({ factId, quote }))).toEqual(
+        scenario.quote ? [{ factId: scenario.fact.id, quote: scenario.quote }] : [],
+      );
+      expect(structuredCall).toHaveBeenCalledTimes(3);
+
+      const generalRequests = structuredCall.mock.calls.filter(([, prompt]) => prompt.id === "story.memory.check");
+      expect(generalRequests).toHaveLength(2);
+      for (const [, prompt, input] of generalRequests) {
+        const promptModule = prompt as { system: string; render(input: unknown): string };
+        const rendered = promptModule.render(input);
+        expect(promptModule.system).toContain("event told differently");
+        expect(rendered).toContain(scenario.fact.quote);
+        expect(rendered).toContain(scenario.chapter);
+      }
+    }
   });
 });
 

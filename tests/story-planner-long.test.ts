@@ -321,6 +321,15 @@ describe("planning a long story", () => {
     expect(counts()).toMatchObject({ "story.plan.spine": 1, "story.plan.spine.repair": 1, "story.plan.part": 4 });
   });
 
+  it("does not ask the spine again when the check of its cover could not be made", async () => {
+    model.answer = (id) => (id === "story.plan.spine" ? { reasoning: "ok", spine } : null);
+    const result = await planLongStory({} as Db, input, "u", deps());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.join(" ")).toContain("the spoiler check failed");
+    expect(model.calls).not.toContain("story.plan.spine.repair");
+    expect(model.calls).not.toContain("story.plan.part");
+  });
+
   it("holds the assembled plan to the reader's cast: a part that names someone kept absent is the part that is asked again", async () => {
     const hudson = { ...casting.candidates[0], id: "hudson", name: "Mrs. Hudson", description: "", mentions: 5, age: "adult" as const, dead: false, summary: "", traits: "", wants: "", fears: "", speech: "", hasSecret: false, tensions: [] };
     const kept = { world, settings: { ...settings, cast: { default: "leads-present" as const, presence: { hudson: "absent" as const } } }, casting: { candidates: [hudson], bonds: [] }, recent: [], length: "medium" as const, packVersion: 1 };
@@ -363,8 +372,8 @@ describe("planning a long story", () => {
     const asked = (cap: number) => (PLAN_INPUT_CAP * 1 + cap * 5) / 1e6;
     const medium = { spine: spineOutputCap("medium"), part: partOutputCap(Math.ceil(8 / 2)) };
     const novel = { spine: spineOutputCap("novel"), part: partOutputCap(Math.ceil(14 / 4)) };
-    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak, 6);
-    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak, 6);
+    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak + 2 * 2 * leak, 6);
+    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak + 2 * 2 * leak, 6);
     // Within what the site's default daily limit ($5) can admit, as a plan always was.
     expect(planCost("novel")).toBeLessThan(5);
   });

@@ -106,6 +106,8 @@ async function main() {
   const prior = Number(values["prior-usd"]);
   const n = Number(values.n);
   const concurrency = Number(values.concurrency);
+  if (![cap, stop, prior].every(Number.isFinite) || cap <= 0 || stop <= 0 || stop > cap || prior < 0) throw new Error("--cap-usd and --stop-usd are positive numbers with stop <= cap, and --prior-usd is not negative");
+  if (!Number.isInteger(n) || n < 1 || !Number.isInteger(concurrency) || concurrency < 1) throw new Error("--n and --concurrency are whole numbers of at least 1");
   const db = createDb();
   try {
     const { rows } = await sql<{ db: string }>`select current_database() as db`.execute(db);

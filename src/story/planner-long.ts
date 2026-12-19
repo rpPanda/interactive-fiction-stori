@@ -333,8 +333,8 @@ export function planCost(length: Length): number {
   const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
   const calls = 2 * request(spine) + 2 * PART_COUNT[length].max * request(part);
   const asksAgain = 2 * request(raisedOutputCap(Math.max(spine, part)));
-  // Each check is a round, each batch two attempts.
-  return calls + asksAgain + 2 * 2 * batches * leak;
+  // Each check is a round, each batch two attempts; and the cover is checked alone before any part, before and after a spine re-ask, two attempts each.
+  return calls + asksAgain + 2 * 2 * batches * leak + 2 * 2 * leak;
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
@@ -723,27 +723,28 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
    * What refuses a spine before any part is planned: its own rules, its repeats of the recent plans, and its public text (the cover and the
    * cast sheets) as the spoiler check reads it alone, one small call. A part call cannot change the spine, so these are refused here.
    */
-  const refusals = async (spine: S): Promise<string[]> => {
+  const refusals = async (spine: S): Promise<{ problems: string[]; fixable: boolean }> => {
     const found = [...form.spineProblems(spine, length)];
-    if (found.length) return found;
+    if (found.length) return { problems: found, fixable: true };
     const bare = form.skeleton(spine, casting, settings, length);
     found.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
-    if (found.length) return found;
+    if (found.length) return { problems: found, fixable: true };
     const cover = await coverLeaks(db, bare, unit);
     callIds.push(...cover.callIds);
-    return cover.problems;
+    // A check that could not be made is no finding for the planner to act on: it is final, as before.
+    return { problems: cover.problems, fixable: !cover.failed };
   };
   let spine = first.output.spine;
   let early = await refusals(spine);
-  if (early.length) {
+  if (early.problems.length && early.fixable) {
     // A refusal the spine's own planner can act on is asked once more, with what refused it stated; a second refusal is final.
-    const again = await callPlanning({ ...ctx, maxOutputTokens: spineOutputCap(length) }, forCastChoices(form.spineRepairPrompt, input), { ...input, previous: spine, problems: early });
+    const again = await callPlanning({ ...ctx, maxOutputTokens: spineOutputCap(length) }, forCastChoices(form.spineRepairPrompt, input), { ...input, previous: spine, problems: early.problems });
     callIds.push(...again.attemptIds);
-    if (!again.ok) return fail([...early, again.error]);
+    if (!again.ok) return fail([...early.problems, again.error]);
     spine = again.output.spine;
     early = await refusals(spine);
   }
-  if (early.length) return fail(early);
+  if (early.problems.length) return fail(early.problems);
 
   const spans = form.spans(spine);
   /** The showrunner plans a part's first attempt; a part planned again, with problems listed, is the part planner's repair. */

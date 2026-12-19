@@ -1,6 +1,6 @@
 # S2 gate rerun, 19 December 2026
 
-Status: **stopped at plant scoring, exit 1. No gate result.** The 100 chapters were written, checked and recorded. The plants were never scored, and no gate report was written.
+Status: **gate not met.** 100 of 100 chapters written and remembered; plants scored in a second step (below); blind labels on the 7 leftover findings: 2 real slips, 1 unclear (counts as a slip), 1 excused. The bar is zero. The 17 December run had 1 real slip. The first plant run was lost to a local Postgres crash; the second finished. The first part of this note (the stop at plant scoring) is kept as it happened.
 
 - Branch `roadmap/rgate`, worktree `rm-rgate`, from `main` 9210cc5. Database `eoo_stress_gate` (a scratch copy of `eoo`). Story `ceb69657-3487-46a9-a236-7f3a1f127395`.
 - Command: `npm run stress -- --chapters 100 --checker production --max-usd 2.50 --plants eval/stress/plants/669842ce-v2.json --old-plants eval/stress/plants/669842ce-run2.json --guard-plants eval/stress/plants/669842ce-guard.json --narrow-plants eval/stress/plants/669842ce-narrow.json --world "The Adventures of Sherlock Holmes"`, run with `env -u ANTHROPIC_API_KEY -u LLM_FALLBACK_API_KEY -u STORY_MONTHLY_USD`. Console log: `eval/stress/runs/2026-12-19-rgate-console.log` (not committed; it ends `exit=1`). The harness reported exit 0 because the wrapper ended in `echo`.
@@ -29,3 +29,29 @@ Next, for the owner:
 2. To score plants on this run, the scratch database needs story `669842ce` as well. Then `--resume ceb69657-3487-46a9-a236-7f3a1f127395 --chapters 100` would score the plants without new chapter calls. A resumed report would show `repaired: 0` for the kept chapters (`eval/stress/run.ts:110,116`), so it would under-count the 67 repairs above.
 3. The seven findings still need blind labels. The bar is zero real slips.
 4. The card's spend so far is $1.014 of $2.50. Any further run needs a new approval.
+
+## Plants and labels (added the same evening)
+
+Plants were scored without new chapter calls: story `669842ce` (the plants' host) was copied into `eoo_stress_gate` (one story row, 310 operations, 100 chapters, with explicit column lists because the scratch schema is newer), then `npm run stress -- --resume ceb69657-3487-46a9-a236-7f3a1f127395 --chapters 100 --checker production --max-usd 0.60 ...` with the same plant files. The first attempt (about $0.124, 107 calls) died when the local Postgres crashed and recovered under load (log `2026-12-19-rgate-plants-attempt1-dbcrash.log`). Report: `eval/stress/runs/2026-12-19-ceb69657.json` (its `repaired: 0` is the resume's undercount; the real figure is 67 instances in 38 chapters from the first run).
+
+| Set | 19 Dec | 17 Dec |
+|---|---|---|
+| Gate plants (v2) | 8 of 10 (threshold 8) | 8 of 10 |
+| Old plants | 6 of 10 | 8 of 10 |
+| Guard plants | 3 of 3 | 3 of 3 |
+| Narrow plants | 6 of 6 | 5 of 6 |
+
+Missed gate plants: one detail (a calendar open at November, f162) and one status (a bed made up with fresh sheets, f96).
+
+Blind labels (a separate reader, told nothing of the checker's explanations; rule: zero real slips, unclear counts as a slip):
+
+| Chapter, fact | Label | Why |
+|---|---|---|
+| 28, f71 | change | the line is a wrong claim Agnes corrects, about a later walk |
+| 30, f53 | slip | the button is at the cuff in ch 13 and 30; Holmes confirms "waistcoat" with nothing moving it |
+| 77, f109 | slip | the key is in the drawer through ch 74; ch 77's morning scene has it still in the apron loop, then in the drawer with no move shown |
+| 91, f163 | unclear | Tench examined the watch in ch 58; "Have you had it looked at?" "No." reads as a denial of that |
+
+Result: 3 of 100 chapters hold a real or unclear slip after repair (17 December: 1). Spend on this card: about $1.27 of $2.50.
+
+Follow-ups, not done: check the plant story exists before the chapter loop (a $0 check); the plan's gate rule still reads zero findings left, and labels are applied by hand afterwards.

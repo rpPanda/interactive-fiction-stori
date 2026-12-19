@@ -11,7 +11,7 @@ import { heavyCostsOf } from "@/src/packs/tone";
 import { castPolicyOf, DEFAULT_CAST } from "./cast-policy";
 import type { Variants } from "./prompt-version";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
-import { adultOnlyProblem, bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, leadAgeOf, loadCastingMaterial, rolesOf, shortlist, withWorldAges, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
+import { adultOnlyProblem, ageOf, bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, leadAgeOf, loadCastingMaterial, rolesOf, shortlist, withWorldAges, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
@@ -436,7 +436,9 @@ export const protagonistProblems = (plan: Pick<StoryPlan, "telling" | "genre">, 
   if (pack?.roles.some((role) => role.adultOnly)) {
     const age = leadAgeOf(settings.protagonist.about, plan.telling?.viewpoints[0]?.about);
     const subject = settings.protagonist.name === PROTAGONIST ? "the protagonist" : `protagonist "${settings.protagonist.name}"`;
-    const problem = adultOnlyProblem(subject, age, "lead a romance");
+    const problem = age === "minor" || ageOf(plan.telling?.viewpoints[0]?.about) === "minor"
+      ? adultOnlyProblem(subject, "minor", "lead a romance")
+      : null;
     if (problem) problems.push(problem);
   }
   return problems;

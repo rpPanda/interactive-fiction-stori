@@ -231,6 +231,42 @@
   outline-offset: 3px;
 }
 
+.agePrompt {
+  justify-content: center;
+  aspect-ratio: auto;
+  min-height: 18rem;
+}
+
+.ageLabel {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ageInput {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.ageInput::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.ageInput:focus-visible {
+  outline: 0;
+  border-bottom-width: 4px;
+}
+
+.ageHint {
+  font-size: 0.875rem;
+}
+
 .noticeHint {
   margin: 0.25rem 0 0.5rem;
   font-size: 0.9375rem;

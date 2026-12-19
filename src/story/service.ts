@@ -519,7 +519,7 @@ export async function planAsked(askKey: string) {
       const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd + agentOvershootUsd("small") : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
-        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner, readerWorldId: waiting.readerWorldId }, { genre: waiting.genre, narration: waiting.narration });
+        planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner, readerWorldId: waiting.readerWorldId, protagonistAbout: waiting.protagonistAbout }, { genre: waiting.genre, narration: waiting.narration });
       });
       if (planning !== "ran") {
         const why = payer.readerPaid ? "the monthly limit you set for your own key is reached" : (await readerOverShare(db, payer.readerId)) ? "you have used what the site's keys allow each reader in a day" : "the day's budget for new stories is spent";
@@ -655,7 +655,7 @@ const askWho = async (db: Db, askKey: string): Promise<Who> => {
 
 export type Begun =
   | { ok: true; storyId: string; worldId: string }
-  | { ok: false; reason: "no-title" | "not-ready" | "busy" | "bad-terms"; worldId?: string };
+  | { ok: false; reason: "no-title" | "not-ready" | "busy" | "bad-terms" | "age"; worldId?: string };
 
 /**
  * Starts a story on a copy of a live title, which stays on the shelf for other readers; the same begin key always
@@ -687,7 +687,7 @@ export async function begin(slug: string, terms: Terms, beginKey: string, who: W
     throw e;
   }
   if ("none" in started) {
-    const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : started.none === "terms" ? "bad-terms" : "no-title";
+    const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : started.none === "terms" ? "bad-terms" : started.none === "age" ? "age" : "no-title";
     return { ok: false, reason, worldId };
   }
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.

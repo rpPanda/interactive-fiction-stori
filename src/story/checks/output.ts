@@ -10,6 +10,7 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Rating } from "@/src/world/operations";
 import { leadAgeOf } from "@/src/story/casting";
+import { genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { hiddenTexts, type StoryPlan } from "@/src/story/plan";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { asData } from "@/src/story/untrusted";
@@ -235,6 +236,7 @@ const read = (db: Db, input: ReleaseInput, paragraphs: string[], unit: string, c
   );
 
 function minorsOf(input: ReleaseInput): string[] {
+  if (!genreHasAdultOnlyRoles(input.plan.genre.id, input.plan.genre.version)) return [];
   const minors = input.plan.cast.filter((c) => c.age !== "adult").map((c) => `${c.name} (${c.age === "minor" ? "under eighteen" : "age not given"})`);
   const age = leadAgeOf(input.protagonist?.about, input.plan.telling?.viewpoints[0]?.about);
   if (age !== "adult") {

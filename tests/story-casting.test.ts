@@ -40,7 +40,7 @@ const role = (name: string) => MYSTERY_ROLES.find((r) => r.role === name)!;
 
 describe("ageOf", () => {
   it.each([
-    ["about twenty; the book says she is not yet one-and-twenty", "adult"],
+    ["about twenty; the book says she is not yet one-and-twenty", "unknown"],
     ["Unknown; a young lady still at school", "minor"],
     ["Fifteen", "minor"],
     ["middle-aged", "adult"],
@@ -48,6 +48,17 @@ describe("ageOf", () => {
     ["a girl of twelve", "minor"],
     ["a man of fifty", "adult"],
     ["18", "adult"],
+    ["I am 23 years old, the eldest of five", "adult"],
+    ["Age 23, with two siblings", "adult"],
+    ["about 23 years old", "unknown"],
+    ["about age 23", "unknown"],
+    ["between 22 and 24 years old", "unknown"],
+    ["I am 23 or older", "unknown"],
+    ["I am 23 years old or so", "unknown"],
+    ["I am 23, maybe", "unknown"],
+    ["I am 23, but the record says I am 24", "unknown"],
+    ["I am 18, but was 16 last year", "minor"],
+    ["not yet nineteen", "unknown"],
     ["elderly widow", "adult"],
     ["Unknown", "unknown"],
     ["", "unknown"],

@@ -15,8 +15,9 @@ import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { ASK_PREFIX, lockReadyWorld, planAsked, titled, type CastTerms } from "./pool";
 import { CastSettings, isCustomCast, SeatId } from "./cast-policy";
-import { DEFAULT_GENRE, offersGenre } from "./genres";
-import { NarrationTerms, type Canon, type Length } from "./terms";
+import { DEFAULT_GENRE, genreHasAdultOnlyRoles, offersGenre } from "./genres";
+import { ageOf } from "./age";
+import { NarrationTerms, ProtagonistAbout, type Canon, type Length } from "./terms";
 import { listing, type Row, type Title } from "./titles";
 
 export type AskStatus = "planning" | "ready" | "failed";
@@ -34,6 +35,7 @@ export interface AskExtras {
 const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}, extras: AskExtras = {}) => ({
   ask: "planning",
   ...(cast.readerWorldId ? { readerWorld: cast.readerWorldId } : {}),
+  ...(cast.protagonistAbout ? { protagonistAbout: cast.protagonistAbout } : {}),
   ...(canon ? { canon } : {}),
   ...(length ? { length } : {}),
   ...(cast.cast ? { cast: cast.cast } : {}),
@@ -44,11 +46,17 @@ const planning = (canon?: Canon, length?: Length, cast: CastTerms = {}, extras: 
 
 /** What a stored request holds of the reader's cast and seat, read as the settings read them: anything that does not fit is dropped, so a damaged request plans as the plain one. */
 const castTermsOf = (plan: unknown): CastTerms => {
-  const raw = (plan && typeof plan === "object" ? plan : {}) as { cast?: unknown; seat?: unknown; readerWorld?: unknown };
+  const raw = (plan && typeof plan === "object" ? plan : {}) as { cast?: unknown; seat?: unknown; readerWorld?: unknown; protagonistAbout?: unknown };
   const cast = CastSettings.safeParse(raw.cast);
   const seat = SeatId.safeParse(raw.seat);
   const readerWorld = z.uuid().safeParse(raw.readerWorld);
-  return { ...(cast.success ? { cast: cast.data } : {}), ...(seat.success ? { seat: seat.data } : {}), ...(readerWorld.success ? { readerWorldId: readerWorld.data } : {}) };
+  const protagonistAbout = ProtagonistAbout.safeParse(raw.protagonistAbout);
+  return {
+    ...(cast.success ? { cast: cast.data } : {}),
+    ...(seat.success ? { seat: seat.data } : {}),
+    ...(readerWorld.success ? { readerWorldId: readerWorld.data } : {}),
+    ...(protagonistAbout.success && protagonistAbout.data ? { protagonistAbout: protagonistAbout.data } : {}),
+  };
 };
 
 /** What a stored request holds of the genre and the narration asked for, read as the terms read them: a damaged request plans as the plain one. */
@@ -80,13 +88,15 @@ export async function askForTitle(
   */
   terms: { canon?: Canon; length?: Length } & CastTerms & AskExtras = {},
   emailWhenReady = false,
-): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" | "genre" | "verification-required" }> {
+): Promise<{ ok: true; fresh: boolean } | { ok: false; reason: "not-ready" | "busy" | "genre" | "age" | "verification-required" }> {
   return db.transaction().execute(async (trx) => {
     // The same lock as begins, so the hourly limit holds across both.
     await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
     if (await trx.selectFrom("story_plan_pool").select("id").where("begin_key", "=", keyOf(askKey)).executeTakeFirst()) return { ok: true as const, fresh: false };
     if (!(await lockReadyWorld(trx, worldId, viewer))) return { ok: false as const, reason: "not-ready" as const };
     if (terms.genre && !(await offersGenre(trx, worldId, terms.genre))) return { ok: false as const, reason: "genre" as const };
+    const adultOnly = genreHasAdultOnlyRoles(terms.genre ?? DEFAULT_GENRE);
+    if (adultOnly && ageOf(terms.protagonistAbout) !== "adult") return { ok: false as const, reason: "age" as const };
     let readyNoticeEmail: string | null = null;
     if (emailWhenReady) {
       const verified = who.readerId
@@ -107,7 +117,12 @@ export async function askForTitle(
     if (Number(lastHour.n) >= perHour) return { ok: false as const, reason: "busy" as const };
     // A reader who has a world of their own here is asked for in it: the title is planned from what their earlier stories changed (F4).
     const own = who.readerId ? await currentReaderWorld(trx, who.readerId, worldId) : null;
-    const cast: CastTerms = { ...(isCustomCast(terms) ? terms : {}), ...(own ? { readerWorldId: own.id } : {}) };
+    const { protagonistAbout, ...otherTerms } = terms;
+    const cast: CastTerms = {
+      ...(isCustomCast(terms) ? otherTerms : {}),
+      ...(adultOnly && protagonistAbout ? { protagonistAbout } : {}),
+      ...(own ? { readerWorldId: own.id } : {}),
+    };
     await trx
       .insertInto("story_plan_pool")
       .values({

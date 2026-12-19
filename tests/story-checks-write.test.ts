@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
@@ -99,22 +100,24 @@ beforeEach(() => {
 });
 
 const NEXT = "follow-ned";
+const ROMANCE_NEXT = ROMANCE_SHORT.actions.find((action) => action.after === 1)!.key;
 /** A story with chapter `number` planned and ready to be written: the first, or the second behind a choice (written ahead of a reader still on the first). */
-async function planned(settings: object, number: 1 | 2 = 1) {
+async function planned(settings: object, number: 1 | 2 = 1, plan = PLAN) {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Checked world" }).execute();
-  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...settings } }, "test");
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings: { ...SETTINGS, ...settings } }, "test");
   const start = await loadStory(db, storyId);
+  const next = plan === PLAN ? NEXT : plan.actions.find((action) => action.after === 1)?.key ?? NEXT;
   if (number === 1) {
     await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(start))), title: "One" }).execute();
   } else {
     await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(start))), title: "One", paragraphs: JSON.stringify(["Earlier."]), complete: true }).execute();
-    await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: NEXT, brief: JSON.stringify(shortBrief(briefFor(takeAction(start, NEXT)))), title: "Two" }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: next, brief: JSON.stringify(shortBrief(briefFor(takeAction(start, next)))), title: "Two" }).execute();
   }
   return storyId;
 }
 const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
-const write = (storyId: string, number: 1 | 2 = 1) => writeChapter(db, { storyId, number, branch: number === 1 ? "" : NEXT });
+const write = (storyId: string, number: 1 | 2 = 1, branch = number === 1 ? "" : NEXT) => writeChapter(db, { storyId, number, branch });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
 const ids = () => checkCalls().map((c) => (c[1] as { id: string }).id);
@@ -133,10 +136,17 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     expect(ids()).toEqual(["story.output.check"]);
   });
 
-  it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {
-    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
+  it("does not send age rules for a mystery chapter", async () => {
+    answers.check = [verdict()];
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
+    expect((checkCalls()[0][2] as { minors: string[] }).minors).toEqual([]);
+  });
+
+  it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {
+    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
+    const storyId = await planned({ outputCheck: true, protagonist: { ...SETTINGS.protagonist, about: "" } }, 2, ROMANCE_SHORT);
+    await write(storyId, 2, ROMANCE_NEXT);
     expect(await chapter(storyId, 2)).toMatchObject({ complete: false, gate: "held", paragraphs: [], error: expect.stringContaining("may be a minor") });
     const input = checkCalls()[0][2] as { minors: string[] };
     expect(input.minors).toContain("Hester Dunn (age not given)");
@@ -363,7 +373,7 @@ describe("a chapter that streams live to a waiting reader", () => {
 
   it("records a romance finding for an unknown-age lead after the chapter is already complete", async () => {
     answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
-    const storyId = await planned({ outputCheck: true });
+    const storyId = await planned({ outputCheck: true, protagonist: { ...SETTINGS.protagonist, about: "" } }, 1, ROMANCE_SHORT);
     await write(storyId);
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
     const input = checkCalls()[0][2] as { minors: string[] };

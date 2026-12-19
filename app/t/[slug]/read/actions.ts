@@ -23,6 +23,7 @@ import type { WhoLine } from "@/src/story/whos-who";
 import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
+import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
 
 const StoryId = z.uuid();
 const Slug = z.string().max(100);
@@ -53,10 +54,11 @@ export type BeginResult = { storyId: string } | { busy: true } | { error: string
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, narration: parsed.data.narration, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
+  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, narration: parsed.data.narration, protagonistAbout: parsed.data.protagonistAbout, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
+    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
   // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.

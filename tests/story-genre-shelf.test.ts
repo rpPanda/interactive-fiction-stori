@@ -7,8 +7,9 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { askedTitle, askForTitle, waitingRequest } from "@/src/story/ask";
+import { SHELF_ADULT_ABOUT } from "@/src/story/age";
 import { allowedGenres, shelfSlots } from "@/src/story/genres";
-import { PROTAGONIST, freePlans, startFromTitle } from "@/src/story/pool";
+import { PROTAGONIST, freePlans, planAhead, startFromTitle } from "@/src/story/pool";
 import { StoryPlan } from "@/src/story/plan";
 import { loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
@@ -124,6 +125,26 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(await eligibleTitles(db, worldId, ROMANCE)).toBe(1);
   });
 
+  it("sets a code-owned adult lead only on adult-only shelf plans", async () => {
+    const worldId = await world("Shelf age world");
+    await planAhead(db, worldId, ROMANCE);
+    await planAhead(db, worldId, MYSTERY);
+    const plans = await db.selectFrom("story_plan_pool").select(["id", "plan"]).where("world_id", "=", worldId).execute();
+    const romance = plans.map((row) => StoryPlan.parse(row.plan)).find((plan) => plan.genre.id === "romance")!;
+    const mystery = plans.map((row) => StoryPlan.parse(row.plan)).find((plan) => plan.genre.id === "mystery")!;
+    expect(romance.telling?.viewpoints[0]?.about).toBe(SHELF_ADULT_ABOUT);
+    expect(mystery.telling?.viewpoints[0]?.about).toBe("A typewriter girl at a City shipping office.");
+    const romanceRow = plans.find((row) => StoryPlan.parse(row.plan).genre.id === "romance")!;
+    const romanceStart = await startFromTitle(db, romanceRow.id, { protagonistAbout: "   " }, randomUUID());
+    expect(romanceStart).toMatchObject({ storyId: expect.any(String) });
+    expect((await loadStory(db, (romanceStart as { storyId: string }).storyId)).settings?.protagonist.about).toBe(SHELF_ADULT_ABOUT);
+    const mysteryRow = plans.find((row) => StoryPlan.parse(row.plan).genre.id === "mystery")!;
+    const started = await startFromTitle(db, mysteryRow.id, { protagonistAbout: "I am 23 years old." }, randomUUID());
+    expect(started).toMatchObject({ storyId: expect.any(String) });
+    const story = await loadStory(db, (started as { storyId: string }).storyId);
+    expect(story.settings?.protagonist.about).toBe("A typewriter girl at a City shipping office.");
+  });
+
   it("plans a romance title for a world when its romance inventory is below target, and no more of a genre that is stocked", async () => {
     const { refillPool } = await import("@/src/story/service");
     const worldId = await world("Refill world");
@@ -214,7 +235,7 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     const worldId = await world("Ask world");
     expect(await askForTitle(db, worldId, randomUUID(), Infinity, undefined, undefined, { genre: "western" })).toEqual({ ok: false, reason: "genre" });
     const key = randomUUID();
-    expect(await askForAnother(worldId, key, undefined, undefined, { genre: "romance" })).toEqual({ ok: true, fresh: true });
+    expect(await askForAnother(worldId, key, undefined, undefined, { genre: "romance", protagonistAbout: "I am 23 years old." })).toEqual({ ok: true, fresh: true });
     expect(await waitingRequest(db, key)).toMatchObject({ stage: "plan", genre: "romance" });
 
     await planAsked(key);
@@ -228,6 +249,49 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     await planAsked(plain);
     expect(planner.calls).toEqual([{ genre: undefined, length: undefined }]);
     expect(await askedTitle(db, plain)).toMatchObject({ title: { genre: "mystery" } });
+  });
+
+  it("refuses an adult-only ask without a specific adult age and carries a confirmed description into the plan", async () => {
+    const worldId = await world("Ask age world");
+    const refused = randomUUID();
+    expect(await askForTitle(db, worldId, refused, Infinity, undefined, undefined, { genre: "romance" })).toEqual({ ok: false, reason: "age" });
+    expect(await waitingRequest(db, refused)).toBeNull();
+    expect(spend.reserved).toEqual([]);
+
+    const accepted = randomUUID();
+    expect(
+      await askForTitle(db, worldId, accepted, Infinity, undefined, undefined, { genre: "romance", protagonistAbout: "I am 23 years old." }),
+    ).toEqual({ ok: true, fresh: true });
+    expect(await waitingRequest(db, accepted)).toMatchObject({ protagonistAbout: "I am 23 years old." });
+    const { planAsked } = await import("@/src/story/service");
+    await planAsked(accepted);
+    const row = await db.selectFrom("story_plan_pool").select("plan").where("begin_key", "=", `ask/${accepted}`).executeTakeFirstOrThrow();
+    expect(StoryPlan.parse(row.plan).telling?.viewpoints[0]?.about).toBe("I am 23 years old.");
+  });
+
+  it("does not carry a protagonist age request into mystery planning", async () => {
+    const worldId = await world("Mystery ask age world");
+    const key = randomUUID();
+    expect(await askForTitle(db, worldId, key, Infinity, undefined, undefined, { protagonistAbout: "I am 23 years old." })).toEqual({ ok: true, fresh: true });
+    expect(await waitingRequest(db, key)).not.toHaveProperty("protagonistAbout");
+  });
+
+  it("refuses to start an adult-only title whose stored lead age is unknown", async () => {
+    const worldId = await world("Unknown title age world");
+    await planAhead(db, worldId, ROMANCE);
+    const row = await db.selectFrom("story_plan_pool").select(["id", "plan"]).where("world_id", "=", worldId).executeTakeFirstOrThrow();
+    const plan = StoryPlan.parse(row.plan);
+    const unknownLead = {
+      ...plan,
+      telling: {
+        ...plan.telling!,
+      viewpoints: plan.telling!.viewpoints.map((viewpoint, index) => (index === 0 ? { ...viewpoint, about: "Age not stated." } : viewpoint)),
+      },
+    };
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(unknownLead) }).where("id", "=", row.id).execute();
+
+    expect(await startFromTitle(db, row.id, {}, randomUUID())).toEqual({ none: "age" });
+    expect((await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", row.id).executeTakeFirstOrThrow()).story_id).toBeNull();
   });
 
   describe("the narration an ask carries", () => {

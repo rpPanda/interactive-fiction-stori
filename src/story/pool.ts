@@ -7,12 +7,12 @@ import type { Db } from "@/src/db";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { castWithAgent } from "./casting-agent";
 import { isCustomCast, type CastSettings } from "./cast-policy";
-import { atSeat, entryPointsOf, loadCastingMaterial } from "./casting";
+import { ageOf, atSeat, entryPointsOf, leadAgeOf, loadCastingMaterial, withLeadAbout, withShelfAdultLead } from "./casting";
 import { getPack, listPacks } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
 import { repeatNames } from "./planner-generic";
-import { DEFAULT_GENRE, type ShelfSlot } from "./genres";
+import { DEFAULT_GENRE, genreHasAdultOnlyRoles, type ShelfSlot } from "./genres";
 import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
@@ -139,6 +139,8 @@ export async function retireStaleTitles(db: Db, worldId: string): Promise<number
 export interface CastTerms {
   cast?: CastSettings;
   seat?: string | null;
+  /** The reader's description of the protagonist, including a provable adult age for an adult-only genre. */
+  protagonistAbout?: string;
   /** Plan a longer story's parts with the showrunner agent (src/story/showrunner), each falling back to the part planner. Asks only; the shelf is planned as it was. */
   showrunner?: boolean;
   /** The reader's own world the story is planned in (F4): what their earlier stories changed, read as the world. Never from the shelf. */
@@ -199,7 +201,7 @@ async function makePlan(db: Db, worldId: string, canon?: Canon, length?: Length,
   // The seeds the author approved are optional premises, offered where the story begins at the book's own opening: a seat reads the book cut, which a seed that rests on the whole of it would not respect.
   const seeds = entry ? [] : await loadPlannerSeeds(db, worldId, pin, casting, recent.length);
   const settings: Settings = {
-    protagonist: { name: PROTAGONIST, about: entry?.role ?? "" },
+    protagonist: { name: PROTAGONIST, about: terms.protagonistAbout ?? entry?.role ?? "" },
     tone: tone ?? controls.tone ?? AHEAD.tone,
     person: AHEAD.person,
     ...(closeness ? { canon: closeness } : {}),
@@ -264,13 +266,14 @@ const STALE = "the world was published again while the plan was being made";
 export async function planAhead(db: Db, worldId: string, slot: ShelfSlot = { genre: DEFAULT_GENRE, length: "short" }, target?: number): Promise<boolean> {
   const result = await makePlan(db, worldId, undefined, slot.length, {}, undefined, slot.genre);
   if (!result.ok) return false;
+  const plan = withShelfAdultLead(result.plan);
   let saved = false;
-  const kept = await keepPlan(db, worldId, result.plan, result.pin, async (trx) => {
+  const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
     if (target !== undefined) {
       const { eligibleTitles } = await import("./titles");
       if ((await eligibleTitles(trx, worldId, slot)) >= target) return;
     }
-    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(result.plan), world_seq: result.pin }).execute();
+    await trx.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify(plan), world_seq: result.pin }).execute();
     saved = true;
   });
   // Dropped, not shelved: it was made against a version that is no longer the one new stories read, and the refill plans another.
@@ -286,8 +289,9 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   const result = await makePlan(db, worldId, canon, length, terms, isCustomCast(terms) || terms.showrunner || terms.readerWorldId ? `ask/${rowId}` : undefined, genre);
   if (!result.ok) return { ok: false, problems: result.problems };
   // How the reader asked to have it told stays with the plan, as far as this plan's own cast allows: a teller who is not in it is dropped.
-  const fitting = narrationFor(result.plan, narration, authorsAllowed((await controlsAt(db, worldId, result.pin)).authors));
-  const plan = fitting ? { ...result.plan, narrationAsked: fitting } : result.plan;
+  const described = terms.protagonistAbout ? withLeadAbout(result.plan, terms.protagonistAbout) : result.plan;
+  const fitting = narrationFor(described, narration, authorsAllowed((await controlsAt(db, worldId, result.pin)).authors));
+  const plan = fitting ? { ...described, narrationAsked: fitting } : described;
   const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
     // The world the plan was made from, and how much of it, is kept with the plan: the story begun from it reads exactly that.
@@ -336,7 +340,7 @@ export function lengthToBegin(planned: Length | undefined, asked: Length | undef
   return asked && asked !== "short" ? null : "short";
 }
 
-export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" | "terms" };
+export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "busy" | "not-ready" | "terms" | "age" };
 
 /**
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
@@ -379,6 +383,12 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const parsed = StoryPlan.safeParse(row?.plan);
     const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
     if (!row || !parsed.success || !viewpoint) return { none: "gone" as const };
+    const suppliedAbout = terms.protagonistAbout?.trim();
+    const adultOnly = genreHasAdultOnlyRoles(parsed.data.genre.id, parsed.data.genre.version);
+    if (adultOnly) {
+      const age = suppliedAbout ? leadAgeOf(suppliedAbout, viewpoint.about) : ageOf(viewpoint.about);
+      if (age !== "adult") return { none: "age" as const };
+    }
     // The world may have been taken off the shelf since the caller looked: no story is made for it.
     if (!(await lockReadyWorld(trx, row.world_id, viewer))) return { none: "not-ready" as const };
     // Read under the world's lock, so a publish or rollback either lands before this and is seen, or waits for this to end.
@@ -388,7 +398,9 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       if (!row.begin_key?.startsWith(ASK_PREFIX)) await retireStaleTitles(trx, row.world_id);
       return { none: "gone" as const };
     }
-    const plan = personalise(row.plan, viewpoint.name);
+    const personalised = personalise(parsed.data, viewpoint.name);
+    const protagonistAbout = adultOnly ? suppliedAbout || viewpoint.about : viewpoint.about;
+    const plan = personalised ? withLeadAbout(personalised, protagonistAbout) : null;
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
     // What the author set for the world (Engine H4) is where a reader who chose nothing begins, and the limit of what they may choose.
     const controls = await controlsAt(trx, row.world_id, row.world_seq);
@@ -407,7 +419,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const pin = (await publishedPin(trx, row.world_id)) ?? row.world_seq;
     const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id });
     const settings: Settings = {
-      protagonist: { name: viewpoint.name, about: viewpoint.about },
+      protagonist: { name: viewpoint.name, about: protagonistAbout },
       tone,
       ...(mood ? { mood } : {}),
       person: told.person,

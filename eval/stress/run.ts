@@ -46,17 +46,36 @@ export async function runStress(
   db: Db,
   worldId: string,
   script: Script,
-  { chapters, onChapter }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void },
+  { chapters, onChapter, resume }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void; resume?: string },
 ): Promise<{ storyId: string; results: ChapterResult[] }> {
   const settings = { protagonist: script.protagonist, tone: "wry", person: "third" as const };
-  // The story needs a plan to start; the stress run never plays it, it only writes the script's chapters.
-  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings }, "stress");
+  if (resume) await assertResumable(db, resume, worldId, chapters);
+  // The story needs a plan to start; the stress run never plays it, it only writes the script's chapters. A run that stopped goes on from its story.
+  const storyId = resume ?? (await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings }, "stress"));
   const world = await loadWorldMaterial(db, worldId);
   const passages = await passageTexts(db, voicePassageAddresses(world));
   const texts: string[] = [];
   const results: ChapterResult[] = [];
 
   for (let n = 1; n <= Math.min(chapters, script.beats.length); n++) {
+    const stored = await db
+      .selectFrom("story_chapter")
+      .select("paragraphs")
+      .where("story_id", "=", storyId)
+      .where("number", "=", n)
+      .where("branch", "=", "stress")
+      .executeTakeFirst();
+    // A chapter a stopped run wrote is kept as it stands and never written again; only its memory is finished, if it was not.
+    // The ledger keeps no repair count, so a kept chapter counts none.
+    if (stored) {
+      const text = (stored.paragraphs as string[]).join("\n\n");
+      const { findings, done } = await remember(db, storyId, n, text);
+      const after = await loadStory(db, storyId);
+      texts.push(text);
+      results.push({ number: n, words: text.split(/\s+/).length, facts: Object.values(after.facts).filter((f) => f.chapter === n).length, repaired: 0, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
+      onChapter?.(results.at(-1)!, storyId);
+      continue;
+    }
     const beat = script.beats[n - 1];
     const brief: Brief = {
       chapter: { number: n, of: script.beats.length },
@@ -69,7 +88,8 @@ export async function runStress(
       hook: beat.hook,
       targetWords: WORDS,
     };
-    if (n > 1) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
+    // A chapter the stopped run already opened is not opened again.
+    if (n > (await loadStory(db, storyId)).chapter) await appendStoryOperations(db, storyId, [{ kind: "chapter.open", number: n }], "stress");
     const state = await loadStory(db, storyId);
     const unit = `story/${storyId}/stress/${n}`;
     const memory = (await recall(db, storyId, state, [beat.place, ...beat.present, ...brief.must].join("\n"), { unit }).then(inChapterOrder)).map(evidenceLine);
@@ -116,15 +136,32 @@ export async function runStress(
     // A check that failed twice leaves the chapter unremembered, which fails the gate, rather than checked afresh
     // outside the repair loop.
     const { findings, facts, done } = found ? await remember(db, storyId, n, text, { checked: found }) : { findings: [], facts: [], done: false };
-    const cost = await db
-      .selectFrom("model_call")
-      .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
-      .where((eb) => eb.or([eb("unit", "like", `story/${storyId}/%/${n}`), eb("unit", "like", `story/${storyId}/%/${n}/%`)]))
-      .executeTakeFirst();
-    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: Number(cost?.usd ?? 0), error: null });
+    results.push({ number: n, words: text.split(/\s+/).length, facts: facts.length, repaired, findings, remembered: done, costUsd: await chapterCost(db, storyId, n), error: null });
     onChapter?.(results.at(-1)!, storyId);
   }
   return { storyId, results };
+}
+
+/** A resume only goes on with a story this runner made in this world, before any paid call: never a reader's story, never fewer chapters than are stored. */
+async function assertResumable(db: Db, storyId: string, worldId: string, chapters: number): Promise<void> {
+  const story = await db.selectFrom("story").select(["world_id", "reader_id", "key_owner"]).where("id", "=", storyId).executeTakeFirst();
+  if (!story) throw new Error(`--resume: there is no story ${storyId}`);
+  if (story.world_id !== worldId) throw new Error(`--resume: story ${storyId} belongs to another world than the one chosen`);
+  const first = await db.selectFrom("story_operation").select("actor").where("story_id", "=", storyId).orderBy("seq").limit(1).executeTakeFirst();
+  const chaptersBy = (branch: "=" | "<>") => db.selectFrom("story_chapter").select((eb) => eb.fn.countAll<string>().as("n")).where("story_id", "=", storyId).where("branch", branch, "stress").executeTakeFirstOrThrow().then((r) => Number(r.n));
+  if (first?.actor !== "stress" || story.reader_id || story.key_owner || (await chaptersBy("<>")) > 0) throw new Error(`--resume: story ${storyId} was not made by the stress run`);
+  const stored = await chaptersBy("=");
+  if (chapters < stored) throw new Error(`--resume: --chapters ${chapters} is fewer than the ${stored} chapters already stored`);
+}
+
+/** What the model calls made for one chapter of a stress story have cost: all of them, whichever run made them. */
+async function chapterCost(db: Db, storyId: string, n: number): Promise<number> {
+  const cost = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.sum<string>("cost_usd").as("usd"))
+    .where((eb) => eb.or([eb("unit", "like", `story/${storyId}/%/${n}`), eb("unit", "like", `story/${storyId}/%/${n}/%`)]))
+    .executeTakeFirst();
+  return Number(cost?.usd ?? 0);
 }
 
 /**

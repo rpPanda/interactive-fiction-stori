@@ -39,8 +39,8 @@ const Summarised = StoryPlanV3.pick({ title: true, question: true, cast: true, t
 /** The people a plan invents: its cast members the world does not have, and its viewpoints that are not a cast member the world has. */
 function inventedNames(plan: Pick<StoryPlan, "cast" | "telling">): string[] {
   const key = (name: string) => name.trim().toLowerCase();
-  const own = new Set(plan.cast.filter((c) => c.worldName !== null).map((c) => key(c.name)));
-  return [...plan.cast.filter((c) => c.worldName === null).map((c) => c.name), ...(plan.telling?.viewpoints ?? []).map((v) => v.name).filter((name) => !own.has(key(name)))];
+  const own = new Set(plan.cast.filter((c) => c.worldName).map((c) => key(c.name)));
+  return [...plan.cast.filter((c) => !c.worldName).map((c) => c.name), ...(plan.telling?.viewpoints ?? []).map((v) => v.name).filter((name) => !own.has(key(name)))];
 }
 
 export function summarise(plan: z.infer<typeof Summarised>): RecentPlan {

@@ -220,6 +220,8 @@ describe("story plan", () => {
     expect(repeatNames(told([{ name: "Eve Lark", about: "A clerk." }, { name: "Dr. Watson", about: "A physician." }]), recent)).toEqual([]);
     const quill = told([{ name: "Eve Lark", about: "A clerk." }, { name: "Dr. Watson", about: "A physician." }], [...world, { ...PLAN.cast[2], key: "quill", name: "Mr. Tom Quill", worldName: null }]);
     expect(repeatNames(quill, recent)).toEqual([expect.stringMatching(/^the invented character "Mr\. Tom Quill" has a surname used in the recent plan /)]);
+    const blank = told([{ name: "Eve Lark", about: "A clerk." }], [...world, { ...PLAN.cast[2], key: "lark", name: "Eve Lark", worldName: "" }]);
+    expect(summarise(blank).invented).toContain("Eve Lark");
   });
 
   it("does not treat the shelf protagonist placeholder as an invented surname in either genre", () => {

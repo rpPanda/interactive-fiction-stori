@@ -11,9 +11,10 @@
 // min(stories, 3)), --cast leads-present|leads-central|leads-absent and --seat <entry point id> (what the reader asks of the cast and
 // where the story begins: a medium story or a novel is planned act by act only when its ask has settings of its own, so an ask for
 // one defaults to --cast leads-central, "At the centre"; --cast leads-present measures the plain ask, planned whole), --seed n, --policy first,2,last,"words of a choice" (choices in order, then random), --wpm n or
-// --reading-seconds s, --poll-seconds s, --stall-minutes m, --settle-seconds s, --max-retries n, --out file,
+// --reading-seconds s, --poll-seconds s, --stall-minutes m, --settle-seconds s, --max-retries n, --out file (each finished story is appended to the .stories.jsonl beside it as it finishes),
 // --stub-act-plan-seconds s and --stub-holds 2,5 (dry run only: a slow act plan and held chapters).
 import { lockToLocalDatabase } from "@/src/db/local-only";
+import { appendFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -107,6 +108,13 @@ async function main() {
     capUsd,
   };
   const runId = Date.now().toString(36);
+  const out = values.out ?? (dryRun ? null : path.join("eval", "botruns", `${new Date().toISOString().slice(0, 10)}-${runId}.json`));
+  // Each story is appended to this file as it finishes, so a run that is killed keeps the stories it finished.
+  const ledger = out && `${out.replace(/\.json$/, "")}.stories.jsonl`;
+  if (ledger) {
+    await mkdir(path.dirname(ledger), { recursive: true });
+    await writeFile(ledger, "");
+  }
   const budget = capUsd === null ? null : new BotBudget(capUsd);
   const botSettings = (clock: BotDeps["clock"], engine: ReaderEngine): Omit<BotDeps, "halted"> => ({
     engine,
@@ -118,8 +126,10 @@ async function main() {
     settleMs: positive("settle-seconds", values["settle-seconds"]) * 1000,
     policy: config.policy,
   });
-  const onStory: Parameters<typeof runBots>[0]["onStory"] = (s) =>
+  const onStory: Parameters<typeof runBots>[0]["onStory"] = (s) => {
     console.log(`bot ${s.index + 1}: ${s.status}${s.ending ? ` (${s.ending})` : ""}, ${s.chapters.length} chapters, ${(s.totalMs / 1000).toFixed(0)} s${s.error ? `, ${s.error.slice(0, 120)}` : ""}`);
+    if (ledger) appendFileSync(ledger, `${JSON.stringify(s)}\n`);
+  };
 
   let report: RunReport;
   if (dryRun) {
@@ -155,13 +165,14 @@ async function main() {
   }
 
   console.log(`\n${renderReport(report)}`);
-  const out = values.out ?? (dryRun ? null : path.join("eval", "botruns", `${new Date().toISOString().slice(0, 10)}-${runId}.json`));
   if (out) {
     await mkdir(path.dirname(out), { recursive: true });
     await writeFile(out, `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`saved ${out}`);
+    console.log(`saved ${out}; each story as it finished: ${ledger}`);
   } else console.log("dry run: no file written (--out <file> to keep the report)");
+  // 1: a story failed. 2: the cap halted the run, so a chained stage does not start.
   if (report.totals.failed) process.exitCode = 1;
+  else if (report.halted) process.exitCode = 2;
 }
 
 main().catch((error) => {

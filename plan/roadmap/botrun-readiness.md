@@ -125,10 +125,12 @@ psql "postgres://eoo:eoo@localhost:54391/eoo_bot_s3" -Atc "select stage, count(*
 
 The total must equal the report's `spentUsd`. If not, stop and report (D1).
 
-## Defects (none changed)
+## Defects
 
-- **D1 (medium): cost reconciliation.** The per-story audit sums only rows with the bot's reader id and `key_owner = 'botrun'` (`src/botrun/service-engine.ts:119-127`, cost at `:199`). Report totals come from it (`report.ts:79-83`). The cap counts every call (`run.ts:47`). Reconcile every stage with the ledger command.
-- **D2, D3, D6:** see the verdicts above.
+- **D1 (medium): cost reconciliation.** The per-story audit sums only rows with the bot's reader id and `key_owner = 'botrun'` (`src/botrun/service-engine.ts:119-127`, cost at `:199`). Report totals come from it (`report.ts:79-83`). The cap counts every call (`run.ts:47`). Reconcile every stage with the ledger command. Card botfix only labels the report's cost line "reader calls only"; the accounting is unchanged.
+- **D2 (fixed in card botfix):** a run the cap halted exits 2; a run with a failed story exits 1 (`scripts/botrun.ts`, the exit code lines at the end).
+- **D3 (fixed in card botfix):** no new story begins once one has failed. The stories in flight finish, and the report says "stopped after a failed story" (`src/botrun/run.ts`).
+- **D6 (fixed in card botfix):** each finished story is appended to `<out>.stories.jsonl` (the report's name with that suffix) as it finishes, and the final output names the file (`scripts/botrun.ts`).
 - **D4 (medium only under a non-OpenAI override):** embeddings take the OpenAI key from the environment and are recorded with a null owner (`src/llm/providers.ts:156-162`; `src/story/memory/embed.ts:91`). The gate does not use the override.
 - **D5 (low):** `STORY_MONTHLY_USD` from the shell can pause bot writing (`src/story/service.ts:67-69`, `:228-234`, `:256-259`). The commands unset it.
 - **D8 (latent):** image draws (`src/plates/draw.ts:217`) bypass the run cap. The bot path never reaches them (`src/work/index.ts:54-56`, `:74-75`).

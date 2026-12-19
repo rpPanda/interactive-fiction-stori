@@ -1,15 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import type { Brief } from "@/src/story/brief";
 import { briefFor } from "@/src/story/director";
-import { codeGrade, gradePrompt } from "@/src/story/grade";
+import { codeGrade, gradePrompt, gradeSectionsPrompt } from "@/src/story/grade";
 import { getPack } from "@/src/packs";
-import { replayStory, type Fact, type StoryOperationBody } from "@/src/story/state";
+import { StoryPlan } from "@/src/story/plan";
+import { replayStory, type Fact, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { cadenceOf, cadenceText, parseCadence, pickAnchor, targetsFor, type BookParagraph } from "@/src/story/telling/cadence";
 import { chapterContext, whoKnowsWhat } from "@/src/story/telling/context";
 import { acceptRewrite } from "@/src/story/telling/polish";
 import { openingType, proseStats, proseWarnings, type ProseTargets } from "@/src/story/telling/prose-stats";
-import { writerPrompt } from "@/src/story/telling/prompt";
+import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
 import { findClosingSummary } from "@/src/story/telling/stock-phrases";
 import { ANCHOR_PASSAGES_MAX, PASSAGES_MAX } from "@/src/world/operations";
 import { apply, emptyWorld, OperationRejected } from "@/src/world/reducer";
@@ -153,6 +155,69 @@ describe("who knows what", () => {
     ]);
     expect(whoKnowsWhat(state, ["Hester Dunn", "Mr. Josiah Hurd", "Ned Kettle"], "Hester Dunn")).toEqual(["Mr. Josiah Hurd believes: Ned let the thief in."]);
     expect(whoKnowsWhat(state, ["Hester Dunn"], "Hester Dunn")).toEqual([]);
+  });
+});
+
+const bare = { id: "w", name: "w", rating: null, profile: [], voice: [], characters: [], places: [] } as never;
+const hash = (x: unknown) => createHash("sha256").update(typeof x === "string" ? x : JSON.stringify(x)).digest("hex").slice(0, 16);
+const SCENES = [
+  { number: 1, present: ["Hester Dunn"], must: [0], should: [], may: [], wordRange: { min: 800, max: 1200 } },
+  { number: 2, present: ["Hester Dunn"], must: [], should: [], may: [], wordRange: { min: 400, max: 800 } },
+];
+const TELLING = { narration: "Told through Hester Dunn, in the third person, past tense.", author: [] as string[] };
+
+/** What a chapter's writer and graders are sent for a brief, each as a hash (or the prompt's id and version): the same brief gives the same hashes. */
+function sentFor(state: StoryState, brief: Brief) {
+  const ctx = chapterContext(state, brief, bare, [], "", false);
+  const ctxScenes = { ...ctx, brief: { ...brief, scenes: SCENES } };
+  const sectioned = { ...brief, sections: [{ telling: { form: "prose" }, covers: [0], knower: "Hester Dunn", howTheyKnow: "witnessed" }] };
+  const grade = (mode: "strict" | "lenient") => gradePrompt(mode).render({ brief, text: "Text.", focus: "Hester Dunn" });
+  const w = writerPrompt(ctx);
+  const wt = writerPrompt({ ...ctx, voice: { ...ctx.voice, telling: TELLING } });
+  const s = scenePrompt(ctxScenes, 1, [], []);
+  const st = scenePrompt({ ...ctxScenes, voice: { ...ctxScenes.voice, telling: TELLING } }, 1, [], []);
+  return {
+    brief: hash(brief),
+    writer: [w.id, w.version, hash(w.system), hash(w.prompt)],
+    writerTelling: [wt.id, wt.version, hash(wt.system), hash(wt.prompt)],
+    scene: [s.id, s.version, hash(s.system), hash(s.prompt)],
+    sceneTelling: [st.id, st.version, hash(st.system), hash(st.prompt)],
+    grade: [hash(gradePrompt("strict").system), hash(gradePrompt("lenient").system), hash(grade("strict")), hash(grade("lenient"))],
+    gradeSections: hash(gradeSectionsPrompt("strict").render({ brief: sectioned as never, text: "Text.", focus: "Hester Dunn" })),
+  };
+}
+
+/** The same hashes, captured before a plan could name a deadline (at 7489128): a brief with none still sends these. */
+const BEFORE_DEADLINE = {
+  brief: "241d350733508d79",
+  writer: ["telling.chapter", 11, "032b58c296cca063", "f256f83f3352b107"],
+  writerTelling: ["telling.chapter", 12, "4fc81d4c9f6c72f9", "bc25b470dbfdb2fc"],
+  scene: ["telling.chapter", 13, "5043f5f04b52c562", "06491d125d86a02f"],
+  sceneTelling: ["telling.chapter", 14, "37dbab9ba1781358", "e31d254006a5658d"],
+  grade: ["bedc75ac444e3031", "528da8908a37523b", "95c3d6bff81b1f24", "95c3d6bff81b1f24"],
+  gradeSections: "92edd2b8d01ee28b",
+};
+
+describe("a weekday a plan's act names as its deadline", () => {
+  const state = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]);
+
+  it("sends a plan with no deadline the brief, prompts and grader input it sent before the field", () => {
+    expect(sentFor(state, briefFor(state))).toEqual(BEFORE_DEADLINE);
+  });
+
+  it("names it to the writer and both graders, and adds no must item a section could fail to land, when a beat of the act names the weekday", () => {
+    const plan = StoryPlan.parse({ ...PLAN, acts: PLAN.acts.map((a, i) => (i === 0 ? { ...a, deadline: "Saturday" } : a)) });
+    const dated = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan, settings: SETTINGS } as StoryOperationBody }]);
+    const brief = briefFor(dated);
+    expect(brief.deadline).toBe("Saturday");
+    expect(brief.must).toEqual(briefFor(state).must);
+    const ctx = chapterContext(dated, brief, bare, [], "", false);
+    expect(writerPrompt(ctx).prompt).toContain("Deadline: Saturday. State that weekday where the deadline matters.\n");
+    expect(scenePrompt({ ...ctx, brief: { ...brief, scenes: SCENES } }, 1, [], []).prompt).toContain("Deadline: Saturday. State that weekday where the deadline matters.\n");
+    for (const mode of ["strict", "lenient"] as const) {
+      expect(gradePrompt(mode).render({ brief, text: "Text.", focus: "Hester Dunn" })).toContain("check that the chapter states Saturday where the deadline matters, against the brief.");
+    }
+    expect(sentFor(dated, brief).writer).not.toEqual(BEFORE_DEADLINE.writer);
   });
 });
 

@@ -39,6 +39,14 @@ describe("story plan", () => {
     expect(planningProblems({ ...PLAN, telling: { ...telling, viewpoints: [{ name: "A visitor", about: "A visitor." }] } }, settings)).not.toContain("the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text");
   });
 
+  it("reads a plan stored without a deadline as none, keeps a weekday its chapter's beats name, and rejects one they do not", () => {
+    expect(StoryPlan.parse(PLAN).acts[0].deadline ?? null).toBeNull();
+    const dated = (deadline: string) => ({ ...PLAN, acts: PLAN.acts.map((a, i) => (i === 0 ? { ...a, deadline } : a)) });
+    expect(StoryPlan.parse(dated("Saturday")).acts[0].deadline).toBe("Saturday");
+    expect(StoryPlan.safeParse(dated("Friday")).success).toBe(false);
+    expect(StoryPlan.safeParse(dated("Soon")).success).toBe(false);
+  });
+
   it("the fixture is a valid plan whose every route reads all three chapters to a whole ending, of every tone", () => {
     expect(StoryPlan.parse(PLAN)).toBeTruthy();
     expect(validatePlan(PLAN, SETTINGS)).toEqual([]);

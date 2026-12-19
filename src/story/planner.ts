@@ -17,6 +17,7 @@ import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
+import { DatedAct } from "./plan-parts";
 import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
@@ -36,6 +37,10 @@ export type PlannerOutput = z.infer<typeof PlannerOutput>;
 /** What the variant of the planner that may tell chapters in sections returns: the same plan, and how it is told where it is not simply as its telling says. */
 export const PlannerTellingsOutput = PlannerOutput.extend({ tellings: PlannedTellings });
 export type PlannerTellingsOutput = z.infer<typeof PlannerTellingsOutput>;
+
+/** The answer of a planner that asks for each act's deadline (ACT_DEADLINE): the same plan, each act with its deadline. */
+const PlannerOutputDated = PlannerOutput.extend({ plan: PlannedStoryV2.extend({ acts: z.array(DatedAct).min(3).max(24) }) });
+const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: PlannedTellings });
 
 /**
  * The rules a plan is checked against, in the words every planner (short and longer) shares, so they cannot drift.
@@ -69,6 +74,10 @@ export const RULES = {
 /** The fields of a chapter's plan, as every planner words them. */
 export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. beats are events in the story that happen in that chapter whatever the reader chose, written as story, never as instructions about rules, clues or effects.`;
 export const ACT_MUST_NOT = `mustNot lists what that chapter must not show.`;
+/** The deadline of a chapter, from the short planner of DEADLINE_FROM on: a weekday one of its beats names, or null. */
+export const ACT_DEADLINE = `deadline is the weekday that a beat of this chapter names as the day the story needs something done by ("by Thursday", "before Friday's hearing"), exactly as the beat states it; null for everything else: a weekday that only says when something happens, a relative time such as "yesterday" or "in a week", or no time at all. Never invent or work out a date or weekday.`;
+/** The first version of the short planner that asks for each act's deadline and returns it. */
+export const DEADLINE_FROM = 76;
 /** What accuses means, and the openness every offer keeps. */
 export const ACCUSES = `accuses is the cast key the protagonist names or confronts as the one behind it, or null`;
 export const OPEN_ACTIONS = `At least two actions after each chapter must have no requirements, and among those at least one deed and one course.`;
@@ -113,7 +122,7 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack, namedProtagonist: boolean): string {
+function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
@@ -138,7 +147,7 @@ ${RULES.keys}
 ${RULES.cast}
 ${RULES.secrets}
 ${RULES.clues} Every clue must be found by at least one action's effects.
-- acts: exactly ${word}, numbered 1 to ${n}. ${ACT_FIELDS} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}
+- acts: exactly ${word}, numbered 1 to ${n}. ${ACT_FIELDS} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}
 - actions: ${inquiry} 3 actions of inquiry; after = ${last} offers 4 to 6 actions: naming the culprit, naming the false suspect, and at least one that names nobody. ${ACCUSES}; only after = ${last} actions name anyone. ${OPEN_ACTIONS}
 ${RULES.kind}
 ${RULES.distinct}
@@ -249,6 +258,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   59: { cast: 60, chosen: 61 },
   62: { cast: 63, chosen: 64 },
   73: { cast: 74, chosen: 75 },
+  76: { cast: 77, chosen: 78 },
+  87: { cast: 88, chosen: 89 },
 };
 
 /**
@@ -339,13 +350,16 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
  * in MYSTERY_CAST_VERSIONS), version 2 four (45 and 56): a story is planned in the pack its plan records.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
-  const system = shortSystem(pack, version >= 45);
+  const dated = version >= DEADLINE_FROM;
+  const system = shortSystem(pack, version >= 45, dated);
+  const plannerOutput = dated ? PlannerOutputDated : PlannerOutput;
+  const plannerTellingsOutput = dated ? PlannerTellingsOutputDated : PlannerTellingsOutput;
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
     id: "story.plan",
     version,
     system,
     schemaName: "story_plan",
-    schema: PlannerOutput,
+    schema: plannerOutput,
     render: (input) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}${version >= 62 ? `\n\n${intentionsText(input.intentions ?? { text: null, acts: [], withheld: false })}` : ""}\n\nPlan the story.`,
   };
   const repair: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
@@ -353,7 +367,7 @@ export function shortPlanners(pack: GenrePack, version: number) {
     version,
     system,
     schemaName: "story_plan",
-    schema: PlannerOutput,
+    schema: plannerOutput,
     render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen, premise, intentions }) => `${worldText(world)}${castingSection(casting, pack, { settings, entry, chosen })}
 
 ${protagonistText(settings)}${hintText({ mode, settings, premise })}${recentText(recent)}${version >= 62 ? `\n\n${intentionsText(intentions ?? { text: null, acts: [], withheld: false })}` : ""}
@@ -373,20 +387,20 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
     ...(plan as unknown as PromptModule<PlannerInput, PlannerTellingsOutput>),
     version: withTellingsVersion(version),
     system: told,
-    schema: PlannerTellingsOutput,
+    schema: plannerTellingsOutput,
   };
   const repairTellings: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput> = {
     ...(repair as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput>),
     version: withTellingsVersion(version),
     system: told,
-    schema: PlannerTellingsOutput,
+    schema: plannerTellingsOutput,
     render: (input) => repair.render(input).replace("\n\n<problems>", `\n\n<previous_tellings>\n${asData(JSON.stringify(plannedTellingsOf(input.previous)))}\n</previous_tellings>\n\n<problems>`),
   };
   return { plan, repair, tellings, repairTellings };
 }
 
 /** The plain prompt's version for a short story of this many chapters in the mystery: 9 for three, 45 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 62 };
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: DEADLINE_FROM };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {

@@ -293,6 +293,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),
     wordRange: range,
+    ...(act.deadline ? { deadline: act.deadline } : {}),
     ...(sections ? { sections, items } : {}),
   };
   const scenes = inScenes(settings) ? splitScenes(brief, pack, plan.length) : [];

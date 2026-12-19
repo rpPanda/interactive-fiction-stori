@@ -9,7 +9,8 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { namedSpinePrompt, spinePrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
@@ -204,6 +205,7 @@ describe("the versions of the mystery's planner prompts", () => {
 
   const next = shortPlannersOf(getPack("genre", "mystery")!);
   const previousShort = shortPlanners(getPack("genre", "mystery")!, 45);
+  const previousFour = shortPlanners(getPack("genre", "mystery")!, 62);
   it("passes author direction as data to short plan and repair prompts", () => {
     const intentions = { text: "Let trust develop slowly.", acts: [{ act: 1, note: "Keep the reveal quiet.", pace: "ease" as const }], withheld: false };
     for (const pack of [getPack("genre", "mystery")!, getPack("genre", "romance")!]) {
@@ -233,6 +235,10 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: previousShort.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousShort.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: previousShort.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousShort.tellings.render(i) },
       { prompt: previousShort.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousShort.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousFour.plan, render: (i: ReturnType<typeof canonPlannerInput>) => previousFour.plan.render(i) },
+      { prompt: previousFour.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousFour.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousFour.tellings.render(i) },
+      { prompt: previousFour.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
       { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
@@ -278,6 +284,12 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@73": "e72679471545ace6",
     "story.plan.repair@74": "e463495b0dccc530",
     "story.plan.repair@75": "d6c948c58bc534f8",
+    "story.plan.repair@76": "506c5722c5bdae8d",
+    "story.plan.repair@77": "5fc56d2317f556cf",
+    "story.plan.repair@78": "ca48ad42a1ccfb13",
+    "story.plan.repair@87": "b43aeb9c0f3b86e6",
+    "story.plan.repair@88": "4eafb779a42a5ee8",
+    "story.plan.repair@89": "08ebfc81f1af7064",
     "story.plan.repair@9": "3f89d6153b3566d7",
     "story.plan.spine@6": "dcc6e49a217c66f5",
     "story.plan.spine@7": "95d87f624ce159b3",
@@ -302,6 +314,12 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@73": "ace2cc03a0879ad9",
     "story.plan@74": "5bb5312882c957e5",
     "story.plan@75": "4af915be87ed304f",
+    "story.plan@76": "30222fd22f1e3203",
+    "story.plan@77": "f9c91279fbad47d6",
+    "story.plan@78": "feac17af1b582b0c",
+    "story.plan@87": "1b886c1669b3f2bf",
+    "story.plan@88": "b040a29fa65b93b5",
+    "story.plan@89": "b5673f9805a743ec",
     "story.plan@9": "4275bf730a6bb39c",
   };
 
@@ -329,11 +347,25 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(versions(namedSpinePrompt)).toMatchObject({ plain: 59, cast: 60, chosen: 61 });
   });
 
+  it("asks for each act's deadline from version 76 on, and its answer keeps only a weekday that the chapter's beats name", () => {
+    expect(next.plan.system).toContain(ACT_DEADLINE);
+    expect(previousFour.plan.system).not.toContain(ACT_DEADLINE);
+    const acts = toV2(previous).acts;
+    const answer = (changed: unknown[]) => ({ reasoning: "r", plan: { ...toV2(previous), acts: changed } });
+    const withDeadline = (deadline: string) => acts.map((a, i) => (i === 0 ? { ...a, deadline } : a));
+    expect(next.plan.schema.safeParse(answer(acts)).success).toBe(true);
+    expect(next.plan.schema.safeParse(answer(withDeadline("Saturday"))).success).toBe(true);
+    expect(next.plan.schema.safeParse(answer(withDeadline("Friday"))).success).toBe(false);
+    expect(next.plan.schema.safeParse(answer(withDeadline("Soon"))).success).toBe(false);
+  });
+
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
+    expect(versions(next.plan)).toMatchObject({ plain: 76, cast: 77, entry: 77, chosen: 78, "cast+entry+chosen": 78 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
+    expect(versions(next.tellings)).toMatchObject({ plain: 87, cast: 88, chosen: 89 });
+    expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
+    expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));
     expect(shortPlannersOf(getPack("genre", "mystery", 1)!).plan.system).toBe(plannerPrompt.system);
     expect(next.plan.system).toContain("four chapters, with a choice at the end of chapters 1, 2 and 3");

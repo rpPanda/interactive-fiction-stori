@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { mkdtemp, readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runBot, type BotDeps } from "@/src/botrun/bot";
@@ -70,6 +73,22 @@ describe("a bot run on the stub engine", () => {
     // The bots that were in flight stopped at a chapter they had come to; later stories were not begun.
     expect(report.stories.length).toBeLessThanOrEqual(3);
     expect(report.stories.every((s) => s.status === "halted" && s.chapters.length < 10)).toBe(true);
+  });
+
+  it("begins no story once one has failed: the stories in flight finish, and the report says so", async () => {
+    const { engine, cfg, bot, start, budget } = setup({ stories: 5, concurrency: 2 });
+    const begin = engine.begin.bind(engine);
+    engine.begin = async (spec) => {
+      if (spec.index === 0) throw new Error("no title on the shelf");
+      return begin(spec);
+    };
+    const report = await runBots({ config: cfg, runId: "t", start, bot, budget });
+    expect(report.stories.map((s) => [s.index, s.status])).toEqual([
+      [0, "failed"],
+      [1, "ended"],
+    ]);
+    expect(report.halted).toMatchObject({ reason: "stopped", message: "stopped after a failed story" });
+    expect(renderReport(report)).toMatch(/STOPPED: stopped after a failed story \(stopped\); stories in flight finished/);
   });
 
   it("computes the report: cost per chapter and per act break, waits, holds, retries, endings and the failures behind them", async () => {
@@ -232,6 +251,23 @@ describe("the command lines", () => {
     expect(dry.stdout).toMatch(/DRY RUN/);
     expect(dry.stdout).toMatch(/2 ended/);
     expect(dry.stdout).toMatch(/no file written/);
+  }, 90_000);
+
+  it("exits 2 when the cap halts the run, so a chained stage stops", async () => {
+    const halted = await run("npx", ["tsx", "scripts/botrun.ts", "--dry-run", "--stories", "1", "--max-usd", "0.01"], { env, cwd: process.cwd() }).then(
+      () => null,
+      (e: { stdout: string; code: number }) => e,
+    );
+    expect(halted).toMatchObject({ code: 2 });
+    expect(halted?.stdout).toMatch(/STOPPED: the cap of \$0\.01 would be passed \(cap\)/);
+  }, 90_000);
+
+  it("writes each finished story to a JSONL file beside the report, and the final output names it", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "botrun-"));
+    const { stdout } = await run("npx", ["tsx", "scripts/botrun.ts", "--dry-run", "--stories", "2", "--out", path.join(dir, "run.json")], { env, cwd: process.cwd() });
+    const lines = (await readFile(path.join(dir, "run.stories.jsonl"), "utf8")).trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line).index).sort()).toEqual([0, 1]);
+    expect(stdout).toMatch(/each story as it finished: \S*run\.stories\.jsonl/);
   }, 90_000);
 });
 

@@ -739,6 +739,7 @@ Plan part ${n} of ${spine.parts.length}, "${asData(part.title)}": chapters ${par
 
 interface GenericLongPrompts {
   spine: PromptModule<SpineInput, { reasoning: string; spine: PlannedSpine }> & Required<Variants>;
+  spineRepair: PromptModule<SpineInput & { previous: PlannedSpine; problems: string[] }, { reasoning: string; spine: PlannedSpine }> & Required<Variants>;
   part: PromptModule<PartInput<PlannedSpine>, GenericPartOutput> & Required<Variants>;
   partRepair: PromptModule<PartInput<PlannedSpine> & { previous: GenericPartOutput; problems: string[] }, GenericPartOutput> & Required<Variants>;
 }
@@ -774,6 +775,17 @@ function genericLongPrompts(pack: Pack): GenericLongPrompts {
     const roles = pack.roles.map((r) => r.key);
     const spineRender = (input: SpineInput) =>
       `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentGenericText(input.recent)}\n\nPlan the spine of ${asked(input.length)}.`;
+    const spineRepairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
+
+<previous_spine>
+${previous}
+</previous_spine>
+
+<problems>
+${problems.map((p) => `- ${asData(p)}`).join("\n")}
+</problems>
+
+The previous spine was rejected for the problems listed. Return the whole spine again with every problem fixed and as little else changed as possible.`;
     const repairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
 
 <previous_part>
@@ -788,6 +800,17 @@ The previous version of this part was rejected for the problems listed. Return t
     // Each version derives from the template as well as the system text (prompt-version.ts).
     prompts = {
       spine: derivedPrompt({ id: `story.plan.${pack.id}.spine`, version: 0, system: spineText, schemaName: "story_spine", schema: spineAnswer, render: spineRender }, (v) => spineRender({ ...canonPlannerInput(v, roles), length: "medium" })),
+      spineRepair: derivedPrompt(
+        {
+          id: `story.plan.${pack.id}.spine.repair`,
+          version: 0,
+          system: spineText,
+          schemaName: "story_spine",
+          schema: spineAnswer,
+          render: (input: SpineInput & { previous: PlannedSpine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
+        },
+        (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, roles), length: "medium" }), SLOT, [SLOT]),
+      ),
       part: derivedPrompt({ id: `story.plan.${pack.id}.part`, version: 0, system: part, schemaName: "story_part", schema: partAnswer, render: request }, () => request(CANON_PART)),
       partRepair: derivedPrompt(
         {
@@ -930,6 +953,7 @@ export function genericLongForm(pack: Pack): LongForm<PlannedSpine, GenericPartO
   const terms: ProblemTerms = { ...kind.terms, noun: pack.label.toLowerCase() };
   return {
     spinePrompt: prompts.spine,
+    spineRepairPrompt: prompts.spineRepair,
     partPrompt: prompts.part,
     partRepairPrompt: prompts.partRepair,
     spineProblems: (spine, length) => genericSpineProblems(pack, spine, length),

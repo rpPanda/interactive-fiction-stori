@@ -12,7 +12,7 @@ import { namesPeople, StoryPlan } from "@/src/story/plan";
 import { ACT_DEADLINE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
-import { namedSpinePrompt, spinePrompt } from "@/src/story/planner-long";
+import { namedSpinePrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
 import { derivedPrompt, derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
@@ -201,7 +201,7 @@ describe("the versions of the mystery's planner prompts", () => {
   const previous = StoryPlan.parse(PLAN);
   /** What a repair shows of the plan it rejected is data. */
   const blank = (rendered: string) =>
-    rendered.replace(/<previous_plan>\n[\s\S]*?\n<\/previous_plan>/, `<previous_plan>\n${SLOT}\n</previous_plan>`).replace(/<previous_tellings>\n[\s\S]*?\n<\/previous_tellings>/, `<previous_tellings>\n${SLOT}\n</previous_tellings>`);
+    rendered.replace(/<previous_plan>\n[\s\S]*?\n<\/previous_plan>/, `<previous_plan>\n${SLOT}\n</previous_plan>`).replace(/<previous_tellings>\n[\s\S]*?\n<\/previous_tellings>/, `<previous_tellings>\n${SLOT}\n</previous_tellings>`).replace(/<previous_spine>\n[\s\S]*?\n<\/previous_spine>/, `<previous_spine>\n${SLOT}\n</previous_spine>`);
 
   const next = shortPlannersOf(getPack("genre", "mystery")!);
   const previousShort = shortPlanners(getPack("genre", "mystery")!, 45);
@@ -245,6 +245,7 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: repairTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairTellingsPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: spinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => spinePrompt.render({ ...i, length: "medium" }) },
       { prompt: namedSpinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => namedSpinePrompt.render({ ...i, length: "medium" }) },
+      { prompt: spineRepairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(spineRepairPrompt.render({ ...i, length: "medium", previous: {} as never, problems: [SLOT] })) },
     ];
     const found = new Map<string, { system: string; schema: z.ZodType; rendered: string[] }>();
     for (const { prompt, render } of prompts) {
@@ -291,6 +292,14 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@88": "4eafb779a42a5ee8",
     "story.plan.repair@89": "08ebfc81f1af7064",
     "story.plan.repair@9": "3f89d6153b3566d7",
+    "story.plan.spine.repair@33772": "8be168df3a355ee0",
+    "story.plan.spine.repair@111348": "3471b7a086655ebe",
+    "story.plan.spine.repair@161032": "73243bbb9f3a7e65",
+    "story.plan.spine.repair@220992": "1f1483a29ff9379a",
+    "story.plan.spine.repair@328148": "9a1579e4b453b34f",
+    "story.plan.spine.repair@328444": "16e8d2869dfbe8e2",
+    "story.plan.spine.repair@328632": "8af37e1e3e5e04d9",
+    "story.plan.spine.repair@375632": "c7f6df564a566e7d",
     "story.plan.spine@90": "52cfc228dfdda2ad",
     "story.plan.spine@91": "e877c568575c2244",
     "story.plan.spine@92": "64df3fbc236f6b2c",

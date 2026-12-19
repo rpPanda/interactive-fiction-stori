@@ -190,8 +190,8 @@ describe("the showrunner", () => {
     replay.assertDone();
     expect(result.ok).toBe(true);
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
-    // No part call was paid for: the spine and the spoiler check only.
-    expect(planner.calls).toEqual(["story.plan.spine", "story.plan.leaks.long"]);
+    // No part call was paid for: the spine, its public text's spoiler check, and the plan's spoiler check.
+    expect(planner.calls).toEqual(["story.plan.spine", "story.plan.leaks.long", "story.plan.leaks.long"]);
     const rows = await db.selectFrom("model_call").select(["stage", "unit", "prompt_version", "settings"]).where("unit", "like", `${u}/showrunner/%`).orderBy("created_at").execute();
     expect(rows.map((r) => [r.stage, r.unit])).toEqual([1, 2, 3, 4].flatMap((n) => [["agent-showrunner", `${u}/showrunner/${n}`], ["agent-showrunner", `${u}/showrunner/${n}`]]));
     expect(new Set(rows.map((r) => r.prompt_version)).size).toBe(1);

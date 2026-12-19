@@ -12,7 +12,7 @@ import { getPack } from "@/src/packs";
 import { bookFor, castProblems } from "./book";
 import { loadCastingMaterial, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
-import { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
+import { coverLeaks, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
 import { Act, genreOf, Part, type StoryPlan } from "./plan";
 import type { PlanSpine } from "./plan-acts";
 import { ActionV2 as Action, Clue, fromV2, PlannedStoryV2, type ActionV2 } from "./plan-v2";
@@ -44,7 +44,8 @@ import {
 } from "./planner";
 import { repeatProblems, type RecentPlan } from "./recent";
 import type { ShowrunnerOptions } from "./showrunner";
-import type { Variants } from "./prompt-version";
+import { canonPlannerInput, SLOT } from "./prompt-canon";
+import { derivedPrompt, type Variants } from "./prompt-version";
 import type { Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
 import { asData } from "./untrusted";
@@ -149,6 +150,9 @@ const askedFor = (length: LongLength, packVersion?: number) => {
 
 export type SpineInput = PlannerInput & { length: LongLength };
 
+const spineRender = (input: SpineInput) =>
+  `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length, input.packVersion)}.`;
+
 export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> = {
   id: "story.plan.spine",
   // 90 (91 with the reader's cast choices, 92 with a casting decided): the cover, the cast's parts and the early beats keep the answer out (19 December). 6 to 8 were the text of 10 December.
@@ -156,12 +160,39 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   system: SPINE_SYSTEM,
   schemaName: "story_spine",
   schema: SpineOutput,
-  render: (input) =>
-    `${worldText(input.world)}${castingSection(input.casting, PACK, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}\n\nPlan the spine of ${askedFor(input.length, input.packVersion)}.`,
+  render: spineRender,
 };
 
 /** Current long-story spine prompt; the earlier version remains available for its golden record. */
 export const namedSpinePrompt = { ...spinePrompt, version: 93, system: `${SPINE_SYSTEM}\n\n${PROTAGONIST_RULE}` };
+
+const spineRepairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
+
+<previous_spine>
+${previous}
+</previous_spine>
+
+<problems>
+${problems.map((p) => `- ${asData(p)}`).join("\n")}
+</problems>
+
+The previous spine was rejected for the problems listed. Return the whole spine again with every problem fixed and as little else changed as possible.`;
+
+/**
+ * The spine asked once more, with the problems that refused it stated (runLong): the same system text and answer as the spine, and the
+ * spine it refused as data. Its version derives from its text (prompt-version.ts).
+ */
+export const spineRepairPrompt = derivedPrompt(
+  {
+    id: "story.plan.spine.repair",
+    version: 0,
+    system: namedSpinePrompt.system,
+    schemaName: "story_spine",
+    schema: SpineOutput,
+    render: (input: SpineInput & { previous: Spine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
+  },
+  (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
+);
 
 const PART_SYSTEM = `You plan one part of a long mystery in detail. You are given the spine of the whole story as data: its cover, cast, fixed secrets, clues and parts, each chapter in coarse beats, and which clues each part's choices find. The request says which part to plan. Return that part's chapters, refined, and the actions the reader may choose after each of them. Every other part is planned in a separate call at the same time, from the same spine; code joins the parts and checks the whole. You know the secrets so that the plan is true to them. The prose is written later by another model, from briefs made out of the plan, and it never sees the secrets until the last chapter: so no beat, outcome, label or cost may state or hint at who did it, why or how.
 
@@ -573,6 +604,8 @@ export const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [..
  */
 export interface LongForm<S extends { parts: { from: number; to: number }[] }, O extends { chapters: unknown[]; actions: unknown[] }> {
   spinePrompt: PromptModule<SpineInput, { reasoning: string; spine: S }> & Variants;
+  /** The spine asked once more after a refusal the spine's planner can act on (runLong). */
+  spineRepairPrompt: PromptModule<SpineInput & { previous: S; problems: string[] }, { reasoning: string; spine: S }> & Variants;
   partPrompt: PromptModule<PartInput<S>, O>;
   partRepairPrompt: PromptModule<PartInput<S> & { previous: O; problems: string[] }, O>;
   spineProblems(spine: S, length: LongLength): string[];
@@ -600,6 +633,7 @@ export function mysteryForm(pack: GenrePack): LongForm<Spine, PartOutput> {
   if (!form) {
     form = {
       spinePrompt: namedSpinePrompt,
+      spineRepairPrompt,
       partPrompt,
       partRepairPrompt,
       spineProblems: (spine, length) => spineProblems(spine, length, pack),
@@ -685,12 +719,29 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const first = await callPlanning({ ...ctx, maxOutputTokens: spineOutputCap(length) }, forCastChoices(form.spinePrompt, input), input);
   callIds.push(...first.attemptIds);
   if (!first.ok) return fail([first.error]);
-  const spine = first.output.spine;
-
-  const early = [...form.spineProblems(spine, length)];
-  if (!early.length) {
+  /**
+   * What refuses a spine before any part is planned: its own rules, its repeats of the recent plans, and its public text (the cover and the
+   * cast sheets) as the spoiler check reads it alone, one small call. A part call cannot change the spine, so these are refused here.
+   */
+  const refusals = async (spine: S): Promise<string[]> => {
+    const found = [...form.spineProblems(spine, length)];
+    if (found.length) return found;
     const bare = form.skeleton(spine, casting, settings, length);
-    early.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    found.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    if (found.length) return found;
+    const cover = await coverLeaks(db, bare, unit);
+    callIds.push(...cover.callIds);
+    return cover.problems;
+  };
+  let spine = first.output.spine;
+  let early = await refusals(spine);
+  if (early.length) {
+    // A refusal the spine's own planner can act on is asked once more, with what refused it stated; a second refusal is final.
+    const again = await callPlanning({ ...ctx, maxOutputTokens: spineOutputCap(length) }, forCastChoices(form.spineRepairPrompt, input), { ...input, previous: spine, problems: early });
+    callIds.push(...again.attemptIds);
+    if (!again.ok) return fail([...early, again.error]);
+    spine = again.output.spine;
+    early = await refusals(spine);
   }
   if (early.length) return fail(early);
 

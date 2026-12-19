@@ -11,10 +11,10 @@ import { PROTAGONIST, Rule, readsOf, readsOfAll, threadsRead } from "./rules";
 import { StandingEffect } from "./stages";
 import {
   ACTION_KINDS,
-  Act,
   Blurb,
   BookMaterial,
   CastMember as CastMemberBase,
+  DatedAct,
   Part,
   Signature,
   Stakes,
@@ -165,7 +165,7 @@ export const StoryPlanV3 = z.object({
   documents: z.array(PlanDocument).max(8).optional(),
   cast: z.array(CastMember).min(2).max(8),
   threads: z.array(Thread).min(1).max(4),
-  acts: z.array(Act).min(3).max(24),
+  acts: z.array(DatedAct).min(3).max(24),
   /** The parts a longer story is divided into, in order, covering every chapter: the novel's acts. Absent on a short story. */
   parts: z.array(Part).min(2).max(8).optional(),
   actions: z.array(Action).min(6).max(80),

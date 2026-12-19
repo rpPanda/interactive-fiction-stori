@@ -221,10 +221,11 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     if (index < plan.parts!.length - 1 && number === part.to) should.push(`This chapter closes a part: land what it was for: ${part.purpose}`);
   }
   const mustNot = [...act.mustNot];
+  const deadlineMust = act.deadline ? [`The story needs this done by ${act.deadline}, and the chapter names ${act.deadline} where that matters.`] : [];
   if (final) {
     const end = reckoning(state);
     where.beats = act.beats.map((_, i) => must.length + i);
-    must.push(...act.beats);
+    must.push(...act.beats, ...deadlineMust);
     // Each thread is resolved as the outcome it came to: what the hero found, or how the truth comes to light without it.
     for (const t of plan.threads) {
       const outcome = t.outcomes.find((o) => o.key === end.threads[t.key].outcome);
@@ -257,7 +258,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     );
   } else {
     where.beats = act.beats.map((_, i) => must.length + i);
-    must.push(...act.beats);
+    must.push(...act.beats, ...deadlineMust);
     // Until a thread resolves, the genre keeps its answer and what its reveals mean from the writer.
     for (const t of plan.threads) if (number < t.resolvesIn) mustNot.push(...pack.spoilers.filter((s) => s.thread === t.kind).flatMap((s) => s.mustNot));
   }
@@ -293,6 +294,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     hook: final ? "The story ends here, on the closing passage. No hook to another chapter." : act.hook!,
     targetWords: midWords(range),
     wordRange: range,
+    ...(act.deadline ? { deadline: act.deadline } : {}),
     ...(sections ? { sections, items } : {}),
   };
   const scenes = inScenes(settings) ? splitScenes(brief, pack, plan.length) : [];

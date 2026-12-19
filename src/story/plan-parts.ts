@@ -55,6 +55,16 @@ export const Act = z.object({
   hook: line.nullable(),
 });
 
+/** The days of the week a deadline may name, as a chapter's beat states them. */
+export const Weekday = z.enum(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+export type Weekday = z.infer<typeof Weekday>;
+
+/**
+ * An act with the day the story needs something done by: a weekday one of its beats names, exactly as the beat states it,
+ * or null. A plan stored before the field has none. The weekday must be a beat's own, so no day is invented.
+ */
+export const DatedAct = Act.extend({ deadline: Weekday.nullish() }).refine((act) => act.deadline == null || act.beats.some((b) => b.includes(act.deadline!)), "the deadline's weekday is named by none of the chapter's beats");
+
 /** Every ending closes the story and tells the truth; they differ in what it cost and where it leaves the protagonist. */
 export const ENDING_KINDS = ["hopeful", "bittersweet", "dark"] as const;
 export type EndingKind = (typeof ENDING_KINDS)[number];

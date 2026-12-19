@@ -122,7 +122,7 @@ Hook: ${asData(brief.hook)}
 ${asData(text)}
 </chapter>
 
-Grade the chapter.`,
+${brief.deadline ? `The brief names the deadline ${brief.deadline}: check that the chapter states ${brief.deadline} where the deadline matters, against the brief.\n` : ""}Grade the chapter.`,
 });
 
 const SECTIONS_NOTE = `

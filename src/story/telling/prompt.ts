@@ -206,12 +206,15 @@ ${list(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-Hook: ${data(b.hook)}
+${deadlineLine(b)}Hook: ${data(b.hook)}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`}.
 </brief>`;
 }
 
 const numbered = (items: string[]) => (items.length ? items.map((i, n) => `${n + 1}. ${data(i)}`).join("\n") : "- (none)");
+
+/** The writer's line for the weekday the story needs something done by, where the brief names one; nothing where it does not. */
+const deadlineLine = (b: Brief) => (b.deadline ? `Deadline: ${b.deadline}. State that weekday where the deadline matters.\n` : "");
 
 function sectionText(s: SectionVoice, of: number, scenes = false): string {
   return `<section number="${s.number}" of="${of}">
@@ -244,7 +247,7 @@ ${list(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-Hook: ${data(b.hook)}
+${deadlineLine(b)}Hook: ${data(b.hook)}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`}.${
     sections?.length
       ? `
@@ -377,7 +380,7 @@ ${numbered(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-Hook, for the last scene alone: ${data(b.hook)}
+${deadlineLine(b)}Hook, for the last scene alone: ${data(b.hook)}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`} for the whole chapter.${
     sections?.length
       ? `

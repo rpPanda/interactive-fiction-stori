@@ -1,5 +1,6 @@
 // The S2 stress run. Makes model calls (Luna; about $1 for 100 chapters).
-// npm run stress -- [--chapters 100] [--plants <file>] [--old-plants <file>] [--guard-plants <file>] [--narrow-plants <file>] [--world "<name>"]
+// npm run stress -- [--chapters 100] [--resume <storyId>] [--plants <file>] [--old-plants <file>] [--guard-plants <file>] [--narrow-plants <file>] [--world "<name>"]
+// --resume goes on from a run that stopped: its story is in the database, and the chapters it finished are kept, not written or checked again.
 // Every chapter is checked by the two general checks and the narrow one (src/story/memory/record.ts), and every plant set by the same three.
 // The plant sets measure the checker, so they run it on another model family than production's (--checker independent, the
 // default; src/quality/cascade.ts, QUALITY_GRADER names the model): the production checker scoring itself would share its blind spots.
@@ -28,6 +29,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       chapters: { type: "string", default: "100" },
+      resume: { type: "string" },
       plants: { type: "string", default: "eval/stress/plants/669842ce-v2.json" },
       "old-plants": { type: "string", default: "eval/stress/plants/669842ce-run2.json" },
       "guard-plants": { type: "string", default: "eval/stress/plants/669842ce-guard.json" },
@@ -55,6 +57,7 @@ async function main() {
     const started = Date.now();
     const run = await runStress(db, world.id, script, {
       chapters,
+      resume: values.resume,
       onChapter: (r, id) =>
         console.log(
           `${String(r.number).padStart(3)}  ${r.error ?? `${r.words} words, ${r.facts} facts${r.repaired ? `, ${r.repaired} repaired` : ""}${r.remembered ? "" : ", NOT REMEMBERED"}`}  ${r.findings.length ? `CONTRADICTIONS ${r.findings.map((f) => `${f.factId}: "${f.quote}"`).join("; ")}` : ""}  $${r.costUsd.toFixed(4)}  [${id.slice(0, 8)}]`,

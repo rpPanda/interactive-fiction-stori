@@ -163,7 +163,7 @@ export function renderReport(report: RunReport): string {
     ...rows,
     "",
     `stories: ${t.ended} ended, ${t.failed} failed, ${t.halted} halted; ${t.chaptersRead} chapters read; endings ${Object.entries(t.endings).map(([k, v]) => `${k} ${v}`).join(", ") || "-"}`,
-    `cost: ${usd(t.costUsd)} (${usd(t.costPerStoryUsd)} a story, ${usd(t.costPerChapterUsd)} a chapter read, ${usd(t.costPerActUsd)} an act, ${usd(t.costPerActBreakUsd)} an act break, ${usd(t.costPerInitialPlanUsd)} the plan a story starts with); spent under the cap ${usd(report.spentUsd)}${c.capUsd !== null ? ` of $${c.capUsd.toFixed(2)}` : ""}`,
+    `cost (reader calls only): ${usd(t.costUsd)} (${usd(t.costPerStoryUsd)} a story, ${usd(t.costPerChapterUsd)} a chapter read, ${usd(t.costPerActUsd)} an act, ${usd(t.costPerActBreakUsd)} an act break, ${usd(t.costPerInitialPlanUsd)} the plan a story starts with); spent under the cap ${usd(report.spentUsd)}${c.capUsd !== null ? ` of $${c.capUsd.toFixed(2)}` : ""}`,
     statLine("time to first paragraph", t.firstParagraphMs),
     statLine("ask planning", t.planMs),
     statLine("act plan", t.actPlanMs),
@@ -173,6 +173,6 @@ export function renderReport(report: RunReport): string {
     `call retries ${t.retries}, reader pressed Retry ${t.readerRetries} times, chapters held or failed ${t.holds}, output repairs ${t.outputRepairs}, contradiction repairs ${t.contradictionRepairs}, contradictions left ${t.contradictionsLeft}`,
     ...(c.length === "short" ? [] : [actPathLine(report), newPeopleLine(report)]),
     `failures recorded: ${report.failures.length}`,
-    ...(report.halted ? [`STOPPED: ${report.halted.message} (${report.halted.reason}); stories in flight were left as far as they had come`] : []),
+    ...(report.halted ? [`STOPPED: ${report.halted.message} (${report.halted.reason}); ${report.halted.reason === "cap" ? "stories in flight were left as far as they had come" : "stories in flight finished"}`] : []),
   ].join("\n");
 }

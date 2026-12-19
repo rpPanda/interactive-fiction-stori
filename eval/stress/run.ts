@@ -49,6 +49,7 @@ export async function runStress(
   { chapters, onChapter, resume }: { chapters: number; onChapter?: (r: ChapterResult, storyId: string) => void; resume?: string },
 ): Promise<{ storyId: string; results: ChapterResult[] }> {
   const settings = { protagonist: script.protagonist, tone: "wry", person: "third" as const };
+  if (resume) await assertResumable(db, resume, worldId, chapters);
   // The story needs a plan to start; the stress run never plays it, it only writes the script's chapters. A run that stopped goes on from its story.
   const storyId = resume ?? (await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings }, "stress"));
   const world = await loadWorldMaterial(db, worldId);
@@ -141,7 +142,19 @@ export async function runStress(
   return { storyId, results };
 }
 
-/** What the model calls made for one chapter of a stress story have cost. */
+/** A resume only goes on with a story this runner made in this world, before any paid call: never a reader's story, never fewer chapters than are stored. */
+async function assertResumable(db: Db, storyId: string, worldId: string, chapters: number): Promise<void> {
+  const story = await db.selectFrom("story").select(["world_id", "reader_id", "key_owner"]).where("id", "=", storyId).executeTakeFirst();
+  if (!story) throw new Error(`--resume: there is no story ${storyId}`);
+  if (story.world_id !== worldId) throw new Error(`--resume: story ${storyId} belongs to another world than the one chosen`);
+  const first = await db.selectFrom("story_operation").select("actor").where("story_id", "=", storyId).orderBy("seq").limit(1).executeTakeFirst();
+  const chaptersBy = (branch: "=" | "<>") => db.selectFrom("story_chapter").select((eb) => eb.fn.countAll<string>().as("n")).where("story_id", "=", storyId).where("branch", branch, "stress").executeTakeFirstOrThrow().then((r) => Number(r.n));
+  if (first?.actor !== "stress" || story.reader_id || story.key_owner || (await chaptersBy("<>")) > 0) throw new Error(`--resume: story ${storyId} was not made by the stress run`);
+  const stored = await chaptersBy("=");
+  if (chapters < stored) throw new Error(`--resume: --chapters ${chapters} is fewer than the ${stored} chapters already stored`);
+}
+
+/** What the model calls made for one chapter of a stress story have cost: all of them, whichever run made them. */
 async function chapterCost(db: Db, storyId: string, n: number): Promise<number> {
   const cost = await db
     .selectFrom("model_call")

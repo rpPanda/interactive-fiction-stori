@@ -7,10 +7,12 @@ import type { Db } from "@/src/db";
 import type { BuildJob, DB } from "@/src/db/types";
 import { readerFlags } from "@/src/identity/reader";
 import { payerFor } from "@/src/keys/run";
-import { BuildBudget, BuildHalt, withBudget } from "@/src/llm/budget";
+import { BUILD_MAX_OUTPUT_TOKENS, BuildBudget, BuildHalt, reserveFor, withBudget } from "@/src/llm/budget";
+import { siteModelFor } from "@/src/llm/providers";
 import { safeMessage } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
+import { estimateBuild } from "./estimate";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
 import type { JobRecord, StageRecord } from "./types";
@@ -70,6 +72,12 @@ async function claim(db: Db, jobId: string, leaseSeconds: number, token: string)
 const KEY_GONE = "Your own key was removed or can no longer be read. Add it again in Settings to carry on.";
 const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
 const NOT_AUTHOR = "Building a world is for authors, and this account is no longer one.";
+/** What a call the build makes holds back until it ends: its output ceiling priced on the site's small model, for a request of 40,000 bytes (about one 6,000-word unit). */
+const CALL_HOLD_USD = reserveFor(siteModelFor("small"), 40_000, BUILD_MAX_OUTPUT_TOKENS) ?? 0;
+/** The most calls held at once (the facts step runs two for each of six units), plus the next one. */
+const ROOM_USD = (12 + 1) * CALL_HOLD_USD;
+const roomFor = (expectedUsd: number) => Math.ceil(Number(((expectedUsd + ROOM_USD) * 10).toFixed(6))) / 10;
+const money = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
 
 /** The runner's lease was taken over: nothing more of this runner may be written. */
 class LeaseLost extends Error {}
@@ -189,7 +197,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       }
     }));
 
-    await settle(owned, progress, halted, defs, { ...(await budget.source.check()), heldByMonth });
+    await settle(owned, progress, halted, defs, { ...(await budget.source.check()), heldByMonth, expectedUsd: halted?.reason === "cap" ? await bookUsd(db, claimed.work_id) : 0 });
   } catch (e) {
     if (e instanceof LeaseLost) {
       log(`build ${jobId}: another runner took the job over; this one stopped`);
@@ -240,13 +248,21 @@ async function buildRun(db: Db, jobId: string, worldId: string): Promise<string>
 
 type Owned = () => UpdateQueryBuilder<DB, "build_job", "build_job", UpdateResult>;
 
+/** The book's estimated cost, from its length: the figure the start page shows. */
+async function bookUsd(db: Db, workId: string): Promise<number> {
+  const work = await db.selectFrom("work").select("report").where("id", "=", workId).executeTakeFirstOrThrow();
+  return estimateBuild((work.report as { paragraphWords?: number }).paragraphWords ?? 0).usd;
+}
+
 /** Writes how the job ended. A job the author stopped stays stopped, and a runner that lost the job writes nothing. */
-async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number; heldByMonth: boolean }) {
+async function settle(owned: Owned, progress: JobRecord, halted: BuildHalt | null, defs: StageDef[], limits: { capUsd: number; spentUsd: number; heldByMonth: boolean; expectedUsd: number }) {
   if (halted?.reason === "stopped") return;
   const ending = () => owned().where("status", "=", "running");
   const finished = (name: StageName) => ["done", "partial"].includes(progress[name]?.state ?? "");
   if (halted) {
-    const why = limits.heldByMonth ? "The site's monthly budget is spent." : `We've reached the $${limits.capUsd.toFixed(2)} you set for this book.`;
+    const why = limits.heldByMonth
+      ? "The site's monthly budget is spent."
+      : `Paused with ${money(limits.spentUsd)} spent of the ${money(limits.capUsd)} you set for this book. The build holds back about ${money(CALL_HOLD_USD)} for each call it has running, so it stops before the spend reaches the limit, with no room to start the next calls. A limit of about ${money(roomFor(limits.expectedUsd))} would leave room for those calls, as a rough guide and not a promise.`;
     await ending().set({ status: "paused", error: `${why} Everything read so far is kept.` }).execute();
     return;
   }

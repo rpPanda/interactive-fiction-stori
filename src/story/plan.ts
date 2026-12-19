@@ -29,6 +29,7 @@ import { PlanSpine } from "./plan-acts";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
 import { ChapterTelling, Misreading, PlanDocument, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS, NarrationTerms } from "./terms";
+import { adultOnlyProblem } from "./casting";
 
 export {
   ACTION_KINDS,
@@ -388,7 +389,10 @@ function roleProblems(plan: StoryPlan, pack: LoadedPack<"genre">): string[] {
   for (const c of plan.cast) {
     if (c.key === PROTAGONIST) problems.push(`"${PROTAGONIST}" stands for the protagonist in the genre's rules: no cast member may have it as a key`);
     const role = pack.roles.find((r) => r.key === c.role);
-    if (role?.adultOnly && c.age !== "adult") problems.push(`cast member "${c.key}" is ${c.age === "minor" ? "a minor" : "of unknown age"}, so cannot have the romantic role ${role.key}: only an adult may`);
+    if (role?.adultOnly) {
+      const problem = adultOnlyProblem(`cast member "${c.key}"`, c.age, `have the romantic role ${role.key}`);
+      if (problem) problems.push(problem);
+    }
   }
   return problems;
 }

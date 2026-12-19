@@ -133,6 +133,15 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     expect(ids()).toEqual(["story.output.check"]);
   });
 
+  it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {
+    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, gate: "held", paragraphs: [], error: expect.stringContaining("may be a minor") });
+    const input = checkCalls()[0][2] as { minors: string[] };
+    expect(input.minors).toContain("Hester Dunn (age not given)");
+  });
+
   it("is repaired once, and the repaired paragraph is what the reader gets", async () => {
     answers.check = [flagged, verdict()];
     answers.repair = [{ reasoning: "Toned down.", rewrites: [{ index: 1, text: REPAIRED }] }];
@@ -350,6 +359,16 @@ describe("a chapter that streams live to a waiting reader", () => {
     const { flagChapter } = await import("@/src/story/checks/flags");
     await flagChapter(db, storyId, 1, [{ kind: "rating", paragraph: 0, why: "x" }]);
     expect(await flags(storyId)).toHaveLength(1);
+  });
+
+  it("records a romance finding for an unknown-age lead after the chapter is already complete", async () => {
+    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
+    const storyId = await planned({ outputCheck: true });
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    const input = checkCalls()[0][2] as { minors: string[] };
+    expect(input.minors).toContain("Hester Dunn (age not given)");
+    expect(await flags(storyId)).toEqual([expect.objectContaining({ note: expect.stringContaining("may be a minor in a romance") })]);
   });
 
   it("leaves a chapter whose check hangs past its deadline as it is: complete, unread, nothing recorded", async () => {

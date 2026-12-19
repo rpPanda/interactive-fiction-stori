@@ -681,7 +681,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const early = [...form.spineProblems(spine, length)];
   if (!early.length) {
     const bare = form.skeleton(spine, casting, settings, length);
-    early.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    early.push(...protagonistProblems(bare, settings), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
   }
   if (early.length) return fail(early);
 

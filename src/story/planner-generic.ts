@@ -13,7 +13,7 @@ import { packRules } from "@/src/packs/tone";
 import { AXES, STANDINGS } from "@/src/world/operations";
 import { bookFor, castProblems, type CastRules } from "./book";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
-import { exclusionOf, loadCastingMaterial, rolesOf, type CastingMaterial } from "./casting";
+import { exclusionOf, loadCastingMaterial, rolesOf, withWorldAges, type CastingMaterial } from "./casting";
 import { castSheetProblems, validatePlan } from "./headless";
 import { PlannedTellings, plannedTellingsOf, withTellings } from "./planner-tellings";
 import { CANON_WORLD, canonPlannerInput, SLOT } from "./prompt-canon";
@@ -611,7 +611,8 @@ export async function planGenericStory(db: Db, given: PlannerInput, unit: string
   const input = { ...given, casting };
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxOutputTokens: PLAN_OUTPUT_CAP, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
-  const finish = (planned: Planned, tellings?: PlannedTellings): StoryPlan => withTellings(planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" }), tellings);
+  const finish = (planned: Planned, tellings?: PlannedTellings): StoryPlan =>
+    withWorldAges(withTellings(planFrom(pack, planned, planned.acts, planned.actions, { book: bookFor(planned, casting), length: "short", canon: input.settings.canon ?? "keep" }), tellings), casting);
   const check = async (plan: StoryPlan) => {
     const problems = genericProblems(plan, input.settings, casting, castRulesOf(input, pack));
     if (problems.length) return problems;
@@ -911,7 +912,7 @@ const partsOf = (spine: PlannedSpine) => spine.parts.map(({ title, from, to, pur
 
 /** The plan as far as the spine goes: no actions, so only what the spine alone decides can be checked on it. */
 const skeleton = (pack: Pack) => (spine: PlannedSpine, casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan =>
-  planFrom(pack, base(spine), spine.parts.flatMap((p) => p.chapters), [], extrasOf(casting, settings, length, spine), partsOf(spine));
+  withWorldAges(planFrom(pack, base(spine), spine.parts.flatMap((p) => p.chapters), [], extrasOf(casting, settings, length, spine), partsOf(spine)), casting);
 
 /** The plan from the spine and what each part returned (null where a part has not): a part that returned the wrong number of chapters keeps the spine's. */
 const assemble = (pack: Pack) => (spine: PlannedSpine, outputs: (GenericPartOutput | null)[], casting: CastingMaterial, settings: Settings, length: LongLength): StoryPlan => {
@@ -920,7 +921,7 @@ const assemble = (pack: Pack) => (spine: PlannedSpine, outputs: (GenericPartOutp
     return (refined?.length === p.chapters.length ? refined : p.chapters).map((c, j) => ({ ...c, number: p.from + j }));
   });
   const actions = outputs.flatMap((o, i) => (o?.actions ?? []).filter((a) => a.after >= spine.parts[i].from && a.after <= lastAfter(spine, i)));
-  return planFrom(pack, base(spine), acts, actions, extrasOf(casting, settings, length, spine), partsOf(spine));
+  return withWorldAges(planFrom(pack, base(spine), acts, actions, extrasOf(casting, settings, length, spine), partsOf(spine)), casting);
 };
 
 /** The long planner's form for a genre whose planner writes threads directly (runLong in planner-long.ts runs it). */

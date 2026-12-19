@@ -56,6 +56,36 @@ export interface CastingMaterial {
   limits?: NamedLimit[];
 }
 
+/** Keep explicit minor claims and non-adult world records; an adult world record can supply a plan's missing age. */
+export function ageWithRecord(planned: Age, recorded: Age): Age {
+  if (planned === "minor" || recorded === "minor") return "minor";
+  if (recorded === "unknown") return "unknown";
+  return recorded;
+}
+
+/** The reader's age is authoritative; a plan may expose a contradiction, but may not supply an age the reader did not give. */
+export function leadAgeOf(readerAbout: string | null | undefined, plannedAbout?: string | null): Age {
+  const readerAge = ageOf(readerAbout);
+  return readerAge === "adult" && ageOf(plannedAbout) === "minor" ? "minor" : readerAge;
+}
+
+/** A shared fail-closed message for a role or relationship that requires an adult. */
+export function adultOnlyProblem(subject: string, age: Age, relationship: string): string | null {
+  if (age === "adult") return null;
+  return `${subject} is ${age === "minor" ? "a minor" : "of unknown age"}, so cannot ${relationship}: only an adult may`;
+}
+
+/** Keep world-record age evidence on the accepted plan for later chapter checks. */
+export function withWorldAges(plan: StoryPlan, material: CastingMaterial): StoryPlan {
+  return {
+    ...plan,
+    cast: plan.cast.map((member) => {
+      const record = member.worldName ? material.candidates.find((candidate) => candidate.name === member.worldName) : undefined;
+      return record ? { ...member, age: ageWithRecord(member.age, record.age) } : member;
+    }),
+  };
+}
+
 const MOMENT_MAX = 300;
 
 /** The numbers an age can be said in: "twenty-one", "one-and-twenty", "sixteen", "45". */

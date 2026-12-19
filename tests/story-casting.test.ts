@@ -1,12 +1,15 @@
 import { getPack } from "@/src/packs";
 import { describe, expect, it } from "vitest";
 import {
+  adultOnlyProblem,
   ageOf,
+  ageWithRecord,
   bondsAmong,
   bondsText,
   castable,
   castingText,
   deadOf,
+  leadAgeOf,
   rolesOf,
   shortlist,
   type CastingCandidate,
@@ -44,6 +47,7 @@ describe("ageOf", () => {
     ["not yet sixteen", "minor"],
     ["a girl of twelve", "minor"],
     ["a man of fifty", "adult"],
+    ["18", "adult"],
     ["elderly widow", "adult"],
     ["Unknown", "unknown"],
     ["", "unknown"],
@@ -51,6 +55,31 @@ describe("ageOf", () => {
   ] as const)("reads %j as %s", (text, age) => expect(ageOf(text)).toBe(age));
 
   it("treats a missing line as unknown", () => expect(ageOf(null)).toBe("unknown"));
+});
+
+describe("adult-only age checks", () => {
+  it.each([
+    ["adult", null],
+    ["minor", 'the lead is a minor, so cannot lead a romance: only an adult may'],
+    ["unknown", 'the lead is of unknown age, so cannot lead a romance: only an adult may'],
+  ] as const)("requires adulthood for %s", (age, problem) => {
+    expect(adultOnlyProblem("the lead", age, "lead a romance")).toBe(problem);
+  });
+
+  it("accepts age eighteen, but an age supplied only by a premise cannot establish adulthood", () => {
+    expect(leadAgeOf("At eighteen")).toBe("adult");
+    expect(leadAgeOf("", "The premise says the protagonist is eighteen.")).toBe("unknown");
+  });
+
+  it("uses the world record when it fills a missing age, but preserves non-adult evidence", () => {
+    expect(ageWithRecord("unknown", "adult")).toBe("adult");
+    expect(ageWithRecord("adult", "unknown")).toBe("unknown");
+    expect(ageWithRecord("minor", "adult")).toBe("minor");
+  });
+
+  it("does not let a premise-injected minor age override an adult reader input", () => {
+    expect(leadAgeOf("At twenty-four, a solicitor.", "The protagonist is sixteen.")).toBe("minor");
+  });
 });
 
 describe("deadOf", () => {

@@ -8,7 +8,7 @@ import type { Settings } from "@/src/story/state";
 import type { WorldMaterial } from "@/src/story/world";
 
 export const ROMANCE_SETTINGS: Settings = {
-  protagonist: { name: "Harriet Long", about: "The eldest of five at Purvis Lodge, who decides what people mean before they finish speaking." },
+  protagonist: { name: "Harriet Long", about: "At twenty-three, the eldest of five at Purvis Lodge, who decides what people mean before they finish speaking." },
   tone: "wry",
   person: "third",
   canon: "keep",

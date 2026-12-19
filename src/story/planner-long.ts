@@ -727,7 +727,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
     const found = [...form.spineProblems(spine, length)];
     if (found.length) return { problems: found, fixable: true };
     const bare = form.skeleton(spine, casting, settings, length);
-    found.push(...protagonistProblems(bare), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
+    found.push(...protagonistProblems(bare, settings), ...castProblems(bare, casting, castRulesOf(given, form.pack)), ...form.castProblems(bare, casting), ...form.repeats(bare, recent));
     if (found.length) return { problems: found, fixable: true };
     const cover = await coverLeaks(db, bare, unit);
     callIds.push(...cover.callIds);

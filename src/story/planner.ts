@@ -11,7 +11,7 @@ import { heavyCostsOf } from "@/src/packs/tone";
 import { castPolicyOf, DEFAULT_CAST } from "./cast-policy";
 import type { Variants } from "./prompt-version";
 import { determinantRouteProblems, routeBriefProblems } from "./determinant";
-import { bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, loadCastingMaterial, rolesOf, shortlist, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
+import { adultOnlyProblem, ageOf, bondsAmong, bondsText, castingText, choicesText, chosenText, entryText, leadAgeOf, loadCastingMaterial, rolesOf, shortlist, withWorldAges, type CastingMaterial, type ChosenCast, type EntryPoint } from "./casting";
 import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, validatePlan } from "./headless";
 import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
@@ -431,13 +431,23 @@ export const PLAN_INPUT_CAP = 120_000;
  * Rules for a plan a reader has not begun yet: a new plan, or a story put on the shelf as a title. Not checked on replay,
  * so a story begun on a plan made before them still reads.
  */
-export const protagonistProblems = (plan: Pick<StoryPlan, "telling">): string[] => {
+export const protagonistProblems = (plan: Pick<StoryPlan, "telling" | "genre">, settings: Settings): string[] => {
   const name = plan.telling?.viewpoints[0]?.name;
-  return name?.includes(PROTAGONIST) ? ["the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text"] : [];
+  const problems = name?.includes(PROTAGONIST) ? ["the first viewpoint must have a real protagonist name, not the placeholder; keep the placeholder in the other story text"] : [];
+  const pack = getPack("genre", plan.genre.id, plan.genre.version);
+  if (pack?.roles.some((role) => role.adultOnly)) {
+    const age = leadAgeOf(settings.protagonist.about, plan.telling?.viewpoints[0]?.about);
+    const subject = settings.protagonist.name === PROTAGONIST ? "the protagonist" : `protagonist "${settings.protagonist.name}"`;
+    const problem = age === "minor" || ageOf(plan.telling?.viewpoints[0]?.about) === "minor"
+      ? adultOnlyProblem(subject, "minor", "lead a romance")
+      : null;
+    if (problem) problems.push(problem);
+  }
+  return problems;
 };
 
 export const planningProblems = (plan: StoryPlan, settings: Settings): string[] => {
-  const protagonist = protagonistProblems(plan);
+  const protagonist = protagonistProblems(plan, settings);
   // A plan with a spine is planned act by act: its hope, its naming and its routes are asked of it as each act is planned, and of the whole when the last is (validateSpinePlan, checkPart).
   if (plan.spine) return protagonist;
   return [
@@ -468,7 +478,8 @@ export async function planStory(db: Db, given: PlannerInput, unit: string, long?
   const pack = getPack("genre", PACK.id, given.packVersion)!;
   const prompts = shortPlannersOf(pack);
   // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
-  const finish = (plan: PlannedStoryV2, tellings?: PlannedTellings): StoryPlan => withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings);
+  const finish = (plan: PlannedStoryV2, tellings?: PlannedTellings): StoryPlan =>
+    withWorldAges(withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings), casting);
   // The variant that may tell chapters in sections is asked for; every other request is the prompt it always was.
   const asking = input.tellings ? { plan: prompts.tellings, repair: prompts.repairTellings } : { plan: prompts.plan, repair: prompts.repair };
   type Answer = PlannerOutput & { tellings?: PlannedTellings };

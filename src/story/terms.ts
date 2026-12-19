@@ -67,6 +67,9 @@ export const CANON_LINE: Record<Canon, string> = {
 /** The most a printed-for name may be, as the colophon sets it. */
 export const PRINTED_FOR_MAX = 80;
 
+/** A reader's description of the protagonist, used as an age assertion for adult-only genres. */
+export const ProtagonistAbout = z.string().trim().max(400);
+
 /** How a reader may ask for a story to be told (plan/book-engine/c-author-and-narrator.md, C9). Left out, each is the title's own. */
 export const NARRATION_PERSONS = ["third", "second"] as const;
 export const NARRATION_TENSES = ["past", "present"] as const;
@@ -88,6 +91,7 @@ export const Terms = z.object({
   tone: z.enum(TONES).optional(),
   canon: z.enum(CANONS).optional(),
   narration: NarrationTerms.optional(),
+  protagonistAbout: ProtagonistAbout.optional(),
   /** The name the edition is printed for, for the colophon only: never sent to a model. */
   printedFor: z
     .string()

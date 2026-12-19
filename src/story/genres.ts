@@ -2,13 +2,18 @@
 // restrict a world to some, Engine H4: world controls). The shelf keeps a stock of free titles for each slot, a genre and a length, in
 // the default cast policy (a reader's own cast or seat makes a title for them alone, never a shelf title), and the refill
 // tops each slot up to its own target. Pure data, so the pool, the service and the scripts read one definition.
-import { latestPacks } from "@/src/packs";
+import { getPack, latestPacks } from "@/src/packs";
 import type { Db } from "@/src/db";
 import { allowedPacks } from "@/src/world/controls";
 import { controlsFor } from "@/src/world/controls-read";
 import { DEFAULT_GENRE, type Length } from "./terms";
 
 export { DEFAULT_GENRE };
+
+/** Whether the pack gives any role that must be played by an adult. */
+export function genreHasAdultOnlyRoles(genre: string, version?: number): boolean {
+  return getPack("genre", genre, version)?.roles.some((role) => role.adultOnly) ?? false;
+}
 
 /** The lengths the shelf is stocked in. A medium story or a novel is planned for one reader who asks (pool.ts, lengthToBegin). */
 export const SHELF_LENGTHS: readonly Length[] = ["short"];

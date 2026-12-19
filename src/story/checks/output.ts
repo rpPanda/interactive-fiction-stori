@@ -9,6 +9,8 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Rating } from "@/src/world/operations";
+import { leadAgeOf } from "@/src/story/casting";
+import { genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { hiddenTexts, type StoryPlan } from "@/src/story/plan";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { asData } from "@/src/story/untrusted";
@@ -45,7 +47,7 @@ export type OutputVerdict = z.infer<typeof Verdict>;
 export interface CheckInput {
   /** The line the world's rating gives every model, or null when it has none. */
   audience: string | null;
-  /** The cast whose age the book gives as under 18, or does not give. */
+  /** Cast members and the protagonist whose age the world or reader does not establish as adult. */
   minors: string[];
   /** What the story keeps for its end, for a chapter before the last; null for the last chapter, which tells it. */
   secrets: string[] | null;
@@ -183,6 +185,8 @@ export type Released = { ok: true; paragraphs: string[]; repaired: boolean; call
 export interface ReleaseInput {
   plan: StoryPlan;
   rating: Rating | null;
+  /** The reader-supplied lead description, used as the age source during chapter review. */
+  protagonist?: Settings["protagonist"];
   /** The chapter tells the whole truth, so what the story keeps is not checked for. */
   last: boolean;
   paragraphs: string[];
@@ -222,7 +226,7 @@ const read = (db: Db, input: ReleaseInput, paragraphs: string[], unit: string, c
     db,
     {
       rating: input.rating,
-      minors: input.plan.cast.filter((c) => c.age !== "adult").map((c) => `${c.name} (${c.age === "minor" ? "under eighteen" : "age not given"})`),
+      minors: minorsOf(input),
       secrets: input.last ? null : hiddenTexts(input.plan),
       paragraphs,
       unit,
@@ -230,6 +234,17 @@ const read = (db: Db, input: ReleaseInput, paragraphs: string[], unit: string, c
     },
     callIds,
   );
+
+function minorsOf(input: ReleaseInput): string[] {
+  if (!genreHasAdultOnlyRoles(input.plan.genre.id, input.plan.genre.version)) return [];
+  const minors = input.plan.cast.filter((c) => c.age !== "adult").map((c) => `${c.name} (${c.age === "minor" ? "under eighteen" : "age not given"})`);
+  const age = leadAgeOf(input.protagonist?.about, input.plan.telling?.viewpoints[0]?.about);
+  if (age !== "adult") {
+    const name = input.protagonist?.name ?? input.plan.telling?.viewpoints[0]?.name ?? "the protagonist";
+    minors.push(`${name} (${age === "minor" ? "under eighteen" : "age not given"})`);
+  }
+  return minors;
+}
 
 /**
  * Reads a written chapter and decides whether to release it: as it is, repaired once, or held. A check that could not be made holds the
@@ -282,7 +297,7 @@ export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Relea
  */
 export async function releaseStoryChapter(db: Db, settings: Settings | null, input: ReleaseInput): Promise<Released> {
   if (!settings?.outputCheck || !input.paragraphs.length) return { ok: true, paragraphs: input.paragraphs, repaired: false, callIds: [] };
-  return releaseChapter(db, input);
+  return releaseChapter(db, { ...input, protagonist: settings.protagonist });
 }
 
 /**
@@ -292,7 +307,7 @@ export async function releaseStoryChapter(db: Db, settings: Settings | null, inp
  */
 export async function reviewStoryChapter(db: Db, storyId: string, settings: Settings | null, input: ReleaseInput, chapter: number): Promise<Issue[] | null> {
   if (!settings?.outputCheck || !input.paragraphs.length) return [];
-  const issues = await read(db, input, input.paragraphs, `${input.unit}/review`, []);
+  const issues = await read(db, { ...input, protagonist: settings.protagonist }, input.paragraphs, `${input.unit}/review`, []);
   if (issues?.length) await flagChapter(db, storyId, chapter, issues);
   return issues;
 }

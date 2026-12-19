@@ -11,10 +11,11 @@ import { plateFor, type Plate } from "@/src/plates";
 import { askedOf, askStanding } from "@/src/story/ask";
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { askForAnother as ask, storyDb } from "@/src/story/service";
-import { NarrationTerms } from "@/src/story/terms";
+import { NarrationTerms, ProtagonistAbout } from "@/src/story/terms";
 import { readyNoticeOf, type AskStatus, type ReadyNotice } from "@/src/story/ask";
 import { publicTitle, worldBySlug, type PublicTitle } from "@/src/story/titles";
 import { later } from "@/src/work";
+import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
 
 const AskKey = z.uuid();
 const AskTerms = z
@@ -25,6 +26,7 @@ const AskTerms = z
     seat: SeatId.optional(),
     genre: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional(),
     narration: NarrationTerms.optional(),
+    protagonistAbout: ProtagonistAbout.optional(),
     emailWhenReady: z.boolean().optional(),
   })
   .strict();
@@ -37,6 +39,7 @@ type Terms = {
   seat?: string;
   genre?: string;
   narration?: NarrationTerms;
+  protagonistAbout?: string;
   emailWhenReady?: boolean;
 };
 
@@ -65,6 +68,7 @@ export async function askForAnother(worldSlugOrId: string, askKey: string, terms
   if (!asked.ok) {
     if (asked.reason === "busy") return { busy: true };
     if (asked.reason === "genre") return { error: "This world does not offer that kind of story." };
+    if (asked.reason === "age") return { error: ADULT_LEAD_REFUSAL };
     if (asked.reason === "verification-required") return { error: "Verify your email address in Account to ask for a ready email." };
     return { error: NOT_READY_FOR_STORY };
   }

@@ -9,13 +9,15 @@ import { AXES, type Axis, type PairStanding, type TensionSnapshot } from "@/src/
 import { loadInteractions, standingsOver, type InteractionRow } from "@/src/viewer/relationships";
 import { readerSnapshot } from "@/src/world/reader-world";
 import { interactionsAt, pinFor, snapshotAt, topEntities } from "@/src/world/snapshot";
+import { genreHasAdultOnlyRoles } from "./genres";
 import { DEFAULT_CAST, optedInLeads, PRESENCES, type CastPicker, type CastSettings, type Presence } from "./cast-policy";
 import { namedLimits, neverAppear, type NamedLimit } from "./limits";
 import type { StoryPlan } from "./plan";
 import { asData } from "./untrusted";
 import { CHARACTERS } from "./world";
+import { ageOf, type Age, SHELF_ADULT_ABOUT } from "./age";
 
-export type Age = "adult" | "minor" | "unknown";
+export { ageOf, type Age } from "./age";
 
 export interface CastingCandidate {
   /** The world entity's ID, which a reader's cast settings name. Absent in material built by hand. */
@@ -56,58 +58,54 @@ export interface CastingMaterial {
   limits?: NamedLimit[];
 }
 
+/** Keep explicit minor claims and non-adult world records; an adult world record can supply a plan's missing age. */
+export function ageWithRecord(planned: Age, recorded: Age): Age {
+  if (planned === "minor" || recorded === "minor") return "minor";
+  if (recorded === "unknown") return "unknown";
+  return recorded;
+}
+
+/** The reader's age is authoritative; a plan may expose a contradiction, but may not supply an age the reader did not give. */
+export function leadAgeOf(readerAbout: string | null | undefined, plannedAbout?: string | null): Age {
+  const readerAge = ageOf(readerAbout);
+  return readerAge === "minor" || ageOf(plannedAbout) === "minor" ? "minor" : readerAge;
+}
+
+/** A shared fail-closed message for a role or relationship that requires an adult. */
+export function adultOnlyProblem(subject: string, age: Age, relationship: string): string | null {
+  if (age === "adult") return null;
+  return `${subject} is ${age === "minor" ? "a minor" : "of unknown age"}, so cannot ${relationship}: only an adult may`;
+}
+
+/** Keep world-record age evidence on the accepted plan for later chapter checks. */
+export function withWorldAges(plan: StoryPlan, material: CastingMaterial): StoryPlan {
+  if (!genreHasAdultOnlyRoles(plan.genre.id, plan.genre.version)) return plan;
+  return {
+    ...plan,
+    cast: plan.cast.map((member) => {
+      const record = member.worldName ? material.candidates.find((candidate) => candidate.name === member.worldName) : undefined;
+      return record ? { ...member, age: ageWithRecord(member.age, record.age) } : member;
+    }),
+  };
+}
+
+/** Gives an adult-only plan the lead description supplied by code or the reader. */
+export function withLeadAbout(plan: StoryPlan, about: string): StoryPlan {
+  if (!genreHasAdultOnlyRoles(plan.genre.id, plan.genre.version)) return plan;
+  if (!plan.telling?.viewpoints[0]) return plan;
+  return {
+    ...plan,
+    telling: {
+      ...plan.telling,
+      viewpoints: plan.telling.viewpoints.map((viewpoint, index) => (index === 0 ? { ...viewpoint, about } : viewpoint)),
+    },
+  };
+}
+
+/** Gives an adult-only shelf title a code-set lead age, independent of what the planner wrote. */
+export const withShelfAdultLead = (plan: StoryPlan): StoryPlan => withLeadAbout(plan, SHELF_ADULT_ABOUT);
+
 const MOMENT_MAX = 300;
-
-/** The numbers an age can be said in: "twenty-one", "one-and-twenty", "sixteen", "45". */
-const UNITS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 } as const;
-const TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 } as const;
-const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 } as const;
-const alt = (words: Record<string, number>) => Object.keys(words).join("|");
-const NUMBER = new RegExp(
-  `\\b(?:(${alt(UNITS)})[-\\s]and[-\\s](${alt(TENS)})|(${alt(TENS)})(?:-(${alt(UNITS)}))?|(${alt(TEENS)})|(\\d{1,3})|(?:aged?|of|is|was|at)\\s+(${alt(UNITS)})|(${alt(UNITS)})\\s+years?)\\b`,
-  "g",
-);
-
-/** The first age stated in the text. "Not yet eighteen" is seventeen and "over twenty-one" is twenty-two. */
-function statedAge(text: string): number | null {
-  for (const m of text.matchAll(NUMBER)) {
-    const [, unitFirst, tensLast, tens, unitLast, teen, digits, unitAfter, unitBefore] = m;
-    const n = unitFirst
-      ? UNITS[unitFirst as keyof typeof UNITS] + TENS[tensLast as keyof typeof TENS]
-      : tens
-        ? TENS[tens as keyof typeof TENS] + (unitLast ? UNITS[unitLast as keyof typeof UNITS] : 0)
-        : teen
-          ? TEENS[teen as keyof typeof TEENS]
-          : digits
-            ? Number(digits)
-            : UNITS[(unitAfter ?? unitBefore) as keyof typeof UNITS];
-    const before = text.slice(Math.max(0, m.index - 14), m.index);
-    if (/(not yet|under|almost|nearly|not quite|less than|younger than)\s+(about\s+)?$/.test(before)) return n - 1;
-    if (/(over|above|more than|older than)\s+$/.test(before)) return n + 1;
-    return n;
-  }
-  return null;
-}
-
-const NO_AGE = /^\s*(unknown|not (stated|given|known)|no age|the book (gives|states) no)/i;
-const ADULT_WORDS = /\b(adult|widow|widower|married|middle-aged|elderly|grown)\b/i;
-const MINOR_WORDS = /\b(child|infant|baby|toddler|schoolboy|schoolgirl|at school)\b/i;
-
-/**
- * Whether a sheet's age line makes someone an adult or a minor. A stated number decides, unless the line opens by saying
- * the age is unknown: then any number in it belongs to someone else, and only plain words about the person count.
- */
-export function ageOf(ageText: string | null | undefined): Age {
-  const text = (ageText ?? "").replace(/[‐-―]/g, "-").trim().toLowerCase();
-  if (!text) return "unknown";
-  if (!NO_AGE.test(text)) {
-    const n = statedAge(text);
-    if (n !== null && n > 0 && n < 120) return n < 18 ? "minor" : "adult";
-  }
-  if (ADULT_WORDS.test(text)) return "adult";
-  if (MINOR_WORDS.test(text)) return "minor";
-  return "unknown";
-}
 
 const HEDGE = /\b(nearly|almost|believed|thought|supposed|reported|rumou?red|whether|feigned|faked|falsely|apparently)\b/i;
 const DEAD_WORDS = /\b(dead|died|killed|deceased|murdered|the late)\b|['’]s (late|deceased)\b/i;

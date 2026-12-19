@@ -15,6 +15,7 @@ import { authClient } from "@/src/auth/client";
 import { planningTime } from "@/lib/titles";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
+import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
 import type { Length, NarrationTerms } from "@/src/story/terms";
 import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
@@ -27,6 +28,7 @@ type Terms = {
   seat?: string;
   genre?: string;
   narration?: NarrationTerms;
+  protagonistAbout?: string;
   emailWhenReady?: boolean;
 };
 type Kept = { key: string; world: string; at: number } & Terms;
@@ -39,7 +41,7 @@ export function askStatusError(next: Awaited<ReturnType<typeof askedStatus>>): s
 }
 
 /** `startWith`: an ask the page was opened with (`?ask=`, from the edition page), made once when none is pending, with the genre, cast, way in and narration the reader set there. `genres` are the ids of the genres the world offers. */
-type Props = { world: string; worldName: string; startWith?: StartAsk | null; startTerms?: Pick<Terms, "cast" | "seat" | "genre" | "narration">; genres?: string[] };
+type Props = { world: string; worldName: string; startWith?: StartAsk | null; startTerms?: Pick<Terms, "cast" | "seat" | "genre" | "narration">; genres?: string[]; adultGenres?: string[] };
 
 /** A planned title, as the page is told of it. */
 type ReadyTitle = CoverTitle & { tellingLine: string; length?: Length };
@@ -55,15 +57,16 @@ const termsOf = (start: StartAsk, own: Pick<Terms, "cast" | "seat" | "genre" | "
 const keptCast = ({ cast, seat }: { cast?: CastSettings; seat?: string }): Terms => (isCustomCast({ cast, seat }) ? { ...(cast ? { cast } : {}), ...(seat ? { seat } : {}) } : {});
 /** The genre and the narration the reader asked for, when there is one. */
 const keptKind = ({ genre, narration }: Pick<Terms, "genre" | "narration">): Terms => ({ ...(genre ? { genre } : {}), ...(narration && Object.keys(narration).length ? { narration } : {}) });
-const keptTerms = ({ canon, length, cast, seat, genre, narration, emailWhenReady }: Terms): Terms => ({
+const keptTerms = ({ canon, length, cast, seat, genre, narration, protagonistAbout, emailWhenReady }: Terms): Terms => ({
   ...(canon ? { canon } : {}),
   ...(length ? { length } : {}),
   ...keptCast({ cast, seat }),
   ...keptKind({ genre, narration }),
+  ...(protagonistAbout?.trim() ? { protagonistAbout: protagonistAbout.trim() } : {}),
   ...(emailWhenReady ? { emailWhenReady: true } : {}),
 });
 
-export function Another({ world, worldName, startWith, startTerms, genres = [] }: Props) {
+export function Another({ world, worldName, startWith, startTerms, genres = [], adultGenres = [] }: Props) {
   const editions = useEditions();
   const { data: session } = authClient.useSession();
   const stored = (editions ?? [])
@@ -74,6 +77,9 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   const [kept, setKept] = useState<Kept | null>(null);
   const [ready, setReady] = useState<CoverTitle | null>(null);
   const [problem, setProblem] = useState<AskProblem | null>(null);
+  const [adultAsk, setAdultAsk] = useState<Terms | null>(null);
+  const [protagonistAbout, setProtagonistAbout] = useState("");
+  const [adultMessage, setAdultMessage] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [emailWhenReady, setEmailWhenReady] = useState(false);
   const [, start] = useTransition();
@@ -99,19 +105,37 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
       }
       setSending(null);
       if ("busy" in result) setProblem({ key, message: "Too many titles have been asked for just now. Try again in a little while." });
-      else if ("error" in result) setProblem({ key, message: result.error });
+      else if ("error" in result && result.error === ADULT_LEAD_REFUSAL && next.genre && adultGenres.includes(next.genre)) {
+        removeEdition(askSlug(key));
+        setKept(null);
+        setAdultAsk(keptTerms(next));
+        setProtagonistAbout(next.protagonistAbout ?? "");
+        setAdultMessage(result.error);
+      } else if ("error" in result) setProblem({ key, message: result.error });
       else if (result.status === "ready" && result.title) done(key, result.title, result.picture ?? null, next.narration);
       else if (result.status === "failed") fail(key, "It could not be planned.");
     });
   }
 
-  function again(terms: Terms = {}) {
+  function launch(terms: Terms, about?: string) {
     const next = newAsk(worldName, {
-      ...keptTerms(terms),
+      ...keptTerms({ ...terms, protagonistAbout: about }),
       emailWhenReady: canEmailWhenReady && emailWhenReady,
     });
     if (ask) removeEdition(askSlug(ask.key));
     submit(next);
+  }
+
+  function again(terms: Terms = {}) {
+    const about = terms.protagonistAbout?.trim() || protagonistAbout.trim();
+    const chosen = { ...keptTerms(terms), emailWhenReady: canEmailWhenReady && emailWhenReady };
+    if (terms.genre && adultGenres.includes(terms.genre) && ageOf(about) !== "adult") {
+      setAdultAsk(chosen);
+      setProtagonistAbout(about);
+      setAdultMessage(null);
+      return;
+    }
+    launch(chosen, adultGenres.includes(terms.genre ?? "") ? about : undefined);
   }
 
   function fail(key: string, message: string) {
@@ -139,6 +163,52 @@ export function Another({ world, worldName, startWith, startTerms, genres = [] }
   });
 
   if (ready) return <Developed title={ready} onAsk={() => again()} />;
+  if (adultAsk) {
+    return (
+      <form
+        className={`${styles.slot} ${styles.agePrompt}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const about = protagonistAbout.trim();
+          if (ageOf(about) !== "adult") {
+            setAdultMessage(ADULT_LEAD_REFUSAL);
+            return;
+          }
+          setAdultAsk(null);
+          setAdultMessage(null);
+          launch(adultAsk, about);
+        }}
+      >
+        <label className={styles.ageLabel} htmlFor="protagonist-about">
+          Describe the protagonist
+        </label>
+        <input
+          autoFocus
+          autoComplete="off"
+          className={styles.ageInput}
+          id="protagonist-about"
+          maxLength={400}
+          onChange={(event) => {
+            setProtagonistAbout(event.currentTarget.value);
+            setAdultMessage(null);
+          }}
+          placeholder="I am 23 years old."
+          value={protagonistAbout}
+          aria-describedby="protagonist-about-hint"
+        />
+        <p className={styles.ageHint} id="protagonist-about-hint">
+          Give one specific age; approximate ages and ranges cannot confirm adulthood.
+        </p>
+        {adultMessage ? <p className={styles.slotNote} role="alert">{adultMessage}</p> : null}
+        <button className={`textlink ${styles.ask}`} disabled={sending !== null} type="submit">
+          Ask for this story
+        </button>
+        <button className={`textlink ${styles.ask}`} onClick={() => setAdultAsk(null)} type="button">
+          Back
+        </button>
+      </form>
+    );
+  }
   if (problem) {
     const retry = ask?.key === problem.key;
     return (

@@ -9,7 +9,7 @@ import { Cover } from "@/components/Cover";
 import fm from "@/components/FrontMatter.module.css";
 import { Masthead } from "@/components/Masthead";
 import { genresOffered, GENRES } from "@/lib/catalogue";
-import { allowedGenres } from "@/src/story/genres";
+import { allowedGenres, genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { currentViewer } from "@/src/auth/access";
 import { worldAccess, worldListed } from "@/src/publishing/visibility";
 import type { Kit } from "@/lib/kit";
@@ -76,7 +76,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
     <Frame>
       {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
       <Hero page={page} look={look} facts={facts} genres={genres} />
-      <ReadyToRead page={page} slug={slug} plates={plates} start={start} startTerms={startTerms} genres={genres} />
+      <ReadyToRead page={page} slug={slug} plates={plates} start={start} startTerms={startTerms} genres={genres} adultGenres={genres.filter((genre) => genreHasAdultOnlyRoles(genre))} />
       {page.people.length ? (
         <section className={styles.block} aria-labelledby="people">
           <div className={styles.blockHead}>
@@ -179,7 +179,7 @@ function Hero({ page, look, facts, genres }: { page: WorldPage; look: Look | Kit
   );
 }
 
-function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startTerms: ReturnType<typeof startCastOf> & ReturnType<typeof startExtrasOf>; genres: string[] }) {
+function ReadyToRead({ page, slug, plates, start, startTerms, genres, adultGenres }: { page: WorldPage; slug: string; plates: Record<string, Plate | null>; start: StartAsk | null; startTerms: ReturnType<typeof startCastOf> & ReturnType<typeof startExtrasOf>; genres: string[]; adultGenres: string[] }) {
   return (
     <>
       {page.titles.length ? (
@@ -219,7 +219,7 @@ function ReadyToRead({ page, slug, plates, start, startTerms, genres }: { page: 
           </p>
         </div>
         <div className={styles.own}>
-          <Another world={slug} worldName={page.name} startWith={start} startTerms={startTerms} genres={genres} />
+          <Another world={slug} worldName={page.name} startWith={start} startTerms={startTerms} genres={genres} adultGenres={adultGenres} />
         </div>
       </section>
     </>

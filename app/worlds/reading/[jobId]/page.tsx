@@ -129,7 +129,7 @@ async function Reading({ params }: Props) {
             </p>
             {view.status === "paused" && offer ? (
               <p className={a.problemMore}>
-                Carrying on raises the limit to {usd(offer.toCapUsd)}. The steps left are expected to cost about {usd(view.moreUsd)} more: that is spend, not room under the limit. Carrying on picks up where it stopped: calls already paid for are reused, except in the survey and profile steps, which ask the model again. Stopping lets you check what we have, and you can carry on later.
+                Carrying on raises the limit to {usd(offer.toCapUsd)}. The steps left are expected to cost about {usd(view.moreUsd)} more: that is spend, not room under the limit. Carrying on picks up where it stopped: steps that finished are kept, and work that was in the middle of a step may be asked of the model again. Stopping lets you check what we have, and you can carry on later.
               </p>
             ) : null}
             {view.status === "failed" ? <p className={a.problemMore}>You can try again, or stop here and check what we have.</p> : null}

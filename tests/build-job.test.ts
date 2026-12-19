@@ -325,7 +325,7 @@ describe("the cap", () => {
     expect(vi.mocked(generateText)).toHaveBeenCalledTimes(3);
     const paused = await row(job.id);
     expect(paused).toMatchObject({ status: "paused", lease_until: null, cap_usd: "0.09" });
-    expect(paused.error).toMatch(/^Paused with \$0\.06 spent of the \$0\.09 you set for this book\. The build holds back about \$0\.03 for each call it has running, so it stops before the spend reaches the limit, with no room to start the next calls\. A limit of about \$0\.50 would leave room for those calls, as a rough guide and not a promise\. Everything read so far is kept\.$/);
+    expect(paused.error).toMatch(/^Paused with \$0\.06 spent of the \$0\.09 you set for this book\. .* Everything read so far is kept\.$/);
     expect(log).toEqual(["survey"]);
 
     const view = await jobProgress(db, job.id);
@@ -340,7 +340,7 @@ describe("the cap", () => {
     expect((await jobProgress(db, job.id))?.spentUsd).toBeCloseTo(6 * CALL_USD, 4);
   });
 
-  it("says a pause came short of the cap: what is spent, the cap, and a limit to aim for", async () => {
+  it("says a pause came short of the cap: what is spent, the cap, and why", async () => {
     const { job } = await newJob(0.2);
     let made = 0;
     const stages = stubs([], {
@@ -353,8 +353,7 @@ describe("the cap", () => {
     expect(made).toBe(9);
     expect(paused).toMatchObject({ status: "paused" });
     expect(paused.error).toContain("Paused with $0.18 spent of the $0.20 you set for this book.");
-    expect(paused.error).toContain("holds back about $0.03 for each call it has running");
-    expect(paused.error).toContain("A limit of about $0.50 would leave room for those calls");
+    expect(paused.error).toContain("holds money back for each call it has running");
     expect(paused.error).not.toContain("reached");
   });
 

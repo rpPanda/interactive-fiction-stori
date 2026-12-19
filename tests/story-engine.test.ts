@@ -9,7 +9,7 @@ import { planningProblems } from "@/src/story/planner";
 import { repeatNames as genericRepeatNames } from "@/src/story/planner-generic";
 import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { PlannedStoryV2 } from "@/src/story/plan-v2";
-import { repeatProblems, summarise, surname } from "@/src/story/recent";
+import { repeatNames, repeatProblems, summarise, surname } from "@/src/story/recent";
 import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
@@ -210,6 +210,16 @@ describe("story plan", () => {
     expect(repeatProblems(fresh, recent)).toEqual([]);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "on-a-person" } }, recent)[0]).toMatch(/repeats the recent plan "The Lost Deed"/);
     expect(repeatProblems({ ...fresh, signature: { crime: "forgery", hiding: "outdoors" } }, recent)[0]).toMatch(/same kind of wrong \(forgery\) as the latest plan/);
+  });
+
+  it("does not count a world character told through as invented, so a recent plan's use of them is no repeat; an invented person may not reuse a recent surname", () => {
+    const world = PLAN.cast.filter((c) => c.worldName !== null);
+    const told = (viewpoints: { name: string; about: string }[], cast = world): StoryPlan => ({ ...PLAN, cast, signature: null, telling: { mode: "alternating", person: "third", span: null, viewpoints } });
+    const recent = [summarise(told([{ name: "Ada Quill", about: "A typist." }, { name: "Dr. Watson", about: "A physician." }]))];
+    expect(recent[0].invented).toEqual(["Ada Quill"]);
+    expect(repeatNames(told([{ name: "Eve Lark", about: "A clerk." }, { name: "Dr. Watson", about: "A physician." }]), recent)).toEqual([]);
+    const quill = told([{ name: "Eve Lark", about: "A clerk." }, { name: "Dr. Watson", about: "A physician." }], [...world, { ...PLAN.cast[2], key: "quill", name: "Mr. Tom Quill", worldName: null }]);
+    expect(repeatNames(quill, recent)).toEqual([expect.stringMatching(/^the invented character "Mr\. Tom Quill" has a surname used in the recent plan /)]);
   });
 
   it("does not treat the shelf protagonist placeholder as an invented surname in either genre", () => {

@@ -296,7 +296,8 @@ function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
 /** A verdict count that does not match the briefs is a malformed answer, not a finding: the batch is asked once more. */
 const VERDICT_TRIES = 2;
 
-async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, signal?: AbortSignal): Promise<{ problems: string[]; callIds: string[] }> {
+/** `failed` marks a check that could not be made (an error or a malformed answer), as against a leak it found. */
+async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, signal?: AbortSignal): Promise<{ problems: string[]; callIds: string[]; failed?: true }> {
   const callIds: string[] = [];
   for (let attempt = 1; attempt <= VERDICT_TRIES; attempt++) {
     const result = await callStructured(
@@ -305,12 +306,12 @@ async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, sig
       leakInput(plan, briefs),
     );
     callIds.push(...result.attemptIds);
-    if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds };
+    if (!result.ok) return { problems: [`the spoiler check failed: ${result.error}`], callIds, failed: true };
     // The check fails closed: every brief needs exactly one verdict.
     const indexes = result.output.briefs.map((b) => b.index).sort((x, y) => x - y);
     if (indexes.join() !== briefs.map((_, i) => i).join()) {
       if (attempt < VERDICT_TRIES) continue;
-      return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds };
+      return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds, failed: true };
     }
     const problems = result.output.briefs
       .filter((b) => b.leaks)
@@ -318,5 +319,5 @@ async function check(db: Db, plan: StoryPlan, briefs: Brief[], unit: string, sig
     if (result.output.sheets.leaks) problems.push(`${SHEETS_PROBLEM} ("${result.output.sheets.quote}"): ${result.output.sheets.reasoning}`);
     return { problems, callIds };
   }
-  return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds };
+  return { problems: ["the spoiler check did not give exactly one verdict per brief"], callIds, failed: true };
 }

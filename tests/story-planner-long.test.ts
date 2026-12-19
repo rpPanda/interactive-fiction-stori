@@ -287,7 +287,8 @@ describe("planning a long story", () => {
     model.answer = answers({});
     const result = await planLongStory({} as Db, input, "u", deps());
     expect(result.ok).toBe(true);
-    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 1 });
+    // The spine's public text is checked before any part is planned, and the plan's spoiler check after the parts: two checks.
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 2 });
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
   });
 
@@ -298,7 +299,35 @@ describe("planning a long story", () => {
     const result = await planLongStory({} as Db, input, "u", deps(() => []));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.problems.join(" ")).toContain("first viewpoint must have a real protagonist name");
-    expect(model.calls).toEqual(["story.plan.spine"]);
+    // The spine is asked once more with the problem stated; it is refused again, and no part is planned.
+    expect(model.calls).toEqual(["story.plan.spine", "story.plan.spine.repair"]);
+  });
+
+  it("asks a refused spine once more with the problem stated, and plans from the spine it gives back", async () => {
+    const unnamed = { ...spine, telling: { ...spine.telling, viewpoints: [{ name: "{{protagonist}}", about: "A visitor." }] } };
+    const base = answers({});
+    let repairOf: { problems: string[] } | undefined;
+    model.answer = (id, given) => {
+      if (id === "story.plan.spine") return { reasoning: "ok", spine: unnamed };
+      if (id === "story.plan.spine.repair") {
+        repairOf = given as { problems: string[] };
+        return { reasoning: "ok", spine };
+      }
+      return base(id, given);
+    };
+    const result = await planLongStory({} as Db, input, "u", deps());
+    expect(result.ok).toBe(true);
+    expect(repairOf?.problems.join(" ")).toContain("first viewpoint must have a real protagonist name");
+    expect(counts()).toMatchObject({ "story.plan.spine": 1, "story.plan.spine.repair": 1, "story.plan.part": 4 });
+  });
+
+  it("does not ask the spine again when the check of its cover could not be made", async () => {
+    model.answer = (id) => (id === "story.plan.spine" ? { reasoning: "ok", spine } : null);
+    const result = await planLongStory({} as Db, input, "u", deps());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.join(" ")).toContain("the spoiler check failed");
+    expect(model.calls).not.toContain("story.plan.spine.repair");
+    expect(model.calls).not.toContain("story.plan.part");
   });
 
   it("holds the assembled plan to the reader's cast: a part that names someone kept absent is the part that is asked again", async () => {
@@ -314,15 +343,15 @@ describe("planning a long story", () => {
     };
     const result = await planLongStory({} as Db, kept, "u", deps());
     expect(result.ok).toBe(true);
-    // Part 2 named her in chapter 4; only part 2 is planned again, and its repair came with the problem.
-    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 1 });
+    // Part 2 named her in chapter 4; only part 2 is planned again, and its repair came with the problem. Two spoiler checks, as above.
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 1, "story.plan.leaks.long": 2 });
   });
 
   it("runs every part again for a problem of the whole plan, and gives up after the one round", async () => {
     model.answer = answers({});
     const result = await planLongStory({} as Db, input, "u", deps(() => ["no route reaches a dark ending"]));
     expect(result.ok).toBe(false);
-    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 4 });
+    expect(counts()).toEqual({ "story.plan.spine": 1, "story.plan.part": 4, "story.plan.part.repair": 4, "story.plan.leaks.long": 1 });
     if (!result.ok) expect(result.problems).toEqual(["no route reaches a dark ending"]);
   });
 
@@ -330,7 +359,7 @@ describe("planning a long story", () => {
     model.answer = answers({});
     const result = await planLongStory({} as Db, input, "u", deps(() => ['a story told "close" has exactly 1 viewpoint']));
     expect(result.ok).toBe(false);
-    expect(model.calls).toEqual(["story.plan.spine", "story.plan.part", "story.plan.part", "story.plan.part", "story.plan.part"]);
+    expect(model.calls).toEqual(["story.plan.spine", "story.plan.leaks.long", "story.plan.part", "story.plan.part", "story.plan.part", "story.plan.part"]);
   });
 
   it("states the most a plan can cost at its caps", () => {
@@ -343,8 +372,8 @@ describe("planning a long story", () => {
     const asked = (cap: number) => (PLAN_INPUT_CAP * 1 + cap * 5) / 1e6;
     const medium = { spine: spineOutputCap("medium"), part: partOutputCap(Math.ceil(8 / 2)) };
     const novel = { spine: spineOutputCap("novel"), part: partOutputCap(Math.ceil(14 / 4)) };
-    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak, 6);
-    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak, 6);
+    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak + 2 * 2 * leak, 6);
+    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak + 2 * 2 * leak, 6);
     // Within what the site's default daily limit ($5) can admit, as a plan always was.
     expect(planCost("novel")).toBeLessThan(5);
   });

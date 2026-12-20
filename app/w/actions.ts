@@ -98,6 +98,7 @@ async function statusFor(askKey: string, readerId: string | null): Promise<Exclu
   const asked = await askedOf(db, standing.row);
   // A ready request whose email is still pending (the process stopped between the two) is handed to the same path, which sends it once.
   if (asked.status === "planning" || (asked.status === "ready" && standing.row.ready_notice === "pending")) later({ kind: "ask", askKey });
-  // A planned title comes with its drawn cover, when it has one.
-  return withNotice(asked.title ? { ...asked, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : asked);
+  // A planned title comes with its drawn cover, when it has one. A reader is told the status, the start and the title only: why a request failed is for the operator (askedOf).
+  const { status, startedAt } = asked;
+  return withNotice(asked.title ? { status, startedAt, title: publicTitle(asked.title), picture: await plateFor(db, asked.title) } : { status, startedAt });
 }

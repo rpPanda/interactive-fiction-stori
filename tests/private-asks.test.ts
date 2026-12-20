@@ -139,4 +139,15 @@ describe("how a request stands", () => {
     as(owner);
     expect(await askedStatus(key)).toMatchObject({ status: "ready", title: { title: "Made After" } });
   });
+
+  it("tells a reader that an ask failed, and never why: the reason is for the operator", async () => {
+    const { askedStatus } = await import("@/app/w/actions");
+    const { askedTitle } = await import("@/src/story/ask");
+    const key = randomUUID();
+    await asked(owner, key, "Unreadable", "Quarrie");
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify({ ...planned("Unreadable", "Quarrie"), title: undefined }) }).where("begin_key", "=", `ask/${key}`).execute();
+    as(owner);
+    expect(await askedStatus(key)).toEqual({ status: "failed", startedAt: expect.any(Date) });
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed", why: "its plan no longer reads as a story plan" });
+  });
 });

@@ -168,7 +168,7 @@ describe("asking for another title", () => {
     await askForAnother(worldId, key);
     planner.result = { ok: false, problems: ["no route reaches a dark ending"], callIds: [] };
     await planAsked(key);
-    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed", why: "no route reaches a dark ending" });
     await planAsked(key);
     expect(planner.calls).toBe(1);
   });
@@ -182,7 +182,7 @@ describe("asking for another title", () => {
     writer.fail = true;
     await planAsked(key);
     expect(planner.calls).toBe(1);
-    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed", why: "its first chapter failed to write" });
     expect((await askedTitle(db, key))?.title).toBeUndefined();
 
     // A planned request whose writing has not happened yet is still planning, and a later pass writes it.
@@ -190,7 +190,7 @@ describe("asking for another title", () => {
     await askForAnother(worldId, slow);
     const row = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${slow}`).executeTakeFirstOrThrow();
     await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(ahead()) }).where("id", "=", row.id).execute();
-    expect(await askedTitle(db, slow)).toMatchObject({ status: "planning" });
+    expect(await askedTitle(db, slow)).toEqual({ status: "planning", startedAt: expect.any(Date) });
     writer.fail = false;
     await planAsked(slow);
     expect(planner.calls).toBe(1);
@@ -223,7 +223,7 @@ describe("asking for another title", () => {
     await planAsked(key);
     expect(planner.calls).toBe(1);
     expect(writer.chapters).toBe(0);
-    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed", why: "its world is not ready" });
   });
 
   it("refills a shelf through the budgeted path, planning past a failed title and stopping at the target", async () => {

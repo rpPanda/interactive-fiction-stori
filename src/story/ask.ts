@@ -197,20 +197,26 @@ async function requestRow(
 const stateOf = (plan: unknown): { ask?: string; problems?: string[]; canon?: Canon; length?: Length } => (plan && typeof plan === "object" ? (plan as { ask?: string; problems?: string[]; canon?: Canon; length?: Length }) : {});
 
 /** Where a request stands, with its title once planned, or null if there is no such request. For the engine: a reader is told through askStanding. */
-export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskStatus; title?: Title; startedAt: Date } | null> {
+export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskStatus; title?: Title; why?: string; startedAt: Date } | null> {
   const row = await requestRow(db, askKey);
   return row ? askedOf(db, row) : null;
 }
 
-/** Where the request this row holds stands. */
-export async function askedOf(db: Db, row: AskRow): Promise<{ status: AskStatus; title?: Title; startedAt: Date }> {
-  const { ask } = stateOf(row.plan);
+/** A failed request and why, cut short: the reason may quote the plan (titles.ts listing). */
+const failure = (row: AskRow, why: string | undefined) => ({ status: "failed" as const, ...(why ? { why: why.slice(0, 200) } : {}), startedAt: row.created_at });
+
+/**
+ * Where the request this row holds stands. A failed one says why, for the engine and the operator; a reader is never told
+ * why (app/w/actions.ts keeps to the status and the title).
+ */
+export async function askedOf(db: Db, row: AskRow): Promise<{ status: AskStatus; title?: Title; why?: string; startedAt: Date }> {
+  const { ask, problems } = stateOf(row.plan);
   if (ask === "planning") return { status: "planning", startedAt: row.created_at };
-  if (ask === "failed") return { status: "failed", startedAt: row.created_at };
+  if (ask === "failed") return failure(row, problems?.join("; "));
   // Ready only once the first chapter and the offer after it are written, so opening it is at once.
   const listed = await listing(db, row);
   if ("title" in listed) return { status: "ready", title: listed.title, startedAt: row.created_at };
-  return { status: listed.not === "writing" ? "planning" : "failed", startedAt: row.created_at };
+  return listed.not === "writing" ? { status: "planning", startedAt: row.created_at } : failure(row, listed.why);
 }
 
 /**

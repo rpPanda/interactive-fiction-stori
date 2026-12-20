@@ -71,7 +71,8 @@ export async function createServiceEngine({ db, world, clock }: { db: Db; world:
       const askedAt = clock.now();
       await svc.planAsked(askKey);
       const got = await askedTitle(db, askKey);
-      if (got?.status !== "ready" || !got.title) throw new Error(`the ask did not become a title (${got?.status ?? "gone"})`);
+      const why = got?.why ? `: ${got.why}` : "";
+      if (got?.status !== "ready" || !got.title) throw new Error(`the ask did not become a title (${got?.status ?? "gone"}${why})`);
       return beginFrom(got.title.slug, spec, got.title.title, clock.now() - askedAt);
     },
 

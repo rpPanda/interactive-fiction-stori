@@ -145,7 +145,7 @@ export type Action = z.infer<typeof Action>;
 /** The cast key an action names, or null: nobody, or an action that names no one. */
 export const namedBy = (a: Action): string | null => a.effects.names?.target ?? null;
 
-export const StoryPlanV3 = z.object({
+export const StoryPlanBase = z.object({
   genre: PackRef,
   title: z.string().trim().min(1).max(80),
   /** The back-cover line. */
@@ -169,7 +169,7 @@ export const StoryPlanV3 = z.object({
   acts: z.array(DatedAct).min(3).max(24),
   /** The parts a longer story is divided into, in order, covering every chapter: the novel's acts. Absent on a short story. */
   parts: z.array(Part).min(2).max(8).optional(),
-  actions: z.array(Action).min(6).max(80),
+  actions: z.array(Action).max(80),
   /** For each tone of ending, where the story leaves the protagonist and the people around them. */
   endings: z.object({ hopeful: line, bittersweet: line, dark: line }),
   /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
@@ -194,6 +194,15 @@ export const StoryPlanV3 = z.object({
    * and the choices of the acts planned. Absent on every short story and every longer one planned whole, which read as they always did.
    */
   spine: PlanSpine.optional(),
+});
+
+/**
+ * A version-3 plan. A plan planned whole has at least six actions; one planned act by act (with a spine) holds the choices of the acts
+ * planned so far, which the planner checks act by act (planner-long.ts), so its first act may have fewer.
+ */
+export const StoryPlanV3 = StoryPlanBase.refine((plan) => plan.spine !== undefined || plan.actions.length >= 6, {
+  message: "a plan that is not planned act by act needs at least six actions",
+  path: ["actions"],
 });
 
 /** What a story stores and what every reader of a stored plan accepts: version 3, or version 2 read through fromV2. The type is always version 3. */

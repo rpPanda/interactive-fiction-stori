@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import type { z } from "zod";
 import { visibleTo } from "./title-access";
 import type { StoryPlan } from "./plan";
-import { StoryPlanV3 } from "./plan";
+import { StoryPlanBase } from "./plan";
 import { PROTAGONIST } from "./terms";
 
 /** How many of a world's latest plans a new plan is compared with. */
@@ -34,7 +34,7 @@ export function surname(name: string): string {
 }
 
 /** What a summary reads of a plan: a plan under either the old rules or the novel rules has these. */
-const Summarised = StoryPlanV3.pick({ title: true, question: true, cast: true, telling: true, signature: true, tellings: true });
+const Summarised = StoryPlanBase.pick({ title: true, question: true, cast: true, telling: true, signature: true, tellings: true });
 
 /** The people a plan invents: its cast members the world does not have, and its viewpoints that are not a cast member the world has. */
 function inventedNames(plan: Pick<StoryPlan, "cast" | "telling">): string[] {

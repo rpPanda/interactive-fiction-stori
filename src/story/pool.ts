@@ -13,7 +13,7 @@ import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
 import { repeatNames } from "./planner-generic";
 import { DEFAULT_GENRE, genreHasAdultOnlyRoles, type ShelfSlot } from "./genres";
-import { genreOf, narrationToBegin, StoryPlan, TELLING_MODES } from "./plan";
+import { genreOf, narrationToBegin, StoryPlan, StoryPlanV3, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
@@ -292,6 +292,9 @@ export async function planAsked(db: Db, rowId: string, worldId: string, canon?: 
   const described = terms.protagonistAbout ? withLeadAbout(result.plan, terms.protagonistAbout) : result.plan;
   const fitting = narrationFor(described, narration, authorsAllowed((await controlsAt(db, worldId, result.pin)).authors));
   const plan = fitting ? { ...described, narrationAsked: fitting } : described;
+  // Refused with why, not kept: a kept request the engine cannot read as a story fails later with no reason.
+  const shape = StoryPlanV3.safeParse(plan);
+  if (!shape.success) return { ok: false, problems: shape.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
   const owner = terms.readerWorldId ? ((await getReaderWorld(db, terms.readerWorldId))?.readerId ?? null) : null;
   const kept = await keepPlan(db, worldId, plan, result.pin, async (trx) => {
     // The world the plan was made from, and how much of it, is kept with the plan: the story begun from it reads exactly that.

@@ -4,7 +4,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { NOBODY } from "@/src/keys/run";
-import { askForTitle, waitingRequest } from "@/src/story/ask";
+import { askedTitle, askForTitle, planRequest, waitingRequest } from "@/src/story/ask";
 import type { CastSettings } from "@/src/story/cast-policy";
 import { planAsked, PROTAGONIST } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
@@ -13,6 +13,7 @@ import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
 import { pinFor } from "@/src/world/snapshot";
+import { startPlan } from "./story-acts-fixture";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
 
@@ -87,5 +88,27 @@ describe("an ask planned by the showrunner", () => {
     const short = await waiting();
     await planAsked(db, short.id, w.worldId, undefined, undefined, { cast, showrunner: true });
     expect(deps()).toBeUndefined();
+  });
+
+  it("keeps a plan planned as far as its first act, which may hold fewer than six choices, and leaves it waiting for its first chapter", async () => {
+    const first = startPlan();
+    planner.result = { ok: true, plan: { ...first, actions: first.actions.slice(0, 5) }, callIds: ["p1"] };
+    const key = randomUUID();
+    await askForTitle(db, w.worldId, key, Infinity, NOBODY, undefined, { cast });
+    const row = (await waitingRequest(db, key))!;
+    expect(await planAsked(db, row.id, w.worldId, undefined, "medium", { cast })).toEqual({ ok: true });
+    expect(await waitingRequest(db, key)).toMatchObject({ stage: "write" });
+  });
+
+  it("refuses a plan the engine could not list, and records why on the request", async () => {
+    const plan = ahead();
+    planner.result = { ok: true, plan: { ...plan, actions: plan.actions.slice(0, 5) }, callIds: [] };
+    const key = randomUUID();
+    await askForTitle(db, w.worldId, key, Infinity, NOBODY, undefined, { cast });
+    const row = (await waitingRequest(db, key))!;
+    expect(await planRequest(db, row.id, w.worldId, undefined, "medium", { cast })).toBeNull();
+    expect(await askedTitle(db, key)).toMatchObject({ status: "failed" });
+    const stored = await db.selectFrom("story_plan_pool").select("plan").where("id", "=", row.id).executeTakeFirstOrThrow();
+    expect(stored.plan).toEqual({ ask: "failed", problems: ["actions: a plan that is not planned act by act needs at least six actions"] });
   });
 });

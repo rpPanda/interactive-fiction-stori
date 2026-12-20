@@ -203,7 +203,7 @@ export async function askedTitle(db: Db, askKey: string): Promise<{ status: AskS
 }
 
 /** A failed request and why, cut short: the reason may quote the plan (titles.ts listing). */
-const failure = (row: AskRow, why: string | undefined) => ({ status: "failed" as const, ...(why ? { why: why.slice(0, 200) } : {}), startedAt: row.created_at });
+const failure = (row: AskRow, why: string | undefined) => ({ status: "failed" as const, ...(why ? { why: [...why].slice(0, 200).join("") } : {}), startedAt: row.created_at });
 
 /**
  * Where the request this row holds stands. A failed one says why, for the engine and the operator; a reader is never told

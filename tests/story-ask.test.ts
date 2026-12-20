@@ -173,6 +173,18 @@ describe("asking for another title", () => {
     expect(planner.calls).toBe(1);
   });
 
+  it("cuts a reason at 200 characters without splitting a character", async () => {
+    const { askForAnother, planAsked } = await import("@/src/story/service");
+    const worldId = await world("Long reason world");
+    const key = randomUUID();
+    await askForAnother(worldId, key);
+    planner.result = { ok: false, problems: ["a".repeat(199) + "😀 and more"], callIds: [] };
+    await planAsked(key);
+    const asked = await askedTitle(db, key);
+    expect([...(asked?.why ?? "")]).toHaveLength(200);
+    expect(asked?.why?.isWellFormed()).toBe(true);
+  });
+
   it("stays planning until its first chapter and offer are written, and fails if that writing fails", async () => {
     const { askForAnother, planAsked } = await import("@/src/story/service");
     const worldId = await world("Writing world");

@@ -17,6 +17,7 @@ import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import type { StoryPosition } from "@/src/story/play";
 import { storyView, type ReaderStory } from "@/src/story/view";
+import { readingPlaces, type ReadingPlace } from "@/src/plates";
 import { publicOrigin, sharedSample } from "@/src/story/share";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
@@ -49,6 +50,22 @@ const BeginInput = z.object({
 });
 
 export type BeginResult = { storyId: string } | { busy: true } | { error: string };
+export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace> };
+
+async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
+  const paragraphs = [...view.chapters.flatMap((chapter) => chapter.paragraphs), ...(view.ending?.epilogue ?? [])];
+  const plates = await readingPlaces(storyDb(), storyId, paragraphs.map((paragraph) => paragraph.text)).catch(() => null);
+  let at = 0;
+  const withPlaces = (items: typeof paragraphs) =>
+    items.map((paragraph) => {
+      const place = plates?.placeIds[at] ?? null;
+      at += 1;
+      return place ? { ...paragraph, place } : paragraph;
+    });
+  const chapters = view.chapters.map((chapter) => ({ ...chapter, paragraphs: withPlaces(chapter.paragraphs) }));
+  const ending = view.ending ? { ...view.ending, epilogue: withPlaces(view.ending.epilogue) } : null;
+  return { ...view, chapters, ending, placePlates: plates?.places ?? {} };
+}
 
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
@@ -69,7 +86,7 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
 }
 
 /** The story as far as the reader has come. Starts any writing that should be under way and is not. */
-export async function readLiveStory(storyId: string): Promise<ReaderStory | null | Closed> {
+export async function readLiveStory(storyId: string): Promise<LiveReaderStory | null | Closed> {
   if (!StoryId.safeParse(storyId).success) return null;
   if (await closed(storyId)) return { closed: true };
   const view = await read(storyId);
@@ -87,7 +104,7 @@ export async function readLiveStory(storyId: string): Promise<ReaderStory | null
   if (view?.ending && view.frontispiecePending) later({ kind: "frontispiece", storyId });
   // A part page's headpiece picture, where the kit asks for one: drawn once for the place, as the reader comes to the part.
   if (view?.headpiecePending) later({ kind: "headpieces", storyId });
-  return view;
+  return view ? withPlacePlates(storyId, view) : null;
 }
 
 /**
@@ -156,7 +173,7 @@ export async function readLiveProgress(storyId: string): Promise<ReaderStory | n
   return read(storyId);
 }
 
-export type ChooseResult = { story: ReaderStory } | { error: string };
+export type ChooseResult = { story: LiveReaderStory } | { error: string };
 
 export type Closed = { closed: true };
 
@@ -183,7 +200,7 @@ export async function chooseLive(
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
-    return { story };
+    return { story: await withPlacePlates(storyId, story) };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };
     throw e;

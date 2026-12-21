@@ -12,6 +12,7 @@ import { SETTINGS } from "@/fixtures/stories/settlement";
 import { seatLabels, castLine } from "@/app/t/[slug]/edition/terms";
 import { comfortOf, NIGHT_COOKIE, TEXT_COOKIE } from "@/lib/comfort-cookie";
 import type { ReadTitle } from "@/lib/read-title";
+import type { Place } from "@/lib/reading-text";
 import type { SamplePaths } from "@/lib/reading";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import { compile, landingOf, opensPart, partFields, whereLine, type Paragraph, type PartSpan, type SampleStory } from "@/lib/story";
@@ -180,6 +181,38 @@ describe("waiting and failure on the page", () => {
     expect(failure).toContain("Everything you have read is still here.");
     expect(failure).toContain("Try again");
     expect(failure).not.toMatch(/keys?|budget|limit|paused/i);
+  });
+});
+
+describe("place plates on the reading page", () => {
+  it("reserves a lazy, async image slot before the prose", async () => {
+    search.state = "state=hopeful";
+    const first = STORY.chapters.one.paragraphs[0];
+    const story: SampleStory = {
+      ...STORY,
+      chapters: { ...STORY.chapters, one: { ...STORY.chapters.one, paragraphs: [{ ...first, place: "blue-lantern" }, ...STORY.chapters.one.paragraphs.slice(1)] } },
+    };
+    const place: Place = {
+      name: "Blue Lantern",
+      subject: "A harbour inn.",
+      plate: { src: "/plates/blue-lantern.webp", alt: "An illustration of the Blue Lantern.", width: 1536, height: 1024 },
+    };
+    const { Reader } = await import("@/app/t/[slug]/read/Reader");
+    const html = renderToStaticMarkup(
+      createElement(Reader, {
+        slug: TITLE.slug,
+        title: TITLE,
+        story,
+        look: PUBLISHED_KITS.holmes,
+        samples: true,
+        sampleData: { places: { "blue-lantern": place }, paths: PATHS },
+      }),
+    );
+
+    expect(html.indexOf("<figure")).toBeLessThan(html.indexOf("The first paragraph of One."));
+    expect(html).toContain('alt="An illustration of the Blue Lantern."');
+    expect(html).toContain('width="1536" height="1024"');
+    expect(html).toContain('loading="lazy" decoding="async"');
   });
 });
 

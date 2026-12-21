@@ -45,11 +45,10 @@ import { fill, namedViewpoint, numberWord, type Place } from "@/lib/reading-text
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
 import { authClient } from "@/src/auth/client";
-import type { ReaderStory } from "@/src/story/view";
 import type { WhoLine } from "@/src/story/whos-who";
 import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
 import { CopySampleLink } from "../CopySampleLink";
-import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type ShareState } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -471,13 +470,13 @@ function Book({
 }: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean; copied: boolean }) {
   const router = useRouter();
   const root = samples ? "/samples" : "/t";
-  const places = sampleData?.places ?? NO_PLACES;
   const samplePaths = sampleData?.paths ?? NO_PATHS;
   const editions = useEditions();
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
   const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
+  const [failedPlates, setFailedPlates] = useState<Set<string>>(() => new Set());
   const edition = useEdition(ek);
   const sessionUser = authClient.useSession().data?.user.id ?? null;
   const storedWhole = useWholeChapter();
@@ -499,7 +498,7 @@ function Book({
   const [asked, setAsked] = useState<{ path: string; from: number } | null>(null);
   // A live title: the engine's story, read from the server, and what to say while it is being begun.
   // Kept with the story it belongs to, so a new edition's story never shows the last one's pages.
-  const [liveRead, setLiveRead] = useState<{ storyId: string; view: ReaderStory } | null>(null);
+  const [liveRead, setLiveRead] = useState<{ storyId: string; view: LiveReaderStory } | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
@@ -553,6 +552,7 @@ function Book({
   const isLive = t.live && persist;
   const storyId = isLive ? edition?.storyId : undefined;
   const liveView = liveRead && liveRead.storyId === storyId ? liveRead.view : null;
+  const places = sampleData?.places ?? (liveRead && liveRead.storyId === storyId ? liveRead.view.placePlates : NO_PLACES);
   const unavailableEdition = Boolean(storyId && missingStory === storyId);
   const blockedWhy = liveView?.blocked ?? null;
   // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
@@ -885,7 +885,7 @@ function Book({
   // Each read is numbered when asked; one that comes back after a later one was applied is stale.
   const reads = useRef({ asked: 0, applied: 0 });
   const frontPolls = useRef(0);
-  const holdLive = useCallback((id: string, next: ReaderStory) => {
+  const holdLive = useCallback((id: string, next: LiveReaderStory) => {
     const json = JSON.stringify({ id, next });
     if (json === heldLive.current) return;
     heldLive.current = json;
@@ -1469,18 +1469,23 @@ function Book({
   /** `scene`: a new scene begins at this paragraph, which the kit marks (a plate already marks one). */
   function renderBeat(b: Paragraph, ch: ChapterView, scene = false) {
     const place = plateAt(b.place, ch, true);
+    const plate = place?.plate;
     if (b.place) seenPlaces.add(b.place);
     return (
       <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
         {scene && !place ? <SceneBreak kind={g.breaks.scene} /> : null}
-        {place?.plate ? (
+        {place && plate && !failedPlates.has(plate.src) ? (
           <figure className={styles.plate}>
             <Image
-              src={place.plate.src}
-              alt={place.plate.alt}
-              width={place.plate.width}
-              height={place.plate.height}
+              src={plate.src}
+              alt={plate.alt}
+              width={plate.width}
+              height={plate.height}
               sizes="(max-width: 700px) 100vw, 40rem"
+              loading="lazy"
+              decoding="async"
+              unoptimized
+              onError={() => setFailedPlates((failed) => new Set(failed).add(plate.src))}
             />
             <figcaption>{place.name}</figcaption>
           </figure>

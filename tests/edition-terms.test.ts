@@ -36,7 +36,7 @@ describe("the edition's printed terms", () => {
       medium: "6–8 chapters",
       novel: "11–14 chapters",
     });
-    expect(planNote("medium")).toBe("A medium story is planned for you alone, in about six minutes, and then waits on your shelf.");
+    expect(planNote("medium")).toBe("A medium story is planned for you alone, in about a quarter of an hour, and then waits on your shelf.");
     expect(askLabel("novel")).toBe("Ask for a novel");
     expect(askHref("sherlock-holmess-london", "medium")).toBe("/w/sherlock-holmess-london?ask=medium");
     expect(isLength("novel")).toBe(true);

@@ -12,6 +12,7 @@ import { knownGenre } from "@/lib/catalogue";
 import { askSlug, keepAskedTitle, removeEdition, saveEdition, useEditions } from "@/lib/edition";
 import { askedStatus, askForAnother } from "@/app/w/actions";
 import { authClient } from "@/src/auth/client";
+import { planningTime } from "@/lib/titles";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
@@ -230,7 +231,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   return (
     <div className={styles.slot}>
       <p className={styles.noticeHint}>
-        It is written for you, and its first chapter is ready in about ten to fifteen minutes. Signed in with a verified email, you can also ask to be emailed once when it is ready. Either way, it waits in <Link href="/books">Your books</Link>.
+        It is written for you. Its first chapter is ready in {planningTime("short")} for a short story, in {planningTime("medium")} for a medium one, and in {planningTime("novel")} for a novel. Signed in with a verified email, you can also ask to be emailed once when it is ready. Either way, it waits in <Link href="/books">Your books</Link>.
       </p>
       {canEmailWhenReady ? (
         <label className={styles.noticeChoice}>
@@ -267,7 +268,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   );
 }
 
-function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; shouldPoll: boolean; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void; onError: (key: string, message: string) => void }) {
+export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; shouldPoll: boolean; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void; onError: (key: string, message: string) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now(), ask.length));
   const ready = useRef(onReady);
   const error = useRef(onError);
@@ -339,7 +340,7 @@ function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; s
             <strong className={styles.statusLead}>{own ? "Your book is being set." : "Being planned for you."}</strong>
             <span className={styles.statusNote}>
               {own ? "The cast is chosen first, then the story is planned around it. " : null}
-              Its first chapter is ready in about ten to fifteen minutes. If you go, it waits in <Link href="/books">Your books</Link>.
+              Its first chapter is ready in {planningTime(ask.length ?? "short")}. If you go, it waits in <Link href="/books">Your books</Link>.
             </span>
           </>
         )}

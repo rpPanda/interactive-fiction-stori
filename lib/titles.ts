@@ -68,7 +68,7 @@ export function sourceLine(world: string, book: string | null, author: string | 
 }
 
 const LENGTH_KIND: Record<Length, string> = { short: "A short story", medium: "A medium story", novel: "A novel" };
-const PLANNING_TIME: Record<Length, string> = { short: "about three minutes", medium: "about six minutes", novel: "about ten minutes" };
+const PLANNING_TIME: Record<Length, string> = { short: "a few minutes", medium: "about a quarter of an hour", novel: "a longer while" };
 const chapterCount = (chapters: number) => `${chapters} ${chapters === 1 ? "chapter" : "chapters"}`;
 
 /** The chapter range for a new plan of this length; use the title's chapter count when its plan is available. */
@@ -83,7 +83,7 @@ export const lengthKind = (length: Length) => LENGTH_KIND[length];
 /** The short note under a cover: an exact plan count, or the range for a length without a plan. */
 export const lengthNote = (length: Length, chapters?: number) => (chapters === undefined ? chapterRange(length) : chapterCount(chapters));
 
-/** How long a story of this length takes to plan for one reader: "about six minutes". */
+/** How long a story of this length takes for one reader until its first chapter is ready, as a phrase for a sentence: "in about a quarter of an hour". */
 export const planningTime = (length: Length) => PLANNING_TIME[length];
 
 /** The same as a fact after "Length": "A short story, 4 chapters". */

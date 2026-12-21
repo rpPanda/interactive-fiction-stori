@@ -24,6 +24,7 @@ export type Paragraph = {
   id: string;
   text: string; // {name} is the reader's full name, {first} the first word of it; for a mark, its words (a break has none)
   place?: string; // the first paragraph set in a place carries its plate
+  plate?: string; // a live paragraph that names a place; it can carry that place's plate, and it opens no passage
   learns?: string; // a fact the protagonist now knows
   meets?: string[]; // people met, by name
   /** Set, with `section`, only in a chapter told in sections or forms: what this paragraph is. */

@@ -7,17 +7,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
-import { PLAN } from "@/fixtures/stories/settlement";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import type { ImagePack } from "@/src/packs/image";
-import { plateFor, platesFor, openingPlace } from "@/src/plates";
+import { plateFor, platesFor, openingPlace, planOpenings, readingPlaces } from "@/src/plates";
 import { drawPlates, redrawPlace } from "@/src/plates/draw";
 import { isDrawn, readPlate, writePlate } from "@/src/plates/files";
 import { PROTAGONIST } from "@/src/story/pool";
+import { createStory } from "@/src/story/store";
 import { titlesInWorld, type Title } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
-import { markReady } from "@/src/world/ready";
+import { markReady, setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
 import { writeTemplate } from "./shelf-fixture";
 import { buildWorld } from "./world-fixture";
@@ -95,6 +96,7 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     (globalThis as { storyDb?: Db }).storyDb = db;
     vi.stubEnv("PLATES_DIR", (dir = await mkdtemp(path.join(tmpdir(), "pinned-style-"))));
     world = await buildWorld(db);
+    await setRating(db, world.worldId, "teens", world.actor);
     await edit({ kind: "look.set", look: base, source: "published" });
     await edit({ kind: "world.profile.set", field: "summary", text: "A harbour town and its lamps.", passages: [] });
     await markReady(db, world.worldId, world.actor);
@@ -166,6 +168,42 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     expect(await src(chalkLanternTitle)).toBeNull();
     expect(await src(lanternTitle)).not.toBeNull();
     await writePlate(world_, chalkLanternTitle.planId, marked("drawn 1024x1024 low"), chalkLanternTitle.rating, dir, "chalk-test@2");
+  });
+
+  it("gives the reading page only named, drawn places in the story's pinned style and current rating", async () => {
+    const pin = (await planOpenings(db, [lanternTitle.planId])).get(lanternTitle.planId)?.seq;
+    expect(pin).not.toBeNull();
+    const storyId = await createStory(db, world.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await db.updateTable("story").set({ world_seq: pin! }).where("id", "=", storyId).execute();
+    const text = ["They waited in the Blue Lantern.", "They walked to the harbour at Quell.", "The room was still."];
+    const file = await writePlate(world.worldId, lantern, marked("place plate"), "teens", dir, "plate-landscape@1");
+    try {
+      const found = await readingPlaces(db, storyId, text, dir);
+      const quell = (await openingPlace(db, quellTitle))!.id;
+      expect(found.placeIds).toEqual([lantern, quell, null]); // Quell has no place plate in the pinned style.
+      expect(found.places).toEqual({
+        [lantern]: {
+          name: "Blue Lantern",
+          plate: {
+            src: expect.stringMatching(new RegExp(`^/plates/${world.worldId}/${lantern}\\.webp\\?v=`)),
+            alt: "An illustration of Blue Lantern.",
+            width: 1536,
+            height: 1024,
+            unoptimized: true,
+          },
+        },
+      });
+
+      await setRating(db, world.worldId, "everyone", world.actor);
+      expect(await readingPlaces(db, storyId, text, dir)).toEqual({ placeIds: [lantern, quell, null], places: {} });
+
+      await setRating(db, world.worldId, "teens", world.actor);
+      await rm(file.replace(/\.webp$/, ".json"), { force: true });
+      await expect(readingPlaces(db, storyId, text, dir)).resolves.toEqual({ placeIds: [lantern, quell, null], places: {} });
+    } finally {
+      await setRating(db, world.worldId, "teens", world.actor);
+      await Promise.all([rm(file, { force: true }), rm(file.replace(/\.webp$/, ".json"), { force: true })]);
+    }
   });
 
   it("keeps an address serving the picture it named when another style is redrawn, and a redraw replaces only its own style's file", async () => {

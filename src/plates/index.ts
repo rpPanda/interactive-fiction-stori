@@ -4,7 +4,7 @@ import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
 import { StoryPlan } from "@/src/story/plan";
-import { readyWorlds } from "@/src/world/ready";
+import { readiness, readyWorlds } from "@/src/world/ready";
 import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 import { styleAt, styleRef } from "./style";
@@ -14,6 +14,47 @@ export interface Plate {
   alt: string;
   /** Always set: pictures are served by /plates itself, so closing a world takes effect at once (the image optimizer would keep a copy for hours and sends no cookies). */
   unoptimized?: true;
+}
+
+export interface ReadingPlace {
+  name: string;
+  plate: { src: string; alt: string; width: number; height: number; unoptimized: true };
+}
+
+/** Place IDs named in the story's current text, and any plates that fit its pinned style and the world's current rating. */
+export async function readingPlaces(db: Db, storyId: string, text: string[], dir?: string): Promise<{ placeIds: (string | null)[]; places: Record<string, ReadingPlace> }> {
+  const empty: { placeIds: (string | null)[]; places: Record<string, ReadingPlace> } = { placeIds: text.map(() => null), places: {} };
+  const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
+  if (!story) return empty;
+  const [current, places] = await Promise.all([
+    readiness(db, story.world_id),
+    worldPlaces(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq)),
+  ]);
+  const matched = text.map((line) => matchPlace(places, line));
+  const placeIds = matched.map((place) => place?.id ?? null);
+  const rating = current.rating;
+  if (!rating) return { placeIds, places: {} };
+
+  const unique = new Map(matched.flatMap((place) => (place ? [[place.id, place] as const] : [])));
+  if (!unique.size) return { placeIds, places: {} };
+  const style = await styleAt(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq));
+  const styleName = styleRef(style);
+  const [width, height] = style.size.split("x").map(Number);
+  const drawn = await Promise.all(
+    [...unique.values()].map(async (place) => {
+      const drawnUnder = await plateRating(story.world_id, place.id, dir, styleName);
+      if (!drawnUnder || !fitsRating(drawnUnder, rating)) return null;
+      const version = await plateVersion(story.world_id, place.id, drawnUnder, dir, styleName);
+      if (!version) return null;
+      return [
+        place.id,
+        { name: place.name, plate: { src: plateSrc(story.world_id, place.id, version, styleName), alt: `An illustration of ${place.name}.`, width, height, unoptimized: true } },
+      ] as const;
+    }),
+  );
+  const found: Record<string, ReadingPlace> = {};
+  for (const entry of drawn) if (entry) found[entry[0]] = entry[1];
+  return { placeIds, places: found };
 }
 
 /** Published author stories retain their cover choice through author_story.pool_id; ordinary titles have no such row. */

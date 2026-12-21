@@ -37,6 +37,8 @@ type Props = {
   ask?: { name: string; n: number } | null;
   /** Bumped by the reading settings control: the journal's type and lighting controls take focus. Zero, and each bump after it. */
   settingsAsk?: number;
+  /** Bumped by "Read the story so far": the journal's story-so-far section takes focus. Zero, and each bump after it. */
+  sofarAsk?: number;
 };
 
 const STEP_LABEL: Record<TextStep, string> = { small: "Smaller", standard: "Standard", large: "Larger" };
@@ -83,6 +85,7 @@ export function Journal({
   world,
   ask,
   settingsAsk = 0,
+  sofarAsk = 0,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const switching = useRef(false);
@@ -150,6 +153,11 @@ export function Journal({
     const frame = requestAnimationFrame(() => document.getElementById("j-night")?.focus());
     return () => cancelAnimationFrame(frame);
   }, [settingsAsk]);
+  useEffect(() => {
+    if (!sofarAsk) return;
+    const frame = requestAnimationFrame(() => document.getElementById("j-sofar")?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [sofarAsk]);
 
   const number = chapter?.number ?? 1;
   const target = view?.target;
@@ -207,7 +215,7 @@ export function Journal({
         </section>
 
         <section className={styles.journalSection} aria-labelledby="j-sofar">
-          <h3 id="j-sofar">The story so far</h3>
+          <h3 id="j-sofar" tabIndex={-1}>The story so far</h3>
           {sofar.length ? (
             <ol className={styles.journalList}>
               {sofar.map((c) => (

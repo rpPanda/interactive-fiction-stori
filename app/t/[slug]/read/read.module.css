@@ -1344,6 +1344,13 @@
   color: var(--ink-2);
 }
 
+/* The two quiet actions beside a wait for the next words. */
+.waitActions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 2rem;
+}
+
 /* Passed for press: the finished book prints line by line. */
 .bound {
   margin-top: 4rem;

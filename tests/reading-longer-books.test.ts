@@ -165,6 +165,24 @@ describe("where you are, in a longer book", () => {
   });
 });
 
+describe("waiting and failure on the page", () => {
+  it("keeps a plain line and two quiet actions beside a wait for the next words", async () => {
+    const html = await page("turn");
+    expect(html).toContain("Your place is kept.");
+    expect(html).toContain("Read the story so far</button>");
+    expect(html).toContain(">Your books</a>");
+  });
+
+  it("says a failed chapter in plain words, with Try again and no technical detail", async () => {
+    const html = await page("offline");
+    const from = html.indexOf("We could not finish the next chapter.");
+    const failure = html.slice(from, html.indexOf("</div>", from));
+    expect(failure).toContain("Everything you have read is still here.");
+    expect(failure).toContain("Try again");
+    expect(failure).not.toMatch(/keys?|budget|limit|paused/i);
+  });
+});
+
 describe("the story as the reader's view hands it over", () => {
   let db: Db;
   let drop: () => Promise<void>;

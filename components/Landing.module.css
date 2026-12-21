@@ -391,6 +391,10 @@
   transition: background-color 160ms var(--ease-out);
 }
 
+.option:focus-visible {
+  outline-offset: -3px;
+}
+
 .option:hover:not(:disabled) {
   background: var(--greyboard-lift);
 }
@@ -423,6 +427,11 @@
   margin-top: 0.5rem;
   line-height: 1.55;
   animation: choice-rise 700ms var(--ease-out) both;
+}
+
+.continuation:focus {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
 }
 
 .choiceActions {
@@ -736,7 +745,7 @@
   }
 
   .optionFading {
-    transition: max-height 300ms var(--ease-out), opacity 300ms var(--ease-out);
+    transition: opacity 300ms var(--ease-out), max-height 0s 300ms;
   }
 
   .optionChosen,

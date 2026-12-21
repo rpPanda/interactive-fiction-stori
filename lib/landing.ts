@@ -1,8 +1,8 @@
 // The words of the signed-out front page that are not read from the database: one sentence of a book beside a story
-// written from it, a page and a choice, three last lines, and the author's steps. The passages are from a test run of the
-// story engine on 9 December 2026 (docs/stories-to-vet/novel-first), so the page says so beside them; the book's own words
-// are Austen's, in the public domain. Kept in lib/ with the other catalogue copy, not in a page, because it is sample copy
-// about particular test stories and the builder must not know which book it is reading.
+// written from it, a page and a choice, three last lines, and the author's steps. The story passages and ending lines are
+// from story-engine test runs on 9 December 2026 (docs/stories-to-vet/novel-first); two choice continuations are written by
+// hand. The book's own words are Austen's, in the public domain. Kept in lib/ with the other catalogue copy, not in a page,
+// because it is sample copy about particular test stories and the builder must not know which book it is reading.
 
 /** A run of a passage. `mark` is "book" for a name the book has, "new" for one the story added. */
 export type Run = { text: string; mark?: "book" | "new" };
@@ -48,7 +48,7 @@ export const CHOOSE = {
   page: {
     label: "Chapter one, the last page",
     title: "A Matter of Routine",
-    text: "Her father picked up the sheet by its corners and carried it to the window. Agnes went to him. Beneath the destination, Grafton & Co., the surface of the paper appeared pale and rough, as though it had been disturbed. The signed sheet had passed through several hands.",
+    text: "Her father picked up the sheet by its corners and carried it to the window. Agnes went to him. Beneath the destination, Grafton & Co., the surface of the paper appeared pale and rough, as though it had been disturbed; one stroke of the lettering crossed the rough place. The signed sheet had passed through several hands.",
   },
   question: "What happens next?",
   choices: [
@@ -68,7 +68,7 @@ export const CHOOSE = {
         "Agnes took the sheet with her. Outside, she held it by the edges and read the destination again. The letters were the same in the open air as they had been at the window: Grafton & Co. She tilted the paper once, then again, watching the rough place catch the light. The mark stayed where it was. She folded the sheet away from it and went on.",
     },
   ],
-  caption: "A sample choice: one continuation is from a test run; two are written by hand. Yours is written for you.",
+  caption: "A sample of how a choice reads. The passage and the first continuation come from a story our engine wrote in a test; the other two are written by hand. Yours is written for you.",
 } as const;
 
 export const ENDINGS = [

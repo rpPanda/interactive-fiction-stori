@@ -55,7 +55,7 @@ export function LandingChoice({ question, choices, caption, action }: Props) {
         })}
       </ul>
       {selectedChoice ? (
-        <div className={styles.continuation} aria-live="polite" ref={continuation} tabIndex={-1}>
+        <div className={styles.continuation} ref={continuation} tabIndex={-1}>
           <p>{selectedChoice.continuation}</p>
           <div className={styles.choiceActions}>
             <Link className="button" href={action.href}>
@@ -69,7 +69,7 @@ export function LandingChoice({ question, choices, caption, action }: Props) {
               }}
               type="button"
             >
-              Try another choice
+              See another choice
             </button>
           </div>
         </div>

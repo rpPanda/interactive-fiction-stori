@@ -22,7 +22,6 @@ describe("the signed-out front page", () => {
     expect(buttons.every((button) => !button.includes("disabled"))).toBe(true);
     for (const choice of CHOOSE.choices) expect(html).toContain(choice.option);
     expect(html).toContain(CHOOSE.page.text.replaceAll("&", "&amp;"));
-    expect(html).toContain(CHOOSE.caption);
     expect(html).not.toContain("the choice made in this example");
   });
 
@@ -56,7 +55,8 @@ describe("the signed-out front page's first action", () => {
   it("reads chapter one of the title it is given, with the title beside the link and an account action", () => {
     const html = page({ preview });
     expect(html).toContain('href="/t/a-title-1234abcd/first"');
-    expect(html).toContain("Read chapter one");
+    expect(html).toContain(">Read chapter one of A Title</a>");
+    expect(html).toContain("A sample of how a choice reads. The passage and the first continuation come from a story our engine wrote in a test; the other two are written by hand. Yours is written for you.");
     expect(html).toContain("Chapter one of <b>A Title</b> needs no account.");
     expect(html).toContain('href="/sign-up"');
   });

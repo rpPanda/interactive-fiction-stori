@@ -11,6 +11,7 @@ import type { Viewer } from "@/src/publishing/visibility";
 import { editionOf } from "./edition";
 import { previewOf } from "./prepared";
 import { titlesInWorld, worldLine, type Title } from "./titles";
+export { drawable } from "@/lib/drawable";
 
 const PUBLIC_VIEWER: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 
@@ -18,24 +19,6 @@ const PUBLIC_VIEWER: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 const DESCRIPTION_MAX = 200;
 const PICTURE_BYTES = 2_000_000;
 const PICTURE_SIDE = 2048;
-
-/**
- * The characters the renderer draws from its bundled regular sans with no further file: printable ASCII, Latin-1 except U+00AD, and
- * the dashes and quotes listed. Any other character makes it fetch a font (Google Fonts) or an emoji image (jsDelivr), so a title is
- * cut to these before it is drawn. Checked character by character against the installed @vercel/og; tests/preview-pages.test.ts
- * draws the whole set and asserts no fetch.
- */
-const DRAWN = /^[\x20-\x7e\u00a0-\u00ac\u00ae-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d]$/;
-
-/** The text as the renderer can draw it: NFC-normalised, its drawable characters only, in one line, at most `max` long; "" when none is. */
-export function drawable(text: string, max: number): string {
-  return Array.from(text.normalize("NFC"))
-    .filter((ch) => DRAWN.test(ch))
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
-}
 
 /** The site's own address, from BETTER_AUTH_URL; null when it is unset or is not a web address. */
 export function publicOrigin(): string | null {

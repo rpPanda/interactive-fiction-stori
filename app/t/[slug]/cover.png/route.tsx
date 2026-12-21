@@ -1,24 +1,60 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { GENRES, type Genre } from "@/lib/catalogue";
+import { canDrawEditionCard, drawable } from "@/lib/drawable";
+import { authorizeStoryOwner } from "@/src/auth/access";
 import { COVER_FALLBACK_PNG } from "@/src/story/cover-fallback";
 import { storyDb } from "@/src/story/service";
-import { drawable, pictureOf, sharedSample } from "@/src/story/share";
+import { pictureOf, sharedSample } from "@/src/story/share";
+import { loadStoryOperations } from "@/src/story/store";
 import type { Title } from "@/src/story/titles";
 
 // A title's cover for a shared link: 1200 × 630, the book at its own ratio (1 : 1.55) with its title and world printed beside it.
-// Only a title a visitor with no account may sample has one (sharedSample). Every other address gets the same 404. A sample whose
-// drawing fails gets the static cover instead, and the failure is logged once. Nothing is cached: a sample can be taken off the
-// shelf at any time.
+// Only a title a visitor with no account may sample has one (sharedSample). An edition card is the sole private variant: its story
+// id is checked against the signed-in owner before the title, world, number or date is drawn. Nothing is cached.
 const NO_STORE = { "cache-control": "no-store" };
+const PRIVATE_NO_STORE = { "cache-control": "private, no-store" };
 
 const missing = () => new Response("Not found", { status: 404, headers: { ...NO_STORE, "content-type": "text/plain; charset=utf-8" } });
 const png = (bytes: BodyInit) => new Response(bytes, { headers: { ...NO_STORE, "content-type": "image/png" } });
+const privateMissing = () => new Response("Not found", { status: 404, headers: { ...PRIVATE_NO_STORE, "content-type": "text/plain; charset=utf-8" } });
+const privatePng = (bytes: BodyInit) => new Response(bytes, { headers: { ...PRIVATE_NO_STORE, "content-type": "image/png" } });
 
-export async function GET(_request: Request, { params }: RouteContext<"/t/[slug]/cover.png">) {
+const FINISHED_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+function editionDetails(url: URL): { number: number; finishedOn: string } | null {
+  const rawNumber = url.searchParams.get("number");
+  const rawDate = url.searchParams.get("finished");
+  if (!rawNumber || !/^\d{1,7}$/.test(rawNumber) || !rawDate || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) return null;
+  const number = Number(rawNumber);
+  const date = new Date(`${rawDate}T00:00:00.000Z`);
+  if (number < 1 || number > 1_000_000 || !Number.isInteger(number) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== rawDate) return null;
+  return { number, finishedOn: FINISHED_DATE.format(date) };
+}
+
+export async function GET(request: Request, { params }: RouteContext<"/t/[slug]/cover.png">) {
   await connection();
-  const db = storyDb();
   const slug = (await params).slug;
+  const url = new URL(request.url);
+  if (url.searchParams.has("edition")) {
+    const storyId = url.searchParams.get("edition");
+    const details = editionDetails(url);
+    if (!storyId || !details) return privateMissing();
+    const owner = await authorizeStoryOwner(storyId);
+    if (!owner.ok) return privateMissing();
+    const db = storyDb();
+    const start = (await loadStoryOperations(db, storyId)).find((operation) => operation.body.kind === "story.start")?.body;
+    if (!start || start.kind !== "story.start") return privateMissing();
+    const band = BAND[start.plan.genre.id as Genre];
+    if (!band || !canDrawEditionCard(start.plan.title, owner.story.world.name, start.plan.genre.id)) return privateMissing();
+    const title = drawable(start.plan.title, 120);
+    const world = drawable(owner.story.world.name, 120);
+    const card = await drawEditionCard({ title, world, number: details.number, finishedOn: details.finishedOn, band: band.band, ink: band.ink });
+    return card
+      ? privatePng(card)
+      : new Response("The edition card could not be drawn.", { status: 500, headers: { ...PRIVATE_NO_STORE, "content-type": "text/plain; charset=utf-8" } });
+  }
+  const db = storyDb();
   const title = await sharedSample(db, slug);
   if (!title) return missing();
   const drawn = await draw(title, await pictureOf(db, title));
@@ -28,6 +64,14 @@ export async function GET(_request: Request, { params }: RouteContext<"/t/[slug]
 }
 
 export const HEAD = GET;
+
+async function drawEditionCard(card: { title: string; world: string; number: number; finishedOn: string; band: string; ink: string }): Promise<ArrayBuffer | null> {
+  try {
+    return await new ImageResponse(<EditionCard {...card} />, { width: 1200, height: 630 }).arrayBuffer();
+  } catch {
+    return null;
+  }
+}
 
 /** The cover as PNG bytes. A picture that will not draw is replaced by the type-only cover; null when that will not draw either. */
 async function draw(title: Title, picture: Uint8Array | null): Promise<ArrayBuffer | null> {
@@ -86,6 +130,32 @@ function Sheet({ title: t, picture }: { title: Title; picture: Uint8Array | null
           <Mark color={INK} height={36} />
           <div style={{ display: "flex", fontSize: 36, fontWeight: 800 }}>ifstori</div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function EditionCard({ title, world, number, finishedOn, band, ink }: { title: string; world: string; number: number; finishedOn: string; band: string; ink: string }) {
+  const titleSize = title.length <= 18 ? 92 : title.length <= 36 ? 72 : 56;
+  const coverTitleSize = title.length <= 18 ? 38 : title.length <= 36 ? 30 : 24;
+  return (
+    <div style={{ display: "flex", width: "100%", height: "100%", alignItems: "center", gap: 80, padding: "0 80px", background: GREYBOARD, color: INK }}>
+      <div style={{ display: "flex", flexDirection: "column", flex: "none", width: 330, height: 512, background: band, color: ink }}>
+        <div style={{ display: "flex", alignItems: "center", height: 61, padding: "0 22px" }}>
+          <Mark color={ink} height={28} />
+        </div>
+        <div style={{ display: "flex", flex: 1, background: INK }} />
+        <div style={{ display: "flex", padding: "18px 22px 22px" }}>
+          <div style={{ display: "flex", fontSize: coverTitleSize, fontWeight: 800, lineHeight: 1 }}>{title}</div>
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, height: 512 }}>
+        <div style={{ display: "flex", fontSize: 26, color: INK_2 }}>{`Edition of One · No. ${String(number).padStart(4, "0")}`}</div>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", fontSize: titleSize, fontWeight: 800, lineHeight: 1.02 }}>{title}</div>
+          <div style={{ display: "flex", marginTop: 28, fontSize: 36 }}>{`Set in ${world}`}</div>
+        </div>
+        <div style={{ display: "flex", fontSize: 24, color: INK_2 }}>{`Finished ${finishedOn}`}</div>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
+import { canDrawEditionCard } from "@/lib/drawable";
 import {
   ARRIVE_KEY,
   beginNewEdition,
@@ -1924,6 +1925,7 @@ function Book({
             ending={ending}
             name={name}
             number={number}
+            worldName={worldName}
             look={look}
             frontispiece={liveView?.frontispiece ?? null}
             end={words.end}
@@ -2116,7 +2118,7 @@ function ShareSample({ slug, title }: { slug: string; title: string }) {
   ) : null;
 }
 
-/** After the bound edition, a pause, then the next title in the same world (or tonight's titles), the ways on, and the one question. */
+/** After the bound edition, a pause, then the next title in the same world, the question, and the quiet ways on. */
 function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?: string; slug: string; title: string }) {
   const next = after?.next;
   // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
@@ -2142,14 +2144,13 @@ function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?
           </div>
         </section>
       ) : null}
-      {askAnother ? <ShareEdition storyId={askAnother} /> : null}
       <ShareSample slug={slug} title={title} />
+      {askAnother ? <Another storyId={askAnother} /> : null}
       <p className={styles.ways}>
         <Link href="/">Browse tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
         {after?.yours ? <Link href={after.yours.href}>Your world in {after.yours.world}, as this story left it</Link> : null}
       </p>
-      {askAnother ? <Another storyId={askAnother} /> : null}
     </div>
   );
 }
@@ -2163,6 +2164,7 @@ export function BoundEdition({
   ending,
   name,
   number,
+  worldName,
   look,
   frontispiece,
   end,
@@ -2183,6 +2185,7 @@ export function BoundEdition({
   ending: EndingView;
   name: string;
   number?: number;
+  worldName?: string | null;
   look: Look | Kit;
   frontispiece: Frontispiece | null;
   end: string;
@@ -2197,6 +2200,9 @@ export function BoundEdition({
   const faces =
     look.heading.family === look.body.family ? look.body.family : `${look.heading.family} and ${look.body.family}`;
   const finishedOn = endedOn ? DATE.format(new Date(`${endedOn}T00:00:00Z`)) : null;
+  const first = view.chapters[0];
+  const firstTaken = first?.chosen ? first.choices.find((choice) => choice.id === first.chosen?.id) : undefined;
+  const roadNotTaken = firstTaken && first ? first.choices.find((choice) => choice.id !== firstTaken.id)?.label.trim() : undefined;
   let line = 0;
   const step = () => ({ "--i": line++ }) as CSSProperties;
 
@@ -2247,6 +2253,12 @@ export function BoundEdition({
         </div>
       </div>
 
+      {!samples && roadNotTaken ? (
+        <p className={styles.roadNotTaken} style={step()}>
+          A road not taken: “{roadNotTaken}”.
+        </p>
+      ) : null}
+
       {samples ? (
       <div className={styles.after} style={step()}>
         <h2 className={styles.afterHeading}>Tonight’s titles</h2>
@@ -2273,7 +2285,26 @@ export function BoundEdition({
         )}
       </div>
       ) : (
-        <Onward after={after} askAnother={askAnother} slug={t.slug} title={t.title} />
+        <>
+          <div className={styles.endingActions}>
+            {onNewEdition ? (
+              <button type="button" className={`${styles.textControl} ${styles.endingPrimary}`} onClick={onNewEdition}>
+                Begin a new edition of {t.title}
+              </button>
+            ) : null}
+            {askAnother ? <ShareEdition storyId={askAnother} /> : null}
+            {askAnother && number !== undefined && endedOn && worldName && canDrawEditionCard(t.title, worldName, t.genre) ? (
+              <a
+                href={`/t/${t.slug}/cover.png?edition=${askAnother}&number=${number}&finished=${encodeURIComponent(endedOn)}`}
+                download={`${t.slug}-edition-card.png`}
+                className={`${styles.textControl} ${styles.endingCard}`}
+              >
+                Save your edition card
+              </a>
+            ) : null}
+          </div>
+          <Onward after={after} askAnother={askAnother} slug={t.slug} title={t.title} />
+        </>
       )}
     </section>
   );

@@ -1477,6 +1477,37 @@
   color: var(--ink);
 }
 
+.roadNotTaken {
+  margin-top: 2.5rem;
+  font-size: 1.0625rem;
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.endingActions {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--hair);
+}
+
+.endingPrimary {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+}
+
+.endingActions > .shareEnding {
+  margin-top: 0.5rem;
+}
+
+.endingCard {
+  margin-top: 0;
+}
+
 .after {
   margin-top: 3rem;
 }

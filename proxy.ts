@@ -21,7 +21,8 @@ import { siteSigninRequired } from "@/src/auth/site";
  * "/t/<slug>/first". Those two pages show such a visitor only what previewOf lets them read, and send anyone else to sign in, so a
  * missing title and one that is not theirs get the same answer. A finished edition at exactly "/e/<publicId>" is also admitted;
  * its page checks the full session and a separate owner consent in the database. Nothing admitted here begins, writes or generates a story.
- * A shared sample's cover picture, "/t/<slug>/cover.png", is the one image admitted the same way; its handler checks the same test itself.
+ * The cover path, "/t/<slug>/cover.png", admits public sample pictures; its "?edition=<storyId>" variant is an owner-only card,
+ * and the handler returns 404 to everyone else.
  * "/robots.txt" and "/sitemap.xml" are admitted by GET or HEAD too; each lists only what PUBLIC_DISCOVERY allows (src/story/discovery.ts).
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an

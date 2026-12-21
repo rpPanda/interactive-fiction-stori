@@ -403,7 +403,7 @@
   display: block;
 }
 
-.optionFading {
+.options .optionFading {
   max-height: 0;
   opacity: 0;
 }
@@ -429,7 +429,7 @@
   animation: choice-rise 700ms var(--ease-out) both;
 }
 
-.continuation:focus {
+.continuation:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
@@ -744,7 +744,7 @@
     transition: none;
   }
 
-  .optionFading {
+  .options .optionFading {
     transition: opacity 300ms var(--ease-out), max-height 0s 300ms;
   }
 

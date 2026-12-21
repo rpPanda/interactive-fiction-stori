@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Another } from "@/app/w/[world]/Another";
 import { askPhase, excerpt, SLOW_AFTER_MS, startAskOf } from "@/app/w/[world]/rules";
 
 describe("the world page's ask slot", () => {
@@ -16,6 +19,14 @@ describe("the world page's ask slot", () => {
     expect(startAskOf("medium")).toBe("medium");
     expect(startAskOf(["medium"])).toBeNull();
     expect(startAskOf("<script>")).toBeNull();
+  });
+
+  it("says before anyone asks that the story is written for them and its first chapter is about ten to fifteen minutes away", () => {
+    const html = renderToStaticMarkup(createElement(Another, { world: "holmes", worldName: "Holmes" }));
+    const note = html.indexOf("ready in about ten to fifteen minutes");
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(html.indexOf("Ask for a story"));
+    expect(html).toContain('<a href="/books">Your books</a>');
   });
 });
 

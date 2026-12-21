@@ -23,3 +23,42 @@ export function landingAfterSignIn(raw: string | null | undefined): string {
   const path = safeNext(raw);
   return /^\/sign-(?:in|up)(?:[/?#]|$)/.test(path) ? "/" : path;
 }
+
+/**
+ * A sign-in from the first chapter returns to the back cover with `?open=1`, and the book opens there once. Reads that flag off an
+ * address: whether the book opens now for this reader, and the address without the flag, so a reload or Back does not repeat it.
+ */
+export function arrivalOf(href: string, signedIn: boolean): { href: string; open: boolean } | null {
+  const url = new URL(href, "http://x.invalid");
+  if (url.searchParams.get("open") !== "1") return null;
+  url.searchParams.delete("open");
+  return { href: url.pathname + url.search + url.hash, open: signedIn };
+}
+
+const OPEN_INTENT_KEY = "eoo:open-intent";
+const OPEN_INTENT_MS = 30 * 60 * 1000;
+
+/** The part of localStorage the open intent uses, so a test can pass a plain object. */
+type IntentStorage = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
+/** A reader's click on a first-chapter sign-in or sign-up link: this browser means to open that title's book when it comes back. */
+export function recordOpenIntent(store: IntentStorage, slug: string, now: number): void {
+  store.setItem(OPEN_INTENT_KEY, JSON.stringify({ slug, at: now }));
+}
+
+/** Clears the intent, and says whether it was for this title and under thirty minutes old. Any intent is cleared, so one click opens one book. */
+export function takeOpenIntent(store: IntentStorage, slug: string, now: number): boolean {
+  const raw = store.getItem(OPEN_INTENT_KEY);
+  store.removeItem(OPEN_INTENT_KEY);
+  if (raw === null) return false;
+  try {
+    const intent = JSON.parse(raw) as { slug: string; at: number };
+    return intent.slug === slug && now - intent.at < OPEN_INTENT_MS;
+  } catch {
+    return false;
+  }
+}

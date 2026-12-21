@@ -93,6 +93,18 @@ function strings(node: unknown): string[] {
   if (node && typeof node === "object" && "props" in node) return strings((node as { props: { children?: unknown } }).props.children);
   return [];
 }
+/** The addresses a page's links go to, in the order they are written. */
+async function linksOf(page: (props: never) => unknown, slug: string): Promise<string[]> {
+  const element = (await page({ params: Promise.resolve({ slug }) } as never)) as { props: { children: { type: (p: unknown) => unknown; props: unknown } } };
+  const child = element.props.children;
+  return hrefs(await child.type(child.props));
+}
+function hrefs(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(hrefs);
+  if (!node || typeof node !== "object" || !("props" in node)) return [];
+  const { href, children } = (node as { props: { href?: unknown; children?: unknown } }).props;
+  return [...(typeof href === "string" ? [href] : []), ...hrefs(children)];
+}
 
 /**
  * The requests a spied fetch was asked to make that could reach the network. A fresh process loads the layout engine's WebAssembly
@@ -184,7 +196,10 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(backCover).toContain("Read the first chapter");
     expect(backCover).toMatch(new RegExp(`${PLAN.acts.length}\\s+chapters`));
     expect(backCover).not.toContain("planned in full");
-    expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("opened the ledger");
+    const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
+    expect(chapter).toContain("opened the ledger");
+    expect(chapter).toContain("A new edition begins at the beginning, so the first choice is yours.");
+    expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-in?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
   });
 
   it("answers the same, a sign-in redirect, for a missing title, an ask, a title taken off the shelf and a chapter withheld", async () => {
@@ -233,6 +248,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       vi.stubEnv("SIGNUP", "on");
       expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(true);
       expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
+      expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-up?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
       expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
 
       vi.stubEnv("SIGNUP", "off");

@@ -184,7 +184,9 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(backCover).toContain("Read the first chapter");
     expect(backCover).toMatch(new RegExp(`${PLAN.acts.length}\\s+chapters`));
     expect(backCover).not.toContain("planned in full");
-    expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("opened the ledger");
+    const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
+    expect(chapter).toContain("opened the ledger");
+    expect(chapter).toContain("Your edition begins at the beginning, so the first choice is yours.");
   });
 
   it("answers the same, a sign-in redirect, for a missing title, an ask, a title taken off the shelf and a chapter withheld", async () => {

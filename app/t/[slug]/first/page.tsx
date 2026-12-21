@@ -65,7 +65,7 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
         <div className={styles.after}>
           {signedOut ? (
             <>
-              <p>The next chapter is written as you choose, so it needs an account.</p>
+              <p>The next chapter is written as you choose, so it needs an account. Your edition begins at the beginning, so the first choice is yours.</p>
               <div className={styles.actions}>
                 {open ? (
                   <Link href={`/sign-up?next=${encodeURIComponent(backCover)}`} className="button">

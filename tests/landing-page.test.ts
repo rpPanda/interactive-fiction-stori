@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Landing, type LandingCover } from "@/components/Landing";
+import { CHOOSE } from "@/lib/landing";
 
 // The masthead holds the client-side account menu; this test is about the page's own words and links.
 vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
@@ -14,6 +15,22 @@ const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) =>
 const html = page();
 
 describe("the signed-out front page", () => {
+  it("prints the three unselected choices and labels the sample continuation", () => {
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => !button.includes("disabled"))).toBe(true);
+    for (const choice of CHOOSE.choices) expect(html).toContain(choice.option);
+    expect(html).toContain(CHOOSE.page.text.replaceAll("&", "&amp;"));
+    expect(html).not.toContain("the choice made in this example");
+  });
+
+  it("gives each choice its own continuation", () => {
+    const continuations = CHOOSE.choices.map((choice) => choice.continuation);
+
+    expect(new Set(continuations).size).toBe(3);
+  });
+
   it("sends Start reading to sign-up, and a cover to its back cover, where it can be read before an account", () => {
     expect(html).toContain('href="/sign-up"');
     expect(html).toContain('href="/t/a-title-1234abcd"');
@@ -38,7 +55,8 @@ describe("the signed-out front page's first action", () => {
   it("reads chapter one of the title it is given, with the title beside the link and an account action", () => {
     const html = page({ preview });
     expect(html).toContain('href="/t/a-title-1234abcd/first"');
-    expect(html).toContain("Read chapter one");
+    expect(html).toContain(">Read chapter one of A Title</a>");
+    expect(html).toContain("A sample of how a choice reads. The passage and the first continuation come from a story our engine wrote in a test; the other two are written by hand. Yours is written for you.");
     expect(html).toContain("Chapter one of <b>A Title</b> needs no account.");
     expect(html).toContain('href="/sign-up"');
   });

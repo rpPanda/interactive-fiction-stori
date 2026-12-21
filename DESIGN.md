@@ -229,7 +229,7 @@ Stages: **blank** (bands printed, title and hook hidden), **titled** (title and 
 - **Secondary (text link):** Ink semibold text with a 2px underline at 0.3em offset, thickening to 3px on hover; 2.75rem tall.
 
 ### Options (printed choice groups)
-Radio groups in a four-column grid (two on a phone), each choice a rectangle on the board with a 2px ink bottom rule. Hover washes to greyboard-lift. The chosen option is inked in: ink fill, greyboard-lift text. A choice may carry a narrow colour swatch flush to its left edge. The group's title is a Title-weight legend with an ink-2 hint beneath.
+Radio groups in a four-column grid (two on a phone), each choice a rectangle on the board with a 2px ink bottom rule. Hover washes to greyboard-lift. On the landing, the chosen option settles as an italic told line; the others go quiet. A choice may carry a narrow colour swatch flush to its left edge. The group's title is a Title-weight legend with an ink-2 hint beneath.
 
 ### Inputs / Fields
 Printed blanks: transparent, no box, a 2px ink bottom rule, semibold text, placeholder in a faded ink-2. Focus thickens the rule with an extra 3px ink underline; an invalid field's rule goes to 3px and its message is bold ink. A large variant sets the field in Extra Bold at up to 2.5rem (the reader's name).
@@ -323,7 +323,7 @@ A first viewport of one headline (Display size, three lines), one lede with a si
 ### Components
 **The open book (signature).** One device carries the argument: two facing pages, the book's own sentence at the left and the story written from it at the right, on the board with the book lift. The pages are the one new surface, **cream book paper** (`#f4eedf` left, `#eee6d4` right, hairline `#d1c6b2`, ink `#29231d`), set in Literata with Schibsted Grotesk for the small labels; it is an object like a cover, so it may carry its own paper and a serif. Only a few names are marked: a name the book has is inked in (ink fill, paper text, like a chosen option), a name the story added is outlined with a 2px ink rule. Short plain notes under the spread say what each mark means, and every mark carries visually hidden text for assistive technology, so meaning never rests on fill alone.
 
-**The page and the choice.** A chapter's last page and the next chapter's opening are set on the world page's cool laid paper (`#dde1d6`) with a mystery-yellow bar, between them the three choices as printed options with the one made inked in.
+**The page and the choice.** A chapter's last page and the next chapter's opening are set on the world page's cool laid paper (`#dde1d6`) with a mystery-yellow bar, between them the three choices as printed options. On the landing, the chosen option settles as an italic told line; the others go quiet.
 
 ### Named Rules
 **The Spread Is Real Text Rule.** The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it). Nothing on this page is a testimonial, a count or a price.

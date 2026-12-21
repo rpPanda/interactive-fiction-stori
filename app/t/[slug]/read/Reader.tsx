@@ -226,6 +226,20 @@ export function focusMove(
   return shows.continues ? null : "anchor";
 }
 
+/**
+ * Whether the focus after a choice may move to the told line: only where the press left it (on the pressed choice, on the body, or in
+ * the told line already), and never while the journal is open, so a reader who went to the story so far keeps their place.
+ */
+export function shouldMoveToldFocus(
+  active: { tagName: string; contains(node: unknown): boolean } | null,
+  pressed: object | null,
+  told: { contains(node: unknown): boolean },
+  journalOpen: boolean,
+): boolean {
+  if (journalOpen) return false;
+  return active === null || active.tagName === "BODY" || active === pressed || told.contains(active);
+}
+
 const ALL = Number.MAX_SAFE_INTEGER;
 
 function observeVisible(target: Element, onVisible: () => void) {
@@ -530,6 +544,7 @@ function Book({
   const [firstProseNode, setFirstProseNode] = useState<HTMLParagraphElement | null>(null);
   const firstProseRef = useCallback((node: HTMLParagraphElement | null) => setFirstProseNode(node), []);
   const openerRef = useRef<HTMLElement | null>(null);
+  const journalOpenRef = useRef(false); // read by the delayed focus after a choice, which can run after the journal has opened
   const landedRef = useRef<string | null>(null); // the place the page last landed on
 
   // Samples and previews never write to the reader's edition, or to the reader's settings.
@@ -1188,10 +1203,22 @@ function Book({
     }
   }
 
+  // Once the page has re-rendered after a choice, focus moves to the told line only where the press left it, and never over the journal.
+  // The press has already spoken the label, so the wording that replaces it is spoken only if a re-render has dropped focus.
+  function focusToldAfter(pressed: object | null) {
+    requestAnimationFrame(() => {
+      const told = toldRef.current;
+      if (!told || !shouldMoveToldFocus(document.activeElement, pressed, told, journalOpenRef.current)) return;
+      told.focus({ preventScroll: true });
+      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    });
+  }
+
   async function chooseLiveStory(id: string, at: number) {
     if (!storyId || !current || choosingLive.current) return;
     // Read before the choices are disabled: a refusal returns focus to them only if they held it when the choice was made.
     const heldFocus = Boolean(document.getElementById("reading-choices")?.closest("fieldset")?.contains(document.activeElement));
+    const pressed = document.activeElement;
     choosingLive.current = true;
     setChoicePending(storyId);
     setLive(true);
@@ -1256,12 +1283,7 @@ function Book({
       saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
       setAsked(null);
       applied = true;
-      requestAnimationFrame(() => {
-        const told = toldRef.current;
-        if (!told) return;
-        told.focus({ preventScroll: true });
-        told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-      });
+      focusToldAfter(pressed);
     } finally {
       if (!applied && pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
       choosingLive.current = false;
@@ -1274,6 +1296,7 @@ function Book({
       void chooseLiveStory(id, at);
       return;
     }
+    const pressed = document.activeElement;
     if (!story || !current) return;
     // Only the choices this page walked count; anything stored after them is dropped.
     const made = [...progress.made.slice(0, ci), id];
@@ -1285,12 +1308,7 @@ function Book({
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
     setNow(at);
     setAsked(null);
-    requestAnimationFrame(() => {
-      const told = toldRef.current;
-      if (!told) return;
-      told.focus({ preventScroll: true });
-      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-    });
+    focusToldAfter(pressed);
   }
 
   /** An edition begun under the earlier rules: read as far as it was written, never carried on. */
@@ -1372,6 +1390,10 @@ function Book({
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
+
+  useEffect(() => {
+    journalOpenRef.current = journalOpen;
+  }, [journalOpen]);
 
   // The browser's own surfaces (overscroll, scrollbar, form controls) take the world's colours too, by day or night.
   useEffect(() => {

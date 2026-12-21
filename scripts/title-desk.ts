@@ -1,23 +1,25 @@
 // Puts titles of one world on or off its shelf through the title desk: "unlisted" takes a title off the shelf, "approved"
 // approves it, "none" puts it back as the world has it. It makes the desk's own write (src/story/desk.ts setTitleStatus, a
 // title.desk.set edit of the world's log), so every reader of the shelf honours it at once. It is for a house world with no
-// signed-in author at hand. A plan that is not a free title of the named world is not changed; it prints counts only, and calls
+// signed-in author at hand. If any plan is not a free title of the named world nothing is changed; it prints counts only, and calls
 // no model. It runs on the database DATABASE_URL names (the local one when unset), so for the cloud:
 //   bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npx tsx scripts/title-desk.ts --world <world slug> --status unlisted <plan id>...'
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createDb, type Db } from "@/src/db";
-import { setTitleStatus } from "@/src/story/desk";
+import { pooled, setTitleStatus } from "@/src/story/desk";
 import { worldBySlug } from "@/src/story/titles";
 
 const ACTOR = "builder:title-desk";
 const STATUS = { unlisted: "unlisted", approved: "approved", none: null } as const;
 const USAGE = "usage: --world <world slug> --status unlisted|approved|none <plan id>...";
 
-/** Sets each title's desk decision in the world with this slug; a title that is not a free title of that world is not changed. */
+/** Sets each title's desk decision in the world with this slug. Every plan must be a free title of that world, or nothing is written; a title already so counts as not changed. */
 export async function setDesk(db: Db, worldSlug: string, planIds: string[], status: keyof typeof STATUS): Promise<{ changed: number; notChanged: number }> {
   const world = await worldBySlug(db, worldSlug);
   if (!world) throw new Error(`no ready world has the slug ${worldSlug}`);
+  const foreign = (await Promise.all(planIds.map(async (id) => ((await pooled(db, world.id, id)) ? 0 : 1)))).reduce<number>((n, x) => n + x, 0);
+  if (foreign) throw new Error(`${foreign} of the ${planIds.length} plan ids are not free titles of ${worldSlug}; nothing was changed`);
   const counts = { changed: 0, notChanged: 0 };
   for (const planId of planIds) {
     const result = await setTitleStatus(db, world.id, planId, STATUS[status], ACTOR);

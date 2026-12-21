@@ -23,7 +23,7 @@ export const DESK_SHELVE_MS = Number(process.env.STORY_DESK_SHELVE_MS ?? 180_000
 const NOT_HERE = "That title is not on this world's shelf.";
 
 /** The title's pool row, if it is a free title of this world. */
-const pooled = (db: Db, worldId: string, planId: string) =>
+export const pooled = (db: Db, worldId: string, planId: string) =>
   db.selectFrom("story_plan_pool").select(["id", "world_id", "plan"]).where("id", "=", planId).where("world_id", "=", worldId).where("taken_at", "is", null).where(titled).executeTakeFirst();
 
 async function save(db: Db, worldId: string, planId: string, desk: TitleDesk | null, actor: string): Promise<DeskResult> {

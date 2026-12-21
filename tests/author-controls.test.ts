@@ -335,15 +335,18 @@ describe("the title desk", () => {
     expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
   });
 
-  it("a script takes a title off the shelf by its world's slug, refuses another world's title, and puts it back", async () => {
+  it("a script takes a title off the shelf by its world's slug, writes nothing when any plan is another world's, and puts it back", async () => {
     const elsewhere = await readyWorld("Desk elsewhere");
     const other = await shelvePlan(db, elsewhere, personalised("Tale Elsewhere"));
     const world = (await worldSlug(db, worldId))!;
-    expect(await setDesk(db, world, [planId, other], "unlisted")).toEqual({ changed: 1, notChanged: 1 });
+    await expect(setDesk(db, world, [planId, other], "unlisted")).rejects.toThrow(/nothing was changed/);
+    expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
+    expect(await setDesk(db, world, [planId], "unlisted")).toEqual({ changed: 1, notChanged: 0 });
     expect(await titleBySlug(db, slug)).toBeNull();
     expect((await deskTitles(db, worldId))[0]).toMatchObject({ planId, state: "unlisted" });
     expect((await titlesInWorld(db, elsewhere)).map((t) => t.planId)).toEqual([other]);
     expect(await setDesk(db, world, [planId], "none")).toEqual({ changed: 1, notChanged: 0 });
+    expect(await setDesk(db, world, [planId], "none")).toEqual({ changed: 0, notChanged: 1 });
     expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
   });
 

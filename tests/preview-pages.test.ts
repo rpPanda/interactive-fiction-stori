@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ImageResponse } from "next/og";
 import { hasLocalMatch } from "next/dist/shared/lib/match-local-pattern";
 import { Landing } from "@/components/Landing";
-import { PLAN } from "@/fixtures/stories/settlement";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { askForTitle } from "@/src/story/ask";
@@ -26,8 +26,9 @@ import { createTestDb, databaseNow } from "./test-db";
 import { buildWorld } from "./world-fixture";
 import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page";
 import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
-import { GET as coverPng, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
+import { GET as coverPng, GET as editionCard, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
 import { sendSample } from "@/app/t/[slug]/CopySampleLink";
+import { createStory } from "@/src/story/store";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { robotsFor, sitemapFor, titleRobots } from "@/src/story/discovery";
@@ -115,6 +116,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   let askSlug: string;
   let ownAskSlug: string;
   let shutSlug: string;
+  let cardStoryId: string;
 
   async function listed(title: string, paragraphs?: string[]) {
     const id = randomUUID();
@@ -154,6 +156,8 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     askSlug = await asked(stranger, "The Stranger's Ask");
     await ensureReaderWorld(db, owner, w.worldId);
     ownAskSlug = await asked(owner, "The Owner's Ask");
+    cardStoryId = await createStory(db, w.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await db.updateTable("story").set({ reader_id: owner }).where("id", "=", cardStoryId).execute();
   });
   beforeEach(() => {
     mocked.jar.clear();
@@ -372,6 +376,27 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       logged.mockRestore();
       fetched.mockRestore();
     }
+  });
+
+  it("serves an edition card only to its signed-in owner, with a private no-store PNG", async () => {
+    const card = () =>
+      editionCard(new Request(`http://localhost/t/${listedSlug}/cover.png?edition=${cardStoryId}&number=413&finished=2026-12-21`), { params: Promise.resolve({ slug: listedSlug }) } as never);
+    signedOut();
+    const refused = await card();
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get("cache-control")).toBe("private, no-store");
+
+    mocked.reader = { id: stranger, kind: "user", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
+    mocked.user = { ...ownerUser, id: stranger };
+    expect((await card()).status).toBe(404);
+
+    signedIn();
+    const drawn = await card();
+    expect(drawn.status).toBe(200);
+    expect(drawn.headers.get("content-type")).toBe("image/png");
+    expect(drawn.headers.get("cache-control")).toBe("private, no-store");
+    const bytes = new DataView(await drawn.arrayBuffer());
+    expect({ width: bytes.getUint32(16), height: bytes.getUint32(20) }).toEqual({ width: 1200, height: 630 });
   });
 
   it("draws a title and world line with emoji and a non-Latin script with no fetch at all, as the same 1200 by 630 cover", async () => {

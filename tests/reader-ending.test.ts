@@ -11,6 +11,7 @@ import type { ShareState } from "@/app/t/[slug]/read/actions";
 import { CopySampleLink } from "@/app/t/[slug]/CopySampleLink";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
+import type { StoryView } from "@/lib/story";
 import { editionAudience } from "@/src/publishing/messages";
 
 const STORY = "019b1234-5678-7abc-8def-0123456789ab";
@@ -34,20 +35,20 @@ const NEXT: NonNullable<After["next"]> = {
   cover: { slug: "the-lamplighters-ledger-9e8d7c6b", title: "The Lamplighter’s Ledger", hook: "", question: "", genre: "mystery" },
   lead: "A short story, ready now.",
 };
-const view = {
+const view: StoryView = {
   target: 1,
   chapters: [{ number: 1, title: "One", last: true, paragraphs: [], complete: true, choices: [], chosen: null }],
   ending: null,
   people: {},
 };
 
-function endScreen(props: { after?: After; askAnother?: string; samples?: boolean } = {}) {
+function endScreen(props: { after?: After; askAnother?: string; samples?: boolean; view?: StoryView; number?: number; endedOn?: string; onNewEdition?: () => void } = {}) {
   return renderToStaticMarkup(
     createElement(BoundEdition, {
       title: TITLE,
       samples: props.samples ?? false,
       samplePaths: {},
-      view,
+      view: props.view ?? view,
       ending: { tone: "hopeful", line: "It came right.", epilogue: [] },
       name: "Reader",
       look: PUBLISHED_KITS.holmes,
@@ -56,6 +57,9 @@ function endScreen(props: { after?: After; askAnother?: string; samples?: boolea
       headingRef: { current: null },
       after: props.after,
       askAnother: props.askAnother,
+      number: props.number,
+      endedOn: props.endedOn,
+      onNewEdition: props.onNewEdition,
     }),
   );
 }
@@ -76,13 +80,39 @@ function recordingSaver(results: MilestoneSend[] = []) {
 }
 
 describe("the ending's next actions", () => {
-  it("names the next title in the same world first, to its back cover, with tonight's titles and Your books beside it", () => {
-    const html = endScreen({ after: { next: NEXT, yours: null } });
+  it("puts the reader's new edition first, then the next title, the question, and the quiet ways on", () => {
+    const first = {
+      ...view.chapters[0],
+      choices: [
+        { id: "kept", label: "Keep the letter" },
+        { id: "left", label: "Leave it beneath the lamp" },
+      ],
+      chosen: { id: "kept", told: "She kept the letter." },
+    };
+    const finished = { ...view, chapters: [first] };
+    const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY, view: finished, number: 413, endedOn: "2026-12-21", onNewEdition: () => {} });
+    expect(html).toContain("What if you had Leave it beneath the lamp?");
+    expect(html.indexOf("What if you had")).toBeLessThan(html.indexOf("Begin a new edition of The Fog Ledger"));
+    expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeGreaterThan(-1);
+    expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeLessThan(html.indexOf("Read next:"));
+    expect(html).toContain(`href="/t/${TITLE.slug}/cover.png?edition=${STORY}&amp;number=413&amp;finished=2026-12-21"`);
+    expect(html).toContain(`download="${TITLE.slug}-edition-card.png"`);
+    expect(html.indexOf("Save your edition card")).toBeLessThan(html.indexOf("Read next:"));
     expect(html).toContain(`href="/t/${NEXT.slug}"`);
     expect(html).toContain("Read next: The Lamplighter’s Ledger");
-    expect(html.indexOf("Read next:")).toBeLessThan(html.indexOf("Browse tonight’s titles"));
+    expect(html.indexOf("Read next:")).toBeLessThan(html.indexOf("Would you read another?"));
+    expect(html.indexOf("Would you read another?")).toBeLessThan(html.indexOf("Browse tonight’s titles"));
     expect(html).toContain('href="/books"');
     expect(html).not.toContain(`href="/t/${TITLE.slug}"`);
+
+    const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+    const ending = reader.indexOf("export function BoundEdition");
+    const actions = reader.indexOf("<div className={styles.endingActions}>", ending);
+    const primary = reader.indexOf("Begin a new edition of {t.title}", actions);
+    const share = reader.indexOf("{askAnother ? <ShareEdition storyId={askAnother} /> : null}", actions);
+    const onward = reader.indexOf("<Onward after={after}", actions);
+    expect(primary).toBeLessThan(share);
+    expect(share).toBeLessThan(onward);
   });
 
   it("offers tonight's titles and Your books when no other title is in the world", () => {
@@ -94,9 +124,9 @@ describe("the ending's next actions", () => {
 });
 
 describe("would you read another?", () => {
-  it("is asked of an owner after the ways on, with Yes, Maybe and No unpressed", () => {
+  it("is asked of an owner before the quiet ways on, with Yes, Maybe and No unpressed", () => {
     const html = endScreen({ after: { next: null, yours: null }, askAnother: STORY });
-    expect(html.indexOf("Would you read another?")).toBeGreaterThan(html.indexOf("Your books, where this one now stands finished"));
+    expect(html.indexOf("Would you read another?")).toBeLessThan(html.indexOf("Your books, where this one now stands finished"));
     for (const answer of ["Yes", "Maybe", "No"]) expect(html).toContain(`aria-pressed="false">${answer}</button>`);
   });
 
@@ -296,14 +326,21 @@ describe("the owner's share line at the ending", () => {
     expect(renderToStaticMarkup(createElement(CopySampleLink, { url, title: TITLE.title }))).toContain("Copy sample link");
   });
 
-  it("sets the share line under the next-read action, the sample after it, and both ahead of the ways on", () => {
+  it("keeps the sample and question after the next-read action and before the quiet ways on", () => {
     const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
-    const nextRead = reader.indexOf("Read next: {next.cover.title}");
-    const share = reader.indexOf("{askAnother ? <ShareEdition storyId={askAnother} /> : null}");
-    const sample = reader.indexOf("<ShareSample slug={slug} title={title} />");
-    expect(share).toBeGreaterThan(nextRead);
-    expect(sample).toBeGreaterThan(share);
-    expect(sample).toBeLessThan(reader.indexOf("<p className={styles.ways}>"));
+    const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY });
+    const nextRead = html.indexOf("Read next:");
+    const question = html.indexOf("Would you read another?");
+    expect(nextRead).toBeGreaterThan(-1);
+    expect(nextRead).toBeLessThan(question);
+    expect(question).toBeLessThan(html.indexOf("Browse tonight’s titles"));
+
+    const onward = reader.indexOf("function Onward");
+    const sample = reader.indexOf("<ShareSample slug={slug} title={title} />", onward);
+    const another = reader.indexOf("{askAnother ? <Another storyId={askAnother} /> : null}", sample);
+    expect(sample).toBeGreaterThan(onward);
+    expect(another).toBeGreaterThan(sample);
+    expect(another).toBeLessThan(reader.indexOf("<p className={styles.ways}>", another));
   });
 });
 

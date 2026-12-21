@@ -21,7 +21,7 @@ export interface ReadingPlace {
   plate: { src: string; alt: string; width: number; height: number; unoptimized: true };
 }
 
-/** The drawn plates for places named in the story's current text, at the story's pinned style and the world's current rating. */
+/** Place IDs named in the story's current text, and any plates that fit its pinned style and the world's current rating. */
 export async function readingPlaces(db: Db, storyId: string, text: string[], dir?: string): Promise<{ placeIds: (string | null)[]; places: Record<string, ReadingPlace> }> {
   const empty: { placeIds: (string | null)[]; places: Record<string, ReadingPlace> } = { placeIds: text.map(() => null), places: {} };
   const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
@@ -30,12 +30,13 @@ export async function readingPlaces(db: Db, storyId: string, text: string[], dir
     readiness(db, story.world_id),
     worldPlaces(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq)),
   ]);
-  const rating = current.rating;
-  if (!rating) return empty;
-
   const matched = text.map((line) => matchPlace(places, line));
+  const placeIds = matched.map((place) => place?.id ?? null);
+  const rating = current.rating;
+  if (!rating) return { placeIds, places: {} };
+
   const unique = new Map(matched.flatMap((place) => (place ? [[place.id, place] as const] : [])));
-  if (!unique.size) return empty;
+  if (!unique.size) return { placeIds, places: {} };
   const style = await styleAt(db, story.world_id, story.world_seq === null ? null : Number(story.world_seq));
   const styleName = styleRef(style);
   const [width, height] = style.size.split("x").map(Number);
@@ -53,7 +54,7 @@ export async function readingPlaces(db: Db, storyId: string, text: string[], dir
   );
   const found: Record<string, ReadingPlace> = {};
   for (const entry of drawn) if (entry) found[entry[0]] = entry[1];
-  return { placeIds: matched.map((place) => (place && found[place.id] ? place.id : null)), places: found };
+  return { placeIds, places: found };
 }
 
 /** Published author stories retain their cover choice through author_story.pool_id; ordinary titles have no such row. */

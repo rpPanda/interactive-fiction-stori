@@ -179,7 +179,8 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     const file = await writePlate(world.worldId, lantern, marked("place plate"), "teens", dir, "plate-landscape@1");
     try {
       const found = await readingPlaces(db, storyId, text, dir);
-      expect(found.placeIds).toEqual([lantern, null, null]); // Quell has no place plate in the pinned style.
+      const quell = (await openingPlace(db, quellTitle))!.id;
+      expect(found.placeIds).toEqual([lantern, quell, null]); // Quell has no place plate in the pinned style.
       expect(found.places).toEqual({
         [lantern]: {
           name: "Blue Lantern",
@@ -194,7 +195,11 @@ describe("pictures drawn in the style a plan's world asked for", () => {
       });
 
       await setRating(db, world.worldId, "everyone", world.actor);
-      expect(await readingPlaces(db, storyId, text, dir)).toEqual({ placeIds: [null, null, null], places: {} });
+      expect(await readingPlaces(db, storyId, text, dir)).toEqual({ placeIds: [lantern, quell, null], places: {} });
+
+      await setRating(db, world.worldId, "teens", world.actor);
+      await rm(file.replace(/\.webp$/, ".json"), { force: true });
+      await expect(readingPlaces(db, storyId, text, dir)).resolves.toEqual({ placeIds: [lantern, quell, null], places: {} });
     } finally {
       await setRating(db, world.worldId, "teens", world.actor);
       await Promise.all([rm(file, { force: true }), rm(file.replace(/\.webp$/, ".json"), { force: true })]);

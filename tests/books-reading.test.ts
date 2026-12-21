@@ -1,9 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { passageEnds, type Paragraph } from "@/lib/story";
 
 const writeOn = vi.fn(async () => {});
 const needsWriting = vi.fn(async () => true);
 const pausedBy = vi.fn(async (): Promise<string | null> => null);
-const view = { target: 3, chapters: [], ending: null, people: {}, failed: false, closed: false };
+type TestPlace = { name: string; plate: { src: string; alt: string; width: number; height: number; unoptimized: true } };
+const view = {
+  target: 3,
+  chapters: [] as { paragraphs: Paragraph[] }[],
+  ending: null as { epilogue: Paragraph[] } | null,
+  people: {},
+  failed: false,
+  closed: false,
+};
+const placeRead = vi.hoisted(() => ({
+  readingPlaces: vi.fn(async (_db: unknown, _storyId: string, text: string[]) => ({
+    placeIds: text.map((): string | null => null),
+    places: {} as Record<string, TestPlace>,
+  })),
+}));
 
 vi.mock("next/server", () => ({ after: (work: () => unknown) => void work() }));
 vi.mock("@/src/story/service", () => ({
@@ -18,12 +33,17 @@ vi.mock("@/src/story/service", () => ({
   storyDb: vi.fn(),
 }));
 vi.mock("@/src/publishing/gates", () => ({ storyWorldGate: async () => null, mayGoOn: async () => true }));
+vi.mock("@/src/plates", () => ({ readingPlaces: placeRead.readingPlaces }));
 
 const { readLiveProgress, readLiveStory } = await import("@/app/t/[slug]/read/actions");
 const id = "9661dd93-716d-4684-aaf4-d60d6d5f9561";
 
 describe("reading a story's progress", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    view.chapters = [];
+    view.ending = null;
+  });
 
   it("never schedules writing for Your books, which only reads", async () => {
     expect(await readLiveProgress(id)).toBe(view);
@@ -46,5 +66,55 @@ describe("reading a story's progress", () => {
 
   it("refuses an id that is not a story id", async () => {
     expect(await readLiveProgress("not-an-id")).toBeNull();
+  });
+
+  it("keeps drawn and undrawn place ids aligned across chapters and the epilogue", async () => {
+    const blue = "blue-lantern-place";
+    const quell = "quell-place";
+    const plate: TestPlace = {
+      name: "Blue Lantern",
+      plate: { src: "/plates/world/blue.webp?v=1-teens", alt: "Blue Lantern.", width: 1536, height: 1024, unoptimized: true },
+    };
+    view.chapters = [
+      { paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }, { id: "1.2", text: "They went on to Quell." }] },
+      { paragraphs: [{ id: "2.1", text: "The road was quiet." }] },
+    ];
+    view.ending = { epilogue: [{ id: "e.1", text: "They returned to Quell." }] };
+    placeRead.readingPlaces.mockResolvedValueOnce({ placeIds: [blue, quell, null, quell], places: { [blue]: plate } });
+    needsWriting.mockResolvedValueOnce(false);
+
+    const shown = await readLiveStory(id);
+    if (!shown || !("chapters" in shown)) throw new Error("Expected a live story.");
+    expect(shown.placePlates).toEqual({ [blue]: plate });
+    expect(shown.chapters.map((chapter) => chapter.paragraphs.map((paragraph) => paragraph.place ?? null))).toEqual([[blue, quell], [null]]);
+    expect(shown.ending?.epilogue.map((paragraph) => paragraph.place ?? null)).toEqual([quell]);
+    expect(placeRead.readingPlaces).toHaveBeenCalledWith(undefined, id, [
+      "At the Blue Lantern.",
+      "They went on to Quell.",
+      "The road was quiet.",
+      "They returned to Quell.",
+    ]);
+  });
+
+  it("keeps place-based passages when none of the matched places has a plate", async () => {
+    const blue = "blue-lantern-place";
+    const quell = "quell-place";
+    view.chapters = [{ paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }, { id: "1.2", text: "They went on to Quell." }] }];
+    placeRead.readingPlaces.mockResolvedValueOnce({ placeIds: [blue, quell], places: {} });
+    needsWriting.mockResolvedValueOnce(false);
+
+    const shown = await readLiveStory(id);
+    if (!shown || !("chapters" in shown)) throw new Error("Expected a live story.");
+    expect(shown.placePlates).toEqual({});
+    expect(shown.chapters[0].paragraphs.map((paragraph) => paragraph.place)).toEqual([blue, quell]);
+    expect(passageEnds(shown.chapters[0].paragraphs, 2, 2, true)).toEqual([1, 2]);
+  });
+
+  it("does not fail a live read when a plate sidecar or bucket read fails", async () => {
+    view.chapters = [{ paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }] }];
+    placeRead.readingPlaces.mockRejectedValueOnce(new Error("plate store unavailable"));
+    needsWriting.mockResolvedValueOnce(false);
+
+    await expect(readLiveStory(id)).resolves.toMatchObject({ placePlates: {}, chapters: [{ paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }] }] });
   });
 });

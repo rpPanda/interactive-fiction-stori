@@ -1580,7 +1580,7 @@ function Book({
     // The place of the paragraph being written is known from the brief, so its plate can be
     // set before the prose; the paragraph then arrives under it. Read after the paragraphs
     // above have marked their places seen.
-    const upcoming = () => plateAt(seq[shown]?.place, ch, false);
+    const upcoming = () => (isLive ? undefined : plateAt(seq[shown]?.place, ch, false));
     // The chapter's own opening in prose, which the kit's first line and initial belong to, even when a heading or a letter comes first.
     const opens = ch.paragraphs.find((p) => (p.kind ?? "prose") === "prose" && (ch.sections?.[p.section ?? 0]?.form ?? "prose") === "prose")?.id;
     // Notes stand at the foot of a chapter, once it is written and read to its end.

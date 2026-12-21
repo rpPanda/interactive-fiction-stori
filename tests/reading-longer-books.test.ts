@@ -214,6 +214,29 @@ describe("place plates on the reading page", () => {
     expect(html).toContain('width="1536" height="1024"');
     expect(html).toContain('loading="lazy" decoding="async"');
   });
+
+  it("leaves an undrawn place as prose without an empty plate frame", async () => {
+    search.state = "state=hopeful";
+    const first = STORY.chapters.one.paragraphs[0];
+    const story: SampleStory = {
+      ...STORY,
+      chapters: { ...STORY.chapters, one: { ...STORY.chapters.one, paragraphs: [{ ...first, place: "undrawn-place" }, ...STORY.chapters.one.paragraphs.slice(1)] } },
+    };
+    const { Reader } = await import("@/app/t/[slug]/read/Reader");
+    const html = renderToStaticMarkup(
+      createElement(Reader, {
+        slug: TITLE.slug,
+        title: TITLE,
+        story,
+        look: PUBLISHED_KITS.holmes,
+        samples: true,
+        sampleData: { places: { "undrawn-place": { name: "Unillustrated place", subject: "A place with no plate." } }, paths: PATHS },
+      }),
+    );
+
+    expect(html).toContain("The first paragraph of One.");
+    expect(html).not.toContain("Unillustrated place");
+  });
 });
 
 describe("the story as the reader's view hands it over", () => {

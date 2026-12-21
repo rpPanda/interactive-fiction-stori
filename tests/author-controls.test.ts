@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createHash } from "node:crypto";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
+import { setDesk } from "@/scripts/title-desk";
 import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { newShareKey } from "@/src/publishing/visibility";
@@ -19,7 +20,7 @@ import { flagChapter, flaggedIn } from "@/src/story/checks/flags";
 import { limitProblems } from "@/src/story/limits";
 import { narrationFor, planAhead, planAsked, planFromPremise, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
-import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
+import { titleBySlug, deskTitles, findTitle, titlesInWorld, worldSlug } from "@/src/story/titles";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { briefFor } from "@/src/story/director";
@@ -331,6 +332,18 @@ describe("the title desk", () => {
     expect((await deskTitles(db, worldId))[0]).toMatchObject({ planId, state: "unlisted", why: "you took it off the shelf" });
     expect(await decide("unlisted")).toEqual({ ok: false, error: "It is already so." });
     expect(await decide("")).toEqual({ ok: true });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
+  });
+
+  it("a script takes a title off the shelf by its world's slug, refuses another world's title, and puts it back", async () => {
+    const elsewhere = await readyWorld("Desk elsewhere");
+    const other = await shelvePlan(db, elsewhere, personalised("Tale Elsewhere"));
+    const world = (await worldSlug(db, worldId))!;
+    expect(await setDesk(db, world, [planId, other], "unlisted")).toEqual({ changed: 1, notChanged: 1 });
+    expect(await titleBySlug(db, slug)).toBeNull();
+    expect((await deskTitles(db, worldId))[0]).toMatchObject({ planId, state: "unlisted" });
+    expect((await titlesInWorld(db, elsewhere)).map((t) => t.planId)).toEqual([other]);
+    expect(await setDesk(db, world, [planId], "none")).toEqual({ changed: 1, notChanged: 0 });
     expect((await titlesInWorld(db, worldId)).map((t) => t.slug)).toEqual([slug]);
   });
 

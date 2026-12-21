@@ -8,7 +8,7 @@ import { intentionsText, readIntentions } from "@/src/story/intentions";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { makeChoice, prepare } from "@/src/story/play";
 import { planAct, ACT_BREAK, ACT_LIMITS, ACT_SUB_LIMITS } from "@/src/story/showrunner/acts";
-import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, reconcileActs, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
+import { ACT_AGENT_SECONDS, ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, ACT_MARGIN_SECONDS, ACT_PLANNER_CALL_SECONDS, ACT_SPOILER_CHECK_SECONDS, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, reconcileActs, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { payerFor } from "@/src/keys/run";
@@ -325,7 +325,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     const began = performance.now();
     const slow = await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true, deadlineMs: 150 });
     expect(performance.now() - began).toBeLessThan(5_000);
-    expect(slow).toMatchObject({ ok: false, outcome: "timed_out" });
+    expect(slow).toMatchObject({ ok: false, outcome: "timed_out", error: expect.stringMatching(/^the try ran past its deadline/) });
     expect(planner.signals.find((c) => c.id === "story.plan.part")!.signal!.aborted).toBe(true);
     expect(await actPlans(storyId)).toHaveLength(0);
 
@@ -348,7 +348,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     expect(await actPlans(storyId)).toHaveLength(0);
   });
 
-  it("renews a lease only while the try is inside its deadline, and tells the run when it cannot", async () => {
+  it("renews a lease only while the try is inside its deadline; past it the lease runs out, and the run is not told its lease was lost", async () => {
     const { storyId } = await atBreak();
     const claim = (await claimAct(db, storyId, 2))!;
     const lease = async () => (await rowOf(storyId)).lease_until!.getTime();
@@ -356,16 +356,16 @@ describe("an act planned at an act break, from the reader's choice into its last
     const short = await lease();
     expect(await extendAct(db, storyId, 2, claim.token)).toBe(true);
     expect(await lease()).toBeGreaterThan(short + 30_000);
-    // Past its deadline the lease is not renewed: it runs out on its own, and a heartbeat says the run is to stop.
+    // Past its deadline the lease is not renewed and runs out on its own; the hold stands, since the try's own deadline stops it and says it ran past.
     await db.updateTable("story_act_plan").set({ deadline_at: sql<Date>`now() - interval '1 second'`, lease_until: sql<Date>`now() + interval '5 seconds'` }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     const stale = await lease();
-    expect(await extendAct(db, storyId, 2, claim.token)).toBe(false);
+    expect(await extendAct(db, storyId, 2, claim.token)).toBe(true);
     expect(await lease()).toBe(stale);
     const lost = vi.fn();
     const beat = heartbeat(db, storyId, 2, claim.token, { everyMs: 20, onLost: lost });
-    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     beat.stop();
-    expect(lost).toHaveBeenCalledTimes(1);
+    expect(lost).not.toHaveBeenCalled();
   });
 
   it("plans an act once, however many runs write it: a second act.plan for it is refused", async () => {
@@ -428,7 +428,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
     await claimAct(db, storyId, 2);
     expect(await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true })).toMatchObject({ ok: true });
-    await db.updateTable("story_act_plan").set({ ...row, lease_until: sql<Date>`now() - interval '1 second'`, error: row.status === "failed" ? "timed_out: the try ran past its seconds" : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    await db.updateTable("story_act_plan").set({ ...row, lease_until: sql<Date>`now() - interval '1 second'`, error: row.status === "failed" ? `timed_out: the try ran past its deadline of ${ACT_DEADLINE_SECONDS} seconds` : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     return storyId;
   }
 
@@ -495,9 +495,10 @@ describe("the author's intentions as the engine reads them", () => {
     expect(ACT_LIMITS).toMatchObject({ maxSteps: 12, totalTimeoutMs: 180_000 });
   });
 
-  it("keeps the act's try inside the queue job: the deadline holds the agent and the part planner after it, and the sub-agents' steps write at most the agent's cap", () => {
-    expect(ACT_LIMITS.totalTimeoutMs + 60_000).toBeLessThanOrEqual(ACT_DEADLINE_SECONDS * 1000);
-    expect(ACT_DEADLINE_SECONDS).toBeLessThanOrEqual(270);
+  it("keeps the act's try inside a queue message's 15 minutes, and its deadline covers the agent, two planner calls, two spoiler checks and the margin; the sub-agents' steps write at most the agent's cap", () => {
+    expect(ACT_LIMITS.totalTimeoutMs).toBe(ACT_AGENT_SECONDS * 1000);
+    expect(ACT_DEADLINE_SECONDS).toBeGreaterThanOrEqual(ACT_AGENT_SECONDS + 2 * ACT_PLANNER_CALL_SECONDS + 2 * ACT_SPOILER_CHECK_SECONDS + ACT_MARGIN_SECONDS);
+    expect(ACT_DEADLINE_SECONDS).toBeLessThan(15 * 60);
     expect(ACT_SUB_LIMITS.maxOutputTokens).toBeGreaterThan(7_900);
   });
 });

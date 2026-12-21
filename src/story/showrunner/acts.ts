@@ -6,8 +6,8 @@
 // act then enters the log as an `act.plan` operation, and the story writes the opening of every choice at the break ahead.
 //
 // Contract: input the story's log (state), its pinned world, the spine kept with the plan, the author's intentions; output an `act.plan` operation;
-// latency about three to four minutes, from the reader's entering the last chapter: the agent has 12 steps, 180 seconds and $0.30, then the part planner
-// (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, which ends before the
+// latency 161 to 266 seconds from the claim in the three act plans measured in the bot data (story_act_plan planned_at less started_at): the agent has 12 steps, 180 seconds and $0.30, then the part planner
+// (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, 560 seconds at most, which ends before the
 // work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token), and the row is finished in the same transaction; failure impact: the story waits at the break (the page says so), tries again up to
 // ACT_TRIES, the later ones with the part planner alone, and is failed for the reader to see after that. Injection exposure: as the showrunner's
 // (index.ts), plus the author's intentions, which are data in a tag, scanned (intentions.ts), never able to change what code checks.
@@ -32,7 +32,7 @@ import { loadWorldMaterial } from "../world";
 import { checkPart, type PartCheckInput } from "./checks";
 import { planPartWithShowrunner, type ShowrunnerOptions } from "./index";
 import type { ToolTrace } from "./tools";
-import { ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost, finishAct } from "./work";
+import { ACT_AGENT_SECONDS, ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, LeaseLost, finishAct } from "./work";
 
 /**
  * The model an act at a break is planned with, in one place: the strong role at high effort (on the site, gpt-6.1-terra); its sub-agents stay on the
@@ -46,7 +46,7 @@ export const ACT_BREAK = { role: "strong", effort: "high" } as const;
  * about 5 seconds, the step that drafts the whole act 83 (at most 110) and the one that hands it in 29, so a 60-second step usually ends the agent before it drafts and the part
  * planner stands in. Lengthening them needs the opening moved out of the act's queue job first.
  */
-export const ACT_LIMITS = { maxSteps: 12, maxCostUsd: 0.3, totalTimeoutMs: 180_000, stepTimeoutMs: 60_000 };
+export const ACT_LIMITS = { maxSteps: 12, maxCostUsd: 0.3, totalTimeoutMs: ACT_AGENT_SECONDS * 1000, stepTimeoutMs: 60_000 };
 /** The sub-agents' own limits at a break (small model, measured in subagents.ts): a research question or a continuity read has about six steps of 12 seconds, and a step 45 seconds. */
 export const ACT_SUB_LIMITS = { maxSteps: 6, maxCostUsd: 0.05, totalTimeoutMs: 60_000, stepTimeoutMs: 30_000, maxOutputTokens: 12_000 };
 
@@ -112,7 +112,7 @@ export async function planAct(db: Db, storyId: string, act: number, opts: ActPla
   // One deadline for the whole try, which ends before the lease the work item holds it under (the lease is renewed only inside the deadline, so it lasts at least as long); every call below is given this signal (and the caller's, which stops the try when its lease is lost).
   const deadline = AbortSignal.timeout(opts.deadlineMs ?? ACT_DEADLINE_SECONDS * 1000);
   const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
-  const stopped = (): ActPlanResult | null => (signal.aborted ? failed(deadline.aborted ? `the try ran past its ${Math.round((opts.deadlineMs ?? ACT_DEADLINE_SECONDS * 1000) / 1000)} seconds` : "the try was stopped", deadline.aborted ? "timed_out" : "aborted") : null);
+  const stopped = (): ActPlanResult | null => (signal.aborted ? failed(deadline.aborted ? `the try ran past its deadline of ${Math.round((opts.deadlineMs ?? ACT_DEADLINE_SECONDS * 1000) / 1000)} seconds` : "the try was stopped", deadline.aborted ? "timed_out" : "aborted") : null);
   try {
     const state = await loadStory(db, storyId);
     const plan = state.plan;

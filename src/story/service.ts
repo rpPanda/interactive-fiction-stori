@@ -377,7 +377,7 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
     const claim = await claimAct(db, storyId, act);
     if (claim === null) return;
     const { token } = claim;
-    // The try is the holder's alone while its lease lives: the lease is renewed while the try is inside its deadline, and a try that cannot renew it (another has the act, or its time is over) is stopped. Every write that ends the hold is fenced by the token: a try that was taken over writes nothing.
+    // The try is the holder's alone while its lease lives: the lease is renewed while the try is inside its deadline, a try whose hold another run has taken is stopped, and a try past its deadline is stopped by the deadline itself. Every write that ends the hold is fenced by the token: a try that was taken over writes nothing.
     const stop = new AbortController();
     const beat = heartbeat(db, storyId, act, token, { onLost: () => stop.abort(new Error("the act's lease was lost")) });
     let result: ActPlanResult | null = null;

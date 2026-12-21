@@ -11,11 +11,21 @@ import type { StoryState } from "../state";
 export const ACT_TRIES = 3;
 /** Of those, the tries that run the showrunner agent first; the later ones go straight to the part planner, which is quick, so a story never waits on an agent that keeps failing. */
 export const ACT_AGENT_TRIES = 2;
+/** The agent's whole budget for one try (acts.ts ACT_LIMITS.totalTimeoutMs). */
+export const ACT_AGENT_SECONDS = 180;
+/** One call of the part planner that stands in for the agent (strong, high effort): 94 seconds at the p95 in the bot runs. A try makes two, the plan and its repair. */
+export const ACT_PLANNER_CALL_SECONDS = 100;
+/** One spoiler check of the act (small model): 67 seconds at the p95 in the bot runs. A try makes at most two, before the repair and after it. */
+export const ACT_SPOILER_CHECK_SECONDS = 75;
+/** Slack for what is not a model call: loading the story, the writes that end the try. */
+export const ACT_MARGIN_SECONDS = 30;
 /**
- * The whole of one try (the agent, the part planner that stands in for it, its repair and the spoiler checks) has this long from the moment it holds the act, and no
- * call of it is made or waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. The agent may take 180 seconds (ACT_LIMITS), which leaves the part planner that stands in for it the rest: it took 144 seconds at the median (178 at the 90th percentile) and the spoiler check after it about 30; the try that runs out there is followed by one that uses the part planner alone.
+ * The whole of one try (the agent, the part planner and its repair, the spoiler checks) has this long from the moment it holds the act, and no call of it is made or
+ * waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. It is what the try can spend at most, so an agent that uses all its
+ * budget still leaves the planner, the repair and the checks their time. The try runs inside one queue message, which Cloudflare stops after 15 minutes of wall
+ * clock (cloudflare/worker.ts); the openings written after the plan share that message (service.ts planDueAct), about 5 minutes in one bot run.
  */
-export const ACT_DEADLINE_SECONDS = 270;
+export const ACT_DEADLINE_SECONDS = ACT_AGENT_SECONDS + 2 * ACT_PLANNER_CALL_SECONDS + 2 * ACT_SPOILER_CHECK_SECONDS + ACT_MARGIN_SECONDS;
 /** How long a run holds the act at a time: the lease, which a live run renews every ACT_HEARTBEAT_SECONDS, and only while the try is inside its deadline, so a dead run is taken over within it and a run past its deadline is not kept alive. */
 export const ACT_LEASE_SECONDS = 90;
 export const ACT_HEARTBEAT_SECONDS = 30;
@@ -114,23 +124,22 @@ export async function claimAct(db: Db, storyId: string, act: number): Promise<Ac
 const held = (token: string) => sql<boolean>`lease_token = ${token}::uuid and status = 'running'`;
 
 /**
- * Renews the lease of the run that holds it, while its try is inside its deadline. False when the lease is another run's, the act is no longer running, or the
- * deadline has passed: the run is then to stop (heartbeat does).
+ * Renews the lease of the run that holds it, while its try is inside its deadline. Past the deadline the lease is left to run out and the hold stands: the try's own
+ * deadline stops the run, and says it ran past. False when the lease is another run's, or the act is no longer running.
  */
 export async function extendAct(db: Db, storyId: string, act: number, token: string): Promise<boolean> {
   const row = await db
     .updateTable("story_act_plan")
-    .set({ lease_until: sql<Date>`now() + ${sql.lit(ACT_LEASE_SECONDS)} * interval '1 second'` })
+    .set({ lease_until: sql<Date>`case when deadline_at is not null and now() < deadline_at then now() + ${sql.lit(ACT_LEASE_SECONDS)} * interval '1 second' else lease_until end` })
     .where("story_id", "=", storyId)
     .where("act", "=", act)
     .where(held(token))
-    .where(sql<boolean>`deadline_at is not null and now() < deadline_at`)
     .returning("act")
     .executeTakeFirst();
   return Boolean(row);
 }
 
-/** Keeps a run's lease while it works: renews it every `everyMs`, and when it cannot (lost, or past its deadline) stops and tells the run, once. */
+/** Keeps a run's lease while it works: renews it every `everyMs`, and when the run no longer holds the act stops and tells the run, once. */
 export function heartbeat(db: Db, storyId: string, act: number, token: string, { onLost, everyMs = ACT_HEARTBEAT_SECONDS * 1000 }: { onLost: () => void; everyMs?: number }) {
   let stopped = false;
   const timer = setInterval(() => {

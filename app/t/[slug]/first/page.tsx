@@ -48,6 +48,7 @@ export default async function FirstChapter({ params }: PageProps<"/t/[slug]/firs
 
 function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: string; preview: Preview; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
+  const opening = `${backCover}?open=1`;
   const open = signupOpen();
   return (
     <>
@@ -65,14 +66,14 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
         <div className={styles.after}>
           {signedOut ? (
             <>
-              <p>The next chapter is written as you choose, so it needs an account. Your edition begins at the beginning, so the first choice is yours.</p>
+              <p>The next chapter is written as you choose, so it needs an account. A new edition begins at the beginning, so the first choice is yours.</p>
               <div className={styles.actions}>
                 {open ? (
-                  <Link href={`/sign-up?next=${encodeURIComponent(backCover)}`} className="button">
+                  <Link href={`/sign-up?next=${encodeURIComponent(opening)}`} className="button">
                     Sign up to go on
                   </Link>
                 ) : null}
-                <Link href={`/sign-in?next=${encodeURIComponent(backCover)}`} className={open ? "textlink" : "button"}>
+                <Link href={`/sign-in?next=${encodeURIComponent(opening)}`} className={open ? "textlink" : "button"}>
                   Sign in
                 </Link>
                 <Link href={backCover} className="textlink">

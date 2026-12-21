@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ARRIVE_KEY, openBook as openEdition, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
+import { authClient } from "@/src/auth/client";
+import { arrivalOf } from "@/src/auth/safe-next";
 
 /** Open the book on the defaults, or go on where this browser left it. */
 export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
+  const { data: session, isPending } = authClient.useSession();
   const [opening, setOpening] = useState(false);
   const undoRef = useRef<(() => void) | null>(null);
   const begun = Boolean(edition?.storyId);
@@ -42,6 +45,20 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     } catch {}
     router.push(`/t/${t.slug}/read`);
   }
+
+  // A sign-in from the first chapter returns here with ?open=1: a signed-in reader gets the book opened, once, as the button opens it.
+  // The timer lets strict mode cancel this first pass before the opening starts; the flag leaves the address so a reload does not repeat it.
+  const arrive = useEffectEvent(() => {
+    const arrival = arrivalOf(window.location.href, Boolean(session));
+    if (!arrival) return;
+    window.history.replaceState(window.history.state, "", arrival.href);
+    if (arrival.open) void open();
+  });
+  useEffect(() => {
+    if (isPending || edition === undefined) return;
+    const timer = window.setTimeout(arrive, 0);
+    return () => window.clearTimeout(timer);
+  }, [isPending, edition]);
 
   return (
     <>

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { landingAfterSignIn, safeNext } from "@/src/auth/safe-next";
+import { arrivalOf, landingAfterSignIn, safeNext } from "@/src/auth/safe-next";
 
 describe("safeNext", () => {
   it.each([
@@ -34,6 +34,29 @@ describe("safeNext", () => {
     expect(landingAfterSignIn("/sign-in?next=/books")).toBe("/");
     expect(landingAfterSignIn("/sign-up")).toBe("/");
     expect(landingAfterSignIn("/account")).toBe("/account");
+  });
+
+  it("keeps the open flag on a back cover, and still refuses another site", () => {
+    expect(landingAfterSignIn("/t/the-lamp-room-1a2b3c4d?open=1")).toBe("/t/the-lamp-room-1a2b3c4d?open=1");
+    expect(landingAfterSignIn("https://evil.com/t/the-lamp-room-1a2b3c4d?open=1")).toBe("/");
+    expect(landingAfterSignIn("//evil.com/t/the-lamp-room-1a2b3c4d?open=1")).toBe("/");
+  });
+});
+
+describe("arrivalOf", () => {
+  it("opens the book once for a signed-in reader, and strips the flag, keeping the rest of the address", () => {
+    const arrived = arrivalOf("https://ifstori.website/t/the-lamp-room-1a2b3c4d?open=1&tab=2#top", true);
+    expect(arrived).toEqual({ href: "/t/the-lamp-room-1a2b3c4d?tab=2#top", open: true });
+    expect(arrivalOf(arrived!.href, true)).toBeNull();
+  });
+
+  it("strips the flag for a reader who is not signed in, but does not open the book", () => {
+    expect(arrivalOf("/t/the-lamp-room-1a2b3c4d?open=1", false)).toEqual({ href: "/t/the-lamp-room-1a2b3c4d", open: false });
+  });
+
+  it("does nothing for an address without the flag", () => {
+    expect(arrivalOf("/t/the-lamp-room-1a2b3c4d", true)).toBeNull();
+    expect(arrivalOf("/t/the-lamp-room-1a2b3c4d?open=0", true)).toBeNull();
   });
 });
 

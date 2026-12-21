@@ -23,3 +23,14 @@ export function landingAfterSignIn(raw: string | null | undefined): string {
   const path = safeNext(raw);
   return /^\/sign-(?:in|up)(?:[/?#]|$)/.test(path) ? "/" : path;
 }
+
+/**
+ * A sign-in from the first chapter returns to the back cover with `?open=1`, and the book opens there once. Reads that flag off an
+ * address: whether the book opens now for this reader, and the address without the flag, so a reload or Back does not repeat it.
+ */
+export function arrivalOf(href: string, signedIn: boolean): { href: string; open: boolean } | null {
+  const url = new URL(href, "http://x.invalid");
+  if (url.searchParams.get("open") !== "1") return null;
+  url.searchParams.delete("open");
+  return { href: url.pathname + url.search + url.hash, open: signedIn };
+}

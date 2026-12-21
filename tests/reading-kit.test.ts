@@ -304,6 +304,21 @@ describe("the reader's keys and the Space hint", () => {
     }
   });
 
+  it("moves focus to the told line after a choice only where the press left it, and never while the journal is open", async () => {
+    const { shouldMoveToldFocus } = await import("@/app/t/[slug]/read/Reader");
+    const plain = (tagName: string) => ({ tagName, contains: () => false });
+    const choice = plain("BUTTON");
+    const inside = plain("EM");
+    const told: { tagName: string; contains(node: unknown): boolean } = { tagName: "P", contains: (node) => node === told || node === inside };
+    const body = plain("BODY");
+    expect(shouldMoveToldFocus(choice, choice, told, false)).toBe(true); // the pressed choice still has focus
+    expect(shouldMoveToldFocus(body, choice, told, false)).toBe(true); // the choice has gone and focus fell to the body
+    expect(shouldMoveToldFocus(null, choice, told, false)).toBe(true);
+    expect(shouldMoveToldFocus(inside, choice, told, false)).toBe(true); // already in the told line
+    expect(shouldMoveToldFocus(plain("A"), choice, told, false)).toBe(false); // the reader went to another control
+    expect(shouldMoveToldFocus(body, choice, told, true)).toBe(false); // the journal is open
+  });
+
   it("gives the cue the arrival's ink, as the running head has, so it reads on the band", () => {
     expect(css).toMatch(/\.page\[data-arrive\] \.cue \{\s*color: inherit;/);
   });

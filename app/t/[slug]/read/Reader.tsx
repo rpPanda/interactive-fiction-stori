@@ -89,12 +89,13 @@ const RETIRED_TEXT =
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
+const PLACE_KEPT_TEXT = "Your place is kept.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
 export const READ_MISSING_STORY_NOTICE = "This edition isn’t available.";
-/** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. */
-const paused = (why: string, failed: boolean) =>
-  `Writing is paused: ${why}. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
+/** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. The server's reason names keys and limits, so the page does not repeat it. */
+const paused = (failed: boolean) =>
+  `Writing is paused for now. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
 
 // turnAt: when the current chapter began to be written; -1 for a sample that starts its
 // turn on arrival. Undefined once the chapter is wholly set.
@@ -223,6 +224,20 @@ export function focusMove(
   if (shows.ending) return "ending";
   if (shows.choices) return "legend";
   return shows.continues ? null : "anchor";
+}
+
+/**
+ * Whether the focus after a choice may move to the told line: only where the press left it (on the pressed choice, on the body, or in
+ * the told line already), and never while the journal is open, so a reader who went to the story so far keeps their place.
+ */
+export function shouldMoveToldFocus(
+  active: { tagName: string; contains(node: unknown): boolean } | null,
+  pressed: object | null,
+  told: { contains(node: unknown): boolean },
+  journalOpen: boolean,
+): boolean {
+  if (journalOpen) return false;
+  return active === null || active.tagName === "BODY" || active === pressed || told.contains(active);
 }
 
 const ALL = Number.MAX_SAFE_INTEGER;
@@ -475,6 +490,7 @@ function Book({
   const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
   const [settingsAsk, setSettingsAsk] = useState(0); // bumped by the reading settings control: the journal opens at its type and lighting
+  const [sofarAsk, setSofarAsk] = useState(0); // bumped by Read the story so far: the journal opens at its story-so-far section
   const [live, setLive] = useState(false); // the reader has turned a page here
   const [now, setNow] = useState(0); // the clock a chapter being set is read against
   // Continue pressed past this point, in this chapter of this edition; a reload or another
@@ -489,6 +505,8 @@ function Book({
   const [missingStory, setMissingStory] = useState<string | null>(null);
   const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
   const [choicePending, setChoicePending] = useState<string | null>(null);
+  // The live choice just made, told at once: the engine's own answer replaces it (see chooseLiveStory).
+  const [picked, setPicked] = useState<{ storyId: string; chapter: number; told: string } | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
@@ -526,6 +544,7 @@ function Book({
   const [firstProseNode, setFirstProseNode] = useState<HTMLParagraphElement | null>(null);
   const firstProseRef = useCallback((node: HTMLParagraphElement | null) => setFirstProseNode(node), []);
   const openerRef = useRef<HTMLElement | null>(null);
+  const journalOpenRef = useRef(false); // read by the delayed focus after a choice, which can run after the journal has opened
   const landedRef = useRef<string | null>(null); // the place the page last landed on
 
   // Samples and previews never write to the reader's edition, or to the reader's settings.
@@ -625,7 +644,8 @@ function Book({
   const unavailable = sample === "offline" || Boolean(isLive && liveView?.failed) || closed;
   // The reader has chosen and the chapter that follows is not written into the book yet (an act planned late): the last
   // chapter is read, whatever this device had kept, and what comes next is a ruled blank and one sentence.
-  const pending = Boolean(isLive && current?.chosen && !current.last && !closed && !unavailable);
+  const pickedHere = picked && picked.storyId === storyId && picked.chapter === current?.number ? picked : null;
+  const pending = Boolean(isLive && current && (current.chosen || pickedHere) && !current.last && !closed && !unavailable);
   const turnAt = progress.turnAt;
   // How much of the current chapter is set: everything once its turn is over; in the sample,
   // what the writer would have finished by now. A real engine sends what it has written.
@@ -662,8 +682,8 @@ function Book({
   const chapterRead = Boolean(current) && allSet && shown >= seq.length;
   const finished = Boolean(ending) && chapterRead;
   // The choices are offered only once the engine has made the offer: a written chapter can wait for it.
-  const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed && current.choices.length > 0;
-  const offerPending = current !== null && !current.last && !current.chosen && !closed && !choosing;
+  const choosing = chapterRead && current !== null && !current.last && !current.chosen && !closed && current.choices.length > 0 && !pickedHere;
+  const offerPending = current !== null && !current.last && !current.chosen && !closed && !choosing && !pickedHere;
   // A live chapter read to its end whose choices the engine has not offered yet: the page holds a ruled blank where they will be set.
   const awaitingOffer = isLive && offerPending && chapterRead && !unavailable;
   const question = isLive ? (who ? fill("What does {first} do?", who) : "What happens next?") : fill("What does {first} do?", name);
@@ -1078,10 +1098,10 @@ function Book({
     if (turnAt === undefined || unavailable) return;
     const tick = () => {
       const at = Date.now();
-      // A sample turn opens partway through the write, so its first paragraph lands in a few
-      // seconds, or, for the long wait, just past the point where the sentence appears.
+      // A sample turn opens as a real one does: its first paragraph comes after the usual wait, and a long wait opens just
+      // past the point where its line appears.
       if (turnAt < 0)
-        return setLocal((p) => ({ ...p, turnAt: at - (sample === "slow" ? LONG_WAIT + 1000 : FIRST_PARAGRAPH - 4000) }));
+        return setLocal((p) => ({ ...p, turnAt: at - (sample === "slow" ? LONG_WAIT + 1000 : 0) }));
       // The clock is read often, but the page changes only when a paragraph lands or the long wait begins.
       const moment = (t: number) => `${setBy(t - turnAt, total)}|${t - turnAt > LONG_WAIT}`;
       setNow((was) => (was && moment(was) === moment(at) ? was : at));
@@ -1183,13 +1203,31 @@ function Book({
     }
   }
 
+  // Once the page has re-rendered after a choice, focus moves to the told line only where the press left it, and never over the journal.
+  // The press has already spoken the label, so the wording that replaces it is spoken only if a re-render has dropped focus.
+  function focusToldAfter(pressed: object | null) {
+    requestAnimationFrame(() => {
+      const told = toldRef.current;
+      if (!told || !shouldMoveToldFocus(document.activeElement, pressed, told, journalOpenRef.current)) return;
+      told.focus({ preventScroll: true });
+      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    });
+  }
+
   async function chooseLiveStory(id: string, at: number) {
     if (!storyId || !current || choosingLive.current) return;
     // Read before the choices are disabled: a refusal returns focus to them only if they held it when the choice was made.
     const heldFocus = Boolean(document.getElementById("reading-choices")?.closest("fieldset")?.contains(document.activeElement));
+    const pressed = document.activeElement;
     choosingLive.current = true;
     setChoicePending(storyId);
     setLive(true);
+    // The choice settles into the story at once, under its label; the engine's wording takes its place when the answer comes.
+    const label = current.choices.find((choice) => choice.id === id)?.label;
+    if (label !== undefined) {
+      setPicked({ storyId, chapter: current.number, told: label });
+      requestAnimationFrame(() => toldRef.current?.focus({ preventScroll: true }));
+    }
     const timingAttempt = ++readingAttempt.current;
     if (readingEligible && document.visibilityState === "visible") {
       pendingReading.current = {
@@ -1245,15 +1283,11 @@ function Book({
       saveEdition(ek, { made, beat: 0, chapter: made.length + 1, arrivedAt: at });
       setAsked(null);
       applied = true;
-      requestAnimationFrame(() => {
-        const told = toldRef.current;
-        if (!told) return;
-        told.focus({ preventScroll: true });
-        told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-      });
+      focusToldAfter(pressed);
     } finally {
       if (!applied && pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
       choosingLive.current = false;
+      setPicked(null);
     }
   }
 
@@ -1262,6 +1296,7 @@ function Book({
       void chooseLiveStory(id, at);
       return;
     }
+    const pressed = document.activeElement;
     if (!story || !current) return;
     // Only the choices this page walked count; anything stored after them is dropped.
     const made = [...progress.made.slice(0, ci), id];
@@ -1273,12 +1308,7 @@ function Book({
     if (!apply({ made, beat: 0, chapter: made.length + 1, turnAt: progress.arrivedAt ?? at, arrivedAt: at })) return;
     setNow(at);
     setAsked(null);
-    requestAnimationFrame(() => {
-      const told = toldRef.current;
-      if (!told) return;
-      told.focus({ preventScroll: true });
-      told.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-    });
+    focusToldAfter(pressed);
   }
 
   /** An edition begun under the earlier rules: read as far as it was written, never carried on. */
@@ -1293,6 +1323,25 @@ function Book({
           Begin a new edition of {t.title}
         </button>
       </div>
+    );
+  }
+
+  /** While the next words are being set, or held back: one plain line, and two quiet actions beside it. */
+  function waitNote(text: string, status = false) {
+    return (
+      <>
+        <p className={styles.waiting} role={status ? "status" : undefined}>
+          {text}
+        </p>
+        <div className={styles.waitActions}>
+          <button type="button" className={styles.textControl} onClick={(e) => openSofar(e.currentTarget)}>
+            Read the story so far
+          </button>
+          <Link href="/books" className={styles.textControl}>
+            Your books
+          </Link>
+        </div>
+      </>
     );
   }
 
@@ -1312,6 +1361,12 @@ function Book({
   const openSettings = (from: HTMLElement) => {
     if (!journalOpen) openJournal(from);
     setSettingsAsk((n) => n + 1);
+  };
+
+  // Read the story so far: the journal opens at its story-so-far section.
+  const openSofar = (from: HTMLElement) => {
+    if (!journalOpen) openJournal(from);
+    setSofarAsk((n) => n + 1);
   };
 
   // A person's entry in the journal, asked for by tapping their name in the prose or on the part-end page; the name that was pressed
@@ -1335,6 +1390,10 @@ function Book({
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   }, []);
+
+  useEffect(() => {
+    journalOpenRef.current = journalOpen;
+  }, [journalOpen]);
 
   // The browser's own surfaces (overscroll, scrollbar, form controls) take the world's colours too, by day or night.
   useEffect(() => {
@@ -1511,7 +1570,7 @@ function Book({
     const partEnd = Boolean(ch.endsPart || view?.actBreak);
     const startsPart = opensPart(chapters, i);
     const toldIn = startsPart && i > 0 ? chapters[i - 1].chosen : null;
-    const toldAfter = opensPart(chapters, i + 1) ? null : ch.chosen;
+    const toldAfter = opensPart(chapters, i + 1) ? null : (ch.chosen ?? (isCurrent && pickedHere ? { told: pickedHere.told } : null));
     // The place of the paragraph being written is known from the brief, so its plate can be
     // set before the prose; the paragraph then arrives under it. Read after the paragraphs
     // above have marked their places seen.
@@ -1565,6 +1624,16 @@ function Book({
         {/* A parking place for focus through a wait: nothing in it, no role, and not in the Tab order. */}
         <div id={isCurrent ? "reading-anchor" : undefined} className={styles.anchor} tabIndex={-1} />
 
+        {toldAfter ? (
+          <p
+            className={styles.told}
+            ref={i === ci - 1 || (pending && i === ci) ? (el) => void (toldRef.current = el) : undefined}
+            tabIndex={-1}
+          >
+            {fill(toldAfter.told, name)}
+          </p>
+        ) : null}
+
         {isCurrent && blank
           ? (() => {
               const place = upcoming();
@@ -1586,7 +1655,7 @@ function Book({
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {blockedWhy ? <p className={styles.waiting} role="status">{paused(blockedWhy, false)}</p> : longWait ? <p className={styles.waiting}>{LONG_WAIT_TEXT}</p> : null}
+            {blockedWhy ? waitNote(paused(false), true) : set === 0 ? waitNote(longWait ? LONG_WAIT_TEXT : PLACE_KEPT_TEXT) : null}
           </div>
         ) : null}
 
@@ -1595,13 +1664,16 @@ function Book({
         ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
             <p className={styles.waiting}>
-              This chapter can’t be set right now, but everything you have read stays here and your place is kept.
+              {blockedWhy ? paused(true) : "We could not finish the next chapter. Everything you have read is still here."}
             </p>
-            {blockedWhy ? <p className={styles.waiting}>{paused(blockedWhy, true)}</p> : null}
             {isLive ? (
               <>
                 {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
-                {blockedWhy ? null : (
+                {blockedWhy ? (
+                  <Link href="/books" className={styles.textControl}>
+                    Your books
+                  </Link>
+                ) : (
                   <button
                     type="button"
                     className={styles.textControl}
@@ -1677,16 +1749,6 @@ function Book({
           </fieldset>
         ) : null}
 
-        {toldAfter ? (
-          <p
-            className={styles.told}
-            ref={i === ci - 1 || (pending && i === ci) ? (el) => void (toldRef.current = el) : undefined}
-            tabIndex={-1}
-          >
-            {fill(toldAfter.told, name)}
-          </p>
-        ) : null}
-
         {isCurrent && pending && partEnd ? (
           <>
             <PartEnd
@@ -1697,12 +1759,12 @@ function Book({
               onWho={openWho}
               blankRef={follow}
             />
-            {blockedWhy ? <p className={styles.waiting} role="status">{paused(blockedWhy, false)}</p> : null}
+            {blockedWhy ? <p className={styles.waiting} role="status">{paused(false)}</p> : null}
           </>
         ) : isCurrent && pending ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            <p className={styles.waiting}>{blockedWhy ? paused(blockedWhy, false) : NEXT_CHAPTER_TEXT}</p>
+            {blockedWhy ? waitNote(paused(false), true) : waitNote(NEXT_CHAPTER_TEXT)}
           </div>
         ) : null}
       </section>
@@ -1819,7 +1881,7 @@ function Book({
                       ? "Set your edition from the title’s back cover first, and the story will begin here."
                       : storyId && closedStory === storyId
                         ? ""
-                        : (liveNote ?? "Your story is being begun. Its first chapter will be set here as it is written.")}
+                        : (liveNote ?? (storyId ? PLACE_KEPT_TEXT : "Your story is being begun. Its first chapter will be set here as it is written."))}
                 </p>
                 {ready && (t.retired || !edition?.set) ? (
                   <Link href={t.retired ? "/samples" : `${root}/${t.slug}`} className={styles.textControl}>
@@ -1950,6 +2012,7 @@ function Book({
         world={world}
         ask={whoAsk}
         settingsAsk={settingsAsk}
+        sofarAsk={sofarAsk}
       />
     </main>
   );

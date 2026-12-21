@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
+import { canDrawEditionCard } from "@/lib/drawable";
 import {
   ARRIVE_KEY,
   beginNewEdition,
@@ -1862,6 +1863,7 @@ function Book({
             ending={ending}
             name={name}
             number={number}
+            worldName={worldName}
             look={look}
             frontispiece={liveView?.frontispiece ?? null}
             end={words.end}
@@ -2099,6 +2101,7 @@ export function BoundEdition({
   ending,
   name,
   number,
+  worldName,
   look,
   frontispiece,
   end,
@@ -2119,6 +2122,7 @@ export function BoundEdition({
   ending: EndingView;
   name: string;
   number?: number;
+  worldName?: string | null;
   look: Look | Kit;
   frontispiece: Frontispiece | null;
   end: string;
@@ -2188,7 +2192,7 @@ export function BoundEdition({
 
       {!samples && roadNotTaken ? (
         <p className={styles.roadNotTaken} style={step()}>
-          What if you had {roadNotTaken}?
+          A road not taken: “{roadNotTaken}”.
         </p>
       ) : null}
 
@@ -2226,7 +2230,7 @@ export function BoundEdition({
               </button>
             ) : null}
             {askAnother ? <ShareEdition storyId={askAnother} /> : null}
-            {askAnother && number !== undefined && endedOn ? (
+            {askAnother && number !== undefined && endedOn && worldName && canDrawEditionCard(t.title, worldName, t.genre) ? (
               <a
                 href={`/t/${t.slug}/cover.png?edition=${askAnother}&number=${number}&finished=${encodeURIComponent(endedOn)}`}
                 download={`${t.slug}-edition-card.png`}

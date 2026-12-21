@@ -1475,6 +1475,7 @@
   font-size: 1.0625rem;
   font-style: italic;
   line-height: 1.5;
+  color: var(--ink-2);
 }
 
 .endingActions {

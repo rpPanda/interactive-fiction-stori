@@ -11,6 +11,7 @@ import type { ShareState } from "@/app/t/[slug]/read/actions";
 import { CopySampleLink } from "@/app/t/[slug]/CopySampleLink";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { After, ReadTitle } from "@/lib/read-title";
+import { canDrawEditionCard } from "@/lib/drawable";
 import type { StoryView } from "@/lib/story";
 import { editionAudience } from "@/src/publishing/messages";
 
@@ -42,10 +43,10 @@ const view: StoryView = {
   people: {},
 };
 
-function endScreen(props: { after?: After; askAnother?: string; samples?: boolean; view?: StoryView; number?: number; endedOn?: string; onNewEdition?: () => void } = {}) {
+function endScreen(props: { after?: After; askAnother?: string; samples?: boolean; view?: StoryView; title?: ReadTitle; worldName?: string | null; number?: number; endedOn?: string; onNewEdition?: () => void } = {}) {
   return renderToStaticMarkup(
     createElement(BoundEdition, {
-      title: TITLE,
+      title: props.title ?? TITLE,
       samples: props.samples ?? false,
       samplePaths: {},
       view: props.view ?? view,
@@ -59,6 +60,7 @@ function endScreen(props: { after?: After; askAnother?: string; samples?: boolea
       askAnother: props.askAnother,
       number: props.number,
       endedOn: props.endedOn,
+      worldName: props.worldName,
       onNewEdition: props.onNewEdition,
     }),
   );
@@ -85,14 +87,14 @@ describe("the ending's next actions", () => {
       ...view.chapters[0],
       choices: [
         { id: "kept", label: "Keep the letter" },
-        { id: "left", label: "Leave it beneath the lamp" },
+        { id: "left", label: "Follow Tench to the docks" },
       ],
       chosen: { id: "kept", told: "She kept the letter." },
     };
     const finished = { ...view, chapters: [first] };
-    const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY, view: finished, number: 413, endedOn: "2026-12-21", onNewEdition: () => {} });
-    expect(html).toContain("What if you had Leave it beneath the lamp?");
-    expect(html.indexOf("What if you had")).toBeLessThan(html.indexOf("Begin a new edition of The Fog Ledger"));
+    const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY, view: finished, worldName: "Sherlock Holmes’s London", number: 413, endedOn: "2026-12-21", onNewEdition: () => {} });
+    expect(html).toContain("A road not taken: “Follow Tench to the docks”.");
+    expect(html.indexOf("A road not taken:")).toBeLessThan(html.indexOf("Begin a new edition of The Fog Ledger"));
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeGreaterThan(-1);
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeLessThan(html.indexOf("Read next:"));
     expect(html).toContain(`href="/t/${TITLE.slug}/cover.png?edition=${STORY}&amp;number=413&amp;finished=2026-12-21"`);
@@ -120,6 +122,17 @@ describe("the ending's next actions", () => {
     expect(html).not.toContain("Read next:");
     expect(html).toContain("Browse tonight’s titles");
     expect(html).toContain("Your books, where this one now stands finished");
+  });
+});
+
+describe("the edition card link", () => {
+  it("only appears when the title and world can be drawn", () => {
+    const edition = { askAnother: STORY, worldName: "Sherlock Holmes’s London", number: 413, endedOn: "2026-12-21" };
+    expect(canDrawEditionCard(TITLE.title, edition.worldName, TITLE.genre)).toBe(true);
+    expect(endScreen(edition)).toContain("Save your edition card");
+    expect(canDrawEditionCard("東京の夜", edition.worldName, TITLE.genre)).toBe(false);
+    expect(endScreen({ ...edition, title: { ...TITLE, title: "東京の夜" } })).not.toContain("Save your edition card");
+    expect(endScreen({ ...edition, worldName: "東京" })).not.toContain("Save your edition card");
   });
 });
 

@@ -1,10 +1,11 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
 import { GENRES, type Genre } from "@/lib/catalogue";
+import { canDrawEditionCard, drawable } from "@/lib/drawable";
 import { authorizeStoryOwner } from "@/src/auth/access";
 import { COVER_FALLBACK_PNG } from "@/src/story/cover-fallback";
 import { storyDb } from "@/src/story/service";
-import { drawable, pictureOf, sharedSample } from "@/src/story/share";
+import { pictureOf, sharedSample } from "@/src/story/share";
 import { loadStoryOperations } from "@/src/story/store";
 import type { Title } from "@/src/story/titles";
 
@@ -45,9 +46,9 @@ export async function GET(request: Request, { params }: RouteContext<"/t/[slug]/
     const start = (await loadStoryOperations(db, storyId)).find((operation) => operation.body.kind === "story.start")?.body;
     if (!start || start.kind !== "story.start") return privateMissing();
     const band = BAND[start.plan.genre.id as Genre];
+    if (!band || !canDrawEditionCard(start.plan.title, owner.story.world.name, start.plan.genre.id)) return privateMissing();
     const title = drawable(start.plan.title, 120);
     const world = drawable(owner.story.world.name, 120);
-    if (!band || !title || !world) return privateMissing();
     const card = await drawEditionCard({ title, world, number: details.number, finishedOn: details.finishedOn, band: band.band, ink: band.ink });
     return card
       ? privatePng(card)

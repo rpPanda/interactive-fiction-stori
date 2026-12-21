@@ -307,6 +307,10 @@
   gap: 1.5rem;
 }
 
+.choiceMoment {
+  min-width: 0;
+}
+
 .proof {
   background: #dde1d6;
   color: #18212e;
@@ -359,24 +363,104 @@
 }
 
 .options li {
+  max-height: 6rem;
+  opacity: 1;
+  overflow: hidden;
+  transition:
+    max-height 700ms var(--ease-out),
+    opacity 700ms var(--ease-out);
+}
+
+.option {
   display: flex;
   align-items: center;
-  min-height: 3.25rem;
+  width: 100%;
+  min-height: 3rem;
   padding: 0.7rem 0.9rem;
   border-bottom: 2px solid var(--ink);
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
   font-size: 1.0625rem;
   font-weight: 700;
   line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
 }
 
-.options .chosen {
-  background: var(--ink);
-  color: var(--greyboard-lift);
+.option:hover:not(:disabled) {
+  background: var(--greyboard-lift);
+}
+
+.options[data-chosen="true"] {
+  display: block;
+}
+
+.optionFading {
+  max-height: 0;
+  opacity: 0;
+}
+
+.optionFading .option {
+  min-height: 0;
+  padding-block: 0;
+  border-bottom: 0;
+}
+
+.optionChosen {
+  animation: choice-settle 700ms var(--ease-out) both;
+}
+
+.told {
+  padding-block: 0.7rem;
+  font-style: italic;
+}
+
+.continuation {
+  margin-top: 0.5rem;
+  line-height: 1.55;
+  animation: choice-rise 700ms var(--ease-out) both;
+}
+
+.choiceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1rem;
 }
 
 .pagesCaption {
+  margin-top: 0.5rem;
   font-size: 0.875rem;
   color: var(--ink-2);
+}
+
+@keyframes choice-settle {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes choice-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .endings {
@@ -645,5 +729,28 @@
   .coverLink:hover,
   .coverLink:focus-visible {
     transform: none;
+  }
+
+  .option {
+    transition: none;
+  }
+
+  .optionFading {
+    transition: max-height 300ms var(--ease-out), opacity 300ms var(--ease-out);
+  }
+
+  .optionChosen,
+  .continuation {
+    animation: choice-fade 300ms var(--ease-out) both;
+  }
+}
+
+@keyframes choice-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }

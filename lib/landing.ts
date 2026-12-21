@@ -51,14 +51,24 @@ export const CHOOSE = {
     text: "Her father picked up the sheet by its corners and carried it to the window. Agnes went to him. Beneath the destination, Grafton & Co., the surface of the paper appeared pale and rough, as though it had been disturbed. The signed sheet had passed through several hands.",
   },
   question: "What happens next?",
-  options: ["Go to Mr. Gresham’s office", "Agnes questions Mr. Rook", "Go out into the street"],
-  chosen: 0,
-  next: {
-    label: "Chapter two, written after that choice",
-    title: "Behind the Inner Door",
-    text: "At ten o’clock Agnes carried the order into Mr. Gresham’s private office. Her father had asked her to make a copy of it for the proprietor, and she had brought it to the better light of the window while she looked for the letter-paper.",
-  },
-  caption: "Real text from a test run on 9 December 2026. Another choice would open chapter two somewhere else.",
+  choices: [
+    {
+      option: "Go to Mr. Gresham’s office",
+      continuation:
+        "At ten o’clock Agnes carried the order into Mr. Gresham’s private office. Her father had asked her to make a copy of it for the proprietor, and she had brought it to the better light of the window while she looked for the letter-paper. Mr. Gresham’s typewriter stood upon a small table beside his desk. The cover had been drawn over the machine, but a sheet was still held in the roller.",
+    },
+    {
+      option: "Agnes questions Mr. Rook",
+      continuation:
+        "Agnes turned to Mr. Rook, the order still held by its corners. She asked him to look at the destination, then waited while he bent toward the sheet. Her own eyes returned to the rough patch beneath Grafton & Co. The mark did not explain itself. She followed the lettering once more, from the first letter to the last, and held the paper still between them.",
+    },
+    {
+      option: "Go out into the street",
+      continuation:
+        "Agnes took the sheet with her. Outside, she held it by the edges and read the destination again. The letters were the same in the open air as they had been at the window: Grafton & Co. She tilted the paper once, then again, watching the rough place catch the light. The mark stayed where it was. She folded the sheet away from it and went on.",
+    },
+  ],
+  caption: "A sample choice: one continuation is from a test run; two are written by hand. Yours is written for you.",
 } as const;
 
 export const ENDINGS = [

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AUTHOR_STEPS, CHOOSE, ENDINGS, SPREAD, type Run } from "@/lib/landing";
 import { Cover, type CoverTitle } from "./Cover";
+import { LandingChoice } from "./LandingChoice";
 import { Masthead } from "./Masthead";
 import styles from "./Landing.module.css";
 
@@ -146,19 +147,12 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
           <Row id="r3" num="Three" heading="After every chapter, you choose." say="What a person does or says, or where the story goes. No score, no risk labels. The next chapter is written after you choose, and it remembers.">
             <div className={styles.pages}>
               <BookPage label={CHOOSE.page.label} title={CHOOSE.page.title} text={CHOOSE.page.text} />
-              <div>
-                <p className={styles.question}>{CHOOSE.question}</p>
-                <ul className={styles.options}>
-                  {CHOOSE.options.map((o, i) => (
-                    <li key={o} className={i === CHOOSE.chosen ? styles.chosen : undefined}>
-                      {o}
-                      {i === CHOOSE.chosen ? <span className="visually-hidden"> (the choice made in this example)</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <BookPage label={CHOOSE.next.label} title={CHOOSE.next.title} text={CHOOSE.next.text} />
-              <p className={styles.pagesCaption}>{CHOOSE.caption}</p>
+              <LandingChoice
+                action={preview ? { href: `/t/${preview.slug}/first`, label: "Read chapter one" } : account}
+                caption={CHOOSE.caption}
+                choices={CHOOSE.choices}
+                question={CHOOSE.question}
+              />
             </div>
           </Row>
 

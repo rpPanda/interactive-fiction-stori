@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Landing, type LandingCover } from "@/components/Landing";
+import { CHOOSE } from "@/lib/landing";
 
 // The masthead holds the client-side account menu; this test is about the page's own words and links.
 vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
@@ -14,6 +15,23 @@ const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) =>
 const html = page();
 
 describe("the signed-out front page", () => {
+  it("prints the three unselected choices and labels the sample continuation", () => {
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => !button.includes("disabled"))).toBe(true);
+    for (const choice of CHOOSE.choices) expect(html).toContain(choice.option);
+    expect(html).toContain(CHOOSE.page.text.replaceAll("&", "&amp;"));
+    expect(html).toContain(CHOOSE.caption);
+    expect(html).not.toContain("the choice made in this example");
+  });
+
+  it("gives each choice its own continuation", () => {
+    const continuations = CHOOSE.choices.map((choice) => choice.continuation);
+
+    expect(new Set(continuations).size).toBe(3);
+  });
+
   it("sends Start reading to sign-up, and a cover to its back cover, where it can be read before an account", () => {
     expect(html).toContain('href="/sign-up"');
     expect(html).toContain('href="/t/a-title-1234abcd"');

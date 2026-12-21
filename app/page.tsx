@@ -66,7 +66,7 @@ async function Tonight() {
               <h2 id="worlds">Or start your own, in a world</h2>
               <p>
                 Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story planned for you alone: a short story takes{" "}
-                {planningTime("short")} to plan, a novel {planningTime("novel")}.
+                {planningTime("short")} before its first chapter is ready, and a novel takes {planningTime("novel")}.
               </p>
             </div>
             <ul className={styles.list}>

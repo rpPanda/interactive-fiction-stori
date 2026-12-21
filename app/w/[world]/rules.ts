@@ -3,9 +3,9 @@
 import { CastSettings, SeatId } from "@/src/story/cast-policy";
 import { NarrationTerms, type Length } from "@/src/story/terms";
 
-/** A planned title is said to be "taking longer" once it has run this long past the "about three minutes" the page promises; a medium or novel story is promised more. */
+/** A planned title is said to be "taking longer" once it has run this long past the wait the page promises for its length (planningTime in lib/titles.ts): the two must agree. */
 export const SLOW_AFTER_MS = 5 * 60 * 1000;
-const SLOW_AFTER_BY_LENGTH: Record<Length, number> = { short: SLOW_AFTER_MS, medium: 12 * 60 * 1000, novel: 20 * 60 * 1000 };
+const SLOW_AFTER_BY_LENGTH: Record<Length, number> = { short: SLOW_AFTER_MS, medium: 15 * 60 * 1000, novel: 20 * 60 * 1000 };
 export const POLL_MS = 4000;
 
 export type AskPhase = "planning" | "slow" | "ready" | "failed";

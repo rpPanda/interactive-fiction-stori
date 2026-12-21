@@ -50,7 +50,6 @@ const BLANK: CoverTitle = { slug: "asked-for", title: "", hook: "", question: ""
 /** The blank cover of a title being planned, printed in the band of the genre it was asked for in. */
 const blankFor = (genre?: string): CoverTitle => ({ ...BLANK, genre: knownGenre(genre) });
 const ASKED = "ask:";
-const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const newAsk = (world: string, terms: Terms) => ({ key: crypto.randomUUID(), world, at: Date.now(), ...terms });
 const termsOf = (start: StartAsk, own: Pick<Terms, "cast" | "seat" | "genre" | "narration"> = {}): Terms => ({ ...(start === "after" ? { canon: "after" as const } : start === "short" ? {} : { length: start }), ...keptCast(own), ...keptKind(own) });
 /** The cast and way in only when they are the reader's own: the default cast and the story's own opening are the plain title. */
@@ -231,6 +230,9 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
 
   return (
     <div className={styles.slot}>
+      <p className={styles.noticeHint}>
+        It is written for you. Its first chapter is ready in {planningTime("short")} for a short story, in {planningTime("medium")} for a medium one, and in {planningTime("novel")} for a novel. Signed in with a verified email, you can also ask to be emailed once when it is ready. Either way, it waits in <Link href="/books">Your books</Link>.
+      </p>
       {canEmailWhenReady ? (
         <label className={styles.noticeChoice}>
           <input
@@ -266,7 +268,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   );
 }
 
-function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; shouldPoll: boolean; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void; onError: (key: string, message: string) => void }) {
+export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; shouldPoll: boolean; onAsk: () => void; onReady: (key: string, title: ReadyTitle, picture: { src: string; alt: string; unoptimized?: boolean } | null) => void; onError: (key: string, message: string) => void }) {
   const [phase, setPhase] = useState<AskPhase>(() => askPhase(undefined, ask.at, Date.now(), ask.length));
   const ready = useRef(onReady);
   const error = useRef(onError);
@@ -338,7 +340,7 @@ function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: Kept; s
             <strong className={styles.statusLead}>{own ? "Your book is being set." : "Being planned for you."}</strong>
             <span className={styles.statusNote}>
               {own ? "The cast is chosen first, then the story is planned around it. " : null}
-              {capital(planningTime(ask.length ?? "short"))}. If you go, it waits in <Link href="/books">Your books</Link>.
+              Its first chapter is ready in {planningTime(ask.length ?? "short")}. If you go, it waits in <Link href="/books">Your books</Link>.
             </span>
           </>
         )}

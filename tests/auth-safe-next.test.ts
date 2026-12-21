@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arrivalOf, landingAfterSignIn, safeNext } from "@/src/auth/safe-next";
+import { arrivalOf, landingAfterSignIn, recordOpenIntent, safeNext, takeOpenIntent } from "@/src/auth/safe-next";
 
 describe("safeNext", () => {
   it.each([
@@ -57,6 +57,44 @@ describe("arrivalOf", () => {
   it("does nothing for an address without the flag", () => {
     expect(arrivalOf("/t/the-lamp-room-1a2b3c4d", true)).toBeNull();
     expect(arrivalOf("/t/the-lamp-room-1a2b3c4d?open=0", true)).toBeNull();
+  });
+});
+
+describe("takeOpenIntent", () => {
+  const LAMP = "the-lamp-room-1a2b3c4d";
+  const NOW = Date.parse("2026-12-21T12:00:00Z");
+  const MINUTE = 60_000;
+  const storage = () => {
+    const items = new Map<string, string>();
+    return {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+  };
+
+  it("opens the book once after a recent click on this title's link", () => {
+    const store = storage();
+    recordOpenIntent(store, LAMP, NOW);
+    expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(true);
+    expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(false);
+  });
+
+  it("does not open another title's book", () => {
+    const store = storage();
+    recordOpenIntent(store, "the-shut-room-5e6f7a8b", NOW);
+    expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(false);
+  });
+
+  it("does not open the book from a click more than thirty minutes old", () => {
+    const store = storage();
+    recordOpenIntent(store, LAMP, NOW);
+    expect(takeOpenIntent(store, LAMP, NOW + 31 * MINUTE)).toBe(false);
+  });
+
+  it("does not open the book without a click, even with the flag", () => {
+    expect(arrivalOf(`/t/${LAMP}?open=1`, true)?.open).toBe(true);
+    expect(takeOpenIntent(storage(), LAMP, NOW)).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import { ARRIVE_KEY, openBook as openEdition, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
-import { arrivalOf } from "@/src/auth/safe-next";
+import { arrivalOf, takeOpenIntent } from "@/src/auth/safe-next";
 
 /** Open the book on the defaults, or go on where this browser left it. */
 export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
@@ -46,13 +46,13 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     router.push(`/t/${t.slug}/read`);
   }
 
-  // A sign-in from the first chapter returns here with ?open=1: a signed-in reader gets the book opened, once, as the button opens it.
+  // A first-chapter sign-in returns here with ?open=1, and anyone can type that: the book opens only for a signed-in reader whose own click on that link is on record for this title.
   // The timer lets strict mode cancel this first pass before the opening starts; the flag leaves the address so a reload does not repeat it.
   const arrive = useEffectEvent(() => {
     const arrival = arrivalOf(window.location.href, Boolean(session));
     if (!arrival) return;
     window.history.replaceState(window.history.state, "", arrival.href);
-    if (arrival.open) void open();
+    if (arrival.open && takeOpenIntent(window.localStorage, t.slug, Date.now())) void open();
   });
   useEffect(() => {
     if (isPending || edition === undefined) return;

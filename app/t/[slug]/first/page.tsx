@@ -12,6 +12,7 @@ import { previewOf, type Preview } from "@/src/story/prepared";
 import { titleRobots } from "@/src/story/discovery";
 import { sampleMetadata } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
+import { OpenIntentLink } from "./OpenIntentLink";
 import styles from "./first.module.css";
 
 export const instant = false;
@@ -69,13 +70,13 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
               <p>The next chapter is written as you choose, so it needs an account. A new edition begins at the beginning, so the first choice is yours.</p>
               <div className={styles.actions}>
                 {open ? (
-                  <Link href={`/sign-up?next=${encodeURIComponent(opening)}`} className="button">
+                  <OpenIntentLink slug={slug} href={`/sign-up?next=${encodeURIComponent(opening)}`} className="button">
                     Sign up to go on
-                  </Link>
+                  </OpenIntentLink>
                 ) : null}
-                <Link href={`/sign-in?next=${encodeURIComponent(opening)}`} className={open ? "textlink" : "button"}>
+                <OpenIntentLink slug={slug} href={`/sign-in?next=${encodeURIComponent(opening)}`} className={open ? "textlink" : "button"}>
                   Sign in
-                </Link>
+                </OpenIntentLink>
                 <Link href={backCover} className="textlink">
                   Back to the back cover
                 </Link>

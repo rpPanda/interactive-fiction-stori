@@ -8,7 +8,7 @@ import { intentionsText, readIntentions } from "@/src/story/intentions";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { makeChoice, prepare } from "@/src/story/play";
 import { planAct, ACT_BREAK, ACT_LIMITS, ACT_SUB_LIMITS } from "@/src/story/showrunner/acts";
-import { ACT_AGENT_SECONDS, ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, reconcileActs, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
+import { ACT_AGENT_SECONDS, ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, ACT_MARGIN_SECONDS, ACT_PLANNER_CALL_SECONDS, ACT_SPOILER_CHECK_SECONDS, ACT_TRIES, actBreakTimings, actRow, claimAct, dueAct, extendAct, failAct, finishAct, gaveUp, heartbeat, queueAct, reconcileActs, releaseAct, retryAct, settleAct } from "@/src/story/showrunner/work";
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { payerFor } from "@/src/keys/run";
@@ -428,7 +428,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
     await claimAct(db, storyId, 2);
     expect(await planAct(db, storyId, 2, { attempt: ACT_AGENT_TRIES + 1, plannerOnly: true })).toMatchObject({ ok: true });
-    await db.updateTable("story_act_plan").set({ ...row, lease_until: sql<Date>`now() - interval '1 second'`, error: row.status === "failed" ? "timed_out: the try ran past its seconds" : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
+    await db.updateTable("story_act_plan").set({ ...row, lease_until: sql<Date>`now() - interval '1 second'`, error: row.status === "failed" ? `timed_out: the try ran past its deadline of ${ACT_DEADLINE_SECONDS} seconds` : null }).where("story_id", "=", storyId).where("act", "=", 2).execute();
     return storyId;
   }
 
@@ -495,8 +495,9 @@ describe("the author's intentions as the engine reads them", () => {
     expect(ACT_LIMITS).toMatchObject({ maxSteps: 12, totalTimeoutMs: 180_000 });
   });
 
-  it("keeps the act's try well inside a queue message's 15 minutes, with the agent on its named budget; the sub-agents' steps write at most the agent's cap", () => {
+  it("keeps the act's try inside a queue message's 15 minutes, and its deadline covers the agent, two planner calls, two spoiler checks and the margin; the sub-agents' steps write at most the agent's cap", () => {
     expect(ACT_LIMITS.totalTimeoutMs).toBe(ACT_AGENT_SECONDS * 1000);
+    expect(ACT_DEADLINE_SECONDS).toBeGreaterThanOrEqual(ACT_AGENT_SECONDS + 2 * ACT_PLANNER_CALL_SECONDS + 2 * ACT_SPOILER_CHECK_SECONDS + ACT_MARGIN_SECONDS);
     expect(ACT_DEADLINE_SECONDS).toBeLessThan(15 * 60);
     expect(ACT_SUB_LIMITS.maxOutputTokens).toBeGreaterThan(7_900);
   });

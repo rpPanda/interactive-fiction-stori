@@ -14,11 +14,11 @@ export const ACT_AGENT_TRIES = 2;
 /** The agent's whole budget for one try (acts.ts ACT_LIMITS.totalTimeoutMs). */
 export const ACT_AGENT_SECONDS = 180;
 /** One call of the part planner that stands in for the agent (strong, high effort): 94 seconds at the p95 in the bot runs. A try makes two, the plan and its repair. */
-const ACT_PLANNER_CALL_SECONDS = 100;
+export const ACT_PLANNER_CALL_SECONDS = 100;
 /** One spoiler check of the act (small model): 67 seconds at the p95 in the bot runs. A try makes at most two, before the repair and after it. */
-const ACT_SPOILER_CHECK_SECONDS = 75;
+export const ACT_SPOILER_CHECK_SECONDS = 75;
 /** Slack for what is not a model call: loading the story, the writes that end the try. */
-const ACT_MARGIN_SECONDS = 30;
+export const ACT_MARGIN_SECONDS = 30;
 /**
  * The whole of one try (the agent, the part planner and its repair, the spoiler checks) has this long from the moment it holds the act, and no call of it is made or
  * waited on after: every call takes the try's abort signal (acts.ts), which the deadline fires. It is what the try can spend at most, so an agent that uses all its

@@ -6,8 +6,8 @@
 // act then enters the log as an `act.plan` operation, and the story writes the opening of every choice at the break ahead.
 //
 // Contract: input the story's log (state), its pinned world, the spine kept with the plan, the author's intentions; output an `act.plan` operation;
-// latency about three to four minutes, from the reader's entering the last chapter: the agent has 12 steps, 180 seconds and $0.30, then the part planner
-// (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, which ends before the
+// latency 161 to 266 seconds from the claim in the three act plans measured in the bot data (story_act_plan planned_at less started_at): the agent has 12 steps, 180 seconds and $0.30, then the part planner
+// (one call, one repair) stands in, so the opening lands in time; the whole try (agent, part planner, repair, spoiler checks) has ACT_DEADLINE_SECONDS, 560 seconds at most, which ends before the
 // work item's lease can (the lease is renewed only inside the deadline), and its signal is in every call; the plan is appended only while the work row is still the try's (fenced by its token), and the row is finished in the same transaction; failure impact: the story waits at the break (the page says so), tries again up to
 // ACT_TRIES, the later ones with the part planner alone, and is failed for the reader to see after that. Injection exposure: as the showrunner's
 // (index.ts), plus the author's intentions, which are data in a tag, scanned (intentions.ts), never able to change what code checks.

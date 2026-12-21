@@ -58,9 +58,9 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
   let at = 0;
   const withPlaces = (items: typeof paragraphs) =>
     items.map((paragraph) => {
-      const place = plates?.placeIds[at] ?? null;
+      const plate = plates?.placeIds[at] ?? null;
       at += 1;
-      return place ? { ...paragraph, place } : paragraph;
+      return plate ? { ...paragraph, plate } : paragraph;
     });
   const chapters = view.chapters.map((chapter) => ({ ...chapter, paragraphs: withPlaces(chapter.paragraphs) }));
   const ending = view.ending ? { ...view.ending, epilogue: withPlaces(view.ending.epilogue) } : null;

@@ -1468,9 +1468,10 @@ function Book({
 
   /** `scene`: a new scene begins at this paragraph, which the kit marks (a plate already marks one). */
   function renderBeat(b: Paragraph, ch: ChapterView, scene = false) {
-    const place = plateAt(b.place, ch, true);
+    const placeId = b.place ?? b.plate;
+    const place = plateAt(placeId, ch, true);
     const plate = place?.plate;
-    if (b.place) seenPlaces.add(b.place);
+    if (placeId) seenPlaces.add(placeId);
     return (
       <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
         {scene && !place ? <SceneBreak kind={g.breaks.scene} /> : null}

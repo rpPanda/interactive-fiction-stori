@@ -86,8 +86,8 @@ describe("reading a story's progress", () => {
     const shown = await readLiveStory(id);
     if (!shown || !("chapters" in shown)) throw new Error("Expected a live story.");
     expect(shown.placePlates).toEqual({ [blue]: plate });
-    expect(shown.chapters.map((chapter) => chapter.paragraphs.map((paragraph) => paragraph.place ?? null))).toEqual([[blue, quell], [null]]);
-    expect(shown.ending?.epilogue.map((paragraph) => paragraph.place ?? null)).toEqual([quell]);
+    expect(shown.chapters.map((chapter) => chapter.paragraphs.map((paragraph) => paragraph.plate ?? null))).toEqual([[blue, quell], [null]]);
+    expect(shown.ending?.epilogue.map((paragraph) => paragraph.plate ?? null)).toEqual([quell]);
     expect(placeRead.readingPlaces).toHaveBeenCalledWith(undefined, id, [
       "At the Blue Lantern.",
       "They went on to Quell.",
@@ -96,7 +96,7 @@ describe("reading a story's progress", () => {
     ]);
   });
 
-  it("keeps place-based passages when none of the matched places has a plate", async () => {
+  it("names places on live paragraphs without opening a passage at each", async () => {
     const blue = "blue-lantern-place";
     const quell = "quell-place";
     view.chapters = [{ paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }, { id: "1.2", text: "They went on to Quell." }] }];
@@ -106,8 +106,9 @@ describe("reading a story's progress", () => {
     const shown = await readLiveStory(id);
     if (!shown || !("chapters" in shown)) throw new Error("Expected a live story.");
     expect(shown.placePlates).toEqual({});
-    expect(shown.chapters[0].paragraphs.map((paragraph) => paragraph.place)).toEqual([blue, quell]);
-    expect(passageEnds(shown.chapters[0].paragraphs, 2, 2, true)).toEqual([1, 2]);
+    expect(shown.chapters[0].paragraphs.map((paragraph) => paragraph.plate)).toEqual([blue, quell]);
+    expect(shown.chapters[0].paragraphs.map((paragraph) => paragraph.place)).toEqual([undefined, undefined]);
+    expect(passageEnds(shown.chapters[0].paragraphs, 2, 2, true)).toEqual([2]);
   });
 
   it("does not fail a live read when a plate sidecar or bucket read fails", async () => {

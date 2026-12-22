@@ -163,7 +163,8 @@ describe("a reader's world", () => {
 
     expect(operationReads).toHaveLength(1);
     expect(operationReads[0].sql).toMatch(/"seq" <= \$2/);
-    expect(operationReads[0].sql).toContain('order by "seq"');
+    expect(operationReads[0].sql).toMatch(/order by "seq"$/);
+    expect(operationReads[0].sql).not.toMatch(/\blimit\b/i);
     expect(operationReads[0].parameters).toEqual([rw.id, "1"]);
     expect(Object.values(pinned.state.events).map((e) => e.summary)).toContain("The first reader turn");
     expect(Object.values(pinned.state.events).map((e) => e.summary)).not.toContain("The later reader turn");

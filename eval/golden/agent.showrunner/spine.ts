@@ -28,6 +28,8 @@ export function evalStory() {
   const inPart = (p: { from: number; to: number }) => actions.filter((a) => a.after >= p.from && a.after <= Math.min(p.to, last));
   const turnActs = acts.map((act) => {
     const { beats, ...chapter } = act;
+    // The legacy plan has one coarse beat per chapter; the current long-story brief needs a second, distinct turn.
+    const turns = beats.length === 1 && act.hook ? [...beats, act.hook] : beats;
     return {
       ...chapter,
       throughline: {
@@ -36,7 +38,7 @@ export function evalStory() {
         opposition: plan.question,
         change: act.hook ?? beats.at(-1) ?? act.place,
       },
-      turns: beats.map((event) => ({
+      turns: turns.map((event) => ({
         event,
         situationChange: event,
         viewpointWant: plan.stakes ?? plan.hook,

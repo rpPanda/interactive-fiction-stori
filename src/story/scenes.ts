@@ -155,17 +155,14 @@ export const scenesByStarts = (paragraphs: string[], starts: number[]): string[]
 /** The words of stored paragraphs, the marks not counted. */
 export const wordsOf = (paragraphs: string[]) => paragraphs.filter((p) => !parseMark(p)).join(" ").split(/\s+/).filter(Boolean).length;
 
-/** A scene cut off with this share of its least words or more is taken as whole: the grader allows a chapter this much under its range. */
-const WHOLE_SHARE = 0.75;
-
 /**
- * How many of a brief's scenes the stored paragraphs hold whole. The last one stored is whole once it has most of the words a scene
- * has: a writer cut off before that resumes it, and one cut off after it goes on to the next, since text once stored is never changed.
+ * How many of a brief's scenes the stored paragraphs hold whole. The last one stored is whole once it has the least words its range
+ * gives: a writer cut off before that resumes it, and one cut off after it goes on to the next, since text once stored is never changed.
  */
 export function scenesWhole(brief: Brief, paragraphs: string[], starts: number[]): number {
   const held = scenesByStarts(paragraphs, starts);
   const scenes = brief.scenes!;
   const last = Math.min(held.length, scenes.length);
   if (!last) return 0;
-  return wordsOf(held[last - 1]) >= scenes[last - 1].wordRange.min * WHOLE_SHARE ? last : last - 1;
+  return wordsOf(held[last - 1]) >= scenes[last - 1].wordRange.min ? last : last - 1;
 }

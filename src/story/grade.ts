@@ -35,8 +35,9 @@ const wordsRange = (brief: Brief) => ({ min: brief.wordRange?.min ?? brief.targe
 /**
  * Past the playbook's range by this much a chapter's length is a problem and not only a warning. The writer runs over: a
  * chapter that ends the story, which carries the answer and the closing passage, has come in at 40 to 60% over its top.
+ * Under its least there is no slack: a chapter short of the range is a problem.
  */
-const LENGTH_SLACK = { under: 0.25, over: 0.5 };
+const LENGTH_SLACK = { over: 0.5 };
 
 /**
  * The rule checks: length, the epilogue mark only where it belongs, no placeholder, and no fixed secret unless the
@@ -51,7 +52,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
   const words = text.split(/\s+/).filter(Boolean).length;
   const range = wordsRange(brief);
   const legacy = brief.wordRange === undefined;
-  if (legacy ? words < range.min * 0.6 || words > range.max * 1.6 : words < range.min * (1 - LENGTH_SLACK.under) || words > range.max * (1 + LENGTH_SLACK.over)) {
+  if (legacy ? words < range.min * 0.6 || words > range.max * 1.6 : words < range.min || words > range.max * (1 + LENGTH_SLACK.over)) {
     problems.push(legacy ? `${words} words against a target of ${brief.targetWords}` : `${words} words against a range of ${range.min} to ${range.max}`);
   }
   const final = brief.chapter.number === brief.chapter.of;
@@ -76,7 +77,7 @@ export function codeGrade(brief: Brief, paragraphs: string[], plan: StoryPlan, l
       scenes.forEach((scene, i) => {
         const own = brief.scenes![i].wordRange;
         const n = wordsOf(scene);
-        if (n < own.min * (1 - LENGTH_SLACK.under) || n > own.max * (1 + LENGTH_SLACK.over)) warnings.push(`scene ${i + 1} has ${n} words, against a range of ${own.min} to ${own.max}`);
+        if (n < own.min || n > own.max * (1 + LENGTH_SLACK.over)) warnings.push(`scene ${i + 1} has ${n} words, against a range of ${own.min} to ${own.max}`);
       });
     }
   }

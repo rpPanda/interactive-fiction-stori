@@ -5,7 +5,7 @@
 // renews the lease while the model thinks; if a renewal finds the token gone, the stream is aborted.
 //
 // Paragraphs once stored are never taken back: the reader may have seen them. Nothing a writer streams is stored until the
-// scene, or the whole chapter, is complete and has reached its word floor (WORD_FLOOR): a refused, cut-off or short attempt
+// scene, or the whole chapter, is complete and has reached the least words its range gives: a refused, cut-off or short attempt
 // stores nothing. A live writer carries what a cut-off attempt wrote in memory into the next attempt, so the writer continues
 // from it. A normal stop, short or empty, and a refusal are the model's own ending and are never gone on from: the next attempt
 // begins again from what is stored. A crash or a lost lease loses that memory: after the lease expires, the next writer takes it
@@ -50,7 +50,7 @@ import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
-import { editChapter, floorOf, WORD_FLOOR } from "./edit";
+import { editChapter, floorOf } from "./edit";
 import { polishChapter } from "./polish";
 import { scenePrompt, writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
@@ -372,7 +372,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         const last = whole + 1 === scenes.length;
         abort = new AbortController();
         const deadline = setTimeout(() => abort.abort(), ATTEMPT_MS);
-        const owed = Math.max(0, Math.ceil(scenes[whole].wordRange.min * WORD_FLOOR) - wordsOf(partial));
+        const owed = Math.max(0, scenes[whole].wordRange.min - wordsOf(partial));
         const result = await streamProse(db, onFallback ? fallback! : primary, scenePrompt(ctx, whole + 1, before, partial, shortWords), {
           stage: "story-chapter",
           unit: `${unit}/scene-${whole + 1}`,

@@ -73,6 +73,13 @@ function printReport(report: ReadingReport, range: { from: Date; to: Date; asOf:
       `  first page                ${ratio(report.firstPage)}`,
       `  first accepted choice     ${ratio(report.firstChoice)}`,
       `  first-book ending         ${ratio(report.finished)}`,
+      `Chapter reach, first week (a chapter counts only for starters whose pinned story has it; a missing next page means not observed to reach the next chapter, as delays, failures and observation gaps are possible)`,
+      ...report.chapters.flatMap((chapter) => [
+        `  chapter ${chapter.chapter}`,
+        `    page seen              ${ratio(chapter.seen)} of starters with it`,
+        `    accepted choice after  ${ratio(chapter.chose)} of readers who saw it`,
+        `    next page seen         ${ratio(chapter.nextSeen)} of readers who chose after it`,
+      ]),
       `Return (${report.returned.of} finishers 7 days past their ending, ${report.pendingReturns} pending)`,
       `  a different story started ${ratio(report.returned)}`,
       `North star (${report.northStar.of} starters 14 days old, ${report.northStar.pending} pending): ${ratio(report.northStar)}`,

@@ -330,6 +330,52 @@ describe("cost report", () => {
     );
   });
 
+  it("counts each ledger ID once, keeps unpriced calls out of known spend, and reconciles every category to it", () => {
+    const calls = [
+      call({ id: "plan", stage: "story-plan", unit: "story/read-2/act/1", costUsd: "0.030000" }),
+      call({ id: "start", unit: "story/read-2/1/start", costUsd: "0.040000" }),
+      call({ id: "left", unit: "story/read-2/2/left", costUsd: "0.050000" }),
+      // A replayed row with the same ID is the same ledger entry.
+      call({ id: "left", unit: "story/read-2/2/left", costUsd: "0.050000" }),
+      call({ id: "right", unit: "story/read-2/2/right", costUsd: null }),
+      call({ id: "no-unit", unit: null, costUsd: null }),
+      call({ id: "ghost", unit: "story/ghost/1/start", costUsd: "0.010000" }),
+      call({ id: "pool", stage: "story-plan", unit: "pool/world-1/1730000000000", costUsd: "0.020000" }),
+    ];
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      stories: [{ storyId: "read-2", createdAt: at(2), actor: "reader", length: "short", targetChapters: 4 }],
+      milestones: [],
+      milestoneTablePresent: true,
+      chapters: [
+        { storyId: "read-2", number: 1, branch: "", complete: true, createdAt: at(2), completionEvidenceAt: null },
+        { storyId: "read-2", number: 2, branch: "left", complete: true, createdAt: at(3), completionEvidenceAt: null },
+        { storyId: "read-2", number: 2, branch: "right", complete: true, createdAt: at(3), completionEvidenceAt: null },
+      ],
+      choices: [{ storyId: "read-2", after: 1, action: "left", createdAt: at(3) }],
+      poolLinks: [],
+    });
+
+    expect(report).toMatchObject({
+      calls: 7,
+      pricedCalls: 5,
+      unpricedCalls: 2,
+      knownUsdMicros: 150_000,
+      reconciliationDifferenceMicros: 0,
+      unknownAttribution: { calls: 3, unpricedCalls: 1, knownUsdMicros: 30_000 },
+    });
+    expect(report.buckets.chosen.knownUsdMicros).toBe(90_000);
+    expect(report.buckets.planning.knownUsdMicros).toBe(50_000);
+    expect(report.buckets.unused).toMatchObject({ calls: 1, unpricedCalls: 1, knownUsdMicros: 0 });
+    expect(report.buckets.unknown).toMatchObject({ calls: 2, unpricedCalls: 1, knownUsdMicros: 10_000 });
+    expect(report.scriptedOrUnknownLengths.short).toMatchObject({ starts: 1, knownUsdMicros: 120_000, unpricedCalls: 1 });
+    expect(formatCostReport(report)).toContain("Ledger: 7 unique call IDs; 5 priced; 2 unpriced (no amount inferred).");
+    expect(formatCostReport(report)).toContain("reconciliation difference: $0.000000.");
+  });
+
   it("requires real UTC dates and a non-empty half-open window", () => {
     expect(parseCostWindow("2026-12-01", "2026-12-16")).toEqual({ from, to });
     expect(() => parseCostWindow("2026-02-29", "2026-03-01")).toThrow("real YYYY-MM-DD");

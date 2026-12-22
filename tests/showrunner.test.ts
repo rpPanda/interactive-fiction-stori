@@ -14,7 +14,7 @@ import type { CastingMaterial } from "@/src/story/casting";
 import { checkPlan } from "@/src/story/plan";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
 import { genericLongForm, plannedFrom, type GenericPartOutput, type PlannedSpine } from "@/src/story/planner-generic";
-import { MYSTERY_FORM, PART_COUNT, planLongStory, PartOutput, Spine, type LongDeps } from "@/src/story/planner-long";
+import { MYSTERY_FORM, PART_COUNT, planLongStory, PartOutput, Spine, type LongDeps, type PartOutputWithTurns } from "@/src/story/planner-long";
 import {
   planPartWithShowrunner,
   RUN_OVERSHOOT_USD,
@@ -134,6 +134,33 @@ function makeOutput(spine: Spine, i: number): PartOutput {
 
 const answerFor = (spine: Spine, i: number, beats: ShowrunnerAnswer<PartOutput>["beats"] = []): ShowrunnerAnswer<PartOutput> => ({ part: makeOutput(spine, i), beats });
 
+/** The versioned planner used by planLongStory returns typed turns, not the historical beat-only chapters. */
+function makeTurnOutput(spine: Spine, i: number): PartOutputWithTurns {
+  const output = makeOutput(spine, i);
+  return {
+    reasoning: output.reasoning,
+    chapters: output.chapters.map(({ beats, ...chapter }) => ({
+      ...chapter,
+      throughline: {
+        want: "Hester wants to keep her place and pay Kit's school fees.",
+        personalStake: "Kit's school fees depend on Hester keeping her place.",
+        opposition: "Hurd may blame Hester for the missing settlement.",
+        change: chapter.hook ?? beats.at(-1) ?? chapter.place,
+      },
+      turns: beats.map((event) => ({
+        event,
+        situationChange: event,
+        viewpointWant: "Hester wants to keep her place and pay Kit's school fees.",
+        obstacle: "Hurd may blame Hester for the missing settlement.",
+        characterSubtext: [],
+      })),
+    })),
+    actions: output.actions,
+  };
+}
+
+const answerWithTurns = (spine: Spine, i: number): ShowrunnerAnswer<PartOutputWithTurns> => ({ part: makeTurnOutput(spine, i), beats: [] });
+
 describe("the showrunner", () => {
   let db: Db;
   let drop: () => Promise<void>;
@@ -181,7 +208,14 @@ describe("the showrunner", () => {
     // The answers of the four parts come from a recorded fixture; with AUTHOR_FIXTURES=1 the scripted model writes it again (after a change to the prompt, a tool, the pack or this world).
     const replay = replayOrAuthor(
       path.join(process.cwd(), "tests", "fixtures", "agents", "showrunner-happy.json"),
-      () => scripted((c) => (c.step === 0 && c.index === 0 ? [call("loadSkill", { name: "mystery" }), ...(direct(c) as Content[])] : direct(c))),
+      () =>
+        scripted((c) => {
+          const answer = answerWithTurns(spine, c.index);
+          const calls = c.step === 0
+            ? [call("story_state", { topic: "prior_parts" }), call("proposePart", answer)]
+            : [call("submit", answer)];
+          return c.step === 0 && c.index === 0 ? [call("loadSkill", { name: "mystery" }), ...calls] : calls;
+        }),
       { agent: "showrunner (mystery, medium)", note: "the happy path over the synthetic Lantern Keepers world: four parts, each read, proposed and submitted" },
     );
     const u = unit();

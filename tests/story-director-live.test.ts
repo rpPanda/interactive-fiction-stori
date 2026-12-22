@@ -35,6 +35,9 @@ vi.mock("@/src/llm/call", async (original) => ({
       await atGate(ctx.db, ctx.unit.split("/")[1], "output check");
       return { ok: true, output: seen.verdict, callId: "c", costUsd: 0, attemptIds: ["c"] };
     }
+    if (prompt.id === "telling.chapter.editor") {
+      return { ok: true, output: { faults: [], mustEvidence: [], edits: [] }, callId: "editor", costUsd: 0, attemptIds: ["editor"] };
+    }
     if (prompt.id === "story.output.repair") return { ok: false, error: "stubbed", callId: "c", attemptIds: [] };
     if (prompt.id === "story.memory.repair") await atGate(ctx.db, ctx.unit.split("/")[1], "repair");
     if (seen.hang === "repair") return cutOff(ctx.signal, { ok: false, error: "aborted", callId: "c", attemptIds: [] });
@@ -115,7 +118,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
   async function story(chosen: boolean, over: { settings?: Partial<Settings>; fact?: boolean } = {}) {
     const worldId = randomUUID();
     await db.insertInto("world").values({ id: worldId, name: "Live world" }).execute();
-    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...over.settings } }, "test");
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, director: 2, ...over.settings } }, "test");
     expect((await loadStory(db, storyId)).settings?.director).toBe(over.settings?.director ?? 2);
     const fact = { id: "f1", subject: "letter", text: "Hester kept the letter", kind: "event" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 as const, quote: "Hester kept the letter in her pocket" };
     await appendStoryOperations(
@@ -140,7 +143,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(seen.stored).toEqual(DRAFT.map(() => []));
     expect(seen.checked).toBe(1);
-    expect(seen.structured).toBe(1);
+    expect(seen.structured).toBe(2);
     expect(seen.atGate.map(({ step, paragraphs }) => [step, paragraphs])).toEqual([
       ["check", []],
       ["repair", []],
@@ -153,7 +156,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
   it("runs the contradiction check, then its one repair, then the output check, and releases the repaired chapter once", async () => {
     const storyId = await story(false, { settings: { outputCheck: true } });
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair", "story.output.check"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "story.output.check"]);
     expect(seen.atGate.map(({ step, complete, paragraphs }) => [step, complete, paragraphs])).toEqual([
       ["check", false, []],
       ["repair", false, []],
@@ -168,7 +171,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     seen.verdict = { ...clean, rating: { found: true, paragraph: 3, quote: "She walked home" } };
     const storyId = await story(false, { settings: { outputCheck: true } });
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair", "story.output.check", "story.output.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "story.output.check", "story.output.repair"]);
     expect(await stored(storyId)).toMatchObject({ complete: false, error: "This chapter was held back because it went beyond this world's rating.", gate: "held", paragraphs: [] });
   });
 
@@ -185,7 +188,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const storyId = await story(false);
     seen.repair = { ok: false, error: "stubbed", attemptIds: [] };
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.structured).toBe(1);
+    expect(seen.structured).toBe(2);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -193,7 +196,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const storyId = await story(false);
     seen.repair = { ok: true, output: { reasoning: "x", paragraphs: [{ index: 1, text: DRAFT[1] }] }, attemptIds: [] };
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -204,7 +207,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     seen.found = found;
     const storyId = await story(false);
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", lease_until: null, paragraphs: DRAFT });
   });
 
@@ -240,7 +243,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(timeout).toHaveBeenCalledWith(90_000);
     expect(seen.checkSignal?.aborted).toBe(true);
-    expect(seen.structured).toBe(0);
+    expect(seen.structured).toBe(1);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -250,7 +253,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const timeout = cutLiveDeadline();
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(timeout).toHaveBeenCalledWith(90_000);
-    expect(seen.order).toEqual(["check", "story.memory.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 });

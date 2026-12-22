@@ -293,8 +293,8 @@ describe("every developer tool that opens a pool", () => {
   it("begins with the check: lockToLocalDatabase() is the first statement of its main", () => {
     for (const name of TOOLS) {
       const text = readFileSync(`scripts/${name}.ts`, "utf8");
-      const main = text.slice(text.indexOf("async function main() {"));
-      const first = main.replace(/^async function main\(\) \{\n(?:\s*\/\/.*\n)*/, "").split("\n")[0];
+      const body = text.match(/async function main\(\)(?:\s*:\s*[^{}]+)?\s*\{([\s\S]*)/)?.[1] ?? "";
+      const first = body.replace(/^(?:[ \t]*\/\/.*\n|[ \t]*\n)*/, "").split("\n")[0];
       expect(first, name).toMatch(/^  (?:const url = )?lockToLocalDatabase\(\);$/);
     }
   });

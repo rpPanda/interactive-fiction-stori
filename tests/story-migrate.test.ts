@@ -3,7 +3,7 @@ import { StoryPlanV3 } from "@/src/story/plan";
 import oldPlan from "./fixtures/old-plan-shelf.json";
 import { convertPlan } from "../scripts/migrate-stories";
 
-const withoutTurns = (plan: { acts: { turns?: unknown }[] }) => ({ ...plan, acts: plan.acts.map((act) => ({ ...act, turns: undefined })) });
+const withoutNew = (plan: { acts: { turns?: unknown; throughline?: unknown }[] }) => ({ ...plan, acts: plan.acts.map((act) => ({ ...act, turns: undefined, throughline: undefined })) });
 
 describe("convertPlan", () => {
   const plan = convertPlan(oldPlan);
@@ -16,12 +16,17 @@ describe("convertPlan", () => {
     expect(plan.acts.map((act) => act.turns?.map((turn) => turn.event))).toEqual(oldPlan.acts.map((act) => act.beats));
   });
 
+  it("gives each chapter the throughline the planner form gives an old plan, so the director reads its turns", () => {
+    const first = oldPlan.acts[0];
+    expect(plan.acts[0].throughline).toEqual({ want: oldPlan.stakes ?? oldPlan.hook, personalStake: oldPlan.stakes ?? oldPlan.hook, opposition: oldPlan.question, change: first.hook ?? first.beats.at(-1) });
+  });
+
   it("changes nothing when it converts a plan already in the new shape", () => {
     expect(convertPlan(plan)).toEqual(plan);
   });
 
   it("keeps the chapter count and every other field", () => {
     expect(plan.acts).toHaveLength(oldPlan.acts.length);
-    expect(withoutTurns(plan)).toEqual(withoutTurns(StoryPlanV3.parse(oldPlan)));
+    expect(withoutNew(plan)).toEqual(withoutNew(StoryPlanV3.parse(oldPlan)));
   });
 });

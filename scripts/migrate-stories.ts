@@ -12,7 +12,7 @@ import { z } from "zod";
 import { createDb, type Db } from "@/src/db";
 import { lockToLocalDatabase } from "@/src/db/local-only";
 import { StoryPlanV3, type Action, type StoryPlan, type Thread } from "@/src/story/plan";
-import { Blurb, BookMaterial, CastMember, MAX_CHAPTERS, Part, PlotTurn, Signature, Stakes, Telling, key, line, lines } from "@/src/story/plan-parts";
+import { Blurb, BookMaterial, CastMember, MAX_CHAPTERS, Part, PlotTurn, ProtagonistThroughline, Signature, Stakes, Telling, key, line, lines } from "@/src/story/plan-parts";
 import type { Rule } from "@/src/story/rules";
 import { CANONS, LENGTHS } from "@/src/story/terms";
 
@@ -121,13 +121,22 @@ function turnsOf(beats: string[], plan: Pick<StoryPlan, "stakes" | "hook" | "que
 }
 
 /**
- * A stored plan in the typed-turn shape, validated by StoryPlanV3. Chapters that already have turns keep them, and a plan
- * already in the shape comes back as it is (idempotent: converting its output again changes nothing). Throughlines are left
- * absent: an old plan has no protagonist's throughline to derive, and the director reads turns only with one.
+ * The throughline an old chapter has, as the engine's planner form gives a plan with none (planner-generic.ts, plannedFrom): the
+ * story's stakes (or hook) as the want and the personal stake, its question as the opposition, and the chapter's hook (or its last
+ * beat) as the change. The director reads a chapter's turns only with a throughline.
+ */
+function throughlineOf(act: { hook: string | null; beats: string[]; place: string }, plan: Pick<StoryPlan, "stakes" | "hook" | "question">): ProtagonistThroughline {
+  const want = plan.stakes ?? plan.hook;
+  return { want, personalStake: want, opposition: plan.question, change: act.hook ?? act.beats.at(-1) ?? act.place };
+}
+
+/**
+ * A stored plan in the typed-turn shape, validated by StoryPlanV3. Chapters that already have a throughline or turns keep them, and
+ * a plan already in the shape comes back as it is (idempotent: converting its output again changes nothing).
  */
 export function convertPlan(stored: unknown): StoryPlan {
   const plan = isVersion2(stored) ? fromV2(StoryPlanV2.parse(stored)) : StoryPlanV3.parse(stored);
-  const acts = plan.acts.map((act) => (act.turns ? act : { ...act, turns: turnsOf(act.beats, plan) }));
+  const acts = plan.acts.map((act) => ({ ...act, throughline: act.throughline ?? throughlineOf(act, plan), turns: act.turns ?? turnsOf(act.beats, plan) }));
   return StoryPlanV3.parse({ ...plan, acts });
 }
 

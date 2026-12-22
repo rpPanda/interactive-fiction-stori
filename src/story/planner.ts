@@ -16,8 +16,9 @@ import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, vali
 import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
+import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { fromV2, PlannedStoryV2, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
+import { fromV2, PlannedStoryV2, PlannedStoryV2WithPeople, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
 import { Act, PlannerAct, Weekday, withLegacyBeats } from "./plan-parts";
 import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
@@ -69,6 +70,12 @@ const PlannerTellingsOutputLegacy = PlannerOutputLegacy.extend({ tellings: Plann
 const PlannerTellingsOutputDatedLegacy = PlannerOutputDatedLegacy.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: PlannedTellings });
 
+/** Dated answers that also say who the protagonist is, how each person talks and what they want. */
+const PlannerOutputPeople = PlannerOutputDated.extend({
+  plan: PlannedStoryV2WithPeople.omit({ acts: true }).extend({ acts: PlannerOutputDated.shape.plan.shape.acts }),
+});
+const PlannerTellingsOutputPeople = PlannerOutputPeople.extend({ tellings: PlannedTellings });
+
 /**
  * The rules a plan is checked against, in the words every planner (short and longer) shares, so they cannot drift.
  * Each is one bullet; where a rule differs by length the short planner's own text stays in SYSTEM.
@@ -99,6 +106,26 @@ export const RULES = {
   cover: `- title, hook, question, stakes and blurb are the book's front and back cover, seen before anyone reads: they must not give away who did it, why or how, nor single anyone out. hook is one line that draws a reader in. stakes is one line on what is at risk if the question is not answered. blurb is one paragraph of three to five sentences: whose eyes we see it through (by their about line, or {{protagonist}}), where and when, what has gone wrong, and the question; it names no culprit and ends on the question, not an answer.`,
 } as const;
 
+/**
+ * RULES.kind, cost and naming with examples from no particular story, for the prompts versioned since; RULES keeps the
+ * words the older versions ran.
+ */
+export const NEUTRAL_RULES = {
+  kind: RULES.kind
+    .replace('"Agnes keeps the letter to herself", "Hester tells Mr. Farrant what she saw"', '"Odile keeps what she overheard to herself", "Bram tells Varga what he saw"')
+    .replace('"Follow Tench to the docks", "Go to the chambers in the Temple at dawn"', '"Follow Wendel to the market", "Go back to the workshop after closing"'),
+  cost: RULES.cost.replace('"Lisle no longer trusts her", "Ned is turned out of his lodging", "Meryton talks of her walk"', '"Wendel no longer trusts her", "Odile loses her place among them", "the neighbours hear of the quarrel"'),
+  naming: RULES.naming
+    .replace('"Hester names Mr. Hurd to Mr. Farrant", "Hester confronts Mr. Hurd"', '"Bram names Sorrel to Varga", "Bram confronts Sorrel"')
+    .replace('"Hester asks Mr. Hurd about the paper"', '"Bram asks Sorrel about that evening"'),
+} as const;
+
+/** What a newer plan says of its people, which the writer is given from the first chapter. */
+export const peopleRule = (withheld: string) =>
+  `- hero and the cast's agenda and speech: hero is the protagonist as a person: pronouns; standing, why they are present in this story and what has put them here, in terms their public line does not already give; fear, what they are most afraid of in this story, concretely. A cast member's agenda is what they want in this story, plainly and in full, with what they hold back and why; speech is how they talk, in a few concrete features (register, rhythm, a habit of phrase), as the world shows it where it does. Give hero, and every cast member's agenda and speech. None of these gives away ${withheld}.`;
+/** Added to the chapter fields of a newer prompt. */
+export const PEOPLE_ACT_RULE = "In the first chapter, the first turn's change shows what the story has at stake. present accounts for whoever of the cast would plainly be at that place at that hour: list them, or have a turn say where they are.";
+
 /** The fields of a new chapter plan, as every current planner words them. */
 export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. throughline is the protagonist's want, personalStake, opposition and change in this chapter; its opposition is a situation or force, never one cast member. turns lists events that happen whatever the reader chose; each turn changes the protagonist's situation, not just the task they undertake. Each turn's event is one beat; situationChange says how it changes the protagonist's circumstances, options or understanding. viewpointWant records the active viewpoint's immediate objective, and obstacle names its concrete resistance, a thing or circumstance, never a cast member. characterSubtext holds another person's unstated aim, identified by their exact cast-sheet name or {{protagonist}}; use an empty list for a solo turn, and whenever an aim would single anyone out: never a suspicion, a hidden motive, or a reluctance that marks one person as resisting or hiding. Never a protected answer or secret. Keep the existing target word count for each chapter and plan roughly one situation-changing turn per 500–700 target words. Spread turns through the chapter; do not leave a decisive discovery at the very end after routine work. Disagreements have consequences for relationships, choices or circumstances. If chapters are divided into scenes, every scene needs a turn without changing the scene count or target words; plan only as many turns as the word-density target supports.`;
 /** The fields as prior mystery prompt versions asked for them. */
@@ -108,6 +135,8 @@ export const ACT_MUST_NOT = `mustNot lists what that chapter must not show.`;
 export const ACT_DEADLINE = `deadline is the weekday that a beat of this chapter names as the day the story needs something done by ("by Thursday", "before Friday's hearing"), exactly as the beat states it; null for everything else: a weekday that only says when something happens, a relative time such as "yesterday" or "in a week", or no time at all. Never invent or work out a date or weekday.`;
 /** The first version of the short planner that asks for each act's deadline and returns it. */
 export const DEADLINE_FROM = 76;
+/** The first version of the short planner that asks for the hero and each person's speech and agenda. */
+export const PEOPLE_FROM = 110;
 /** What accuses means, and the openness every offer keeps. */
 export const ACCUSES = `accuses is the cast key the protagonist names or confronts as the one behind it, or null`;
 export const OPEN_ACTIONS = `At least two actions after each chapter must have no requirements, and among those at least one deed and one course.`;
@@ -152,7 +181,7 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false): string {
+function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false, people = false): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
@@ -161,6 +190,7 @@ function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean,
   const early = last === 2 ? "chapter 1" : `chapters 1 to ${last - 1}`;
   const cast = turns ? RULES.castSheets : RULES.cast;
   const actFields = turns ? ACT_FIELDS : LEGACY_ACT_FIELDS;
+  const rules = people ? NEUTRAL_RULES : RULES;
   return `You plan one short mystery set in an existing story world, to be read like a novel with choices: ${word} chapters, with a choice at the end of chapters ${upTo(last)}. It is a story, not a game: there is no losing and no early end; every route reads all ${word} chapters, the truth always comes out in the last one, and what differs is what it cost and where it leaves the protagonist. You decide what is true and what can happen; another model writes the prose later, from briefs made out of your plan, and never sees the secrets until the last chapter.
 
 ${DATA_NOTE}
@@ -176,19 +206,19 @@ ${pack.planner.choices.short}
 
 Rules the plan is checked against (a plan that breaks one is rejected):
 ${RULES.keys}
-${cast}
+${cast}${people ? `\n${peopleRule(pack.withheld)}` : ""}
 ${RULES.secrets}
 ${RULES.clues} Every clue must be found by at least one action's effects.
-- acts: exactly ${word}, numbered 1 to ${n}. ${actFields} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}
+- acts: exactly ${word}, numbered 1 to ${n}. ${actFields} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}${people ? ` ${PEOPLE_ACT_RULE}` : ""}
 - actions: ${inquiry} 3 actions of inquiry; after = ${last} offers 4 to 6 actions: naming the culprit, naming the false suspect, and at least one that names nobody. ${ACCUSES}; only after = ${last} actions name anyone. ${OPEN_ACTIONS}
-${RULES.kind}
+${rules.kind}
 ${RULES.distinct}
-${RULES.cost} Most actions after ${early} cost something different; some cost nothing. ${RULES.costTold}
+${rules.cost} Most actions after ${early} cost something different; some cost nothing. ${RULES.costTold}
 ${RULES.outcome}
 - How the story ends is worked out by code, not by you. Every route reads all ${word} chapters and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if ${heavyCostsOf(pack.toneRules, "short")} or more costs were paid along the way: no shade is hopeful, one or two bittersweet, three or more dark. So only clues found after ${early} count: actions after chapter ${last} find no clues. Flags are only for requirements: set one only if a later action requires it.
 ${RULES.proofNeeded}
 - Hope is found more than one way: at least ${hope.routes} routes reach the hopeful ending, starting from at least ${hope.openings} different choices after chapter 1. So at least two chapter-1 actions should each find enough to piece the truth together, by different means (searching is one; trusting someone, listening, going somewhere are others), and there should be more than one way to name the culprit after chapter ${last} (to their face; to someone who can act; quietly, giving them the chance to own it), each leading somewhere different. The hopeful routes should not all be the obvious one. Dark and bittersweet stay reachable.
-${RULES.naming}
+${rules.naming}
 ${RULES.reveal}
 ${RULES.endings}
 - The beats of chapter ${n} happen in every ending, so they must fit all three tones.
@@ -276,7 +306,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
- * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins. The current four-chapter prompts use 96 and 107. For the long spine, 90 remains historical, 93 is retired, and the current typed-turn prompt uses 96.
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. The current four-chapter prompts use 110 and 121. For the long spine, 90 and 96 remain historical, 93 is retired, and the current prompt uses 110.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -296,6 +326,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   93: { cast: 94, chosen: 95 },
   96: { cast: 97, chosen: 98 },
   107: { cast: 108, chosen: 109 },
+  110: { cast: 111, chosen: 112 },
+  121: { cast: 122, chosen: 123 },
 };
 
 /**
@@ -386,16 +418,17 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
- * current four-chapter plans use 96 and 107: a story is planned in the pack its plan records.
+ * current four-chapter plans use 110 and 121: a story is planned in the pack its plan records.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;
   const turns = version >= 96;
-  const system = shortSystem(pack, version >= 45, dated, turns);
-  const plannerOutput = turns
+  const people = version >= PEOPLE_FROM;
+  const system = shortSystem(pack, version >= 45, dated, turns, people);
+  const plannerOutput = people ? PlannerOutputPeople : turns
     ? dated ? PlannerOutputDated : PlannerOutput
     : dated ? PlannerOutputDatedLegacy : PlannerOutputLegacy;
-  const plannerTellingsOutput = turns
+  const plannerTellingsOutput = people ? PlannerTellingsOutputPeople : turns
     ? dated ? PlannerTellingsOutputDated : PlannerTellingsOutput
     : dated ? PlannerTellingsOutputDatedLegacy : PlannerTellingsOutputLegacy;
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
@@ -443,8 +476,8 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
   return { plan, repair, tellings, repairTellings };
 }
 
-/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for the historical three-chapter pack, 96 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 96 };
+/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for the historical three-chapter pack, 110 for four. */
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: PEOPLE_FROM };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {
@@ -501,6 +534,9 @@ export const planningProblems = (plan: StoryPlan, settings: Settings): string[] 
   ];
 };
 
+/** The fewest turns a chapter has: three, and about one for each 700 words of its target. */
+export const minTurnsOf = (targetWords: number) => Math.max(3, Math.ceil(targetWords / 700));
+
 /** Checks only plans with the new typed-turn contract; old stored acts remain valid without it. */
 export function typedTurnProblems(plan: StoryPlan, settings: Settings): string[] {
   if (!plan.acts.some((act) => act.throughline || act.turns)) return [];
@@ -547,25 +583,25 @@ export function typedTurnProblems(plan: StoryPlan, settings: Settings): string[]
       }
     }
 
-    const brief = briefFor({ ...emptyStory(), plan, settings: directedSettings, chapter: act.number });
-    const minTurns = Math.max(1, Math.ceil(brief.targetWords / 700));
-    const maxTurns = Math.max(1, Math.floor(brief.targetWords / 500));
-    if (turns.length < minTurns) {
-      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at least ${minTurns} to keep turns within about 700 words`);
-    }
-    if (turns.length > maxTurns) {
-      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at most ${maxTurns} to keep turns about 500 words apart`);
-    }
-
-    const scenes = brief.scenes ?? [];
-    if (scenes.length > maxTurns) {
-      problems.push(`chapter ${act.number} needs ${scenes.length} turn-bearing scenes, but its ${brief.targetWords}-word target supports at most ${maxTurns} turns at about 500–700 words each`);
-    }
-    const empty = scenes.filter((scene) => !scene.turns?.length).map((scene) => scene.number);
-    if (empty.length) {
-      problems.push(`chapter ${act.number} has scene(s) ${empty.join(", ")} without a situation-changing turn`);
-    }
+    problems.push(...turnCountProblems(act.number, turns.length, briefFor({ ...emptyStory(), plan, settings: directedSettings, chapter: act.number })));
   }
+  return problems;
+}
+
+/**
+ * The turns a chapter may have, by its brief: at least the minimum, at most one for each 500 words, and each scene with a turn of its own.
+ * `kept` are the turns a fill was given and may not drop, so they may pass the maximum; a fill adds none past it.
+ */
+export function turnCountProblems(number: number, turns: number, brief: Brief, kept = 0): string[] {
+  const minTurns = minTurnsOf(brief.targetWords);
+  const maxTurns = Math.max(minTurns, Math.floor(brief.targetWords / 500), kept);
+  const problems: string[] = [];
+  if (turns < minTurns) problems.push(`chapter ${number} has ${turns} turns for a ${brief.targetWords}-word target; use at least ${minTurns} to keep turns within about 700 words`);
+  if (turns > maxTurns) problems.push(`chapter ${number} has ${turns} turns for a ${brief.targetWords}-word target; use at most ${maxTurns} to keep turns about 500 words apart`);
+  const scenes = brief.scenes ?? [];
+  if (scenes.length > maxTurns) problems.push(`chapter ${number} needs ${scenes.length} turn-bearing scenes, but its ${brief.targetWords}-word target supports at most ${maxTurns} turns at about 500–700 words each`);
+  const empty = scenes.filter((scene) => !scene.turns?.length).map((scene) => scene.number);
+  if (empty.length) problems.push(`chapter ${number} has scene(s) ${empty.join(", ")} without a situation-changing turn`);
   return problems;
 }
 

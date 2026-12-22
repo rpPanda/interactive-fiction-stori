@@ -5,9 +5,9 @@
 // whodunit thread of plan v3. New mystery answers use PlannedStoryV2WithTurns and derive the legacy beats before fromV2.
 // toV2 is the way back, for showing a planner the plan it made. Stored version-2 logs are read through fromV2 and never rewritten.
 import { z } from "zod";
-import { Act, Blurb, CastMember, Part, PlannerAct, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial } from "./plan-parts";
+import { Act, Blurb, CastMember, Part, PlannedHero, PlannedPerson, PlannerAct, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial, withoutNullPeople } from "./plan-parts";
 import type { Rule } from "./rules";
-import type { Action, StoryPlan, Thread } from "./plan";
+import type { Action, Hero, StoryPlan, Thread } from "./plan";
 import { CANONS, LENGTHS } from "./terms";
 
 export const Clue = z.object({
@@ -95,7 +95,11 @@ export const StoryPlanV2 = z.object({
   /** How close to the book it was planned to keep; absent on plans made before it was recorded, which kept close. */
   canon: z.enum(CANONS).optional(),
 });
-export type StoryPlanV2 = z.infer<typeof StoryPlanV2>;
+/** A stored version-2 plan has no hero, speech or agenda; a newer answer in this form may. */
+export type StoryPlanV2 = Omit<z.infer<typeof StoryPlanV2>, "cast"> & {
+  hero?: Hero | null;
+  cast: (z.infer<typeof CastMember> & { speech?: string | null; agenda?: string | null })[];
+};
 
 /** The legacy answer shape: no book material, length or canon, with the signature, stakes, blurb and telling required. */
 export const PlannedStoryV2 = StoryPlanV2.omit({ book: true, length: true, canon: true }).extend({
@@ -112,6 +116,12 @@ export const PlannedStoryV2WithTurns = PlannedStoryV2.omit({ acts: true, parts: 
 });
 export type PlannedStoryV2WithTurns = z.infer<typeof PlannedStoryV2WithTurns>;
 
+/** The same, saying who the protagonist is, how each person talks and what they want. */
+export const PlannedStoryV2WithPeople = PlannedStoryV2WithTurns.extend({
+  hero: PlannedHero,
+  cast: z.array(PlannedPerson).min(2).max(8),
+});
+
 /** The key and kind of the one thread a version-2 plan has. */
 export const WHODUNIT = "whodunit";
 const MYSTERY = { id: "mystery", version: 1 } as const;
@@ -125,7 +135,7 @@ const PROOF: Rule = { kind: "revealed", thread: WHODUNIT, atLeast: "proof" };
  * end the story name someone (or no one) for the thread; the cast the thread names are given their roles.
  */
 export function fromV2(old: StoryPlanV2, genre: { id: string; version: number } = MYSTERY): StoryPlan {
-  const { secrets, suspects, clues, proofNeeded, reveal, actions, cast, ...rest } = old;
+  const { secrets, suspects, clues, proofNeeded, reveal, actions, cast, hero, ...rest } = old;
   const last = old.acts.length - 1;
   const roleOf = (k: string) => (k === secrets.culprit ? "culprit" : suspects.includes(k) ? "false-suspect" : null);
   const thread: Thread = {
@@ -153,7 +163,8 @@ export function fromV2(old: StoryPlanV2, genre: { id: string; version: number } 
   return {
     genre,
     ...rest,
-    cast: cast.map((c) => ({ ...c, role: roleOf(c.key) })),
+    ...(hero ? { hero } : {}),
+    cast: cast.map((c) => ({ ...withoutNullPeople(c), role: roleOf(c.key) })),
     threads: [thread],
     actions: actions.map(({ accuses, requires, effects, ...a }): Action => ({
       ...a,
@@ -188,7 +199,7 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
     stakes: plan.stakes,
     blurb: plan.blurb,
     telling: plan.telling,
-    cast: plan.cast.map((c) => ({ key: c.key, name: c.name, part: c.part, sheet: c.sheet, worldName: c.worldName, age: c.age })),
+    cast: plan.cast.map((c) => withoutNullPeople({ key: c.key, name: c.name, part: c.part, sheet: c.sheet, worldName: c.worldName, age: c.age, speech: c.speech, agenda: c.agenda })),
     secrets: { culprit: thread.answer.target, motive, means, truth: thread.answer.text },
     suspects: thread.suspects,
     clues: thread.reveals.map((r) => ({ key: r.key, text: r.text, meaning: r.meaning, pointsTo: r.pointsTo as "culprit" | "motive" | "means" | "false-suspect" })),
@@ -210,6 +221,7 @@ export function toV2(plan: StoryPlan): StoryPlanV2 {
     reveal,
     endings: plan.endings,
     signature: plan.signature,
+    ...(plan.hero ? { hero: plan.hero } : {}),
     ...(plan.book ? { book: plan.book } : {}),
     ...(plan.length ? { length: plan.length } : {}),
     ...(plan.canon ? { canon: plan.canon } : {}),

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
-import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import * as judge from "@/eval/runner/judge";
 import * as proseJudge from "@/eval/prose-quality/judge";
 import * as script from "@/eval/stress/script";
@@ -167,7 +166,7 @@ describe("the schema every prompt sends", () => {
       "src/builder/profile/prompt.ts", "src/builder/relationships/prompt.ts", "src/builder/survey/prompt.ts", "src/looks/prompt.ts",
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
-      "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-long.ts", "src/story/planner.ts",
+      "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-fill.ts", "src/story/planner-long.ts", "src/story/planner.ts",
       "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/edit.ts", "src/story/telling/prompt.ts",
       // Not prompts: they send and store a prompt's request.
       "src/llm/call.ts", "src/builder/extract/common.ts",
@@ -226,11 +225,21 @@ describe("the schema every prompt sends", () => {
         if (!node.properties) return value;
         return Object.fromEntries(Object.entries(node.properties).map(([k, p]) => [k, k in value ? filled((value as Record<string, unknown>)[k], p) : null]));
       };
-      const v2 = Object.fromEntries(Object.entries(toV2(StoryPlan.parse(PLAN))).filter(([k]) => !["parts", "book", "length", "canon", "acts"].includes(k)));
-      const acts = evalStory().spine.parts.flatMap((p) => p.chapters);
+      const legacy = Object.fromEntries(Object.entries(toV2(StoryPlan.parse(PLAN))).filter(([k]) => !["parts", "book", "length", "canon"].includes(k)));
+      const form = toV2(StoryPlan.parse(PLAN));
+      const acts = form.acts.map(({ beats, ...act }) => ({
+        ...act,
+        deadline: null,
+        throughline: { want: "An answer.", personalStake: "A place is at risk.", opposition: "The account is closed.", change: "A new choice opens." },
+        turns: beats.map((event) => ({ event, situationChange: "Her position changes.", viewpointWant: "A clearer answer.", obstacle: "A missing page.", characterSubtext: [] })),
+      }));
+      const hero = { pronouns: "she/her", standing: "Sent to settle an account nobody else would touch.", fear: "Being turned away with nowhere to go." };
+      const cast = form.cast.map((c) => ({ ...c, speech: "Short, dry sentences.", agenda: "To keep the house's good name." }));
+      const current = Object.fromEntries(Object.entries({ ...form, acts, hero, cast }).filter(([k]) => !["parts", "book", "length", "canon"].includes(k)));
       const answers: [z.ZodType, unknown, boolean][] = [
-        // A new answer has no optional property: its acts' through-lines and turns are required.
-        [planner.PlannerOutput, { reasoning: "r", plan: { ...v2, acts } }, false],
+        [planner.plannerPrompt.schema, { reasoning: "r", plan: legacy }, true],
+        // Sent as the model sends it: every nullable property present, so none is absent to read as null.
+        [planner.shortPlannersOf(getPack("genre", "mystery")!).plan.schema, { reasoning: "r", plan: current }, false],
         [plannedStorySchema(getPack("genre", "romance")!), JSON.parse(JSON.stringify({ reasoning: "r", plan: plannedFrom(getPack("genre", "romance")!, ROMANCE_SHORT) })), false],
       ];
       for (const [zod, answer, optionals] of answers) {

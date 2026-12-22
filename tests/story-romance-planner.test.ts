@@ -327,6 +327,14 @@ describe("planning a short romance with a model that is stubbed", () => {
     expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, [LEAKS]: 2 });
   });
 
+  it("refuses a chapter with fewer than three turns", async () => {
+    const short = answer(ROMANCE_SHORT);
+    short.plan.acts[0].turns = short.plan.acts[0].turns.slice(0, 2);
+    model.answer = (id) => (id.startsWith("story.plan.romance") ? short : null);
+    const result = await planStory({} as Db, input, "u");
+    expect(result).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringMatching(/^chapter 1 has 2 turns .* use at least 3/)]) });
+  });
+
   it("gives up after the repair when it fails too, and never calls the mystery's planner", async () => {
     const bad = answer(ROMANCE_SHORT);
     bad.plan.cast.find((c) => c.role === "love-interest")!.age = "unknown";

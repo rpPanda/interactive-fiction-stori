@@ -45,6 +45,30 @@ export const CastMember = z.object({
   age: z.enum(["adult", "minor", "unknown"]),
 });
 
+/**
+ * What a newer planner answer says of the protagonist and of each cast member. Each defaults to null, so an answer without it
+ * still reads; a null is left out of the plan (withoutNullPeople).
+ */
+export const PlannedHero = z
+  .object({
+    pronouns: z.string().trim().min(1).max(40).describe("he/him, she/her or they/them, as the book or the telling implies"),
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    fear: line.describe("What they are most afraid of in this story, concretely"),
+  })
+  .nullable()
+  .default(null);
+
+export const PlannedPerson = CastMember.extend({
+  speech: z.string().trim().min(1).max(400).nullable().default(null),
+  agenda: line.nullable().default(null),
+});
+
+type NullablePerson = { speech?: string | null; agenda?: string | null };
+type Present<T> = Omit<T, "speech" | "agenda"> & { speech?: string; agenda?: string };
+
+export const withoutNullPeople = <T extends NullablePerson>({ speech, agenda, ...member }: T): Present<T> =>
+  ({ ...member, ...(speech ? { speech } : {}), ...(agenda ? { agenda } : {}) }) as Present<T>;
+
 /** A stretch of chapters with one purpose in the story, written by the planner and used by the director for pacing. */
 export const Part = z.object({
   title: z.string().trim().min(1).max(80),

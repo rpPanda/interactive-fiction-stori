@@ -60,8 +60,26 @@ export * from "./plan-telling";
 export const PackRef = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), version: z.number().int().min(1) });
 export type PackRef = z.infer<typeof PackRef>;
 
-/** A cast member, and the role the genre gave them (one of the pack's role keys), or null for someone with no part in the genre's shape. */
-export const CastMember = CastMemberBase.extend({ role: key.nullable().default(null) });
+/**
+ * A cast member, and the role the genre gave them (one of the pack's role keys), or null for someone with no part in the genre's shape.
+ * `speech` and `agenda` are written by the plan-filling step (planner-fill.ts); absent on plans made before it, and speech is absent
+ * where the sheet or the book already says how the person talks.
+ */
+export const CastMember = CastMemberBase.extend({
+  role: key.nullable().default(null),
+  /** How they talk, in a few concrete features. */
+  speech: z.string().trim().min(1).max(400).optional(),
+  /** What they want in this story, with what they hold back and why. */
+  agenda: line.optional(),
+});
+
+/** The protagonist as a person: pronouns, who they are here and why they are present, and what they fear. Absent on plans made before the plan-filling step. */
+export const Hero = z.object({
+  pronouns: z.string().trim().min(1).max(40).optional(),
+  standing: line.optional(),
+  fear: line.optional(),
+});
+export type Hero = z.infer<typeof Hero>;
 
 /** One thing a reader may come upon that bears on a thread's question: what is found, what it means (hidden), and what it points at. */
 export const Reveal = z.object({
@@ -158,6 +176,8 @@ export const StoryPlanBase = z.object({
   blurb: Blurb.nullable().default(null),
   /** How the story is told. Null on plans made before it was asked for: such a plan is not offered as a title. */
   telling: Telling.nullable().default(null),
+  /** The protagonist as a person (planner-fill.ts). Absent on plans made before it. */
+  hero: Hero.optional(),
   /** How chapters are told where it is not the story's default: a chapter's own telling, or its sections (plan/book-engine/c-author-and-narrator.md, C2). Absent on plans made before it. */
   tellings: z.array(ChapterTelling).max(24).optional(),
   /** What a teller gets wrong about a reveal, and the chapter that corrects it (C4). Absent on plans made before it. */

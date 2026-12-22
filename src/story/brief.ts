@@ -43,6 +43,10 @@ export const Brief = z.object({
       stakes: z.string().min(1),
       throughline: ProtagonistThroughline,
       turns: z.array(PlotTurn).min(1),
+      /** The protagonist as a person, where the plan says it (planner-fill.ts). */
+      pronouns: z.string().min(1).optional(),
+      standing: z.string().min(1).optional(),
+      fear: z.string().min(1).optional(),
     })
     .optional(),
   must: z.array(z.string()).min(1),

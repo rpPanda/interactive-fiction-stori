@@ -13,7 +13,7 @@ import { namesPeople, StoryPlan } from "@/src/story/plan";
 import { ACT_DEADLINE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
-import { namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
+import { namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt, peopleSpinePrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
 import { derivedPrompt, derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
@@ -207,6 +207,7 @@ describe("the versions of the mystery's planner prompts", () => {
   const next = shortPlannersOf(getPack("genre", "mystery")!);
   const previousShort = shortPlanners(getPack("genre", "mystery")!, 45);
   const previousFour = shortPlanners(getPack("genre", "mystery")!, 62);
+  const typed = shortPlanners(getPack("genre", "mystery")!, 96);
   it("passes author direction as data to short plan and repair prompts", () => {
     const intentions = { text: "Let trust develop slowly.", acts: [{ act: 1, note: "Keep the reveal quiet.", pace: "ease" as const }], withheld: false };
     for (const pack of [getPack("genre", "mystery")!, getPack("genre", "romance")!]) {
@@ -240,6 +241,11 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: previousFour.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: previousFour.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousFour.tellings.render(i) },
       { prompt: previousFour.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: typed.plan, render: (i: ReturnType<typeof canonPlannerInput>) => typed.plan.render(i) },
+      { prompt: typed.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: typed.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => typed.tellings.render(i) },
+      { prompt: typed.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: peopleSpinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => peopleSpinePrompt.render({ ...i, length: "medium" }) },
       { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
       { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
@@ -308,6 +314,38 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@74": "5bb5312882c957e5",
     "story.plan@75": "4af915be87ed304f",
     "story.plan@9": "4275bf730a6bb39c",
+    "story.plan@96": "4350d1f4179f2983",
+    "story.plan@107": "4120e078f10aa920",
+    "story.plan.spine@96": "7664babcd4f88a49",
+    "story.plan.repair@96": "4e79562edc8d7dfc",
+    // Typed turns, before the prompts asked about people.
+    "story.plan.repair@107": "238861e7805911f4",
+    "story.plan.repair@108": "ac6829a16e2d96f6",
+    "story.plan.repair@109": "8370e8e5e258dcad",
+    "story.plan.repair@97": "b390d8903a1ef85c",
+    "story.plan.repair@98": "eb16b391689e8f32",
+    "story.plan.spine@97": "e875b1ea078e71d3",
+    "story.plan.spine@98": "58c5fc434a05ab48",
+    "story.plan@108": "5b4e3817120fb996",
+    "story.plan@109": "41f11be948cf961b",
+    "story.plan@97": "e02228733c936ca6",
+    "story.plan@98": "2886a5e0da0c6509",
+    // The hero, each person's speech and agenda, and examples of no particular story.
+    "story.plan.repair@110": "ce4af60a15aa21a1",
+    "story.plan.repair@111": "ae1d04e8b97bb38d",
+    "story.plan.repair@112": "4045bfecfacfdad1",
+    "story.plan.repair@121": "436b66892854334f",
+    "story.plan.repair@122": "76f241906c91ce60",
+    "story.plan.repair@123": "55832d36bb53909c",
+    "story.plan.spine@110": "cb4ea132e578cfd3",
+    "story.plan.spine@111": "1d6568c15db27b3e",
+    "story.plan.spine@112": "490e84f06dadfd6e",
+    "story.plan@110": "0d0300a1c1a4bb0d",
+    "story.plan@111": "22c5f1e303166a3d",
+    "story.plan@112": "9bfb826c5ee85dfc",
+    "story.plan@121": "e70a632df3e6d2e2",
+    "story.plan@122": "8c9717f6dfab4524",
+    "story.plan@123": "aa8dba4afe108226",
   };
 
   // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
@@ -318,6 +356,8 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@87": "b43aeb9c0f3b86e6", "story.plan.repair@88": "4eafb779a42a5ee8", "story.plan.repair@89": "08ebfc81f1af7064",
     "story.plan@76": "30222fd22f1e3203", "story.plan@77": "f9c91279fbad47d6", "story.plan@78": "feac17af1b582b0c",
     "story.plan@87": "1b886c1669b3f2bf", "story.plan@88": "b040a29fa65b93b5", "story.plan@89": "b5673f9805a743ec",
+    // The repair of the typed-turn spine, superseded by the one that asks about people.
+    "story.plan.spine.repair@166448": "5dd2371b7a87b68d", "story.plan.spine.repair@196988": "0133809c01e153b0", "story.plan.spine.repair@262788": "2770985d430d30ae", "story.plan.spine.repair@337728": "169f562a35eb9a28", "story.plan.spine.repair@360776": "6f649072525a46f2", "story.plan.spine.repair@3772": "bb7780747b251dd9", "story.plan.spine.repair@54776": "443d8e88d8764b2f", "story.plan.spine.repair@98472": "2320453ecfa53ea6",
     // The prior named mystery spine and its derived repair variants.
     "story.plan.spine@93": "75dabe7ab3c67467", "story.plan.spine@94": "087c6218edf2948d", "story.plan.spine@95": "9c1f4eab731d2a59",
     "story.plan.spine.repair@33772": "8be168df3a355ee0", "story.plan.spine.repair@111348": "3471b7a086655ebe",
@@ -344,6 +384,7 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(Object.keys(RETIRED).some((k) => k in active)).toBe(false);
     expect([partPrompt.version, partRepairPrompt.version]).toEqual([4, 4]);
     expect([namedPartPrompt.version, namedPartRepairPrompt.version]).toEqual([5, 5]);
+    expect([peoplePartPrompt.version, peoplePartRepairPrompt.version]).toEqual([6, 6]);
   });
 
   it("give a casting decided beforehand a version of its own, with its repair, and each of the cast sections one apart from the plain prompt", () => {
@@ -356,7 +397,7 @@ describe("the versions of the mystery's planner prompts", () => {
   });
 
   it("keeps current long mystery answer schemas JSON-Schema and strict structured-output compatible", () => {
-    const prompts = [namedSpinePrompt, spineRepairPrompt, namedPartPrompt, namedPartRepairPrompt];
+    const prompts = [namedSpinePrompt, peopleSpinePrompt, spineRepairPrompt, namedPartPrompt, namedPartRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt];
     for (const prompt of prompts) {
       const schema = prompt.schema as z.ZodType;
       expect(() => z.toJSONSchema(schema, { io: "input" })).not.toThrow();
@@ -394,9 +435,9 @@ describe("the versions of the mystery's planner prompts", () => {
 
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 96, cast: 97, entry: 97, chosen: 98, "cast+entry+chosen": 98 });
+    expect(versions(next.plan)).toMatchObject({ plain: 110, cast: 111, entry: 111, chosen: 112, "cast+entry+chosen": 112 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 107, cast: 108, chosen: 109 });
+    expect(versions(next.tellings)).toMatchObject({ plain: 121, cast: 122, chosen: 123 });
     expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
     expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));

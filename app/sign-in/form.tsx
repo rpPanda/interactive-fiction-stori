@@ -143,7 +143,7 @@ export function AuthForm({
           </Link>
         </p>
       ) : (
-        <p className={styles.fine}>Forgot your password? Ask the owner to reset it.</p>
+        <p className={styles.fine}>Forgot your password? Email hello@ifstori.website to ask for a reset.</p>
       )}
     </>
   );

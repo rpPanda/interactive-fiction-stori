@@ -12,6 +12,7 @@
 import { sql } from "kysely";
 import { agentOvershootUsd } from "@/src/agents";
 import { createDb, type Db } from "@/src/db";
+import { withAdvisoryLock } from "@/src/db/lock";
 import type { Viewer } from "@/src/publishing/visibility";
 import { readerFlags } from "@/src/identity/reader";
 import { asOwner, isCapHalt, NOBODY, payerFor, type Payer, type Who } from "@/src/keys/run";
@@ -664,6 +665,11 @@ export type Begun =
  */
 export async function begin(slug: string, terms: Terms, beginKey: string, who: Who = NOBODY, viewer?: Viewer): Promise<Begun> {
   const db = storyDb();
+  // One request per begin key at a time, across processes: a request that waits here finds the story its twin began, and prepares nothing.
+  return withAdvisoryLock(db, `edition-of-one:begin:${beginKey}`, { wait: true }, () => beginUnderKey(db, slug, terms, beginKey, who, viewer));
+}
+
+async function beginUnderKey(db: Db, slug: string, terms: Terms, beginKey: string, who: Who, viewer?: Viewer): Promise<Begun> {
   const key = () => db.selectFrom("story_plan_pool").select(["story_id", "world_id"]).where("begin_key", "=", beginKey).executeTakeFirst();
   // A begin key already used gives its story, whatever has happened to the title or its world since.
   const earlier = await key();
@@ -690,6 +696,8 @@ export async function begin(slug: string, terms: Terms, beginKey: string, who: W
     const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : started.none === "terms" ? "bad-terms" : started.none === "age" ? "age" : "no-title";
     return { ok: false, reason, worldId };
   }
+  // Only the request that made the story prepares it: a replay of the key gives the story as it stands.
+  if (!started.fresh) return { ok: true, storyId: started.storyId, worldId };
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.
   const payer = await payerOf(db, await storyWho(db, started.storyId));
   await preparing(payer, (models) => prepare(db, started.storyId, { models })).catch((e: unknown) => {

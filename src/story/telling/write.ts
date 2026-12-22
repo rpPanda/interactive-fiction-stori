@@ -21,8 +21,8 @@
 // chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked.
 // A chapter with paragraphs already stored is never moved to held, which would clear what a reader may have read: it is resumed live.
 // Only an explicit retry (service.ts retryFailed) clears a chapter's error, so a writer that finds one leaves the chapter alone. A chapter written ahead in a story
-// begun with the output check is held the same way, and goes through the one release gate: the contradiction check and its
-// repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
+// begun with the output check is held the same way, and goes through the one release gate: the whole-chapter continuity edit,
+// the contradiction check and its repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
 // as ever and is left to the memory step; an attempt cut off stores nothing of what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
 //
@@ -40,6 +40,7 @@ import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { wordsIn } from "@/src/story/chapter-size";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
+import { genreOf } from "@/src/story/plan";
 import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, wordsOf } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
@@ -48,6 +49,7 @@ import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
+import { editChapter, floorOf, WORD_FLOOR } from "./edit";
 import { polishChapter } from "./polish";
 import { scenePrompt, writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
@@ -81,14 +83,6 @@ export const CHAPTER_INPUT_CAP = 80_000;
 export const SCENE_OUTPUT_CAP = 24_000;
 /** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
 export const SCENE_INPUT_CAP = 100_000;
-/**
- * The least share of its range a chapter or a scene must reach before its text is kept: the grader's own line (grade.ts, LENGTH_SLACK.under),
- * which is also the share a scene is kept whole at (scenes.ts). A refusal, or a stop too early, is far shorter, so nothing below it is
- * stored or completed, and an attempt that stops short is tried again. A brief from before the range had only a target, which the grader let fall to 60%.
- */
-const WORD_FLOOR = 0.75;
-const LEGACY_WORD_FLOOR = 0.6;
-const floorOf = (brief: Brief) => (brief.wordRange ? Math.ceil(brief.wordRange.min * WORD_FLOOR) : Math.ceil(brief.targetWords * LEGACY_WORD_FLOOR));
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
 
@@ -306,10 +300,15 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     /** What follows a chapter's text, however it was written: the gate for a held chapter, the one fenced write, the output check of a live one. */
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
-      // contradiction check and at most one repair against the ledger (the director's), then the output check against the
+      // whole-chapter continuity edit, the contradiction check and at most one repair against the ledger (the director's),
+      // then the output check against the
       // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
       // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
       if (holding) {
+        const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
+        written = edited.paragraphs;
+        if (edited.sceneStarts) starts = edited.sceneStarts;
+        if (!held) return;
         if (repairing) {
           const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
           written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;

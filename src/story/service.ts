@@ -45,7 +45,7 @@ import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
 import { RUN_OVERSHOOT_USD, showrunnerReserve, wantsShowrunner } from "./showrunner";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
-import { ATTEMPTS as WRITE_ATTEMPTS, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP } from "./telling/write";
+import { ATTEMPTS as WRITE_ATTEMPTS, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, MAX_RETRIES_PER_DAY, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP } from "./telling/write";
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
 import { FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES } from "./checks/invariants";
 import { CHOICES_CAPS_AT_MOST } from "./telling/choices";
@@ -57,10 +57,10 @@ import { actRow, awaitedAct, claimAct, dueAct, failAct, gaveUp, heartbeat, recon
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
 
-const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Set<string> };
+const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Map<string, symbol> };
 export const storyDb = () => (globalForDb.storyDb ??= createDb());
 /** Work already running in this process, so a poll does not start the same writing twice. */
-const running = () => (globalForDb.storyWork ??= new Set());
+const running = () => (globalForDb.storyWork ??= new Map());
 
 /** Free titles kept ready for each slot of a world's shelf: each genre it offers, in each shelf length (genres.ts). */
 export const POOL_TARGET = 1;
@@ -259,7 +259,7 @@ async function reserve(usd: number, readerId: string | null = null): Promise<(()
   return reserveSiteSpend(db, usd, LIMITS, readerId);
 }
 
-const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).length;
+const writingNow = () => [...running().keys()].filter((k) => k.startsWith("write/")).length;
 
 /**
  * Runs paid work under a slot (taken before any await, so the count holds) and a budget reservation. With usd null the
@@ -267,7 +267,8 @@ const writingNow = () => [...running()].filter((k) => k.startsWith("write/")).le
  */
 async function paid(key: string, usd: number | null, work: () => Promise<unknown>, slotFree = () => true) {
   if (running().has(key) || !slotFree()) return;
-  running().add(key);
+  const token = Symbol(key);
+  running().set(key, token);
   try {
     const release = usd ? await reserve(usd) : async () => {};
     if (!release) return;
@@ -279,7 +280,7 @@ async function paid(key: string, usd: number | null, work: () => Promise<unknown
   } catch (e) {
     console.error(`story work ${key} failed`, safeMessage(e));
   } finally {
-    running().delete(key);
+    if (running().get(key) === token) running().delete(key);
   }
 }
 
@@ -348,8 +349,22 @@ export async function writeOn(storyId: string) {
   const db = storyDb();
   const payer = await payerOf(db, await storyWho(db, storyId));
   const reserved = await writeReserve(db, storyId);
+  const key = `write/${storyId}`;
+  const token = running().get(key);
+  if (token) {
+    const expired = await db
+      .selectFrom("story_chapter")
+      .select("number")
+      .where("story_id", "=", storyId)
+      .where("complete", "=", false)
+      .where("error", "is", null)
+      .where("lease_until", "is not", null)
+      .where("lease_until", "<", sql<Date>`clock_timestamp()`)
+      .executeTakeFirst();
+    if (expired && running().get(key) === token) running().delete(key);
+  }
   return paid(
-    `write/${storyId}`,
+    key,
     null,
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
     async () => {
@@ -739,8 +754,6 @@ async function needsRemembering(db: Db, state: StoryState, currentWritten: boole
   }
   return false;
 }
-
-const MAX_RETRIES_PER_DAY = 3;
 
 /**
  * Clears a failed or held chapter the reader is waiting on so it is written again (a held one goes through the release gate again,

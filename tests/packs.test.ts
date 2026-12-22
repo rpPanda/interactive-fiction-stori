@@ -19,7 +19,7 @@ const mysteryData = () => structuredClone(GENERATED_PACKS.find((p) => p.id === "
 describe("the pack build", () => {
   it("has a committed generated file that is current: run `npm run packs` after changing a pack", async () => {
     const packs = await readPacks();
-    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/mystery@2", "genre/mystery@3", "genre/romance@2", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/commonplace@1", "look/field-notes@1", "look/fog-proof@1", "look/inscription@1", "look/plain-proof@1", "look/silhouette@1", "look/woodcut@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
+    expect(packs.map((p) => `${p.kind}/${p.id}@${p.version}`)).toEqual(["genre/mystery@1", "genre/mystery@2", "genre/mystery@3", "genre/romance@2", "genre/romance@3", "author/chronicler@1", "author/comic@1", "author/gothic@1", "author/hardboiled@1", "author/world-voice@1", "look/commonplace@1", "look/field-notes@1", "look/fog-proof@1", "look/inscription@1", "look/plain-proof@1", "look/silhouette@1", "look/woodcut@1", "image/plate-landscape@1", "image/plate-pieces@1"]);
     expect(await readFile(GENERATED_FILE, "utf8")).toBe(renderGenerated(packs));
   });
 
@@ -56,9 +56,9 @@ describe("the pack build", () => {
 describe("the genre skills' Characters section", () => {
   const WORDS: Record<number, string> = { 1: "one", 2: "two" };
 
-  it("is in the packs of version 2, in each genre's own words, with the soft number of new people the bot-run report measures, and not in the version stored stories keep", () => {
+  it("is in the latest pack of each genre, in its own words, with the soft number of new people the bot-run report measures, and not in the version stored stories keep", () => {
     for (const [id, soft] of Object.entries(NEW_PEOPLE_SOFT_MAX)) {
-      const section = /\n## Characters\n([\s\S]*?)\n## /.exec(getPack("genre", id, 2)!.skill)?.[1];
+      const section = /\n## Characters\n([\s\S]*?)\n## /.exec(getPack("genre", id)!.skill)?.[1];
       expect(section, id).toBeDefined();
       expect(section!.split("\n").length, id).toBeLessThanOrEqual(40);
       for (const part of ["New people:", "Who comes back:", "Who tells it:", "Never:"]) expect(section, `${id} ${part}`).toContain(part);
@@ -67,8 +67,8 @@ describe("the genre skills' Characters section", () => {
     expect(getPack("genre", "mystery", 1)!.skill).not.toContain("## Characters");
     const mystery = getPack("genre", "mystery", 2)!.skill;
     expect(mystery).toContain("The culprit is introduced early and met at least twice");
-    expect(getPack("genre", "romance", 2)!.skill).toContain("The rival and the confidant return");
-    expect(getPack("genre", "romance", 2)!.skill).toContain("Make a minor, or anyone whose age the book does not give, a romantic party");
+    expect(getPack("genre", "romance")!.skill).toContain("The rival and the confidant return");
+    expect(getPack("genre", "romance")!.skill).toContain("Make a minor, or anyone whose age the book does not give, a romantic party");
   });
 });
 
@@ -83,7 +83,7 @@ describe("the pack loader", () => {
     expect(getPack("genre", "mystery", 4)).toBeUndefined();
     expect(getPack("genre", "world-voice")).toBeUndefined();
     expect(getPack("author", "world-voice")).toMatchObject({ source: "world", notes: [] });
-    expect(listPacks("genre").map((p) => `${p.id}@${p.version}`)).toEqual(["mystery@1", "mystery@2", "mystery@3", "romance@2"]);
+    expect(listPacks("genre").map((p) => `${p.id}@${p.version}`)).toEqual(["mystery@1", "mystery@2", "mystery@3", "romance@2", "romance@3"]);
     expect(listPacks("author").map((p) => p.id)).toEqual(["chronicler", "comic", "gothic", "hardboiled", "world-voice"]);
     expect(getPack("author", "gothic")).toMatchObject({ source: "pack", cadence: { noDialogueCap: 550 } });
   });
@@ -91,7 +91,7 @@ describe("the pack loader", () => {
   it("serves packs as skills: the latest version by name, any by id@version, and says which version it loaded", () => {
     const skills = skillSource(["genre", "author"]);
     expect(skills.list()).toEqual([
-      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "romance", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: name === "mystery" ? 3 : name === "romance" ? 2 : 1 })),
+      ...["chronicler", "comic", "gothic", "hardboiled", "mystery", "romance", "world-voice"].map((name) => ({ name, description: expect.stringMatching(/^Load when /), version: name === "mystery" ? 3 : name === "romance" ? 3 : 1 })),
     ]);
     expect(skills.load("mystery")).toBe(getPack("genre", "mystery")!.skill);
     expect(skills.load("mystery@1")).toBe(getPack("genre", "mystery", 1)!.skill);

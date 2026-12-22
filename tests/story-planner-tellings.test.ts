@@ -314,7 +314,7 @@ describe("the mystery planner that may write sections", () => {
 describe("the generic planner that may write sections", () => {
   const pack = getPack("genre", "romance")!;
   const world = romanceWorld();
-  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true, packVersion: 2 };
+  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true };
   /** Chapter 1 of the romance: Harriet's own account, then Mrs. Fenwick's letter of what she saw across the library. */
   const tellings: PlannedTellings = {
     chapters: [

@@ -315,6 +315,8 @@ export const GenrePack = z
     cadence: z.strictObject({ dialogue: Range, sentenceMean: Range, noDialogueCap: z.number().int().positive() }),
     /** Notes the writer is given about the genre, as written. */
     writerNotes: z.array(Text),
+    /** What the whole-chapter editor looks for in this genre, one fault a line, besides the faults of every genre; none for a pack that has not written any. */
+    editorNotes: z.array(Text).max(8).default([]),
     /** Cases the planner is shown, each decided by the rules. */
     borderline: z.array(Text),
     /** Choices worded as the genre wants, by kind of choice. */

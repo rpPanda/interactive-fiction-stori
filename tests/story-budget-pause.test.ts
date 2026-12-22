@@ -11,11 +11,13 @@ import { OFFER_MAX } from "@/src/story/state";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
-// The service reads its limits once, at import, so the env is set before it loads and put back when this file ends.
+// The service reads its limits and its providers once, at import, so the env is set before it loads and put back when this file ends.
+// The fallback provider's key is a placeholder, never called: a chapter's reservation prices the fallback, as the site's own keys do.
 const env = vi.hoisted(() => {
-  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD };
+  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD, anthropic: process.env.ANTHROPIC_API_KEY };
   delete process.env.STORY_MONTHLY_USD;
   process.env.STORY_DAILY_USD = "5";
+  process.env.ANTHROPIC_API_KEY = "placeholder-not-a-key";
   return before;
 });
 
@@ -34,7 +36,7 @@ afterAll(async () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
     await drop();
   } finally {
-    for (const [name, value] of [["STORY_DAILY_USD", env.daily], ["STORY_MONTHLY_USD", env.monthly]] as const) {
+    for (const [name, value] of [["STORY_DAILY_USD", env.daily], ["STORY_MONTHLY_USD", env.monthly], ["ANTHROPIC_API_KEY", env.anthropic]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }

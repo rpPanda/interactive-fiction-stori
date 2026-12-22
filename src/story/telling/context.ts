@@ -163,6 +163,7 @@ export function chapterContext(
     places,
     voicePassages,
     anchor,
+    ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
     storySoFar,
     brief,

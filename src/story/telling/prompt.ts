@@ -47,6 +47,8 @@ export interface ChapterContext {
   voicePassages: string[];
   /** The paragraphs of the world's prose anchor, in order: a passage of the book that shows its cadence. */
   anchor?: string[];
+  /** The story's recorded scene-form version; absent on stories begun before the scene form. */
+  sceneFormVersion?: number;
   /** What each other character on stage is shown to hold, from the story's record. */
   knowledge?: string[];
   storySoFar: string;
@@ -401,27 +403,39 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
 // Scenes (src/story/scenes.ts): a chapter of a story begun with the scene form is written one scene at a time. The system text is the
 // chapter writer's with the lines that are about the whole chapter made about one scene of it, so a story told under the telling
 // profile keeps its sections, forms and voices in the scene.
-const sceneSystem = (base: string, telling: boolean, arc: boolean) => {
+const sceneSystem = (base: string, telling: boolean, arc: boolean, revised: boolean) => {
+  let opening: string;
+  if (revised && arc) {
+    opening = "- Open the first scene at its disruption, with a person doing or saying the change, never with the hour, date or weather as a stamp. A first chapter may orient the reader in a clause, no more.";
+  } else if (revised) {
+    opening = "- Open the first scene inside the action, with someone doing or saying something, never with the hour, date or weather as a stamp. A first chapter may orient the reader in a clause, no more.";
+  } else if (arc) {
+    opening = "- Open inside the scene, at its disruption: with someone doing or saying the thing that changes, never with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"), and never with the arrival or setup before it. The first scene opens the chapter, and a first chapter may orient the reader in a clause, no more. Any later scene follows a scene break: the scene before has ended, and this one begins at a later moment, in a new place or on another thread of the chapter, at the disruption that starts its turn, with the place given in a clause and no recap of the scene before.";
+  } else {
+    opening = "- Open inside the scene, with someone doing or saying something, and never with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"). The first scene opens the chapter (the first chapter may orient the reader first, briefly, but still starts from a person). Any later scene follows a scene break: the scene before has ended, and this one begins at a later moment, in a new place or on another thread of the chapter, and gets the reader there in a line, without a recap of the scene before.";
+  }
   let out = replaced(
     base,
     "You write one chapter of a novel that a single reader is reading as it is written.",
-    "You write one scene of a chapter of a novel that a single reader is reading as it is written. A chapter has the number of scenes its events need, within the genre's pacing where possible; scenes are written one at a time and set apart by a scene break. You are given the chapter's brief, the scenes already written, and the scene to write now.",
+    revised
+      ? "You write one scene of a chapter of a novel that a single reader is reading as it is written. A chapter has the number of scenes its events need, within the genre's pacing where possible; scenes are written one at a time and set apart by a scene break. You are given the chapter's brief, the scenes already written, and the scene to write now."
+      : "You write one scene of a chapter of a novel that a single reader is reading as it is written. A chapter is three or four scenes, written one at a time and set apart by a scene break: you are given the chapter's brief, the scenes already written, and the scene to write now.",
   );
   out = replaced(
     out,
     "- Open inside the scene, with someone doing or saying something. Do not open with the hour, the date or the weather as a stamp (\"At nine o'clock on Monday morning…\"); a first chapter may orient the reader first, briefly, but still starts from a person.",
-    arc
-      ? "- Open the first scene at its disruption, with a person doing or saying the change, never with the hour, date or weather as a stamp. A first chapter may orient the reader in a clause, no more."
-      : "- Open the first scene inside the action, with someone doing or saying something, never with the hour, date or weather as a stamp. A first chapter may orient the reader in a clause, no more.",
+    opening,
   );
-  if (arc) {
+  if (revised && arc) {
     out = replaced(
       out,
       "- Open each turn at its disruption, the change itself, not at the arrival or setup before it; a first chapter may orient the reader in a clause, no more. Stop when the turn lands: the line that shows the change ends the turn, and nothing follows to explain it.",
       "- Open each turn at its disruption, not routine setup before it. A first chapter may orient the reader in a clause, no more. Stop when the turn lands: the line that shows the change ends the turn, and nothing follows to explain it.",
     );
   }
-  out += "\n\n- A question, accusation or offer gets a response or a visible refusal or silence. If it remains open, make that clear and carry it forward; answer it in the next scene that can resolve it.";
+  if (revised) {
+    out += "\n\n- A question, accusation or offer gets a response or a visible refusal or silence. If it remains open, make that clear and carry it forward; answer it in the next scene that can resolve it.";
+  }
   out = replaced(
     out,
     "- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.",
@@ -453,20 +467,31 @@ const sceneSystem = (base: string, telling: boolean, arc: boolean) => {
   return out;
 };
 
-const SCENE_SYSTEM = sceneSystem(WRITER_SYSTEM, false, false);
-const SCENE_SYSTEM_TELLING = sceneSystem(WRITER_SYSTEM_TELLING, true, false);
-const SCENE_SYSTEM_ARC = sceneSystem(WRITER_SYSTEM_ARC, false, true);
-const SCENE_SYSTEM_ARC_TELLING = sceneSystem(WRITER_SYSTEM_ARC_TELLING, true, true);
+type ScenePromptVariant = "plain" | "telling" | "arc" | "arcTelling";
+const SCENE_SYSTEMS: Record<"legacy" | "revised", Record<ScenePromptVariant, string>> = {
+  legacy: {
+    plain: sceneSystem(WRITER_SYSTEM, false, false, false),
+    telling: sceneSystem(WRITER_SYSTEM_TELLING, true, false, false),
+    arc: sceneSystem(WRITER_SYSTEM_ARC, false, true, false),
+    arcTelling: sceneSystem(WRITER_SYSTEM_ARC_TELLING, true, true, false),
+  },
+  revised: {
+    plain: sceneSystem(WRITER_SYSTEM, false, false, true),
+    telling: sceneSystem(WRITER_SYSTEM_TELLING, true, false, true),
+    arc: sceneSystem(WRITER_SYSTEM_ARC, false, true, true),
+    arcTelling: sceneSystem(WRITER_SYSTEM_ARC_TELLING, true, true, true),
+  },
+};
 
 /** The chapter's brief as a scene writer reads it: every must, should and may item numbered, so each scene can name the ones it takes. */
-function briefTextScenes(c: ChapterContext): string {
+function briefTextScenes(c: ChapterContext, includeWriterDetails = false): string {
   const b = c.brief;
   const sections = c.voice.telling?.sections;
   return `<brief>
 Chapter ${b.chapter.number} of ${b.chapter.of}, in ${b.scenes!.length} scenes.
 Place: ${data(b.setting.place)}
 Time: ${data(b.setting.time)}
-Present: ${data(b.present.join(", "))}${b.protagonist ? `\n\n${protagonistText(b, [], true)}` : ""}
+Present: ${data(b.present.join(", "))}${b.protagonist ? `\n\n${protagonistText(b, [], includeWriterDetails)}` : ""}
 
 Must:
 ${numbered(b.must)}
@@ -494,14 +519,18 @@ ${sections.map((s) => sectionText(s, sections.length, true)).join("\n")}`
 
 const numbers = (items: number[]) => items.map((i) => i + 1).join(", ");
 
-function sceneText(c: ChapterContext, scene: SceneBrief): string {
+function sceneText(c: ChapterContext, scene: SceneBrief, revised: boolean): string {
   const of = c.brief.scenes!.length;
-  const where =
-    scene.number === 1
-      ? "The first scene: it opens the chapter, at the place and time the brief gives, and keeps the opening rules. It does not land the hook."
-      : scene.number === of
-        ? "The last scene: it ends the chapter, and its last paragraph lands the hook and stops."
-        : "A middle scene: it carries the chapter forward and does not land the hook.";
+  let where: string;
+  if (scene.number === 1) {
+    where = "The first scene: it opens the chapter, at the place and time the brief gives, and keeps the opening rules. It does not land the hook.";
+  } else if (scene.number === of) {
+    where = "The last scene: it ends the chapter, and its last paragraph lands the hook and stops.";
+  } else {
+    where = revised
+      ? "A middle scene: it carries the chapter forward and does not land the hook."
+      : "A middle scene: it follows a scene break, beginning at a later moment, in a new place or on another thread of the chapter, and does not land the hook.";
+  }
   const previous = scene.number > 1 ? c.brief.scenes?.[scene.number - 2] : undefined;
   const arrivals = previous ? scene.present.filter((name) => !previous.present.includes(name)) : [];
   const join = previous
@@ -511,12 +540,14 @@ function sceneText(c: ChapterContext, scene: SceneBrief): string {
     ? `New to this scene's stage list: ${arrivals.length ? data(arrivals.join(", ")) : "none"}. A name here is not an instruction to enter; show an entrance only if an assigned event calls for it, before the person speaks or acts.`
     : "At the opening, the listed people are the only people available to take part. Show any entrance that an assigned event calls for before the person speaks or acts.";
   const section = scene.section ? `\nIn section ${scene.section} of ${c.voice.telling?.sections?.length ?? 1}: write it in that section's voice sheet.` : "";
+  const presence = revised
+    ? `${join}\nPresent by this scene: ${data(scene.present.join(", "))}.\n${arrivalsText} Anyone shown leaving in an earlier scene is absent until seen returning. If anyone leaves during this scene, show the departure; after that they take no part unless seen returning.`
+    : `On stage: ${data(scene.present.join(", "))}.`;
+  const emptyMust = revised ? "none of its own." : "none of its own: it carries the story on, and moves the people toward what comes next.";
   return `<scene number="${scene.number}" of="${of}">
 ${where}${section}
-${join}
-Present by this scene: ${data(scene.present.join(", "))}.
-${arrivalsText} Anyone shown leaving in an earlier scene is absent until seen returning. If anyone leaves during this scene, show the departure; after that they take no part unless seen returning.
-Lands must items: ${scene.must.length ? numbers(scene.must) : "none of its own."}
+${presence}
+Lands must items: ${scene.must.length ? numbers(scene.must) : emptyMust}
 ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) => `- ${turnText(turn, c.brief.protagonist?.name, scene.present)}`).join("\n")}\n` : ""}${scene.should.length ? `Should items it may use: ${numbers(scene.should)}.\n` : ""}${scene.may.length ? `May items it may use: ${numbers(scene.may)}.\n` : ""}Length: ${scene.wordRange.min} to ${scene.wordRange.max} words.
 </scene>`;
 }
@@ -526,14 +557,22 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Versions 31–34 are the revised scene writer without new hero or cast notes; 35–38 include those notes. Prior scene prompts
- * 13–16 and 23/24, and the work-in-progress versions 17–20, are not reused.
+ * Scene-form version 1 uses versions 31–34 without new hero or cast notes and 35–38 with them. Stories with no recorded scene
+ * form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
 export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
   const scene = c.brief.scenes![number - 1];
   const telling = Boolean(c.voice.telling);
   const arc = Boolean(c.brief.protagonist);
-  const version = 31 + (arc ? 2 : 0) + (telling ? 1 : 0) + (hasWriterDetails(c) ? 4 : 0);
+  const revised = c.sceneFormVersion !== undefined;
+  const details = revised && hasWriterDetails(c);
+  let variant: ScenePromptVariant;
+  if (arc) variant = telling ? "arcTelling" : "arc";
+  else variant = telling ? "telling" : "plain";
+  let version: number;
+  if (revised) version = 31 + (arc ? 2 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  else if (arc) version = telling ? 24 : 23;
+  else version = telling ? 16 : 15;
   const earlier = before.length
     ? `\n\n<chapter_so_far>\n${before.map((paragraphs, i) => `<scene number="${i + 1}">\n${data(plainChapter(paragraphs).text)}\n</scene>`).join("\n")}\n</chapter_so_far>`
     : "";
@@ -544,8 +583,8 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   return {
     id: "telling.chapter",
     version,
-    system: telling ? (arc ? SCENE_SYSTEM_ARC_TELLING : SCENE_SYSTEM_TELLING) : (arc ? SCENE_SYSTEM_ARC : SCENE_SYSTEM),
-    prompt: `${chapterInput(c, briefTextScenes(c), true)}${earlier}\n\n${sceneText(c, scene)}${begun}`,
+    system: SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant],
+    prompt: `${chapterInput(c, briefTextScenes(c, revised), revised)}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }
 

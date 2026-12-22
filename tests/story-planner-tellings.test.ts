@@ -165,7 +165,7 @@ describe("the mystery planner that may write sections", () => {
     expect(briefFor({ ...emptyStory(), plan: made, settings: SETTINGS }).sections).toHaveLength(2);
   });
 
-  it("rejects a scene plan when the current scene count would leave a scene without a turn", () => {
+  it("requires enough turns to support a long scene-form chapter", () => {
     const made = fromV2({ ...MYSTERY_ANSWER_V2, acts: MYSTERY_ANSWER_V2.acts.map(withLegacyBeats), length: "short", canon: "keep" });
     const oneTurnPerChapter = {
       ...made,
@@ -174,7 +174,9 @@ describe("the mystery planner that may write sections", () => {
         return { ...act, turns: [turn], beats: [turn.event] };
       }),
     };
-    expect(typedTurnProblems(oneTurnPerChapter, { ...SETTINGS, scenes: 1, director: 3 }).join("\n")).toMatch(/scene\(s\).*without a situation-changing turn/);
+    expect(typedTurnProblems(oneTurnPerChapter, { ...SETTINGS, scenes: 1, director: 3 }).join("\n")).toContain(
+      "chapter 1 has 1 turns for a 4000-word target; use at least 6 to keep turns within about 700 words",
+    );
   });
 
   it("requires each section to cover a distinct turn and refuses more sections than turns", () => {

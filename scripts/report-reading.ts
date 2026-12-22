@@ -77,7 +77,7 @@ function printReport(report: ReadingReport, range: { from: Date; to: Date; asOf:
       ...report.chapters.flatMap((chapter) => [
         `  chapter ${chapter.chapter}`,
         `    page seen              ${ratio(chapter.seen)} of starters with it`,
-        `    accepted choice after  ${ratio(chapter.chose)} of readers who saw it`,
+        `    accepted choice after  ${ratio(chapter.chose)} of readers who saw it and have a next chapter`,
         `    next page seen         ${ratio(chapter.nextSeen)} of readers who chose after it`,
       ]),
       `Return (${report.returned.of} finishers 7 days past their ending, ${report.pendingReturns} pending)`,

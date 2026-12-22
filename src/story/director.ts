@@ -288,7 +288,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
     ...(v3 && plan.stakes && act.throughline && act.turns?.length
-      ? { protagonist: { name: protagonist, stakes: plan.stakes, throughline: act.throughline, turns: act.turns } }
+      ? { protagonist: { name: protagonist, stakes: plan.stakes, throughline: act.throughline, turns: act.turns, ...plan.hero } }
       : {}),
     must,
     should,

@@ -122,14 +122,20 @@ export function chapterContext(
     if (!member) return { name, sheet: name };
     // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
     const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
-    const hidden = !last && repeatsSecret(plan, sheet);
+    const hidden = !last && repeatsSecret(plan, [sheet, member.speech, member.agenda].filter(Boolean).join("\n"));
     // The book's note is held back, like the sheet, wherever it repeats a fixed secret.
     const note = plan.book?.notes.find((n) => n.key === member.key)?.note;
     const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
     // What this reader's earlier stories left true of them, where the story is written in the reader's world (a line that repeats a fixed secret waits, like the sheet).
     const earlier = (member.worldName ? (world.earlier?.[member.worldName] ?? []) : []).filter((line) => last || !repeatsSecret(plan, line));
     const shown = earlier.length ? `${sheet}\nFrom this reader's earlier stories in this world (a claim is only what someone says, a belief only what someone thinks):\n${earlier.map((l) => `- ${l}`).join("\n")}` : sheet;
-    return { name, sheet: hidden ? member.name : shown, ...(worldNote && !hidden ? { worldNote } : {}) };
+    return {
+      name,
+      sheet: hidden ? member.name : shown,
+      ...(worldNote && !hidden ? { worldNote } : {}),
+      ...(member.speech && !hidden ? { speech: member.speech } : {}),
+      ...(member.agenda && !hidden ? { agenda: member.agenda } : {}),
+    };
   });
   // A teller who is not on stage (one who was told, or read it) still needs a sheet, so the writer knows who is telling.
   for (const s of brief.sections ?? []) {

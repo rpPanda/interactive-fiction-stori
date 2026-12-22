@@ -16,6 +16,7 @@ import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, vali
 import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
+import type { Brief } from "./brief";
 import { briefFor } from "./director";
 import { fromV2, PlannedStoryV2, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
 import { Act, PlannerAct, Weekday, withLegacyBeats } from "./plan-parts";
@@ -501,6 +502,9 @@ export const planningProblems = (plan: StoryPlan, settings: Settings): string[] 
   ];
 };
 
+/** The fewest turns a chapter has: three, and about one for each 700 words of its target. */
+export const minTurnsOf = (targetWords: number) => Math.max(3, Math.ceil(targetWords / 700));
+
 /** Checks only plans with the new typed-turn contract; old stored acts remain valid without it. */
 export function typedTurnProblems(plan: StoryPlan, settings: Settings): string[] {
   if (!plan.acts.some((act) => act.throughline || act.turns)) return [];
@@ -547,25 +551,25 @@ export function typedTurnProblems(plan: StoryPlan, settings: Settings): string[]
       }
     }
 
-    const brief = briefFor({ ...emptyStory(), plan, settings: directedSettings, chapter: act.number });
-    const minTurns = Math.max(1, Math.ceil(brief.targetWords / 700));
-    const maxTurns = Math.max(1, Math.floor(brief.targetWords / 500));
-    if (turns.length < minTurns) {
-      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at least ${minTurns} to keep turns within about 700 words`);
-    }
-    if (turns.length > maxTurns) {
-      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at most ${maxTurns} to keep turns about 500 words apart`);
-    }
-
-    const scenes = brief.scenes ?? [];
-    if (scenes.length > maxTurns) {
-      problems.push(`chapter ${act.number} needs ${scenes.length} turn-bearing scenes, but its ${brief.targetWords}-word target supports at most ${maxTurns} turns at about 500–700 words each`);
-    }
-    const empty = scenes.filter((scene) => !scene.turns?.length).map((scene) => scene.number);
-    if (empty.length) {
-      problems.push(`chapter ${act.number} has scene(s) ${empty.join(", ")} without a situation-changing turn`);
-    }
+    problems.push(...turnCountProblems(act.number, turns.length, briefFor({ ...emptyStory(), plan, settings: directedSettings, chapter: act.number })));
   }
+  return problems;
+}
+
+/**
+ * The turns a chapter may have, by its brief: at least the minimum, at most one for each 500 words, and each scene with a turn of its own.
+ * `kept` are the turns a fill was given and may not drop, so they may pass the maximum; a fill adds none past it.
+ */
+export function turnCountProblems(number: number, turns: number, brief: Brief, kept = 0): string[] {
+  const minTurns = minTurnsOf(brief.targetWords);
+  const maxTurns = Math.max(minTurns, Math.floor(brief.targetWords / 500), kept);
+  const problems: string[] = [];
+  if (turns < minTurns) problems.push(`chapter ${number} has ${turns} turns for a ${brief.targetWords}-word target; use at least ${minTurns} to keep turns within about 700 words`);
+  if (turns > maxTurns) problems.push(`chapter ${number} has ${turns} turns for a ${brief.targetWords}-word target; use at most ${maxTurns} to keep turns about 500 words apart`);
+  const scenes = brief.scenes ?? [];
+  if (scenes.length > maxTurns) problems.push(`chapter ${number} needs ${scenes.length} turn-bearing scenes, but its ${brief.targetWords}-word target supports at most ${maxTurns} turns at about 500–700 words each`);
+  const empty = scenes.filter((scene) => !scene.turns?.length).map((scene) => scene.number);
+  if (empty.length) problems.push(`chapter ${number} has scene(s) ${empty.join(", ")} without a situation-changing turn`);
   return problems;
 }
 

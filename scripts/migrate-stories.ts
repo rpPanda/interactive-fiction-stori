@@ -2,10 +2,13 @@
 // beats become its turns: one turn per beat, whose event is the beat's own text. A version-2 plan first goes through the
 // whodunit transform the engine already applies on read (fromV2, copied from HEAD below), so every migrated plan is a
 // version-3 plan that reads as before, apart from the turns. Of the database only two columns are written: story_operation's
-// story.start payload.plan (that row only) and story_plan_pool.plan. Chapter text, choices and progress are not written. No model calls.
+// story.start payload.plan (that row only) and story_plan_pool.plan. Chapter text, choices and progress are not written. No model
+// calls unless --fill: then one plan-filling call (src/story/planner-fill.ts) for each plan without the hero fields, and a plan whose
+// fill is refused is kept as converted, with the refusal reported.
 //
 // Dry run, the default, writes nothing:   ./node_modules/.bin/tsx scripts/migrate-stories.ts
 // Apply, one transaction per story, only on eoo_ab or eoo_migrate_proof:   ... scripts/migrate-stories.ts --apply
+// With the plan-filling step (model calls; a dry run with --fill makes them too, and writes nothing):   ... scripts/migrate-stories.ts --fill
 import { sql } from "kysely";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -14,7 +17,9 @@ import { lockToLocalDatabase } from "@/src/db/local-only";
 import { StoryPlanV3, type Action, type StoryPlan, type Thread } from "@/src/story/plan";
 import { Blurb, BookMaterial, CastMember, MAX_CHAPTERS, Part, PlotTurn, ProtagonistThroughline, Signature, Stakes, Telling, key, line, lines } from "@/src/story/plan-parts";
 import type { Rule } from "@/src/story/rules";
-import { CANONS, LENGTHS } from "@/src/story/terms";
+import { CANONS, DEFAULT_TONE, LENGTHS } from "@/src/story/terms";
+import { SCENES_VERSION, type Settings } from "@/src/story/state";
+import { fillPlan } from "@/src/story/planner-fill";
 
 /** A chapter as HEAD stored it: its beats, and no turns (HEAD's src/story/plan-parts.ts, Act). */
 const OldAct = z.object({
@@ -174,14 +179,38 @@ export function verdict(stored: unknown): Verdict {
   };
 }
 
-type StartRow = { id: string; storyId: string; schemaVersion: number; plan: unknown };
+type StartRow = { id: string; storyId: string; schemaVersion: number; plan: unknown; settings: Settings };
 type PoolRow = { id: string; storyId: string | null; plan: unknown };
 
+/** The settings a new story starts with (shelf.ts) for a plan no story has yet: the chapter form is what sets a chapter's words. */
+const newStorySettings = (telling: Telling): Settings => ({
+  protagonist: { name: telling.viewpoints[0].name, about: telling.viewpoints[0].about },
+  tone: DEFAULT_TONE,
+  person: telling.person,
+  scenes: SCENES_VERSION,
+});
+
+/** The verdict of a plan with the plan-filling step's fields: its conversion, then a fill where it has no hero yet. A refused fill keeps the plan as converted, and says why. */
+async function filledVerdict(db: Db, stored: unknown, settings: Settings | null, unit: string): Promise<Verdict> {
+  const v = verdict(stored);
+  if (v.status === "copy" || v.status === "cannot") return v;
+  const plan = v.status === "convert" ? v.plan : convertPlan(stored);
+  if (plan.hero?.pronouns && plan.hero.standing && plan.hero.fear) return v;
+  const refused = (why: string): Verdict => {
+    console.log(`the fill of ${unit} is refused, so the plan stays as converted: ${why}`);
+    return v;
+  };
+  if (!plan.telling) return refused("the plan does not say whose story it is");
+  const result = await fillPlan(db, plan, settings ?? newStorySettings(plan.telling), unit);
+  if (!result.ok) return refused(result.problems.slice(0, 3).join("; "));
+  return { status: "convert", plan: result.plan, version: isVersion2(stored) ? 2 : 3, shape: v.status === "convert" ? v.shape : "typed", chapters: v.status === "convert" ? v.chapters : 0, beats: v.status === "convert" ? v.beats : 0 };
+}
+
 /** One story's writes (or one free pool plan's), in one transaction. story_operation is append-only (db/migrations/0038_world_cascade.sql): its guard is lifted for this transaction only, and enabled again before the commit. */
-async function writeRows(db: Db, start: StartRow | undefined, pool: PoolRow[]): Promise<{ operations: number; pools: number }> {
+async function writeRows(db: Db, start: { id: string; v: Verdict } | undefined, pool: { id: string; v: Verdict }[]): Promise<{ operations: number; pools: number }> {
   return db.transaction().execute(async (trx) => {
     const counts = { operations: 0, pools: 0 };
-    const current = start ? verdict(start.plan) : undefined;
+    const current = start?.v;
     if (start && current?.status === "convert") {
       await sql`ALTER TABLE story_operation DISABLE TRIGGER story_operation_append_only`.execute(trx);
       await sql`UPDATE story_operation SET payload = jsonb_set(payload, '{plan}', ${JSON.stringify(current.plan)}::jsonb) WHERE id = ${start.id}::uuid AND kind = 'story.start'`.execute(trx);
@@ -189,9 +218,8 @@ async function writeRows(db: Db, start: StartRow | undefined, pool: PoolRow[]): 
       counts.operations++;
     }
     for (const row of pool) {
-      const v = verdict(row.plan);
-      if (v.status !== "convert") continue;
-      await sql`UPDATE story_plan_pool SET plan = ${JSON.stringify(v.plan)}::jsonb WHERE id = ${row.id}::uuid`.execute(trx);
+      if (row.v.status !== "convert") continue;
+      await sql`UPDATE story_plan_pool SET plan = ${JSON.stringify(row.v.plan)}::jsonb WHERE id = ${row.id}::uuid`.execute(trx);
       counts.pools++;
     }
     return counts;
@@ -209,18 +237,20 @@ function report(label: string, v: Verdict): string {
 async function main(): Promise<void> {
   // First: before an argument is read or a pool is opened (src/db/local-only.ts).
   const url = lockToLocalDatabase();
-  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false } } });
+  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, fill: { type: "boolean", default: false } } });
   const name = new URL(url).pathname;
   if (values.apply && !/\/(eoo_ab|eoo_migrate_proof)$/.test(name)) throw new Error(`--apply refuses the database ${name}: it writes only eoo_ab and its proof copy eoo_migrate_proof`);
   const db = createDb();
   try {
     const starts = (await db.selectFrom("story_operation").select(["id", "story_id", "schema_version", "payload"]).where("kind", "=", "story.start").orderBy("story_id").execute()).map(
-      (row): StartRow => ({ id: row.id, storyId: row.story_id, schemaVersion: row.schema_version, plan: (row.payload as unknown as { plan?: unknown }).plan }),
+      (row): StartRow => ({ id: row.id, storyId: row.story_id, schemaVersion: row.schema_version, plan: (row.payload as unknown as { plan?: unknown }).plan, settings: (row.payload as unknown as { settings: Settings }).settings }),
     );
     const pool = (await db.selectFrom("story_plan_pool").select(["id", "story_id", "plan"]).orderBy("id").execute()).map((row): PoolRow => ({ id: row.id, storyId: row.story_id, plan: row.plan }));
 
-    const storyVerdicts = starts.map((s) => ({ s, v: verdict(s.plan) }));
-    const poolVerdicts = pool.map((p) => ({ p, v: verdict(p.plan) }));
+    const storyVerdicts: { s: StartRow; v: Verdict }[] = [];
+    for (const s of starts) storyVerdicts.push({ s, v: values.fill ? await filledVerdict(db, s.plan, s.settings, `migrate-fill/story-${s.storyId}`) : verdict(s.plan) });
+    const poolVerdicts: { p: PoolRow; v: Verdict }[] = [];
+    for (const p of pool) poolVerdicts.push({ p, v: values.fill ? await filledVerdict(db, p.plan, starts.find((s) => s.storyId === p.storyId)?.settings ?? null, `migrate-fill/pool-${p.id}`) : verdict(p.plan) });
     const startStories = new Set(starts.map((s) => s.storyId));
 
     for (const { s, v } of storyVerdicts) {
@@ -236,11 +266,15 @@ async function main(): Promise<void> {
     const chapters = sum((v) => v.chapters);
     console.log(`\nstories ${starts.length}: convert ${storyVerdicts.filter((x) => x.v.status === "convert").length}, unchanged ${storyVerdicts.filter((x) => x.v.status === "unchanged").length}, cannot ${storyVerdicts.filter((x) => x.v.status === "cannot").length}, closed by log ${starts.filter((s) => s.schemaVersion === 1).length} (left as written)`);
     console.log(`pool ${pool.length}: convert ${poolVerdicts.filter((x) => x.v.status === "convert").length}, cannot ${poolVerdicts.filter((x) => x.v.status === "cannot").length}, copies ${poolVerdicts.filter((x) => x.v.status === "copy").length}`);
-    console.log(`fields over ${chapters} chapters and ${beats} beats: derivable ${2 * beats} (event, situationChange), safely empty ${beats + chapters} (characterSubtext, throughline absent), needs a model call ${2 * beats} (viewpointWant, obstacle: stand-ins written)`);
-    const basis = await sql<{ model: string; calls: number; avg_usd: number }>`SELECT model, count(*)::int AS calls, avg(cost_usd)::float8 AS avg_usd FROM model_call WHERE stage = 'story-plan' AND cost_usd IS NOT NULL GROUP BY model ORDER BY calls DESC`.execute(db);
-    const fills = converted.filter((v) => v.beats > 0).length;
-    console.log(`model calls not made: ${fills}, one fill per plan with a model-call field`);
-    for (const row of basis.rows) console.log(`  estimate $${(fills * row.avg_usd).toFixed(2)}: ${fills} x $${row.avg_usd.toFixed(6)}, the average of ${row.calls} story-plan calls on ${row.model} in this copy (an upper bound: a fill returns two fields per turn, far less than a plan)`);
+    console.log(`fields over ${chapters} chapters and ${beats} beats: derivable ${2 * beats} (event, situationChange), safely empty ${beats + chapters} (characterSubtext, throughline absent), stand-ins for viewpointWant and obstacle ${2 * beats}`);
+    if (values.fill) {
+      console.log("model calls made: one plan-filling call per plan without a hero (see the verdicts above); a refused fill keeps its plan as converted");
+    } else {
+      const basis = await sql<{ model: string; calls: number; avg_usd: number }>`SELECT model, count(*)::int AS calls, avg(cost_usd)::float8 AS avg_usd FROM model_call WHERE stage = 'story-plan' AND cost_usd IS NOT NULL GROUP BY model ORDER BY calls DESC`.execute(db);
+      const fills = converted.filter((v) => v.beats > 0).length;
+      console.log(`model calls not made: ${fills}, one fill per plan with a model-call field`);
+      for (const row of basis.rows) console.log(`  estimate $${(fills * row.avg_usd).toFixed(2)}: ${fills} x $${row.avg_usd.toFixed(6)}, the average of ${row.calls} story-plan calls on ${row.model} in this copy (an upper bound: a fill returns two fields per turn, far less than a plan)`);
+    }
 
     if (!values.apply) {
       console.log("\ndry run: nothing written");
@@ -248,13 +282,13 @@ async function main(): Promise<void> {
     }
     let operations = 0;
     let pools = 0;
-    for (const { s } of storyVerdicts) {
-      const counts = await writeRows(db, s, pool.filter((p) => p.storyId === s.storyId));
+    for (const { s, v } of storyVerdicts) {
+      const counts = await writeRows(db, { id: s.id, v }, poolVerdicts.filter(({ p }) => p.storyId === s.storyId).map(({ p, v: pv }) => ({ id: p.id, v: pv })));
       operations += counts.operations;
       pools += counts.pools;
     }
-    for (const p of pool.filter((row) => row.storyId === null || !startStories.has(row.storyId))) {
-      pools += (await writeRows(db, undefined, [p])).pools;
+    for (const { p, v } of poolVerdicts.filter(({ p: row }) => row.storyId === null || !startStories.has(row.storyId))) {
+      pools += (await writeRows(db, undefined, [{ id: p.id, v }])).pools;
     }
     console.log(`\napplied: story.start plans ${operations}, pool plans ${pools}`);
   } finally {

@@ -202,13 +202,15 @@ describe("the report list and world takedown", () => {
 });
 
 describe("the rights record's invariants", () => {
-  it("refuses to delete the account that confirmed a book, so the book cannot lose its confirmation silently", async () => {
+  it("keeps a book's confirmation when the account that confirmed it is deleted (0045: erasure keeps the rights record)", async () => {
     const confirmer = "userConfirmer";
     await db.insertInto("auth_user").values({ id: confirmer, name: "confirmer", email: "confirmer@example.com", role: "author", site_keys: false }).execute();
     const { workId } = await ingestBook(db, { raw: `${readFileSync("fixtures/books/synthetic-small.txt", "utf8")}\nconfirmer`, slug: "confirmed-by-deleted", rightsBasis: "uploader_confirmed" });
     await confirmRights(db, workId, "wrote_it", confirmer);
-    await expect(db.deleteFrom("auth_user").where("id", "=", confirmer).execute()).rejects.toThrow(/foreign key|violates/);
-    expect(await db.selectFrom("work").select("rights_confirmed_by").where("id", "=", workId).executeTakeFirstOrThrow()).toEqual({ rights_confirmed_by: confirmer });
+    await db.deleteFrom("auth_user").where("id", "=", confirmer).execute();
+    const work = await db.selectFrom("work").select(["rights_confirmed_by", "rights_confirmed_at"]).where("id", "=", workId).executeTakeFirstOrThrow();
+    expect(work.rights_confirmed_by).toBe(confirmer);
+    expect(work.rights_confirmed_at).not.toBeNull();
   });
 
   it("refuses a book with no confirmation joining a world open to others, and allows it into a private one", async () => {

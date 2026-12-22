@@ -277,6 +277,7 @@ const CLOUD_TOOLS: Record<string, string> = {
   "report-reading": "report:reading reads the cloud's reading milestones, read-only, from DATABASE_URL",
   "report-style": "report:style reads the cloud's reading milestones and the kits they were pinned to, read-only, from DATABASE_URL",
   "report-cost": "report:cost reads the cloud's model-call ledger, read-only, from DATABASE_URL",
+  "delete-account": "delete-account erases one account on request (docs/AUTH.md), from DATABASE_URL; any target it cannot prove local needs --confirm-host",
   "prune-milestones": "prune:milestones deletes the cloud's reading observations older than the retention (docs/MEASUREMENT.md), from DATABASE_URL",
 };
 const scripts = readdirSync("scripts").filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));

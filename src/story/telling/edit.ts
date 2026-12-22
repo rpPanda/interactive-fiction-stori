@@ -77,7 +77,7 @@ interface EditorInput {
   editorNotes: string[];
 }
 
-const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
+export const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
   id: "telling.chapter.editor",
   version: 1,
   schemaName: "chapter_edit",

@@ -3,14 +3,17 @@
 // and the others as the spine has them. Synthetic, with no model. The acts' keys carry their prefix (p1-…), as the planner's do.
 import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import { SETTINGS } from "@/fixtures/stories/long";
+import { getPack } from "@/src/packs";
 import type { CastingMaterial } from "@/src/story/casting";
 import type { StoryPlan } from "@/src/story/plan";
-import { CURRENT_MYSTERY_FORM, spineActsOf, type PartOutputWithTurns, type SpineWithTurns } from "@/src/story/planner-long";
+import { mysteryForm, spineActsOf, type PartOutputWithTurns, type SpineWithTurns } from "@/src/story/planner-long";
 import { stripSpine } from "@/src/story/headless";
 import type { Settings } from "@/src/story/state";
 
 export { SETTINGS };
 export const casting: CastingMaterial = { candidates: [], bonds: [] };
+/** The form the ten chapters were planned in: version 1, where a medium story has nine to eleven chapters (version 2 has six to eight). */
+const FORM = mysteryForm(getPack("genre", "mystery", 1)!);
 
 /** The fixture's spine, with its cast taken from no book, and each part's output with the keys of its part. */
 export function actStory() {
@@ -23,14 +26,14 @@ export function actStory() {
 /** The story's plan as it begins: the spine and the first act in detail, carrying its spine. */
 export function startPlan(settings: Settings = SETTINGS): StoryPlan {
   const { S, parts } = actStory();
-  const plan = CURRENT_MYSTERY_FORM.assemble(S, [parts[0], null, null, null], casting, settings, "medium");
+  const plan = FORM.assemble(S, [parts[0], null, null, null], casting, settings, "medium");
   return { ...plan, spine: { acts: spineActsOf(plan, "medium", { by: "planner", actions: parts[0].actions }), form: S } };
 }
 
 /** The whole plan: every act in detail, as a story planned whole has it. */
 export function wholePlan(settings: Settings = SETTINGS): StoryPlan {
   const { S, parts } = actStory();
-  return stripSpine(CURRENT_MYSTERY_FORM.assemble(S, parts, casting, settings, "medium"));
+  return stripSpine(FORM.assemble(S, parts, casting, settings, "medium"));
 }
 
 /** What an act plan operation holds for an act (from 2) as the fixture plans it, with an opening for each choice at the break before it. */

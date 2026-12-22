@@ -197,7 +197,7 @@ describe("the chapters a story of each length has", () => {
     expect(LEGACY_LENGTH_CHAPTERS).toMatchObject({ short: { min: 3, max: 3 }, medium: { min: 9, max: 11 }, novel: { min: 18, max: 22 } });
     for (const id of ["mystery", "romance"]) {
       for (const length of LENGTHS) {
-        expect(getPack("genre", id)!.version).toBe(id === "mystery" ? 3 : 2);
+        expect(getPack("genre", id)!.version).toBe(3);
         expect(getPack("genre", id)!.lengths[length].chapters, `${id} ${length}`).toEqual(LENGTH_CHAPTERS[length]);
         if (id === "mystery") expect(getPack("genre", id, 1)!.lengths[length].chapters, `${id}@1 ${length}`).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
       }

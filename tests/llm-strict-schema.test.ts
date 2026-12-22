@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
+import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import * as judge from "@/eval/runner/judge";
 import * as proseJudge from "@/eval/prose-quality/judge";
 import * as script from "@/eval/stress/script";
@@ -43,6 +44,7 @@ import { genericLongForm, genericPrompts, plannedFrom, plannedStorySchema } from
 import * as long from "@/src/story/planner-long";
 import * as review from "@/src/story/review";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
+import * as tellingEdit from "@/src/story/telling/edit";
 import * as telling from "@/src/story/telling/prompt";
 
 // Every prompt asks for its answer in a JSON schema made from its zod schema, and OpenAI refuses a request whose schema
@@ -54,7 +56,7 @@ import * as telling from "@/src/story/telling/prompt";
 const isPrompt = (x: unknown): x is PromptModule<unknown, unknown> =>
   typeof x === "object" && x !== null && "schemaName" in x && "schema" in x && "system" in x && typeof (x as { render?: unknown }).render === "function";
 
-const modules = { judge, proseJudge, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, telling };
+const modules = { judge, proseJudge, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, tellingEdit, telling };
 
 /** Every prompt that is a value of a module, and every one a factory makes (for every pack, form and mode it has). */
 function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
@@ -166,7 +168,7 @@ describe("the schema every prompt sends", () => {
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
       "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-long.ts", "src/story/planner.ts",
-      "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/prompt.ts",
+      "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/edit.ts", "src/story/telling/prompt.ts",
       // Not prompts: they send and store a prompt's request.
       "src/llm/call.ts", "src/builder/extract/common.ts",
       // The prompt a reader's key is tested with: a "use server" file can export only actions, and its schema is { ok: boolean }.
@@ -224,9 +226,11 @@ describe("the schema every prompt sends", () => {
         if (!node.properties) return value;
         return Object.fromEntries(Object.entries(node.properties).map(([k, p]) => [k, k in value ? filled((value as Record<string, unknown>)[k], p) : null]));
       };
-      const v2 = Object.fromEntries(Object.entries(toV2(StoryPlan.parse(PLAN))).filter(([k]) => !["parts", "book", "length", "canon"].includes(k)));
+      const v2 = Object.fromEntries(Object.entries(toV2(StoryPlan.parse(PLAN))).filter(([k]) => !["parts", "book", "length", "canon", "acts"].includes(k)));
+      const acts = evalStory().spine.parts.flatMap((p) => p.chapters);
       const answers: [z.ZodType, unknown, boolean][] = [
-        [planner.PlannerOutput, { reasoning: "r", plan: v2 }, true],
+        // A new answer has no optional property: its acts' through-lines and turns are required.
+        [planner.PlannerOutput, { reasoning: "r", plan: { ...v2, acts } }, false],
         [plannedStorySchema(getPack("genre", "romance")!), JSON.parse(JSON.stringify({ reasoning: "r", plan: plannedFrom(getPack("genre", "romance")!, ROMANCE_SHORT) })), false],
       ];
       for (const [zod, answer, optionals] of answers) {

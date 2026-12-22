@@ -16,6 +16,7 @@ import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/re
 import { takeAction } from "@/src/story/state";
 import { fallbackPick } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
+import { editChapter } from "@/src/story/telling/edit";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
@@ -33,6 +34,13 @@ vi.mock("@/src/story/memory/repair", async (original) => ({
   repairBeforeRelease: vi.fn(),
 }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/story/telling/edit", async (original) => ({
+  ...(await original<typeof import("@/src/story/telling/edit")>()),
+  editChapter: vi.fn(async (_db: unknown, _context: unknown, _unit: string, paragraphs: string[], _notes: string[], _signal?: AbortSignal, sceneStarts?: number[]) => ({
+    paragraphs,
+    ...(sceneStarts ? { sceneStarts } : {}),
+  })),
+}));
 
 const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
 const writer = (text: string) =>
@@ -97,6 +105,7 @@ beforeEach(() => {
   answers.check = [];
   answers.repair = [];
   models.primary = choice(writer(CHAPTER));
+  vi.mocked(editChapter).mockClear();
 });
 
 const NEXT = "follow-ned";
@@ -134,6 +143,7 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     await write(storyId, 2);
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
     expect(ids()).toEqual(["story.output.check"]);
+    expect(editChapter).toHaveBeenCalledTimes(1);
   });
 
   it("does not send age rules for a mystery chapter", async () => {
@@ -362,6 +372,7 @@ describe("a chapter that streams live to a waiting reader", () => {
     const storyId = await planned({ outputCheck: true });
     await write(storyId);
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    expect(editChapter).not.toHaveBeenCalled();
     // Read once, never repaired.
     expect(ids()).toEqual(["story.output.check"]);
     expect(await flags(storyId)).toEqual([{ reason: "rating", note: "Chapter 1 was released as it was written, and the output check found that it goes beyond the world's rating.", reporter_id: null, resolved_at: null }]);

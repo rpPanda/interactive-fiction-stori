@@ -24,6 +24,7 @@ import { siteSigninRequired } from "@/src/auth/site";
  * The cover path, "/t/<slug>/cover.png", admits public sample pictures; its "?edition=<storyId>" variant is an owner-only card,
  * and the handler returns 404 to everyone else.
  * "/robots.txt" and "/sitemap.xml" are admitted by GET or HEAD too; each lists only what PUBLIC_DISCOVERY allows (src/story/discovery.ts).
+ * The privacy notice at exactly "/privacy" is admitted by GET or HEAD too.
  *
  * This file must import nothing that touches pg, kysely, Better Auth or src/db. On Cloudflare Workers (OpenNext) such an
  * import makes the bundled proxy an async module, and OpenNext's middleware handler then fails every request with
@@ -36,7 +37,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/not-found", request.url), { status: 404 });
   }
 
-  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !isPublicEditionRead(request) && !isDiscoveryFile(request) && !(await hasSession(request))) {
+  if (siteSigninRequired() && !isOpen(pathname) && !isPublicRead(request) && !isPublicEditionRead(request) && !isDiscoveryFile(request) && !isPrivacyNotice(request) && !(await hasSession(request))) {
     // A server action or any write cannot follow a redirect to a page; a page request is sent to sign in and back.
     if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse("Sign in to do this.", { status: 401 });
     const here = new URL(request.nextUrl);
@@ -71,6 +72,9 @@ const isPublicEditionRead = (request: NextRequest) =>
 const isDiscoveryFile = (request: NextRequest) =>
   (request.method === "GET" || request.method === "HEAD") && DISCOVERY_FILES.includes(request.nextUrl.pathname);
 const DISCOVERY_FILES = ["/robots.txt", "/sitemap.xml"];
+
+/** The privacy notice, at exactly this path and by GET or HEAD only. */
+const isPrivacyNotice = (request: NextRequest) => (request.method === "GET" || request.method === "HEAD") && request.nextUrl.pathname === "/privacy";
 
 /** Production has no fallback secret: without BETTER_AUTH_SECRET nobody passes. */
 function hasSession(request: NextRequest): Promise<boolean> {

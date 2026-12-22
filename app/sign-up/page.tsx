@@ -33,7 +33,7 @@ async function SignUp({ searchParams }: Props) {
         running="Sign up"
         heading="Sign-up is closed."
         band="adventure"
-        lede={<p className={styles.lede}>New accounts are made by the owner for now. Ask the owner for an account, then sign in here.</p>}
+        lede={<p className={styles.lede}>Email hello@ifstori.website to ask for an account.</p>}
       >
         <Link href={signIn} className={`button ${styles.submit}`}>
           Sign in

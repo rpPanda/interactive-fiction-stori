@@ -92,6 +92,13 @@ describe("with the sign-in gate on", () => {
     expect(await outcome(request("/sitemap.xml", { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
   });
 
+  it("lets a visitor with no session read the privacy notice by GET or HEAD, at exactly that path", async () => {
+    for (const method of ["GET", "HEAD"]) expect(await outcome(request("/privacy", { method })), method).toEqual({ kind: "next" });
+    expect((await outcome(request("/privacy/x"))).kind).toBe("redirect");
+    expect((await outcome(request("/privacy-x"))).kind).toBe("redirect");
+    expect(await outcome(request("/privacy", { method: "POST" }))).toEqual({ kind: "refused", status: 401 });
+  });
+
   it("lets a request through that carries a genuinely signed session cookie", async () => {
     expect(await outcome(request("/worlds", { cookie }))).toEqual({ kind: "next" });
     expect(await outcome(request("/worlds", { cookie, method: "POST" }))).toEqual({ kind: "next" });

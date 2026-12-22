@@ -33,7 +33,7 @@ async function ResetPasswordRoute({ searchParams }: Props) {
   if (!passwordResetConfigured()) {
     return (
       <>
-        <p className={styles.fine}>Password reset by email isn’t available here. Ask the owner to reset your password.</p>
+        <p className={styles.fine}>Password reset by email isn’t available here. Email hello@ifstori.website to ask for a reset.</p>
         <p className={styles.swap}>
           <Link href="/sign-in" className="textlink">
             Back to sign in

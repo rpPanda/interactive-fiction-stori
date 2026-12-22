@@ -18,6 +18,8 @@ import { fallbackPick } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { editChapter } from "@/src/story/telling/edit";
 import { writeChapter } from "@/src/story/telling/write";
+import { retryFailed, writeOn } from "@/src/story/service";
+import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
 
@@ -126,10 +128,80 @@ async function planned(settings: object, number: 1 | 2 = 1, plan = PLAN) {
   return storyId;
 }
 const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
+const chapterRetries = (storyId: string, number: number) => db.selectFrom("story_chapter").select(["retries", "retried_at"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const write = (storyId: string, number: 1 | 2 = 1, branch = number === 1 ? "" : NEXT) => writeChapter(db, { storyId, number, branch });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
 const ids = () => checkCalls().map((c) => (c[1] as { id: string }).id);
+
+describe("a held chapter that failed or whose writer stopped", () => {
+  beforeEach(() => void vi.mocked(callStructured).mockClear());
+
+  /** The reader's choice into chapter 2 (the plan's own options after chapter 1, with `NEXT` taken). */
+  async function choose(storyId: string) {
+    const choices = PLAN.actions.filter((action) => action.after === 1).map((action) => ({ action: action.key, label: action.label, told: action.label, title: "A title" }));
+    await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices }, { kind: "choice.make", after: 1, action: NEXT }], "test");
+  }
+
+  it("releases thrown failures, takes over expired leases, and stops takeovers at the daily retry cap", async () => {
+    // A thrown error is token-fenced onto the chapter, and releases its lease.
+    const thrown = await planned({ outputCheck: true }, 2);
+    vi.mocked(editChapter).mockRejectedValueOnce(new Error("the editor fell over"));
+    await expect(write(thrown, 2)).rejects.toThrow("the editor fell over");
+    expect(await chapter(thrown, 2)).toMatchObject({ complete: false, lease_until: null, error: expect.stringContaining("the editor fell over") });
+    await choose(thrown);
+    expect((await storyView(db, thrown))!.failed).toBe(true);
+    await write(thrown, 2);
+    expect(await chapter(thrown, 2)).toMatchObject({ complete: false, paragraphs: [], error: expect.stringContaining("the editor fell over") });
+    expect(await retryFailed(thrown)).toBe(true);
+    answers.check = [verdict()];
+    await write(thrown, 2);
+    expect(await chapter(thrown, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+
+    // An expired lease stays available for automatic takeover; reading does not turn it into a failure.
+    const died = await planned({ outputCheck: true }, 2);
+    await choose(died);
+    await db.updateTable("story_chapter").set({ gate: "held", lease_until: new Date(Date.now() + 60_000) }).where("story_id", "=", died).where("number", "=", 2).execute();
+    expect((await storyView(db, died))!.failed).toBe(false);
+    expect(await chapter(died, 2)).toMatchObject({ complete: false, error: null, gate: "held" });
+    const key = `write/${died}`;
+    const work = globalThis as unknown as { storyWork?: Map<string, symbol> };
+    work.storyWork = new Map([[key, Symbol(key)]]);
+    const editsBeforeLeaseExpiry = vi.mocked(editChapter).mock.calls.length;
+    try {
+      // An in-process writer's entry stays put while its chapter lease is still live.
+      await writeOn(died);
+      expect(vi.mocked(editChapter)).toHaveBeenCalledTimes(editsBeforeLeaseExpiry);
+      await db.updateTable("story_chapter").set({ lease_until: new Date(Date.now() - 60_000) }).where("story_id", "=", died).where("number", "=", 2).execute();
+      // Once the lease expires, writeOn supersedes that entry and takes over the chapter.
+      answers.check = [verdict()];
+      await writeOn(died);
+    } finally {
+      delete work.storyWork;
+    }
+    expect(await chapter(died, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    expect(await chapterRetries(died, 2)).toMatchObject({ retries: 1, retried_at: expect.any(Date) });
+
+    // A later dead writer cannot exceed the same three-retry daily cap used by an explicit retry.
+    const capped = await planned({ outputCheck: true }, 2);
+    await db
+      .updateTable("story_chapter")
+      .set({ gate: "held", lease_until: new Date(Date.now() - 60_000), retries: 3, retried_at: new Date() })
+      .where("story_id", "=", capped)
+      .where("number", "=", 2)
+      .execute();
+    const editsBeforeCap = vi.mocked(editChapter).mock.calls.length;
+    await write(capped, 2);
+    expect(await chapter(capped, 2)).toMatchObject({
+      complete: false,
+      paragraphs: [],
+      lease_until: null,
+      error: "The writer stopped before the chapter was finished.",
+    });
+    expect(await chapterRetries(capped, 2)).toMatchObject({ retries: 3 });
+    expect(vi.mocked(editChapter)).toHaveBeenCalledTimes(editsBeforeCap);
+  });
+});
 
 const CLEAN = ["The ferryman came up the slip with his face open to the bone.", "Hester went down the stair for the constable."];
 const REPAIRED = "The ferryman came up the slip, pale and cut about the face, and Hester looked away.";

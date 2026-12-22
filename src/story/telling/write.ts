@@ -8,8 +8,8 @@
 // scene, or the whole chapter, is complete and has reached its word floor (WORD_FLOOR): a refused, cut-off or short attempt
 // stores nothing. A live writer carries what a cut-off attempt wrote in memory into the next attempt, so the writer continues
 // from it. A normal stop, short or empty, and a refusal are the model's own ending and are never gone on from: the next attempt
-// begins again from what is stored. A crash or a lost lease loses that memory, and the chapter is written again
-// from its stored paragraphs.
+// begins again from what is stored. A crash or a lost lease loses that memory: after the lease expires, the next writer takes it
+// over and starts again from what is stored. That takeover counts against the same daily retry cap as a reader's retry.
 //
 // A scene, or a whole chapter, is polished (polish.ts) once it is complete, before it is stored. The paragraphs of a resumed
 // chapter's stored prefix are never checked.
@@ -35,6 +35,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
+import { safeMessage } from "@/src/llm/redact";
 import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
 import { roleChoice, siteFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
@@ -56,6 +57,8 @@ import { streamProse } from "./stream";
 import { parseMark, plainChapter, separateMarks, typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
+const ABANDONED_ERROR = "The writer stopped before the chapter was finished.";
+export const MAX_RETRIES_PER_DAY = 3;
 /** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). A chapter in scenes is three or four times as long, so the writer gets one. */
 const VERBATIM = 2;
 const VERBATIM_IN_SCENES = 1;
@@ -128,12 +131,20 @@ const row = (db: Db, k: ChapterKey) =>
   db.updateTable("story_chapter").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch);
 
 /**
- * Takes the chapter if nobody holds it, it is not done and it has no error. Returns the lease token, or null. A chapter that failed or
- * was held keeps its error until a reader asks for it again (service.ts retryFailed clears it, and counts the retry): no writer clears it by claiming.
+ * Takes the chapter if nobody holds it, it is not done and it has no error. An expired lease is a takeover, counted against the same daily retry cap
+ * as a reader's retry; after the cap, it leaves an error instead. Returns the lease token, or null. A chapter with an error is left alone.
  */
 export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
+  const expired = sql<boolean>`lease_until is not null and lease_until < clock_timestamp()`;
+  const capped = sql<boolean>`retried_at is not null and retried_at > clock_timestamp() - interval '24 hours' and retries >= ${MAX_RETRIES_PER_DAY}`;
+  const takeover = sql<boolean>`${expired} and not (${capped})`;
   const taken = await row(db, k)
-    .set({ lease_until: newLease() })
+    .set({
+      error: sql<string | null>`case when ${expired} and ${capped} then ${ABANDONED_ERROR} else error end`,
+      lease_until: sql<Date | null>`case when ${expired} and ${capped} then null else ${newLease()} end`,
+      retries: sql<number>`case when ${takeover} then case when retried_at > clock_timestamp() - interval '24 hours' then retries + 1 else 1 end else retries end`,
+      retried_at: sql<Date | null>`case when ${takeover} then clock_timestamp() else retried_at end`,
+    })
     .where("complete", "=", false)
     .where("error", "is", null)
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
@@ -469,10 +480,12 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   } catch (e) {
     // A reader's monthly limit stopped this writer: let go of this chapter's claim, and only this one (by its own token), so
     // writing resumes at once when the limit is raised. Nothing is marked failed; other writers' chapters are theirs.
-    if (e instanceof BuildHalt) {
+    // Any other failure is the chapter's error, kept until a reader retries it (retryFailed), so no claim retakes it.
+    if (held && token) {
       clearInterval(heartbeat);
       await queue;
-      if (held && token) await row(db, k).set({ lease_until: null }).where("lease_until", "=", token).execute().catch(() => undefined);
+      const release = e instanceof BuildHalt ? { lease_until: null } : { error: safeMessage(e), lease_until: null };
+      await row(db, k).set(release).where("lease_until", "=", token).execute().catch(() => undefined);
     }
     throw e;
   } finally {

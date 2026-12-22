@@ -40,7 +40,7 @@ Who comes back:
 Who tells it:
 - A close narrator can introduce only people the narrator would meet. What others do elsewhere reaches the story as told.
 - In letters and diaries the correspondents are the cast: a stranger enters by being written to or written of.
-- A third-party teller (a witness, a landlady, an editor) never becomes the culprit, the false suspect or any other role-holder, and never chooses. A document introduces a person only through what it says.
+- A third-party teller (a witness, a record-keeper, a reporter) never becomes the culprit, the false suspect or any other role-holder, and never chooses. A document introduces a person only through what it says.
 
 Never:
 - Kill, sideline or write out a person the reader invested in (a choice that named, protected or sided with them). The plan's check refuses it.

@@ -118,7 +118,13 @@ const ARC_RULES = `The protagonist's through-line and the chapter's turns are pa
 - Summarise routine physical action and logistics (travel, preparation, fetching, repeated checking) in a line. Do not expand it into a new turn or repeat business to reach the target.
 - Do not restate what the record or what has already been written establishes, unless this part of the chapter gives it a new meaning.
 - Use the protagonist's name exactly as the character sheet gives it; do not replace it with a job, role, description or invented name.
-- Land the turns in order. When a clue, discovery or other decisive turn occurs, leave room for its consequences; do not bury it beneath routine work.`;
+- Land the turns in order. When a clue, discovery or other decisive turn occurs, leave room for its consequences; do not bury it beneath routine work.
+- A turn's viewpoint want and obstacle belong to the scene it is written in. Where a turn repeats the story's stakes or question word for word, it is only a stand-in: work out the viewpoint character's immediate want and the concrete obstacle from the turn's event and their situation in this scene, and never state the story's stakes or question as the scene's goal.
+- A detail the story returns to (an object, a gesture, a document, a place) gains a new meaning each time it comes back, or it is not returned to. Do not have a character handle or look at the same thing again only to show that it matters.
+- Let dialogue do the work. The narration does not explain or restate a line the reader has just heard, or say what a look or a silence meant once it has shown it.
+- Trust the reader: leave a silence or an error on the page as it is, without comment, and let a question stay open until the turn that answers it.
+- End each scene on the change its turn makes. The next scene follows from that change; it does not open by recapping the scene before.
+- A character from the source material speaks in the speech their character sheet gives, not in the narrator's diction; where the sheet gives little, keep their lines to what the source shows them saying.`;
 
 function withArcRules(system: string): string {
   const shown = replaced(
@@ -365,11 +371,11 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  // A story begun before the telling profile keeps the prompt it was begun with: version 11, word for word. A typed protagonist through-line is version 17 (18 under the telling profile).
+  // A story begun before the telling profile keeps the prompt it was begun with: version 11, word for word. A typed protagonist through-line is version 21 (22 under the telling profile).
   const arc = Boolean(c.brief.protagonist);
   return c.voice.telling
-    ? { id: "telling.chapter", version: arc ? 18 : 12, system: arc ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_TELLING, prompt: `${chapterInput(c)}${planned}${begun}` }
-    : { id: "telling.chapter", version: arc ? 17 : 11, system: arc ? WRITER_SYSTEM_ARC : WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
+    ? { id: "telling.chapter", version: arc ? 22 : 12, system: arc ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_TELLING, prompt: `${chapterInput(c)}${planned}${begun}` }
+    : { id: "telling.chapter", version: arc ? 21 : 11, system: arc ? WRITER_SYSTEM_ARC : WRITER_SYSTEM, prompt: `${chapterInput(c)}${planned}${begun}` };
 }
 
 // Scenes (src/story/scenes.ts): a chapter of a story begun with the scene form is written one scene at a time. The system text is the
@@ -499,7 +505,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.${retry}`;
   return {
     id: "telling.chapter",
-    version: telling ? (arc ? 20 : 16) : (arc ? 19 : 15),
+    version: telling ? (arc ? 24 : 16) : (arc ? 23 : 15),
     system: telling ? (arc ? SCENE_SYSTEM_ARC_TELLING : SCENE_SYSTEM_TELLING) : (arc ? SCENE_SYSTEM_ARC : SCENE_SYSTEM),
     prompt: `${chapterInput(c, briefTextScenes(c))}${earlier}\n\n${sceneText(c, scene)}${begun}`,
   };

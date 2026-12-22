@@ -228,14 +228,14 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const context = chapterContext(at(["follow-ned"]), arcBrief, world, [], "so far", false);
     const writer = writerPrompt(context);
     const scene = scenePrompt(context, 2, [], []);
-    expect(writer.version).toBe(17);
+    expect(writer.version).toBe(21);
     expect(writer.prompt).toContain("Story stakes: Her position is at risk.");
     expect(writer.prompt).toContain("What changes: She asks for help.");
     expect(writer.prompt).toContain(`${base.present[0]}: Keep the account private 3.`);
     expect(writer.prompt).not.toContain("Warden Hale");
     expect(writer.prompt).not.toContain("Protect the off-stage account 3.");
     expect(writer.system).toContain("Each turn must change the protagonist's concrete situation");
-    expect(scene.version).toBe(19);
+    expect(scene.version).toBe(23);
     expect(scene.prompt).toContain("Turn 3.");
     expect(scene.prompt).not.toContain("Turn 1.");
     expect(scene.prompt).toContain("Changes the protagonist's situation: The protagonist's situation changes 3.");
@@ -245,8 +245,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(scene.prompt).not.toContain("Protect the off-stage account 3.");
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const toldContext = chapterContext(at(["follow-ned"], narrated), arcBrief, world, [], "so far", false);
-    expect(writerPrompt(toldContext).version).toBe(18);
-    expect(scenePrompt(toldContext, 2, [], []).version).toBe(20);
+    expect(writerPrompt(toldContext).version).toBe(22);
+    expect(scenePrompt(toldContext, 2, [], []).version).toBe(24);
   });
 });
 

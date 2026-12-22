@@ -25,7 +25,8 @@ To learn whether a reader finishes a short story and starts another, and how lon
 Milestones and model-call request, output and parsed text have a strict 90-day cutoff. A milestone older than the cutoff is
 deleted; a model-call row older than the cutoff is retained with `request` set to `{}` and `raw_output` and `parsed` cleared.
 Its exact `cost_usd` and accounting fields remain unchanged. Re-merging old prompts and replaying saved steps will no longer
-work after their text is scrubbed.
+work after their text is scrubbed; reuse paths stop with `text removed by retention; re-running costs money` rather than silently
+paying to recreate the missing result.
 
 The cleanup should run weekly, so eligible rows may remain for up to seven days after the 90-day cutoff. That Worker schedule
 is not installed by this card; until it is deployed, this weekly timing is not live. The existing milestone-only operator

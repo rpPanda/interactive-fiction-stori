@@ -263,6 +263,21 @@ describe("runAgent", () => {
     expect(third.doGenerateCalls).toHaveLength(2);
   });
 
+  it("does not pay again when a replay checkpoint was scrubbed by retention", async () => {
+    const stage = "agent-retention";
+    await runAgent(base(scripted([reply([call("lookup", { q: "key" })]), final("innocent")]), { stage, reuse: true }));
+    await db
+      .updateTable("model_call")
+      .set({ request: JSON.stringify({}), raw_output: null, parsed: null })
+      .where("stage", "=", stage)
+      .execute();
+
+    const again = scripted([final("this must not run")]);
+    const result = await runAgent(base(again, { stage, reuse: true }));
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("text removed by retention; re-running costs money") });
+    expect(again.doGenerateCalls).toHaveLength(0);
+  });
+
   it("replays only for the same reader, the same key and a whole answer", async () => {
     const script = [reply([call("lookup", { q: "key" })]), final("innocent")];
     const run = (model: MockLanguageModelV4, keyOwner: string | null = null) => runAgent(base(model, { stage: "agent-scope", reuse: true, choice: choiceOf(model, "openai-compatible", keyOwner) }));

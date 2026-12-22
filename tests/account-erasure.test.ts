@@ -18,6 +18,25 @@ afterAll(async () => {
 const db = () => testDb.db;
 const erasedMarker = (value: string | null) => value?.startsWith("erased-") === true;
 
+async function expectNoTextReferences(value: string) {
+  const columns = await sql<{ table_schema: string; table_name: string; column_name: string; data_type: string }>`
+    select table_schema, table_name, column_name, data_type
+    from information_schema.columns
+    where table_schema = 'public'
+      and data_type in ('text', 'character varying', 'character', 'json', 'jsonb')
+  `.execute(db());
+  for (const column of columns.rows) {
+    const valueExpression = sql.id(column.table_schema, column.table_name, column.column_name);
+    const textValue = column.data_type === "json" || column.data_type === "jsonb" ? sql`${valueExpression}::text` : valueExpression;
+    const matches = await sql<{ count: string }>`
+      select count(*)::text as count
+      from ${sql.id(column.table_schema, column.table_name)}
+      where position(${value} in ${textValue}) > 0
+    `.execute(db());
+    expect(Number(matches.rows[0].count), `${column.table_name}.${column.column_name}`).toBe(0);
+  }
+}
+
 async function addUser(id: string, email: string, role = "reader") {
   await db().insertInto("auth_user").values({ id, email, name: "Test reader", role }).execute();
 }
@@ -55,6 +74,7 @@ describe("account deletion", () => {
     const readerWorldId = randomUUID();
     const childReaderWorldId = randomUUID();
     const workId = randomUUID();
+    const childWorldId = randomUUID();
     const buildJobId = randomUUID();
     const reportId = randomUUID();
     const actionId = randomUUID();
@@ -72,6 +92,7 @@ describe("account deletion", () => {
     await addUser(targetId, targetEmail);
     await addUser(otherId, otherEmail);
     await addWorld(worldId, "A retained world", otherId, targetId);
+    await addWorld(childWorldId, "A second reader world", otherId);
     await addWork(workId, otherId, targetId);
     await db().insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 0, in_world_order: 0 }).execute();
     const generationBeforeErase = await db()
@@ -95,7 +116,14 @@ describe("account deletion", () => {
     await db().insertInto("auth_verification").values([
       { id: `verification-${randomUUID()}`, identifier: targetEmail, value: "verification-value", expires_at: new Date("2027-01-01T00:00:00.000Z") },
       { id: `verification-${randomUUID()}`, identifier: `reset-password:${targetEmail}`, value: "reset-value", expires_at: new Date("2027-01-01T00:00:00.000Z") },
+      { id: `verification-${randomUUID()}`, identifier: `ifstori-email-verification:${targetId}`, value: "email-verification-value", expires_at: new Date("2027-01-01T00:00:00.000Z") },
     ]).execute();
+    await db().insertInto("auth_rate_limit").values({
+      id: randomUUID(),
+      key: `ifstori:email-verification:${targetId}`,
+      count: 2,
+      last_request: 1,
+    }).execute();
     await db().insertInto("reader_key").values({
       reader_id: targetId,
       provider: "openai",
@@ -123,13 +151,13 @@ describe("account deletion", () => {
     }).execute();
     await db().insertInto("reader_world").values({
       id: childReaderWorldId,
-      reader_id: otherId,
-      world_id: worldId,
+      reader_id: targetId,
+      world_id: childWorldId,
       base_seq: 0,
       parent_id: readerWorldId,
     }).execute();
     await db().insertInto("story").values([
-      { id: targetStoryId, world_id: worldId, reader_id: targetId, key_owner: targetId, reader_world_id: readerWorldId, read_world_id: readerWorldId },
+      { id: targetStoryId, world_id: worldId, reader_id: targetId, key_owner: targetId, reader_world_id: readerWorldId, read_world_id: readerWorldId, published_at: new Date("2026-12-01T00:00:00.000Z") },
       { id: retainedStoryId, world_id: worldId, reader_id: otherId, key_owner: targetId, removed_by: targetId },
     ]).execute();
     await db().insertInto("story_operation").values({
@@ -140,6 +168,12 @@ describe("account deletion", () => {
       schema_version: 1,
       payload: JSON.stringify({}),
       actor: "reader",
+    }).execute();
+    await db().insertInto("work_embedding_consent").values({
+      work_id: workId,
+      granted_by: targetId,
+      revoked_by: targetId,
+      revoked_at: new Date("2026-12-01T00:00:00.000Z"),
     }).execute();
     await db().insertInto("reader_world_operation").values({
       reader_world_id: readerWorldId,
@@ -296,8 +330,23 @@ describe("account deletion", () => {
       story_id: targetStoryId,
     }).execute();
 
-    expect(await eraseAccount(db(), targetEmail.toUpperCase())).toBe("deleted");
-    expect(await eraseAccount(db(), targetEmail)).toBe("missing");
+    const erased = await eraseAccount(db(), targetEmail.toUpperCase());
+    expect(erased).toMatchObject({ status: "deleted", guestEditionWorlds: 1, publishedEditions: 1 });
+    expect(await eraseAccount(db(), targetEmail)).toMatchObject({ status: "missing" });
+    expect(erased.tableCounts).toMatchObject({
+      auth_user: 1,
+      auth_session: 1,
+      auth_account: 1,
+      auth_verification: 3,
+      auth_rate_limit: 1,
+      story: 2,
+      reader_world: 2,
+      story_operation: 1,
+      reader_world_operation: 1,
+      reading_milestone: 1,
+      story_plan_pool: 3,
+      work_embedding_consent: 1,
+    });
 
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", targetId).execute()).toHaveLength(0);
     expect(await db().selectFrom("auth_session").select("id").where("user_id", "=", targetId).execute()).toHaveLength(0);
@@ -306,8 +355,7 @@ describe("account deletion", () => {
     expect(await db().selectFrom("reader_key").select("reader_id").where("reader_id", "=", targetId).execute()).toHaveLength(0);
     expect(await db().selectFrom("reader_store").select("user_id").where("user_id", "=", targetId).execute()).toHaveLength(0);
     expect(await db().selectFrom("reader_world").select("id").where("reader_id", "=", targetId).execute()).toHaveLength(0);
-    const childReaderWorld = await db().selectFrom("reader_world").select("parent_id").where("id", "=", childReaderWorldId).executeTakeFirstOrThrow();
-    expect(childReaderWorld.parent_id).toBeNull();
+    expect(await db().selectFrom("reader_world").select("id").where("id", "in", [readerWorldId, childReaderWorldId]).execute()).toHaveLength(0);
     expect(await db().selectFrom("reader_world_operation").select("reader_world_id").where("reader_world_id", "=", readerWorldId).execute()).toHaveLength(0);
     expect(await db().selectFrom("story_operation").select("story_id").where("story_id", "=", targetStoryId).execute()).toHaveLength(0);
     expect(await db().selectFrom("story").select("id").where("id", "=", targetStoryId).execute()).toHaveLength(0);
@@ -317,7 +365,10 @@ describe("account deletion", () => {
     const buildJob = await db().selectFrom("build_job").select(["key_owner", "reader_id"]).where("id", "=", buildJobId).executeTakeFirstOrThrow();
     expect(erasedMarker(buildJob.key_owner)).toBe(true);
     expect(buildJob.key_owner).toBe(buildJob.reader_id);
-    expect(await db().selectFrom("author_invite").select("id").where("id", "=", pendingInviteId).execute()).toHaveLength(0);
+    const pendingInvite = await db().selectFrom("author_invite").select(["email", "revoked_at", "created_by"]).where("id", "=", pendingInviteId).executeTakeFirstOrThrow();
+    expect(erasedMarker(pendingInvite.email)).toBe(true);
+    expect(pendingInvite.revoked_at).toBeInstanceOf(Date);
+    expect(pendingInvite.created_by).toBe(otherId);
 
     const call = await db().selectFrom("model_call").selectAll().where("id", "=", modelCallId).executeTakeFirstOrThrow();
     expect(call).toMatchObject({ request: {}, raw_output: null, parsed: null, unit: null, run_id: null, cost_usd: "0.123456" });
@@ -357,6 +408,9 @@ describe("account deletion", () => {
     const work = await db().selectFrom("work").select(["rights_confirmed_by", "rights_confirmed_at"]).where("id", "=", workId).executeTakeFirstOrThrow();
     expect(erasedMarker(work.rights_confirmed_by)).toBe(true);
     expect(work.rights_confirmed_at).toEqual(new Date("2026-01-02T03:04:05.000Z"));
+    const consent = await db().selectFrom("work_embedding_consent").select(["granted_by", "revoked_by"]).where("work_id", "=", workId).executeTakeFirstOrThrow();
+    expect(erasedMarker(consent.granted_by)).toBe(true);
+    expect(erasedMarker(consent.revoked_by)).toBe(true);
     const generation = await db().selectFrom("world").select(["removed_by", "guest_edition_generation"]).where("id", "=", worldId).executeTakeFirstOrThrow();
     expect(erasedMarker(generation.removed_by)).toBe(true);
     expect(Number(generation.guest_edition_generation)).toBe(Number(generationBeforeErase.guest_edition_generation) + 1);
@@ -374,6 +428,7 @@ describe("account deletion", () => {
       { tgname: "story_operation_append_only", tgenabled: "O" },
       { tgname: "work_guest_edition_generation_on_rights_change", tgenabled: "O" },
     ]);
+    await expectNoTextReferences(targetId);
   });
 
   it("refuses superadmin deletion without changing its sign-in rows", async () => {
@@ -387,7 +442,7 @@ describe("account deletion", () => {
       expires_at: new Date("2027-01-01T00:00:00.000Z"),
     }).execute();
 
-    expect(await eraseAccount(db(), email)).toBe("superadmin");
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "superadmin" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("auth_session").select("id").where("user_id", "=", id).execute()).toHaveLength(1);
   });
@@ -407,7 +462,7 @@ describe("account deletion", () => {
     await addWork(workId, id);
     await addWorld(worldId, "Owned world", id);
 
-    expect(await eraseAccount(db(), email)).toBe("authored-content");
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "authored-content" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("auth_session").select("id").where("user_id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("work").select("id").where("id", "=", workId).execute()).toHaveLength(1);
@@ -431,7 +486,7 @@ describe("account deletion", () => {
       world_seq: 0,
     }).execute();
 
-    expect(await eraseAccount(db(), email)).toBe("authored-content");
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "authored-content" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("author_story").select("id").where("id", "=", authorStoryId).execute()).toHaveLength(1);
   });
@@ -460,7 +515,7 @@ describe("account deletion", () => {
       read_world_id: readerWorldId,
     }).execute();
 
-    expect(await eraseAccount(db(), email)).toBe("shared-reader-data");
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("story").select("id").where("id", "=", storyId).execute()).toHaveLength(1);
     expect(await db().selectFrom("reader_world").select("id").where("id", "=", readerWorldId).execute()).toHaveLength(1);
@@ -497,16 +552,127 @@ describe("account deletion", () => {
       chapter: 1,
     }).execute();
 
-    expect(await eraseAccount(db(), email)).toBe("shared-reader-data");
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
     expect(await db().selectFrom("story").select("id").where("id", "=", storyId).execute()).toHaveLength(1);
     expect(await db().selectFrom("reader_world_operation").select("story_id").where("reader_world_id", "=", otherWorldId).execute()).toHaveLength(1);
   });
+
+  it("stops before deleting a reader plan pool referenced by another author's story", async () => {
+    const id = `reader-${randomUUID()}`;
+    const email = `reader-${randomUUID()}@example.test`;
+    const otherId = `other-author-${randomUUID()}`;
+    const worldId = randomUUID();
+    const poolId = randomUUID();
+    await addUser(id, email);
+    await addUser(otherId, `other-${randomUUID()}@example.test`);
+    await addWorld(worldId, "Shared author pool world");
+    await db().insertInto("story_plan_pool").values({
+      id: poolId,
+      world_id: worldId,
+      plan: JSON.stringify({ title: "Reader plan" }),
+      reader_id: id,
+    }).execute();
+    await db().insertInto("author_story").values({
+      id: randomUUID(),
+      world_id: worldId,
+      author_id: otherId,
+      request_key: randomUUID(),
+      premise: "Another author's published plan",
+      genre: "fantasy",
+      state: "ready",
+      world_seq: 0,
+      published_at: new Date("2026-12-01T00:00:00.000Z"),
+      pool_id: poolId,
+    }).execute();
+
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", poolId).execute()).toHaveLength(1);
+  });
+
+  it("stops before deleting a reader world used as another reader's parent", async () => {
+    const id = `reader-${randomUUID()}`;
+    const email = `reader-${randomUUID()}@example.test`;
+    const otherId = `other-reader-${randomUUID()}`;
+    const worldId = randomUUID();
+    const parentId = randomUUID();
+    const childId = randomUUID();
+    await addUser(id, email);
+    await addUser(otherId, `other-${randomUUID()}@example.test`);
+    await addWorld(worldId, "Shared parent world");
+    await db().insertInto("reader_world").values([
+      { id: parentId, reader_id: id, world_id: worldId, base_seq: 0, parent_id: null },
+      { id: childId, reader_id: otherId, world_id: worldId, base_seq: 0, parent_id: parentId },
+    ]).execute();
+
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("reader_world").select("id").where("id", "=", parentId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("reader_world").select("parent_id").where("id", "=", childId).executeTakeFirstOrThrow()).toMatchObject({ parent_id: parentId });
+  });
+
+  it("refuses an account with queued or running builds without changing its rows", async () => {
+    const id = `reader-${randomUUID()}`;
+    const email = `reader-${randomUUID()}@example.test`;
+    const workId = randomUUID();
+    await addUser(id, email);
+    await addWork(workId, null);
+    await db().insertInto("build_job").values([
+      { id: randomUUID(), work_id: workId, status: "queued", rights_answer: "public_domain_us", key_owner: id },
+      { id: randomUUID(), work_id: workId, status: "running", rights_answer: "public_domain_us", reader_id: id },
+    ]).execute();
+
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "active-build" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+  });
+
+  it("dry-runs the deletion transaction, reports per-table counts, and rolls everything back", async () => {
+    const id = `dry-run-${randomUUID()}`;
+    const email = `dry-run-${randomUUID()}@example.test`;
+    await addUser(id, email);
+    await db().insertInto("auth_session").values({
+      id: `session-${randomUUID()}`,
+      user_id: id,
+      token: `token-${randomUUID()}`,
+      expires_at: new Date("2027-01-01T00:00:00.000Z"),
+    }).execute();
+    await db().insertInto("model_call").values({
+      id: randomUUID(),
+      stage: "dry-run",
+      prompt_id: "dry.run",
+      prompt_version: 1,
+      provider: "stub",
+      model: "stub",
+      settings: JSON.stringify({}),
+      request_sha256: "dry-run-hash",
+      request: JSON.stringify({ prompt: "private" }),
+      raw_output: "private",
+      parsed: JSON.stringify({ private: true }),
+      cost_usd: "0.012345",
+      latency_ms: 1,
+      attempt: 1,
+      fallback_used: false,
+      reader_id: id,
+    }).execute();
+
+    const report = await eraseAccount(db(), email, { dryRun: true });
+    expect(report).toMatchObject({
+      status: "deleted",
+      tableCounts: { auth_user: 1, auth_session: 1, model_call: 1 },
+      guestEditionWorlds: 0,
+      publishedEditions: 0,
+    });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    const call = await db().selectFrom("model_call").select(["request", "raw_output", "parsed", "reader_id"]).where("reader_id", "=", id).executeTakeFirstOrThrow();
+    expect(call).toMatchObject({ request: { prompt: "private" }, raw_output: "private", parsed: { private: true }, reader_id: id });
+  });
 });
 
 describe("account deletion target guard", () => {
-  it("allows the local default but requires the exact host for a remote database", () => {
-    expect(deleteTarget(DEFAULT_DATABASE_URL, [], {}).ok).toBe(true);
+  it("requires an exact host whenever the cloud endpoint is not configured", () => {
+    expect(deleteTarget(DEFAULT_DATABASE_URL, [], {})).toMatchObject({ ok: false, message: expect.stringContaining("--confirm-host") });
+    expect(deleteTarget(DEFAULT_DATABASE_URL, ["--confirm-host", "localhost"], {})).toMatchObject({ ok: true });
 
     const remote = "postgres://user:password@db.example.test:5432/eoo";
     expect(deleteTarget(remote, [], {}).ok).toBe(false);
@@ -514,5 +680,6 @@ describe("account deletion target guard", () => {
     expect(deleteTarget(remote, ["--confirm-host", "db.example.test"], {}).ok).toBe(true);
     expect(deleteTarget(remote, ["--confirm-host", "db.example.test"], { PGHOST: "other.example.test" }).ok).toBe(false);
     expect(deleteTarget(`${remote}?host=other.example.test`, ["--confirm-host", "other.example.test"], {}).ok).toBe(false);
+    expect(deleteTarget(DEFAULT_DATABASE_URL, [], { CLOUD_DATABASE_URL: "postgres://cloud:secret@db.example.test:5432/eoo" }).ok).toBe(true);
   });
 });

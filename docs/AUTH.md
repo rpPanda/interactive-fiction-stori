@@ -354,25 +354,31 @@ See [O3's integration checklist](#password-reset-by-email-integration-checklist-
 ## 8. Account deletion
 
 Deletion is operator-run; there is no self-service endpoint. Run it with `npx tsx scripts/delete-account.ts --email <address>`.
-It uses the local default database when `DATABASE_URL` is unset. A non-local target requires
-`--confirm-host <exact-host>`; the tool checks the host before opening a connection and refuses malformed or routed URLs.
-The target address, account/story identifiers, credentials and retained payloads are never printed.
+It uses the local default database when `DATABASE_URL` is unset. If `CLOUD_DATABASE_URL` is unset, every target—including the
+local default—requires `--confirm-host <exact-host>`. With it set, a target verified as local needs no confirmation; every other
+target requires its exact host. These checks happen before opening a connection.
+Malformed or routed URLs and endpoint overrides are refused. `--dry-run` executes the same transaction, prints per-table counts
+and impact warnings, then rolls back. The target address, account/story identifiers, credentials and retained payloads are never printed.
 
-The operation uses one repeatable-read transaction. It refuses the superadmin account and stops without changing anything if
-the account owns a `work`, `world`, or author story request; content is not deleted or transferred without an owner decision.
-It also stops if another account's story, operation, or plan references the reader's data. It deletes sign-in sessions and
-provider accounts, email verification/reset rows, the reader's library and key, reader worlds
-and operations, live stories and their milestones, reader-specific plans, and spend reservations. Pending invitations
-addressed to the account are removed; pending invitations created by it are revoked. A used invite is retained with an anonymous address. Pending ready
+The operation uses one repeatable-read transaction with a three-second lock timeout. It refuses the superadmin account and stops
+without changing anything if the account owns a `work`, `world`, or author story request, or has a queued/running build. It also
+stops if another account's story, operation, plan, author story, or reader-world parent references the reader's data; content is
+not deleted, detached, or transferred without an owner decision. It deletes sign-in sessions and provider accounts, verification,
+reset and account-specific rate-limit rows, the reader's library and key, reader worlds and operations, stories and milestones,
+reader-specific plans, and spend reservations. Unused invitations addressed to the account are revoked; invitations created by
+the account are also revoked if unused. All retained invitations linked by address or actor are anonymised rather than deleted.
+Pending ready
 notices are cancelled and their email is cleared.
 
 Model-call rows and their exact costs are retained. Their request, raw output and parsed result are scrubbed immediately;
 account-linked `reader_id` and `key_owner` values share one fresh `erased-<uuid>` marker, and `unit`/`run_id` are cleared
 when linked to the account or one of its deleted stories. Rights-confirmation dates and their paired confirmer field remain;
-moderation, report, invite and removal actor fields are replaced with independently random anonymous markers. Free-form
-report notes linked to the account or its deleted stories are cleared.
-There is no reverse map. Reader-operation append-only triggers are suspended only inside the deletion transaction and restored
-before it commits; consent-generation and rights-confirmation triggers remain active.
+moderation, report, invite, work-embedding-consent and removal actor fields are replaced with random anonymous markers.
+Free-form report notes linked to the account or its deleted stories are cleared. Changing a confirmed-work actor invalidates
+guest-edition consent in every world using that work; the owner must consent again. The reader's own published editions are
+removed along with their stories. Both affected-world and published-edition counts are printed as warnings.
+There is no reverse map. Append-only operation rows are removed only through their existing cascade-deletion trigger path;
+consent-generation and rights-confirmation triggers remain active.
 
 ## 9. For the owner to decide
 

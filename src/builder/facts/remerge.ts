@@ -2,8 +2,10 @@
 // give the same candidates, so each keeps its proposal and record IDs; only the outcome is decided again, and the world
 // changes by the difference, as builder edits (actor "facts:remerge") that can be undone together.
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { castLine, loadUnits, pool, storedCall, type Unit } from "@/src/builder/extract/common";
+import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
 import { linkLabel } from "@/src/world/describe";
 import { applyEditsInTransaction, REMERGE_ACTOR, undoBody } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
@@ -111,6 +113,17 @@ export async function remergeFacts(db: Db, options: { worldId: string; runId: st
     const parts = (run.params as { parts?: number[] | null }).parts ?? undefined;
     const units = await loadUnits(trx, worldId, parts);
     const rows = (await trx.selectFrom("proposal").select(["id", "unit", "model_call_id", "status", "reason", "payload"]).where("run_id", "=", runId).execute()) as unknown as ProposalRow[];
+    const callIds = rows.flatMap((row) => row.model_call_id ? [row.model_call_id] : []);
+    if (callIds.length) {
+      const scrubbed = await trx
+        .selectFrom("model_call")
+        .select("id")
+        .where("id", "in", callIds)
+        .where("error", "is", null)
+        .where(sql<boolean>`request = '{}'::jsonb and raw_output is null and parsed is null`)
+        .executeTakeFirst();
+      if (scrubbed) throw new Error(RETENTION_TEXT_REMOVED);
+    }
     // Calls are found as the run found them: the newest exact match in the runs it reused, else the call it made itself.
     const reuseRuns = (run.params as { reuseRunIds?: string[] }).reuseRunIds ?? [];
     const ops = await loadOperations(trx, worldId);

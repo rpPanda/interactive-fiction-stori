@@ -5,6 +5,7 @@ import { MILESTONE_RETENTION_DAYS, pruneMilestones } from "@/src/story/milestone
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const RETENTION_DAYS = MILESTONE_RETENTION_DAYS;
+export const RETENTION_TEXT_REMOVED = "text removed by retention; re-running costs money";
 
 export interface RetentionCounts {
   milestonesPruned: number;

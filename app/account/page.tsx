@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import styles from "../sign-in/card.module.css";
@@ -62,6 +63,17 @@ async function Account({ searchParams }: { searchParams: Promise<{ verification?
         <h2 id="out-heading">Sign out</h2>
         <SignOutButton />
       </section>
+
+      <section className={styles.section} aria-labelledby="delete-heading">
+        <h2 id="delete-heading">Delete your account</h2>
+        <p>To delete your account, email hello@ifstori.website from the address on it. We delete it by hand, so it is not instant.</p>
+      </section>
+
+      <p className={styles.fine}>
+        <Link href="/privacy" className="textlink">
+          Privacy notice
+        </Link>
+      </p>
     </Stage>
   );
 }

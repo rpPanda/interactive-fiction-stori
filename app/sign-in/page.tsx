@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { landingAfterSignIn } from "@/src/auth/safe-next";
@@ -44,6 +45,11 @@ async function SignIn({ searchParams }: Props) {
       }
     >
       <AuthForm mode="sign-in" next={target} google={google} resetEnabled={resetEnabled} resetSucceeded={resetSucceeded} />
+      <p className={styles.fine}>
+        <Link href="/privacy" className="textlink">
+          Privacy notice
+        </Link>
+      </p>
     </Stage>
   );
 }

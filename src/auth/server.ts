@@ -13,7 +13,7 @@ import { DEV_SECRET } from "./dev-secret";
 import { passwordResetConfigured, passwordResetTransport, sendPasswordResetEmail } from "./mail";
 import { signupOpen } from "./site";
 
-export const SIGNUP_CLOSED_MESSAGE = "Sign-up is closed. Ask the owner for an account.";
+export const SIGNUP_CLOSED_MESSAGE = "Sign-up is closed. Email hello@ifstori.website to ask for an account.";
 
 const globalForAuth = globalThis as unknown as { authDb?: Db; auth?: Auth };
 const forDb = new WeakMap<Db, Auth>();

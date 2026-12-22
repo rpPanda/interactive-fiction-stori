@@ -289,13 +289,15 @@ export function Journal({
           <h3 id="j-reading">Reading</h3>
           <label className={styles.setting}>
             <input
+              id="j-whole"
               type="checkbox"
               checked={wholeChapter || reduced}
               disabled={reduced}
+              aria-labelledby="j-whole-label"
               aria-describedby={reduced ? "j-reduced" : undefined}
               onChange={(e) => onWholeChapter(e.target.checked)}
             />
-            <span>Show each chapter whole, instead of a paragraph at a time</span>
+            <span id="j-whole-label">Show each chapter whole, instead of a paragraph at a time</span>
           </label>
           {reduced ? (
             <p className={styles.journalEmpty} id="j-reduced">
@@ -303,8 +305,14 @@ export function Journal({
             </p>
           ) : null}
           <label className={styles.setting}>
-            <input id="j-night" type="checkbox" checked={night} onChange={(e) => onNight(e.target.checked ? "night" : "day")} />
-            <span>Night: light ink on a dark page</span>
+            <input
+              id="j-night"
+              type="checkbox"
+              aria-labelledby="j-night-label"
+              checked={night}
+              onChange={(e) => onNight(e.target.checked ? "night" : "day")}
+            />
+            <span id="j-night-label">Night: light ink on a dark page</span>
           </label>
           {nightChoice === "auto" ? (
             <p className={styles.journalEmpty}>Following this device.</p>
@@ -317,8 +325,14 @@ export function Journal({
             <legend>Text size</legend>
             {TEXT_STEPS.map((step) => (
               <label key={step} className={styles.size}>
-                <input type="radio" name="text-size" checked={textStep === step} onChange={() => onTextStep(step)} />
-                <span>{STEP_LABEL[step]}</span>
+                <input
+                  type="radio"
+                  name="text-size"
+                  aria-labelledby={`j-text-size-${step}`}
+                  checked={textStep === step}
+                  onChange={() => onTextStep(step)}
+                />
+                <span id={`j-text-size-${step}`}>{STEP_LABEL[step]}</span>
               </label>
             ))}
           </fieldset>

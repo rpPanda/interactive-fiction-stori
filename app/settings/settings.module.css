@@ -228,6 +228,24 @@
   outline-offset: 3px;
 }
 
+@media (forced-colors: active) {
+  .preset:has(:checked) {
+    border: 2px solid Highlight;
+    border-top-width: 6px;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .preset:has(:focus-visible) {
+    outline-color: CanvasText;
+  }
+
+  .select option:disabled {
+    color: GrayText;
+  }
+}
+
 .radio {
   position: absolute;
   opacity: 0;

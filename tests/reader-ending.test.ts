@@ -324,7 +324,7 @@ describe("the owner's share line at the ending", () => {
 
   it("names a shared edition by its public address, and never by its story id", () => {
     const html = renderToStaticMarkup(createElement(EditionShare, { storyId: STORY, state: audience({ publicId: PUBLIC_ID }) }));
-    expect(html).toContain("Share this edition");
+    expect(html).toContain("Review who can read this edition");
     expect(html).toContain(`href="/e/${PUBLIC_ID}"`);
     expect(html).not.toContain(STORY);
   });

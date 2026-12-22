@@ -1643,6 +1643,24 @@
   color: var(--ink-2);
 }
 
+.privacy {
+  width: min(100%, calc(var(--column) + 2 * var(--pad)));
+  margin: 3rem auto 0;
+  padding: 1rem var(--pad) 2rem;
+  border-top: 1px solid var(--hair);
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.privacy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
 /* Would you read another? One row of underlined answers, corrected in place; the pressed answer is the heavier underline. */
 .another {
   margin-top: 2.5rem;

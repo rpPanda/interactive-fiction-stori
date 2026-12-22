@@ -101,8 +101,8 @@ Passwords are hashed with salted scrypt (node:crypto on Node, pure JS on Workers
 **What users can write about themselves.** `role` and `siteKeys` (column `site_keys`) are `additionalFields` with
 `input: false`, so sign-up and `updateUser` cannot set them; only `npm run auth:user` and `npm run auth:grant` write them.
 Rights come from the `auth_user` row behind the session on every request, so a grant or revoke applies at once. A user may
-sign up with any address, including one that looks like the owner's: it grants nothing. `deleteUser` off until the owner
-decides (section 8).
+sign up with any address, including one that looks like the owner's: it grants nothing. Self-service `deleteUser` remains
+off; account deletion is operator-run (section 8).
 
 **Spend cap per user.** Everyone except the superadmin has a daily cap on site-key spend, `SITE_USER_DAILY_USD` (off unless set; production sets 2): what one reader's story work and covers settled in the last 24 hours, a rolling window and not a UTC day. The budget code and the counter belong to the BYOK work (`plan/byok.md`), not to accounts.
 
@@ -351,7 +351,36 @@ linking. A successful reset revokes all active sessions. Only the operator can v
 
 See [O3's integration checklist](#password-reset-by-email-integration-checklist-o3) below; no mail provider or email-reset flow is configured.
 
-## 8. For the owner to decide
+## 8. Account deletion
+
+Deletion is operator-run; there is no self-service endpoint. Run it with `npx tsx scripts/delete-account.ts --email <address>`.
+It uses the local default database when `DATABASE_URL` is unset. If `CLOUD_DATABASE_URL` is unset, every target—including the
+local default—requires `--confirm-host <exact-host>`. With it set, a target verified as local needs no confirmation; every other
+target requires its exact host. These checks happen before opening a connection.
+Malformed or routed URLs and endpoint overrides are refused. `--dry-run` executes the same transaction, prints per-table counts
+and impact warnings, then rolls back. The target address, account/story identifiers, credentials and retained payloads are never printed.
+
+The operation uses one repeatable-read transaction with a three-second lock timeout. It refuses the superadmin account and stops
+without changing anything if the account owns a `work`, `world`, or author story request, or has a queued/running build. It also
+stops if another account's story, operation, plan, author story, or reader-world parent references the reader's data; content is
+not deleted, detached, or transferred without an owner decision. It deletes sign-in sessions and provider accounts, verification,
+reset and account-specific rate-limit rows, the reader's library and key, reader worlds and operations, stories and milestones,
+reader-specific plans, and spend reservations. Unused invitations addressed to the account are revoked; invitations created by
+the account are also revoked if unused. All retained invitations linked by address or actor are anonymised rather than deleted.
+Pending ready
+notices are cancelled and their email is cleared.
+
+Model-call rows and their exact costs are retained. Their request, raw output and parsed result are scrubbed immediately;
+account-linked `reader_id` and `key_owner` values share one fresh `erased-<uuid>` marker, and `unit`/`run_id` are cleared
+when linked to the account or one of its deleted stories. Rights-confirmation dates and their paired confirmer field remain;
+moderation, report, invite, work-embedding-consent and removal actor fields are replaced with random anonymous markers.
+Free-form report notes linked to the account or its deleted stories are cleared. Changing a confirmed-work actor invalidates
+guest-edition consent in every world using that work; the owner must consent again. The reader's own published editions are
+removed along with their stories. Both affected-world and published-edition counts are printed as warnings.
+There is no reverse map. Append-only operation rows are removed only through their existing cascade-deletion trigger path;
+consent-generation and rights-confirmation triggers remain active.
+
+## 9. For the owner to decide
 
 1. Today, with editing off, a world built only from public-domain books is visible read-only to everyone
    (`src/viewer/queries.ts:19-32`, tested in `tests/author-pages.test.ts`). The decisions (editing gates the author side;
@@ -362,9 +391,7 @@ See [O3's integration checklist](#password-reset-by-email-integration-checklist-
    (`refillPool`, `askForAnother`, `beginLiveStory`). Decide whether only admin may mark ready, or whose key pays.
 4. Shared device: the anonymous key and library move automatically to whoever signs in first. A confirm step would avoid
    it, at the cost of one more screen.
-5. Account deletion: off. If turned on, choose whether the user's works and worlds are deleted (private manuscripts) or
-   become NULL-owner (admin-only).
-6. Whether authors see `/workings` and `/quality` at all (they describe themselves as the builder's own pages).
+5. Whether authors see `/workings` and `/quality` at all (they describe themselves as the builder's own pages).
 
 ## Password reset by email: integration checklist (O3)
 

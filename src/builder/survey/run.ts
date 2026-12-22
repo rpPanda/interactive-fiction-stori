@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
+import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
 import type { NewOperation } from "@/src/world/log";
 import { normalizeForMatch } from "@/src/world/mentions";
 import { appendAndProject } from "@/src/world/projection";
@@ -72,7 +74,7 @@ const unitOf = (window: SurveyWindow) => `window:${window.index}`;
 async function reusedOutputs(db: Db, runId: string, prepared: { window: SurveyWindow; input: SurveyInput }[]) {
   const calls = await db
     .selectFrom("model_call")
-    .select(["unit", "parsed", "request", "prompt_version"])
+    .select(["unit", "parsed", "request", "raw_output", "prompt_version", sql<boolean>`request = '{}'::jsonb and raw_output is null and parsed is null`.as("retention_scrubbed")])
     .where("run_id", "=", runId)
     .where("stage", "=", STAGE)
     .where("error", "is", null)
@@ -82,6 +84,7 @@ async function reusedOutputs(db: Db, runId: string, prepared: { window: SurveyWi
   const outputs = prepared.map(({ window, input }) => {
     const call = byUnit.get(unitOf(window));
     if (!call) return null;
+    if (call.retention_scrubbed) throw new Error(RETENTION_TEXT_REMOVED);
     if ((call.request as { prompt: string }).prompt !== surveyPrompt.render(input)) {
       throw new Error(`stored run ${runId} saw different text for ${unitOf(window)}; it cannot be reused`);
     }

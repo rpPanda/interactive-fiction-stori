@@ -156,6 +156,27 @@ describe("facts re-merge", () => {
     expect(dry.changes.fact).toEqual({ added: 0, removed: 0, revised: 0 });
   });
 
+  it("refuses to re-merge a run after retention removed the stored call text", async () => {
+    const world = randomUUID();
+    await newWorld(world);
+    await appendOperations(db, world, cast);
+    await writeProjections(db, world);
+    const { runId } = await extractFacts(db, { worldId: world });
+    const proposal = await db
+      .selectFrom("proposal")
+      .select("model_call_id")
+      .where("run_id", "=", runId)
+      .where("model_call_id", "is not", null)
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable("model_call")
+      .set({ request: JSON.stringify({}), raw_output: null, parsed: null })
+      .where("id", "=", proposal.model_call_id!)
+      .execute();
+
+    await expect(remergeFacts(db, { worldId: world, runId })).rejects.toThrow("text removed by retention; re-running costs money");
+  });
+
   it("decides a run again from its stored calls, keeps people's decisions and edits, and undoes whole", async () => {
     const { runId } = await extractFacts(db, { worldId });
     const proposals = async () => {

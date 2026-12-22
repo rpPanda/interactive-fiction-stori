@@ -4,6 +4,7 @@ import { wrapLanguageModel, type LanguageModelMiddleware, type LanguageModelUsag
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
 import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
 import { admitCall, isUnbilled, recordCall, requestSha256, tokenBound } from "./meter";
 import type { ModelChoice } from "./providers";
@@ -167,9 +168,8 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
       // same provider and transport under the same prompt version, and only one that came out whole: a refusal, a cut-off
       // or empty answer, an answer that did not fit its format, or an error is sent again.
       const same = (column: string, value: string | null) => sql<boolean>`${sql.ref(column)} is not distinct from ${value}`;
-      const row = await meta.db
+      const matching = () => meta.db
         .selectFrom("model_call")
-        .select("parsed")
         .where("request_sha256", "=", sha)
         .where("model", "=", meta.choice.model)
         .where("provider", "=", meta.choice.provider)
@@ -183,14 +183,24 @@ export function replaySteps(meta: Pick<StepMeta, "db" | "choice" | "stage" | "un
         .where(same("reader_id", currentReaderId()))
         .where(same("site", process.env.SPEND_SITE || null))
         .where(sql<boolean>`settings->>'transport' = ${transportOf(meta.choice)}`)
-        .where(sql<boolean>`settings->>'checkpoint' = 'true'`)
+        .where(sql<boolean>`settings->>'checkpoint' = 'true'`);
+      const row = await matching()
+        .select("parsed")
         .where("error", "is", null)
         .where("parsed", "is not", null)
         .orderBy("created_at", "desc")
         .limit(1)
         .executeTakeFirst();
       const stored = row ? storedStep.safeParse(row.parsed) : null;
-      if (!stored?.success) return doGenerate();
+      if (!stored?.success) {
+        const scrubbed = await matching()
+          .select("id")
+          .where("error", "is", null)
+          .where(sql<boolean>`request = '{}'::jsonb and raw_output is null and parsed is null`)
+          .executeTakeFirst();
+        if (scrubbed) throw new Error(RETENTION_TEXT_REMOVED);
+        return doGenerate();
+      }
       meta.log.replayed += 1;
       meta.log.current = null;
       return { ...stored.data, warnings: [] } as unknown as StepResult;

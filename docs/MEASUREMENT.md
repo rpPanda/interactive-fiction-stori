@@ -22,13 +22,21 @@ To learn whether a reader finishes a short story and starts another, and how lon
 
 ## How long
 
-90 days. Rows older than that are deleted by running, at least weekly, the prune tool. On the production database:
+Milestones and model-call request, output and parsed text have a strict 90-day cutoff. A milestone older than the cutoff is
+deleted; a model-call row older than the cutoff is retained with `request` set to `{}` and `raw_output` and `parsed` cleared.
+Its exact `cost_usd` and accounting fields remain unchanged. Re-merging old prompts and replaying saved steps will no longer
+work after their text is scrubbed; reuse paths stop with `text removed by retention; re-running costs money` rather than silently
+paying to recreate the missing result.
+
+The cleanup should run weekly, so eligible rows may remain for up to seven days after the 90-day cutoff. That Worker schedule
+is not installed by this card; until it is deployed, this weekly timing is not live. The existing milestone-only operator
+command is:
 
 ```sh
 bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run --silent prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'
 ```
 
-With `DATABASE_URL` unset, `npm run --silent prune:milestones` works on the local default database and needs no flag. A `DATABASE_URL` that is set, even one on this machine (a tunnel to the cloud, say), and any other target, need `--confirm-host` naming its host exactly. The tool prints its target (host, port and database, never credentials) to stderr first. With `--silent`, stdout is only the number of rows it removed. Deleting a story deletes its rows (`on delete cascade`). Deletion cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
+With `DATABASE_URL` unset, `npm run --silent prune:milestones` works on the local default database and needs no flag. A `DATABASE_URL` that is set, even one on this machine (a tunnel to the cloud, say), and any other target, need `--confirm-host` naming its host exactly. The tool prints its target (host, port and database, never credentials) to stderr and only the count to stdout. Deleting a story deletes its milestones (`on delete cascade`). Pruning cannot be undone, and a reader's earlier starts that were pruned no longer count: a report window that begins before the 90-day cutoff says so.
 
 ## Reports
 

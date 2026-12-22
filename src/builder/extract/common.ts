@@ -2,6 +2,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { callStructured, type CallContext, type CallResult, type PromptModule } from "@/src/llm/call";
+import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
 import { loadColumns } from "@/src/viewer/map";
 import type { WorldState } from "@/src/world/reducer";
 import { findQuote, splitByWords, type UnitParagraph } from "./check";
@@ -98,6 +99,16 @@ export async function storedCall<I, O>(db: Db, prompt: PromptModule<I, O>, input
     const parsed = prompt.schema.safeParse(row.parsed);
     if (parsed.success) return { ok: true, output: parsed.data, callId: row.id, costUsd: 0, attemptIds: [], reused: true };
   }
+  let scrubbed = db
+    .selectFrom("model_call")
+    .select("id")
+    .where("run_id", "in", runIds)
+    .where("prompt_id", "=", prompt.id)
+    .where("prompt_version", "=", prompt.version)
+    .where("error", "is", null)
+    .where(sql<boolean>`request = '{}'::jsonb and raw_output is null and parsed is null`);
+  if (unit !== undefined) scrubbed = scrubbed.where("unit", "=", unit);
+  if (await scrubbed.executeTakeFirst()) throw new Error(RETENTION_TEXT_REMOVED);
   return null;
 }
 

@@ -184,9 +184,11 @@ export function readerRefusal(body: Body, state: WorldState, end: string | null)
   }
 }
 
-/** The reader's operations in order. */
-export async function loadReaderOperations(db: Db, readerWorldId: string): Promise<ReaderOperation[]> {
-  const rows = await db.selectFrom("reader_world_operation").selectAll().where("reader_world_id", "=", readerWorldId).orderBy("seq").execute();
+/** The reader's operations in order, optionally only through a pinned sequence. */
+export async function loadReaderOperations(db: Db, readerWorldId: string, upTo?: number): Promise<ReaderOperation[]> {
+  let query = db.selectFrom("reader_world_operation").selectAll().where("reader_world_id", "=", readerWorldId);
+  if (upTo !== undefined) query = query.where("seq", "<=", String(upTo));
+  const rows = await query.orderBy("seq").execute();
   return rows.map((r) => ({ seq: Number(r.seq), body: r.payload as Body, actor: r.actor as ReaderActor, storyId: r.story_id, chapter: r.chapter, cites: r.cites as string[], createdAt: r.created_at }));
 }
 
@@ -217,11 +219,12 @@ export async function readerOpsNow(db: Db, readerWorldId: string): Promise<numbe
 /**
  * The reader's view of their world: the base at their edition, with their operations on top. Cached per isolate by how many
  * operations it holds. With `ops`, the view as the world stood when it held that many, which is how a story that began then reads it.
+ * A caller that already loaded the operation list may pass it to avoid a second read.
  */
-export async function readerSnapshot(db: Db, readerWorldId: string, ops?: number | null): Promise<ReaderSnapshot> {
+export async function readerSnapshot(db: Db, readerWorldId: string, ops?: number | null, loadedOperations?: ReaderOperation[]): Promise<ReaderSnapshot> {
   const rw = await getReaderWorld(db, readerWorldId);
   if (!rw) throw new Error(`no reader world ${readerWorldId}`);
-  const all = await loadReaderOperations(db, readerWorldId);
+  const all = loadedOperations ?? (await loadReaderOperations(db, readerWorldId, ops ?? undefined));
   const upTo = ops === undefined || ops === null ? all : all.filter((o) => o.seq <= ops);
   return snapshotOf(db, rw, upTo);
 }

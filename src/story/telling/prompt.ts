@@ -273,16 +273,15 @@ function turnText(turn: PlotTurn, protagonistName?: string, present?: readonly s
   return lines.join("\n");
 }
 
-type PromptProtagonist = NonNullable<Brief["protagonist"]> & { pronouns?: string; standing?: string; fear?: string };
-
 const hasWriterDetails = (c: ChapterContext) => {
-  const protagonist = c.brief.protagonist as PromptProtagonist | undefined;
+  const protagonist = c.brief.protagonist;
   return Boolean(protagonist?.pronouns || protagonist?.standing || protagonist?.fear) ||
     c.characters.some((character) => character.speech || character.agenda);
 };
 
 function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = false): string {
-  const protagonist = b.protagonist as PromptProtagonist;
+  const protagonist = b.protagonist;
+  if (!protagonist) return "";
   const chapterTurns = turns ?? protagonist.turns;
   const turnSection = chapterTurns.length
     ? `\n\nTurns, in order:\n${chapterTurns.map((turn, i) => `${i + 1}. ${turnText(turn, protagonist.name, [protagonist.name, ...b.present])}`).join("\n")}`

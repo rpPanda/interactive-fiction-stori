@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { getPack } from "@/src/packs";
+import { Brief } from "@/src/story/brief";
 import { briefFor } from "@/src/story/director";
 import { StoryPlan } from "@/src/story/plan";
 import { withLegacyBeats } from "@/src/story/plan-parts";
@@ -64,6 +65,7 @@ describe("a story whose settings still hold the placeholder", () => {
     const state = { ...emptyStory(), plan: { ...plan, stakes: "A household's living.", hero: HERO, acts }, settings: { ...SETTINGS, director: DIRECTOR_VERSION, protagonist: { name: PROTAGONIST, about: "" } }, chapter: 1 };
     const brief = briefFor(state);
     expect(brief.protagonist).toMatchObject({ name: own.name, ...HERO });
+    expect(Brief.parse(brief).protagonist).toMatchObject({ name: own.name, ...HERO });
     expect(brief.present).toContain(own.name);
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);

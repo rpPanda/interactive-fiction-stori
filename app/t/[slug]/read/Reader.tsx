@@ -1150,8 +1150,13 @@ function Book({
   // Bring a new passage and what follows it into view; if both cannot fit, the passage's top
   // wins, so a new plate is never half above the screen.
   const newestLast = fresh.at(-1)?.id;
+  // The last passage followed, so closing the Journal does not scroll again when nothing new has arrived.
+  const followed = useRef<string | number | undefined>(undefined);
   useEffect(() => {
-    if (!newest || !newestLast || journalOpen || !atLiveEdge.current) return;
+    if (!newest || !newestLast || journalOpen) return;
+    if (followed.current === newestLast) return;
+    followed.current = newestLast;
+    if (!atLiveEdge.current) return;
     const first = document.getElementById(`beat-${newest}`);
     const last = document.getElementById(`beat-${newestLast}`);
     if (!first || !last) return;

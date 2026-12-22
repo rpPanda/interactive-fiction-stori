@@ -29,7 +29,10 @@ import {
   DATA_NOTE,
   forCastChoices,
   hintText,
+  NEUTRAL_RULES,
   OPEN_ACTIONS,
+  PEOPLE_ACT_RULE,
+  peopleRule,
   PROTAGONIST_RULE,
   protagonistProblems,
   PLAN_INPUT_CAP,
@@ -50,7 +53,7 @@ import { canonPlannerInput, SLOT } from "./prompt-canon";
 import { derivedPrompt, type Variants } from "./prompt-version";
 import { DIRECTOR_VERSION, type Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
-import { PlannerAct, withLegacyBeats } from "./plan-parts";
+import { PlannedHero, PlannedPerson, PlannerAct, withLegacyBeats } from "./plan-parts";
 import { asData } from "./untrusted";
 import type { WorldMaterial } from "./world";
 
@@ -104,6 +107,11 @@ export type SpineWithTurns = TurnSpine;
 const SpineOutputWithTurns = z.object({
   reasoning: SpineOutput.shape.reasoning,
   spine: SpineWithTurns,
+});
+/** The spine that also says who the protagonist is, how each person talks and what they want. */
+const SpineOutputWithPeople = z.object({
+  reasoning: SpineOutput.shape.reasoning,
+  spine: SpineWithTurns.extend({ hero: PlannedHero, cast: z.array(PlannedPerson).min(2).max(8) }),
 });
 const PartOutputWithTurnsSchema = z.object({
   reasoning: PartOutput.shape.reasoning,
@@ -180,6 +188,10 @@ const SPINE_SYSTEM_WITH_TURNS = SPINE_SYSTEM
   .replace("a beat shows what happens", "a turn shows what happens")
   .replace("no beat states or hints", "no turn states or hints");
 
+const SPINE_SYSTEM_WITH_PEOPLE = SPINE_SYSTEM_WITH_TURNS
+  .replace(LONG_CAST_WITH_SHEETS, `${LONG_CAST_WITH_SHEETS}\n${peopleRule(PACK.withheld)}`)
+  .replace(ACT_MUST_NOT, `${ACT_MUST_NOT} ${PEOPLE_ACT_RULE}`);
+
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
 const askedFor = (length: LongLength, packVersion?: number) => {
   const pack = getPack("genre", PACK.id, packVersion) ?? LATEST;
@@ -203,12 +215,20 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   render: spineRender,
 };
 
-/** Current long-story spine prompt; the earlier versions remain available for their historical pins. */
+/** The typed-turn spine as it was before it asked about people; kept, like the earlier versions, for its pins. */
 export const namedSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutputWithTurns>> = {
   ...spinePrompt,
   version: 96,
   system: `${SPINE_SYSTEM_WITH_TURNS}\n\n${PROTAGONIST_RULE}`,
   schema: SpineOutputWithTurns,
+};
+
+/** Current long-story spine prompt. */
+export const peopleSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutputWithTurns>> = {
+  ...spinePrompt,
+  version: 110,
+  system: `${SPINE_SYSTEM_WITH_PEOPLE}\n\n${PROTAGONIST_RULE}`,
+  schema: SpineOutputWithPeople,
 };
 
 const spineRepairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
@@ -231,9 +251,9 @@ export const spineRepairPrompt = derivedPrompt(
   {
     id: "story.plan.spine.repair",
     version: 0,
-    system: namedSpinePrompt.system,
+    system: peopleSpinePrompt.system,
     schemaName: "story_spine",
-    schema: SpineOutputWithTurns,
+    schema: SpineOutputWithPeople as z.ZodType<z.infer<typeof SpineOutputWithTurns>>,
     render: (input: SpineInput & { previous: TurnSpine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
   },
   (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
@@ -371,7 +391,7 @@ export const partRepairPrompt: PromptModule<PartInput<Spine> & { previous: PartO
   render: partRepairRequest,
 };
 
-/** Current part prompts return typed turns; the earlier beat-only prompts remain available at their original versions. */
+/** The typed-turn part prompts before their examples were made neutral; the earlier beat-only prompts remain available at their original versions. */
 export const namedPartPrompt: PromptModule<PartInput<Spine | TurnSpine>, PartOutputWithTurns> = {
   ...partPrompt,
   version: 5,
@@ -387,6 +407,17 @@ export const namedPartRepairPrompt: PromptModule<PartInput<Spine | TurnSpine> & 
   schema: PartOutputWithTurnsSchema,
   render: partRepairRequest,
 };
+
+const PART_SYSTEM_NEUTRAL = PART_SYSTEM_WITH_TURNS
+  .replace(RULES.kind, NEUTRAL_RULES.kind)
+  .replace(RULES.cost, NEUTRAL_RULES.cost)
+  .replace(RULES.naming, NEUTRAL_RULES.naming)
+  .replace('("p2-follow-ned")', '("p2-follow-wendel")')
+  .replace(ACT_FIELDS, `${ACT_FIELDS} ${PEOPLE_ACT_RULE}`);
+
+/** Current part prompts. */
+export const peoplePartPrompt: typeof namedPartPrompt = { ...namedPartPrompt, version: 6, system: PART_SYSTEM_NEUTRAL };
+export const peoplePartRepairPrompt: typeof namedPartRepairPrompt = { ...namedPartRepairPrompt, version: 6, system: PART_SYSTEM_NEUTRAL };
 
 /**
  * What a planning call of a longer story may write, reasoning included. PLAN_OUTPUT_CAP was set for a short plan (three chapters
@@ -734,10 +765,10 @@ export function mysteryForm(pack: GenrePack): LongForm<TurnSpine, PartOutputWith
   let form = mysteryForms.get(pack.version);
   if (!form) {
     form = {
-      spinePrompt: namedSpinePrompt,
+      spinePrompt: peopleSpinePrompt,
       spineRepairPrompt,
-      partPrompt: namedPartPrompt,
-      partRepairPrompt: namedPartRepairPrompt,
+      partPrompt: peoplePartPrompt,
+      partRepairPrompt: peoplePartRepairPrompt,
       spineProblems: (spine, length) => spineProblems(spine, length, pack),
       skeleton: (spine, casting, settings, length) => skeleton(spine, casting, settings, length, pack),
       assemble: (spine, outputs, casting, settings, length) => assembleLong(spine, outputs, casting, settings, length, pack),

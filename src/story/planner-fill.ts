@@ -192,6 +192,7 @@ function keepsEvents(old: PlotTurn[], next: PlotTurn[]): boolean {
 function sentTexts(plan: StoryPlan): string[] {
   const last = plan.acts.length;
   return [
+    plan.hero?.pronouns,
     plan.hero?.standing,
     plan.hero?.fear,
     ...plan.cast.flatMap((c) => [c.speech, c.agenda]),
@@ -238,6 +239,7 @@ export type FillResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok
  */
 export async function fillPlan(db: Db, plan: StoryPlan, settings: Settings, unit: string, signal?: AbortSignal): Promise<FillResult> {
   if (!plan.telling) return { ok: false, problems: ["the plan does not say whose story it is"], callIds: [] };
+  if (plan.stakes === null) return { ok: false, problems: ["the plan has no stakes, so a chapter's turns would not reach the writer"], callIds: [] };
   const result = await callStructured(
     { db, stage: "story-plan", tier: "small", unit, choice: roleChoice("small", "medium"), noRetry: true, maxOutputTokens: FILL_OUTPUT_CAP, maxInputTokens: FILL_INPUT_CAP, signal },
     fillPrompt,

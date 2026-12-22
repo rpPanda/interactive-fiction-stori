@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "@/fixtures/stories/settlement";
 import { StoryPlanV3, type StoryPlan } from "@/src/story/plan";
-import { applyFill, fillProblems, turnsNeeded, type FillOutput } from "@/src/story/planner-fill";
+import { applyFill, fillPlan, fillProblems, turnsNeeded, type FillOutput } from "@/src/story/planner-fill";
 import oldPlan from "./fixtures/old-plan-shelf.json";
 import { convertPlan, verdict } from "../scripts/migrate-stories";
 
@@ -103,5 +103,16 @@ describe("the plan-filling step", () => {
     const crowded = answer(thin);
     crowded.chapters[0].turns.push(...Array.from({ length: 6 }, (_, i) => ({ ...crowded.chapters[0].turns[0], event: `An added event ${i}.` })));
     expect(fillProblems(thin, applyFill(thin, crowded), SETTINGS)).toContainEqual(expect.stringMatching(/^chapter 1 has \d+ turns .* use at most/));
+  });
+
+  it("refuses a fill whose protagonist's pronouns copy a fixed secret", () => {
+    const copied = answer(thin);
+    copied.hero.pronouns = thin.threads[0].answer.details[0].text;
+    expect(fillProblems(thin, applyFill(thin, copied), SETTINGS)).toContain("a text the fill writes copies a fixed secret");
+  });
+
+  it("does not call the model for a plan with no stakes, whose turns the writer would never be sent", async () => {
+    const refused = await fillPlan({} as never, { ...thin, stakes: null }, SETTINGS, "unit");
+    expect(refused).toMatchObject({ ok: false, problems: [expect.stringContaining("no stakes")] });
   });
 });

@@ -10,6 +10,7 @@ import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, named
 import { paceOfAct, type ReadIntentions } from "./intentions";
 import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
 import { chapterWords, inScenes, splitScenes } from "./scenes";
+import { PROTAGONIST } from "./terms";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
 export const EPILOGUE_MARK = "* * *";
@@ -109,9 +110,16 @@ function witnessesOf(plan: StoryPlan, number: number, chosen?: { kind: string; n
   return [...tellers.flatMap((t) => (t.howTheyKnow === "witnessed" && t.kind !== "protagonist" && t.name ? [t.name] : [])), ...(chosen?.kind === "third-party" && chosen.name ? [chosen.name] : [])];
 }
 
+/** The protagonist as the writer is given them: the reader's settings, or, where they still hold the placeholder, the plan's own first viewpoint. */
+export function protagonistOf(plan: StoryPlan, { protagonist }: Settings): Settings["protagonist"] {
+  const own = plan.telling?.viewpoints[0];
+  if (protagonist.name !== PROTAGONIST || !own || own.name.includes(PROTAGONIST)) return protagonist;
+  return { name: own.name, about: protagonist.about || own.about.replaceAll(PROTAGONIST, own.name) };
+}
+
 /** Who is on stage in a chapter, by name and by cast key, and whose chapter it is: the protagonist, or the second viewpoint in the chapters an alternating story gives them. */
 function onStage(plan: StoryPlan, settings: Settings, number: number, action: Action | undefined) {
-  const protagonist = settings.protagonist.name;
+  const protagonist = protagonistOf(plan, settings).name;
   const hero = actorOf(plan.telling, protagonist, number);
   const teller = tellerOf(plan.telling);
   const stage = [...new Set([...plan.acts[number - 1].present, ...(action?.present ?? [])])];
@@ -177,7 +185,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
   const taken = actionsTaken(state);
   const action = taken.at(-1);
   const earlier = taken.slice(0, -1);
-  const protagonist = settings.protagonist.name;
+  const protagonist = protagonistOf(plan, settings).name;
   const v2 = directorOf(settings) >= 2;
   const v3 = directorOf(settings) >= 3;
 

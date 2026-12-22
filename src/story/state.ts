@@ -30,6 +30,12 @@ export const OLDEST_OPEN_SCHEMA_VERSION = 2;
 export const ACT_SCHEMA_VERSION = 4;
 
 /**
+ * 5: fact.record may establish an object's physical state or an open setup. Stories begun before these facts can replay
+ * unchanged, but a build that predates them cannot continue a story once one is recorded.
+ */
+export const MEMORY_SCHEMA_VERSION = 5;
+
+/**
  * The director that briefs a new story's chapters (plan/book-engine/e-director-and-longer-books.md, E1). 2: salience-scored
  * callbacks and bonds with cooldowns, the pack's pace in the brief, key chapters on the strong model, and a live repair of
  * a contradiction before a chapter written ahead is released. 3 carries the planner's protagonist through-line, stakes and
@@ -96,17 +102,29 @@ export type OfferedChoice = z.infer<typeof OfferedChoice>;
  * A belief is a character's conclusion, held by them and resting on the facts it cites; it is never strengthened,
  * only recorded again from new events. A fact the protagonist does not know is kept out of what the writer recalls.
  */
+const blankToNull = (value: unknown) => (typeof value === "string" && !value.trim() ? null : value);
+
+/** The physical state an object's quoted chapter evidence establishes. */
+export const ObjectCustody = z.object({
+  holder: z.preprocess(blankToNull, z.string().trim().min(1).max(80).nullable()),
+  lastKnownPlace: z.preprocess(blankToNull, z.string().trim().min(1).max(120).nullable()),
+  status: z.enum(["present", "missing", "destroyed"]),
+});
+export type ObjectCustody = z.infer<typeof ObjectCustody>;
+
 export const Fact = z.object({
   id: z.string().regex(/^f\d+$/),
   subject: z.string().trim().min(1).max(80),
   text: z.string().trim().min(1).max(300),
-  kind: z.enum(["detail", "event", "status", "belief"]),
+  kind: z.enum(["detail", "event", "status", "belief", "object", "setup"]),
   /** For a belief: who holds it. */
   holder: z.string().trim().min(1).max(80).nullable(),
   /** The facts a belief rests on, or an event follows from. */
   cites: z.array(z.string().regex(/^f\d+$/)),
   knownToProtagonist: z.boolean(),
   importance: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  /** For an object: its evidenced current holder, last known place, and whether it is present, missing or destroyed. */
+  custody: ObjectCustody.optional(),
   /**
    * The chapter's own words that establish it, shown with the fact and authoritative over it. Empty for facts
    * recorded before quotes were kept.
@@ -144,7 +162,7 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
   /** What a chapter established. Recorded once per chapter, from the chapter the reader actually read. */
   z.object({ kind: z.literal("fact.record"), chapter: z.number().int().positive(), facts: z.array(Fact).max(40) }),
   /** A fact no longer true from this chapter on, replaced by another (a status changes, a belief is given up). */
-  z.object({ kind: z.literal("fact.retire"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable() }),
+  z.object({ kind: z.literal("fact.retire"), chapter: z.number().int().positive(), id: z.string(), by: z.string().nullable(), quote: z.string().trim().min(8).max(400).optional() }),
   /** A claim confirmed: narration (by null) or a second teller (by their name) states it too, so it is a fact from this chapter on. */
   z.object({
     kind: z.literal("fact.confirm"),
@@ -176,8 +194,17 @@ export const StoryOperationBody = z.discriminatedUnion("kind", [
 ]);
 export type StoryOperationBody = z.infer<typeof StoryOperationBody>;
 
-/** The schema version an operation is stored under: version 4 for what only a story with a spine has, else STORY_OPERATION_SCHEMA_VERSION. */
-export const schemaVersionOf = (body: StoryOperationBody): number => (body.kind === "act.plan" || body.kind === "gate.open" || (body.kind === "story.start" && body.plan.spine) ? ACT_SCHEMA_VERSION : STORY_OPERATION_SCHEMA_VERSION);
+/**
+ * The schema version an operation is stored under: version 5 for new continuity facts, version 4 for what only a story with a
+ * spine has, else STORY_OPERATION_SCHEMA_VERSION.
+ */
+export const schemaVersionOf = (body: StoryOperationBody): number => {
+  if ((body.kind === "fact.record" && body.facts.some((fact) => fact.kind === "object" || fact.kind === "setup")) || (body.kind === "fact.retire" && body.quote !== undefined)) {
+    return MEMORY_SCHEMA_VERSION;
+  }
+  if (body.kind === "act.plan" || body.kind === "gate.open" || (body.kind === "story.start" && body.plan.spine)) return ACT_SCHEMA_VERSION;
+  return STORY_OPERATION_SCHEMA_VERSION;
+};
 
 export interface StoryOperation {
   id: string;
@@ -190,9 +217,58 @@ export interface StoryOperation {
 export type LedgerFact = Fact & {
   chapter: number;
   retiredIn: number | null;
+  /** For object and setup facts, the action that led into their chapter (empty for the first chapter). */
+  branch?: string;
+  /** The chapter's words that paid off or otherwise ended this fact, when the operation recorded them. */
+  retirementQuote?: string;
+  /** An object state the protagonist still knows after a later, hidden state superseded it. Derived while replaying. */
+  supersededWithoutKnowledge?: boolean;
   confirmed?: { chapter: number; by: string | null; evidence: string; claimedBy: string };
   disputed?: { chapter: number; by: string | null; evidence: string }[];
 };
+
+const custodyWords = (text: string) =>
+  (text.toLowerCase().replace(/[’]/g, "'").replace(/'s\b/g, "").match(/[\p{L}\p{N}]+/gu) ?? []);
+const placeWords = (place: string) => {
+  const words = custodyWords(place);
+  return /^(the|a|an)$/.test(words[0] ?? "") ? words.slice(1) : words;
+};
+const containsWords = (text: string[], phrase: string[]) =>
+  phrase.length > 0 && text.some((_, index) => phrase.every((word, offset) => text[index + offset] === word));
+export const samePlace = (a: string | null | undefined, b: string | null | undefined) =>
+  a == null ? b == null : b != null && placeWords(a).join(" ") === placeWords(b).join(" ");
+const OBJECT_TITLE_WORDS = new Set(["mr", "mrs", "miss", "ms", "dr", "the", "sir", "lady", "lord", "inspector"]);
+
+/** Whether a custody claim is anchored in its own quote or in a cited, current state of the same object. */
+export function objectCustodyIsEvidenced(fact: Pick<Fact, "subject" | "quote" | "cites"> & { custody: ObjectCustody }, facts: Record<string, LedgerFact>, names: string[]) {
+  const subject = fact.subject.trim().toLowerCase().replace(/\s+/g, " ");
+  const prior = fact.cites
+    .map((id) => facts[id])
+    .find((entry) => entry?.kind === "object" && entry.retiredIn === null && entry.custody && entry.subject.trim().toLowerCase().replace(/\s+/g, " ") === subject);
+  const quoteWords = custodyWords(fact.quote);
+  const lastKnownPlace = fact.custody.lastKnownPlace;
+  const placeIsEvidenced =
+    !lastKnownPlace ||
+    containsWords(quoteWords, placeWords(lastKnownPlace)) ||
+    Boolean(prior?.custody && prior.custody.lastKnownPlace && placeWords(prior.custody.lastKnownPlace).join(" ") === placeWords(lastKnownPlace).join(" "));
+  const holder = fact.custody.holder;
+  let holderIsEvidenced = !holder || Boolean(prior?.custody?.holder && sameName(prior.custody.holder, holder));
+  if (holder && !holderIsEvidenced) {
+    const holderWords = custodyWords(holder).filter((word) => !OBJECT_TITLE_WORDS.has(word));
+    const quoteNames = (fact.quote.match(/\p{Lu}[\p{L}\p{N}'’-]*/gu) ?? []).flatMap(custodyWords);
+    const canonical = names.find((name) => sameName(name, holder)) ?? holder;
+    const nameWords = custodyWords(canonical).filter((word) => !OBJECT_TITLE_WORDS.has(word));
+    const givenName = nameWords[0];
+    const givenNameIsUnique =
+      givenName &&
+      names.filter((name) => custodyWords(name).find((word) => !OBJECT_TITLE_WORDS.has(word)) === givenName).length === 1;
+    holderIsEvidenced =
+      containsWords(quoteWords, holderWords) ||
+      containsWords(quoteNames, nameWords) ||
+      Boolean(givenNameIsUnique && quoteNames.includes(givenName));
+  }
+  return placeIsEvidenced && holderIsEvidenced;
+}
 
 export interface StoryState {
   seq: number;
@@ -663,11 +739,41 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (body.chapter > state.chapter) throw new StoryOperationRejected(`chapter ${body.chapter} has not been reached`);
       if (state.recorded.includes(body.chapter)) throw new StoryOperationRejected(`chapter ${body.chapter} is already recorded`);
       const facts = { ...state.facts };
+      const branch = state.chosen.find((choice) => choice.after === body.chapter - 1)?.action ?? "";
       for (const f of body.facts) {
         if (facts[f.id]) throw new StoryOperationRejected(`fact ${f.id} exists`);
         for (const c of f.cites) if (!facts[c]) throw new StoryOperationRejected(`fact ${f.id} cites unknown ${c}`);
         if (f.kind === "belief" && (!f.holder || !f.cites.length)) throw new StoryOperationRejected(`belief ${f.id} needs a holder and the facts it rests on`);
-        facts[f.id] = { ...f, chapter: body.chapter, retiredIn: null };
+        if (f.kind === "object") {
+          const custody = f.custody;
+          if (!custody || f.says || !f.quote.trim()) throw new StoryOperationRejected(`object fact ${f.id} needs an evidenced physical state`);
+          const subject = f.subject.trim().toLowerCase().replace(/\s+/g, " ");
+          const names = [state.settings?.protagonist.name, ...(state.plan?.cast.map((character) => character.name) ?? [])].filter((name): name is string => Boolean(name));
+          if (!objectCustodyIsEvidenced({ subject: f.subject, quote: f.quote, cites: f.cites, custody }, facts, names)) {
+            throw new StoryOperationRejected(`object fact ${f.id} needs quoted holder and place evidence`);
+          }
+          for (const [id, prior] of Object.entries(facts)) {
+            if (prior.kind !== "object" || prior.subject.trim().toLowerCase().replace(/\s+/g, " ") !== subject) continue;
+            const current = prior.retiredIn === null;
+            const clearOldKnowledge = f.knownToProtagonist && prior.supersededWithoutKnowledge;
+            if (!current && !clearOldKnowledge) continue;
+            facts[id] = {
+              ...prior,
+              ...(current ? { retiredIn: body.chapter, retirementQuote: f.quote } : {}),
+              ...(current ? { supersededWithoutKnowledge: prior.knownToProtagonist && !f.knownToProtagonist } : {}),
+              ...(clearOldKnowledge ? { supersededWithoutKnowledge: false } : {}),
+            };
+          }
+        } else if (f.custody) {
+          throw new StoryOperationRejected(`fact ${f.id} cannot carry object custody`);
+        }
+        if (f.kind === "setup" && f.quote.trim().length < 8) throw new StoryOperationRejected(`setup fact ${f.id} needs its chapter's words`);
+        facts[f.id] = {
+          ...f,
+          chapter: body.chapter,
+          retiredIn: null,
+          ...(f.kind === "object" || f.kind === "setup" ? { branch } : {}),
+        };
       }
       return next({ facts, recorded: [...state.recorded, body.chapter] });
     }
@@ -676,7 +782,8 @@ export function applyStory(state: StoryState, op: StoryOperation): StoryState {
       if (!fact || fact.retiredIn !== null) throw new StoryOperationRejected(`fact ${body.id} is not current`);
       if (body.chapter < fact.chapter || body.chapter > state.chapter) throw new StoryOperationRejected(`fact ${body.id} cannot be retired in chapter ${body.chapter}`);
       if (body.by !== null && !state.facts[body.by]) throw new StoryOperationRejected(`fact ${body.by} does not exist`);
-      return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter } } });
+      if (fact.kind === "setup" && !body.quote) throw new StoryOperationRejected(`setup ${body.id} needs the words that end it`);
+      return next({ facts: { ...state.facts, [body.id]: { ...fact, retiredIn: body.chapter, ...(body.quote ? { retirementQuote: body.quote } : {}) } } });
     }
     case "fact.confirm": {
       const fact = state.facts[body.id];

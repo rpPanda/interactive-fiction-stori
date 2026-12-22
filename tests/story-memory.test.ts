@@ -4,12 +4,12 @@ import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, findContradictions, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
-import { recall as recallFacts } from "@/src/story/memory/recall";
+import { evidenceLine, factLine, prioritizeRecall, recall as recallFacts, recallCandidates, requiredFactIds } from "@/src/story/memory/recall";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
 import { chapterContext } from "@/src/story/telling/context";
 import { endsStory } from "@/src/story/telling/write";
-import { currentFacts, replayStory, StoryOperationRejected, takeAction, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
+import { acceptedOffer, currentFacts, MEMORY_SCHEMA_VERSION, replayStory, schemaVersionOf, StoryOperationRejected, takeAction, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn() }));
@@ -68,6 +68,242 @@ describe("the ledger", () => {
     const badCite = () => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1", { cites: ["f9"] })] }));
     expect(badCite).toThrow(/unknown f9/);
   });
+
+  it("replays old facts unchanged, while object changes and disappearance keep cited physical state", () => {
+    const legacy = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1")] }));
+    expect(legacy.facts.f1).toEqual({ ...fact("f1"), chapter: 1, retiredIn: null });
+    expect(legacy.facts.f1).not.toHaveProperty("branch");
+    expect(schemaVersionOf({ kind: "fact.record", chapter: 1, facts: [fact("f1")] })).toBe(3);
+    const legacyRetired = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1")] }, { kind: "chapter.open", number: 2 }, { kind: "fact.retire", chapter: 2, id: "f1", by: null }));
+    expect(legacyRetired.facts.f1).toEqual({ ...fact("f1"), chapter: 1, retiredIn: 2 });
+    expect(legacyRetired.facts.f1).not.toHaveProperty("retirementQuote");
+    expect(schemaVersionOf({ kind: "fact.retire", chapter: 2, id: "f1", by: null, quote: "Hurd returned the day-book." })).toBe(MEMORY_SCHEMA_VERSION);
+
+    const state = replayStory(
+      ops(
+        start,
+        {
+          kind: "fact.record",
+          chapter: 1,
+          facts: [
+            fact("f1", {
+              subject: "the brass key",
+              kind: "object",
+              text: "Hester keeps the brass key in her pocket.",
+              quote: "Hester Dunn kept the brass key in her pocket at Hurd's shop.",
+              custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" },
+            }),
+            fact("f2", {
+              subject: "the promised return",
+              kind: "setup",
+              text: "Hester promised to return the brass key before morning.",
+              quote: "Hester promised to return the brass key before morning.",
+            }),
+          ],
+        },
+        { kind: "chapter.open", number: 2 },
+        {
+          kind: "fact.record",
+          chapter: 2,
+          facts: [
+            fact("f3", {
+              subject: "the brass key",
+              kind: "object",
+              text: "Ned has the brass key at Hurd's shop.",
+              quote: "Hester passed the brass key to Ned at Hurd's shop.",
+              cites: ["f1"],
+              custody: { holder: "Ned Kettle", lastKnownPlace: "Hurd's shop", status: "present" },
+            }),
+          ],
+        },
+        { kind: "fact.retire", chapter: 2, id: "f2", by: null, quote: "Ned returned the brass key before morning." },
+        { kind: "chapter.open", number: 3 },
+        {
+          kind: "fact.record",
+          chapter: 3,
+          facts: [
+            fact("f4", {
+              subject: "the brass key",
+              kind: "object",
+              text: "The brass key is missing from Hurd's shop.",
+              quote: "The brass key was missing from Hurd's shop.",
+              cites: ["f3"],
+              custody: { holder: null, lastKnownPlace: "Hurd's shop", status: "missing" },
+            }),
+          ],
+        },
+      ),
+    );
+
+    expect(state.facts.f1).toMatchObject({ retiredIn: 2, retirementQuote: "Hester passed the brass key to Ned at Hurd's shop." });
+    expect(state.facts.f3).toMatchObject({ retiredIn: 3, retirementQuote: "The brass key was missing from Hurd's shop." });
+    expect(state.facts.f2).toMatchObject({ retiredIn: 2, retirementQuote: "Ned returned the brass key before morning." });
+    expect(currentFacts(state).find((f) => f.kind === "object")).toMatchObject({
+      id: "f4",
+      custody: { holder: null, lastKnownPlace: "Hurd's shop", status: "missing" },
+    });
+    expect(schemaVersionOf({ kind: "fact.record", chapter: 1, facts: [fact("f5", { kind: "setup" })] })).toBe(MEMORY_SCHEMA_VERSION);
+    expect(() => replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [fact("f1", { kind: "object" })] }))).toThrow(/physical state/);
+    expect(() =>
+      replayStory(
+        ops(
+          start,
+          { kind: "fact.record", chapter: 1, facts: [fact("f1", { kind: "setup", quote: "" })] },
+        ),
+      ),
+    ).toThrow(/setup fact f1 needs its chapter's words/);
+    expect(() =>
+      replayStory(
+        ops(
+          start,
+          {
+            kind: "fact.record",
+            chapter: 1,
+            facts: [
+              fact("f1", {
+                subject: "the brass key",
+                kind: "object",
+                quote: "Hester held the brass key at Hurd's shop.",
+                custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" },
+                says: "Ned Kettle",
+              }),
+            ],
+          },
+        ),
+      ),
+    ).toThrow(/evidenced physical state/);
+  });
+
+  it("keeps a hidden object change separate from what the protagonist still knows", () => {
+    const initial = fact("f1", {
+      subject: "the brass key",
+      kind: "object",
+      text: "Hester has the brass key at Hurd's shop.",
+      quote: "Hester held the brass key at Hurd's shop.",
+      custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" },
+    });
+    const hidden = fact("f2", {
+      subject: "the brass key",
+      kind: "object",
+      text: "Ned has the brass key at the station.",
+      quote: "Ned took the brass key to the station.",
+      cites: ["f1"],
+      knownToProtagonist: false,
+      custody: { holder: "Ned Kettle", lastKnownPlace: "the station", status: "present" },
+    });
+    const hiddenState = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [initial] }, { kind: "chapter.open", number: 2 }, { kind: "fact.record", chapter: 2, facts: [hidden] }));
+
+    expect(hiddenState.facts.f1).toMatchObject({ retiredIn: 2, supersededWithoutKnowledge: true });
+    expect(recallCandidates(hiddenState, false).map((entry) => entry.id)).toEqual(["f2"]);
+    const known = recallCandidates(hiddenState, true);
+    expect(known.map((entry) => entry.id)).toEqual(["f1"]);
+    expect(evidenceLine(known[0])).toContain("the protagonist last knew");
+    expect(evidenceLine(known[0])).not.toContain("the station");
+
+    const updated = replayStory([
+      ...ops(
+        start,
+        { kind: "fact.record", chapter: 1, facts: [initial] },
+        { kind: "chapter.open", number: 2 },
+        { kind: "fact.record", chapter: 2, facts: [hidden] },
+        { kind: "chapter.open", number: 3 },
+        {
+          kind: "fact.record",
+          chapter: 3,
+          facts: [
+            fact("f3", {
+              subject: "the brass key",
+              kind: "object",
+              text: "Hester sees Ned with the brass key at the station.",
+              quote: "Hester saw Ned with the brass key at the station.",
+              cites: ["f2"],
+              custody: { holder: "Ned Kettle", lastKnownPlace: "the station", status: "present" },
+            }),
+          ],
+        },
+      ),
+    ]);
+    expect(updated.facts.f1.supersededWithoutKnowledge).toBe(false);
+    expect(recallCandidates(updated, true).map((entry) => entry.id)).toEqual(["f3"]);
+  });
+
+  it("stores only the chosen branch's continuity facts", () => {
+    const first = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [] }));
+    const offer = acceptedOffer(first);
+    expect(offer?.length).toBeGreaterThan(1);
+    const choices = offer!.map((action) => ({ action: action.key, label: action.key, told: action.key, title: "Next" }));
+    const offered: StoryOperationBody = { kind: "choice.offer", after: 1, choices };
+    const route = (action: string, item: Fact) =>
+      replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [] }, offered, { kind: "choice.make", after: 1, action }, { kind: "fact.record", chapter: 2, facts: [item] }));
+
+    const redBranch = choices[0].action;
+    const blueBranch = choices[1].action;
+    const red = route(
+      redBranch,
+      fact("f1", { subject: "the red ledger", kind: "object", text: "Hester holds the red ledger.", quote: "Hester held the red ledger at Hurd's shop.", custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" } }),
+    );
+    const blue = route(
+      blueBranch,
+      fact("f1", { subject: "the blue ribbon", kind: "object", text: "Ned holds the blue ribbon.", quote: "Ned held the blue ribbon at the station.", custody: { holder: "Ned Kettle", lastKnownPlace: "the station", status: "present" } }),
+    );
+
+    expect(red.facts.f1).toMatchObject({ branch: redBranch, subject: "the red ledger" });
+    expect(blue.facts.f1).toMatchObject({ branch: blueBranch, subject: "the blue ribbon" });
+    expect(Object.values(red.facts).some((f) => f.subject === "the blue ribbon")).toBe(false);
+    expect(Object.values(blue.facts).some((f) => f.subject === "the red ledger")).toBe(false);
+  });
+
+  it("keeps open setups and on-stage objects ahead of recall ranking without exposing unknown facts", () => {
+    const state = replayStory(
+      ops(
+        start,
+        {
+          kind: "fact.record",
+          chapter: 1,
+          facts: [
+            fact("f1", { kind: "setup", subject: "the promised letter", text: "Hester promised to send a letter.", quote: "Hester promised to send a letter.", importance: 1 }),
+            fact("f2", {
+              kind: "object",
+              subject: "the brass key",
+              text: "Hester keeps the brass key.",
+              quote: "Hester kept the brass key at Hurd's shop.",
+              custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" },
+              importance: 1,
+            }),
+            fact("f3", {
+              kind: "object",
+              subject: "the green seal",
+              text: "The green seal is in the locked room.",
+              quote: "The green seal lay in the locked room.",
+              custody: { holder: null, lastKnownPlace: "the locked room", status: "present" },
+              knownToProtagonist: false,
+            }),
+            fact("f4", {
+              kind: "object",
+              subject: "the station token",
+              text: "Ned keeps the station token.",
+              quote: "Ned kept the station token at the station.",
+              custody: { holder: "Ned Kettle", lastKnownPlace: "the station", status: "present" },
+              importance: 3,
+            }),
+          ],
+        },
+      ),
+    );
+    const candidates = recallCandidates(state, true);
+    const required = requiredFactIds(state, { place: "the Hurd’s shop", present: [] });
+    const ranked = candidates.map((fact) => ({ ...fact, score: fact.id === "f4" ? 1 : 0 }));
+    const selected = prioritizeRecall(ranked, 2, new Set(required));
+    const bounded = prioritizeRecall(ranked, 1, new Set(required));
+
+    expect(required).toEqual(expect.arrayContaining(["f1", "f2"]));
+    expect(required).not.toContain("f3");
+    expect(selected.map((fact) => fact.id).sort()).toEqual(["f1", "f2"]);
+    expect(bounded).toHaveLength(1);
+    expect(required).toContain(bounded[0].id);
+    expect(selected.map(factLine).join("\n")).toContain("last known place: Hurd's shop");
+    expect(candidates.map(factLine).join("\n")).not.toContain("the green seal");
+  });
 });
 
 describe("code's checks on what the recorder and checker propose", () => {
@@ -110,6 +346,17 @@ describe("code's checks on what the recorder and checker propose", () => {
     // The secret check reads the quote as well as the note, as the writer would.
     const hidden = "Hurd closed the day-book over the seal.";
     expect(acceptFact({ ...proposed, quote: hidden }, "f2", new Set(), names, hidden, (t) => t.includes("seal"))).toBeNull();
+    const sealed = "Hurd closed the day-book inside the sealed vault.";
+    expect(
+      acceptFact(
+        { ...proposed, quote: sealed, subject: "day-book", text: "Closed the day-book.", kind: "object", custody: { holder: null, lastKnownPlace: "the sealed vault", status: "present" } },
+        "f2",
+        new Set(),
+        names,
+        sealed,
+        (t) => t.includes("sealed vault"),
+      ),
+    ).toBeNull();
     // Names with apostrophes and hyphens are matched as text, not as patterns.
     for (const name of ["Mr. O’Brien", "Anne-Marie Hurd", "Hurd (the clerk)"]) {
       expect(() => acceptFact({ ...proposed, subject: name }, "f2", new Set(), [...names, name], chapter)).not.toThrow();
@@ -119,6 +366,48 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFact({ ...proposed, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).toBeNull();
     expect(acceptFact({ ...proposed, subject: SETTINGS.protagonist.name, quote: "the shop was shut for the night" }, "f2", new Set(), names, apart)).not.toBeNull();
     expect(acceptFact(proposed, "f2", new Set(), names, chapter, (t) => t.includes("day-book"))).toBeNull();
+  });
+
+  it("uses one replayable custody evidence rule and rejects shared-word holders", () => {
+    const physical = {
+      ...proposed,
+      quote: "Hester held the brass key at Hurd's shop.",
+      subject: "the brass key",
+      text: "Hester holds the brass key.",
+      kind: "object" as const,
+      cites: [],
+      custody: { holder: "Hester Dunn", lastKnownPlace: "Hurd's shop", status: "present" as const },
+    };
+    const chapter = "Hester held the brass key at Hurd's shop.";
+    const accepted = acceptFact(physical, "f1", new Set(), names, chapter);
+    expect(accepted).not.toBeNull();
+    expect(replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [accepted!] })).facts.f1.custody).toEqual(physical.custody);
+
+    const nearbyOnly = "Hurd's shop was quiet and dim.\n\nHester kept the brass key in her pocket.";
+    expect(acceptFact({ ...physical, quote: "Hester kept the brass key in her pocket." }, "f1", new Set(), names, nearbyOnly)).toBeNull();
+
+    for (const [quoted, subject, holder] of [
+      ["The kettle sat cold on the hearth.", "the kettle", "Ned Kettle"],
+      ["Hurd's day-book lay on the counter.", "day-book", "Josiah Hurd"],
+    ]) {
+      const object = {
+        ...physical,
+        quote: quoted,
+        subject,
+        text: `${holder} holds ${subject}.`,
+        custody: { holder, lastKnownPlace: quoted.includes("hearth") ? "the hearth" : "the counter", status: "present" as const },
+      };
+      expect(acceptFact(object, "f2", new Set(), names, quoted)).toBeNull();
+    }
+
+    const empty = acceptFact(
+      { ...physical, quote: "Hester left the brass key on the table.", text: "Hester left the brass key on the table.", custody: { holder: " ", lastKnownPlace: " ", status: "present" } },
+      "f1",
+      new Set(),
+      names,
+      "Hester left the brass key on the table.",
+    );
+    expect(empty?.custody).toEqual({ holder: null, lastKnownPlace: null, status: "present" });
   });
 
   it("keeps a contradiction only when its fact is current and its quote is in the chapter", () => {

@@ -662,7 +662,7 @@ describe("accounts are claims, until narration or a second teller confirms them"
   });
 
   it("asks the recorder, in a version of its own, for a verdict on each claim, and shows it the cases that look like a confirmation and are not", () => {
-    expect([recordClaimsPrompt.id, recordClaimsPrompt.version]).toEqual(["story.memory.record", 7]);
+    expect([recordClaimsPrompt.id, recordClaimsPrompt.version]).toEqual(["story.memory.record", 8]);
     const system = recordClaimsPrompt.system;
     // The verdict is typed, with the reasoning first.
     const schema = JSON.stringify(z.toJSONSchema(recordClaimsPrompt.schema));

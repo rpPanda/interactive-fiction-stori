@@ -45,7 +45,7 @@ import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
-import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
+import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { polishChapter } from "./polish";
@@ -268,6 +268,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
     // Cancelled, not abandoned, at the deadline: no embedding request outlives this writer's reservation.
     const recalled = await recall(db, k.storyId, state, briefText(brief), {
+      required: requiredFactIds(state, { place: brief.setting.place, present: brief.present }),
       unit: `story/${k.storyId}/recall/${k.number}`,
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);

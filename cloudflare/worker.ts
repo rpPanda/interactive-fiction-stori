@@ -3,6 +3,8 @@
 import openNext from "../.open-next/worker.js";
 import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
+import { createDb } from "@/src/db";
+import { applyPrivacyRetention } from "@/src/privacy/retention";
 
 type Env = OpenNextEnv;
 interface Context {
@@ -103,6 +105,21 @@ const worker = {
         console.error("work failed:", error);
         message.retry();
       }
+    }
+  },
+
+  // The weekly cron (wrangler.jsonc "triggers") runs the privacy retention in one transaction. A failure is rethrown so the run is
+  // reported; only aggregate counts and a generic failure line are logged, with no error text, identifier or content.
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    pointAtHyperdrive(env);
+    const db = createDb();
+    try {
+      console.log("privacy retention", await applyPrivacyRetention(db));
+    } catch (error) {
+      console.error("privacy retention failed");
+      throw error;
+    } finally {
+      await db.destroy();
     }
   },
 };

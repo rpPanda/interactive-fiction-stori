@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ifstori",
-  // The generated .open-next/worker.js, wrapped to add the Hyperdrive connection string, drawn-plate images and the queue consumer.
+  // The generated .open-next/worker.js, wrapped to add the Hyperdrive connection string, drawn-plate images, the queue consumer and the weekly retention.
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -36,6 +36,8 @@
     "producers": [{ "binding": "WORK", "queue": "ifstori-work" }],
     "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 6, "max_retries": 1 }],
   },
+  // Mondays 07:00 UTC: cloudflare/worker.ts scheduled() applies the privacy retention (src/privacy/retention.ts).
+  "triggers": { "crons": ["0 7 * * mon"] },
   // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET, KEY_ENCRYPTION_KEY) are set by scripts/cloud/secrets.sh.
   "vars": {
     "WORLD_EDITING": "on",

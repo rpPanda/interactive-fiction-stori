@@ -6,6 +6,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { reservedSpend } from "@/src/llm/spend";
+import { prepare } from "@/src/story/play";
 import type { Viewer } from "@/src/publishing/visibility";
 import { previewOf } from "@/src/story/prepared";
 import { PROTAGONIST } from "@/src/story/pool";
@@ -16,21 +17,28 @@ import { ingestConfirmedBook } from "./rights-fixture";
 import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
-// The title of a story's first chapter is the one paid call a begin makes here, when the reader's terms differ from the title's
-// own template. It is counted, and can be held open so that a second request for the same begin key runs while the first is
-// still preparing its story.
-const model = vi.hoisted(() => ({ titles: 0, entered: null as null | (() => void), hold: null as null | Promise<void> }));
+// A story's first chapter is titled by one paid call here, counted. The call can be held open while another request runs, or fail once.
+const model = vi.hoisted(() => ({ titles: 0, failNext: false, entered: null as null | (() => void), hold: null as null | Promise<void> }));
 vi.mock("@/src/story/telling/choices", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/choices")>()),
   titleChapter: vi.fn(async () => {
     model.titles += 1;
     model.entered?.();
     await model.hold;
+    if (model.failNext) {
+      model.failNext = false;
+      throw new Error("the title call failed");
+    }
     return { title: "Chapter one", callIds: [] };
   }),
   wordChoices: vi.fn(async () => {
     throw new Error("no choice is worded before its chapter is written");
   }),
+}));
+// Chapter text is not written here: these tests are about who may prepare a story, not what it says.
+vi.mock("@/src/story/telling/write", async (original) => ({
+  ...(await original<typeof import("@/src/story/telling/write")>()),
+  writeChapter: vi.fn(async () => {}),
 }));
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
@@ -39,9 +47,8 @@ const placeholdered = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(
 const viewpoint = { name: "Agnes Pell", about: "A typewriter girl at a City shipping office, who reads every letter she copies." };
 const shelved = (title: string) => ({ ...placeholdered, title, telling: { mode: "close", viewpoints: [viewpoint], person: "third" } });
 const reader: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe("a begin key's paid preparation", () => {
+describe("a story's paid preparation", () => {
   let db: Db;
   let drop: () => Promise<void>;
   let service: typeof import("@/src/story/service");
@@ -53,24 +60,15 @@ describe("a begin key's paid preparation", () => {
     held: await reservedSpend(db),
     calls: (await db.selectFrom("model_call").select("id").execute()).length,
   });
-
-  /** Holds the begin lock a new story is created under, so requests that have passed the key check queue behind it; returns the release. */
-  async function holdBeginLock(): Promise<() => Promise<void>> {
+  const storyOf = async (key: string) => (await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", key).executeTakeFirstOrThrow()).story_id!;
+  const leaseOf = async (storyId: string) => (await db.selectFrom("story").select("preparing_until").where("id", "=", storyId).executeTakeFirstOrThrow()).preparing_until;
+  /** Holds the next title call open: `entered` resolves once it has started, and `release` lets it finish. */
+  const holdTitle = () => {
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    let taken!: () => void;
-    const isTaken = new Promise<void>((resolve) => (taken = resolve));
-    const holding = db.transaction().execute(async (trx) => {
-      await sql`select pg_advisory_xact_lock(hashtext('edition-of-one:story-begin'))`.execute(trx);
-      taken();
-      await gate;
-    });
-    await isTaken;
-    return async () => {
-      release();
-      await holding;
-    };
-  }
+    model.hold = new Promise<void>((resolve) => (release = resolve));
+    const entered = new Promise<void>((resolve) => (model.entered = resolve));
+    return { entered, release };
+  };
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
@@ -91,6 +89,7 @@ describe("a begin key's paid preparation", () => {
   });
   beforeEach(() => {
     model.titles = 0;
+    model.failNext = false;
     model.entered = null;
     model.hold = null;
   });
@@ -104,39 +103,66 @@ describe("a begin key's paid preparation", () => {
     expect(model.titles).toBe(0);
   });
 
-  it("gives a replayed begin key the story it already began, with no second preparation", async () => {
-    const planId = await shelvePlan(db, worldId, shelved("Replayed Start"));
-    const slug = titleSlug("Replayed Start", planId);
-    const key = randomUUID();
-    const first = await service.begin(slug, { tone: "wry" }, key);
-    expect(first).toMatchObject({ ok: true });
-    expect(await service.begin(slug, { tone: "wry" }, key)).toEqual(first);
-    expect(model.titles).toBe(1);
-  });
-
-  it("lets two requests with one begin key race into one story and one paid preparation", async () => {
+  it("gives concurrent begins with one key one story and one title call", async () => {
     const planId = await shelvePlan(db, worldId, shelved("Raced Start"));
     const slug = titleSlug("Raced Start", planId);
     const key = randomUUID();
-    const entered = new Promise<void>((resolve) => (model.entered = resolve));
-    let release!: () => void;
-    model.hold = new Promise<void>((resolve) => (release = resolve));
+    const { entered, release } = holdTitle();
 
-    // Both requests pass the key check before either has a story, and queue behind the story-creation lock.
-    const unlock = await holdBeginLock();
     const first = service.begin(slug, { tone: "wry" }, key);
-    const replay = service.begin(slug, { tone: "wry" }, key);
-    await pause(200);
-    await unlock();
-    // The first request is now in its paid call; the replay gets its turn while it is held there.
     await entered;
-    await pause(200);
+    // A request with the same key, while the first is held in its title call, is answered at once with the same story.
+    const replay = await service.begin(slug, { tone: "wry" }, key);
     release();
-    const [began, replayed] = await Promise.all([first, replay]);
+    const began = await first;
 
     expect(began).toMatchObject({ ok: true });
-    expect(replayed).toEqual(began);
+    expect(replay).toEqual(began);
+    expect(await service.begin(slug, { tone: "wry" }, key)).toEqual(began);
     expect(model.titles).toBe(1);
     expect(await reservedSpend(db)).toBe(0);
+  });
+
+  it("lets a write for a story whose title is being made run without a second title call or a failure", async () => {
+    const planId = await shelvePlan(db, worldId, shelved("Written Start"));
+    const slug = titleSlug("Written Start", planId);
+    const key = randomUUID();
+    const { entered, release } = holdTitle();
+
+    const began = service.begin(slug, { tone: "wry" }, key);
+    await entered;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    // The write the begun story schedules runs while its title is still being made: the lease is held, so it makes no call.
+    await service.writeOn(await storyOf(key));
+    const failures = errors.mock.calls.length;
+    errors.mockRestore();
+    release();
+
+    expect(await began).toMatchObject({ ok: true });
+    expect(failures).toBe(0);
+    expect(model.titles).toBe(1);
+  });
+
+  it("makes the title again after a failed preparation, but not under another holder's live lease", async () => {
+    const planId = await shelvePlan(db, worldId, shelved("Retried Start"));
+    const slug = titleSlug("Retried Start", planId);
+    const key = randomUUID();
+    model.failNext = true;
+    await expect(service.begin(slug, { tone: "wry" }, key)).rejects.toThrow("the title call failed");
+    const storyId = await storyOf(key);
+    expect(model.titles).toBe(1);
+    expect(await leaseOf(storyId)).toBeNull();
+
+    // Another holder's lease is live: a request finds it held and makes no call.
+    await db.updateTable("story").set({ preparing_until: sql<Date>`now() + interval '1 hour'` }).where("id", "=", storyId).execute();
+    await prepare(db, storyId);
+    expect(model.titles).toBe(1);
+
+    // That lease has run out, as a holder that died leaves one: the next request makes the title, once, and clears its lease.
+    await db.updateTable("story").set({ preparing_until: sql<Date>`now() - interval '1 second'` }).where("id", "=", storyId).execute();
+    await prepare(db, storyId);
+    expect(model.titles).toBe(2);
+    expect(await db.selectFrom("story_chapter").select("number").where("story_id", "=", storyId).where("number", "=", 1).executeTakeFirst()).toEqual({ number: 1 });
+    expect(await leaseOf(storyId)).toBeNull();
   });
 });

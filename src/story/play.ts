@@ -4,6 +4,7 @@
 //
 // Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { safeMessage } from "@/src/llm/redact";
 import { Brief } from "./brief";
@@ -49,6 +50,57 @@ async function chaptersRead(db: Db, storyId: string, state: StoryState): Promise
   return read;
 }
 
+/** How long a preparation's lease holds before another request may take it over: a holder that died blocks its story for at most this long. */
+const PREPARING_SECONDS = 5 * 60;
+
+/** Claims the story's preparing lease with one conditional update, holding no connection: the token, or null while another holder's lease is live. */
+async function claimPreparing(db: Db, storyId: string): Promise<Date | null> {
+  const taken = await db
+    .updateTable("story")
+    .set({ preparing_until: sql<Date>`date_trunc('milliseconds', clock_timestamp() + make_interval(secs => ${PREPARING_SECONDS}))` })
+    .where("id", "=", storyId)
+    .where((eb) => eb.or([eb("preparing_until", "is", null), eb("preparing_until", "<", sql<Date>`clock_timestamp()`)]))
+    .returning("preparing_until")
+    .executeTakeFirst();
+  return taken?.preparing_until ?? null;
+}
+
+/** Lets go of the lease the token claimed. A lease that ran out and was taken again by another request is left as it is. */
+async function releasePreparing(db: Db, storyId: string, token: Date) {
+  await db.updateTable("story").set({ preparing_until: null }).where("id", "=", storyId).where("preparing_until", "=", token).execute();
+}
+
+/**
+ * Runs one paid step of a preparation under the story's lease, or nothing (null) while another request holds it. The lease is let
+ * go when the step ends, failed or not, so a later request can make the step again.
+ */
+async function leased<T>(db: Db, storyId: string, work: () => Promise<T>): Promise<T | null> {
+  const token = await claimPreparing(db, storyId);
+  if (!token) return null;
+  try {
+    return await work();
+  } finally {
+    await releasePreparing(db, storyId, token);
+  }
+}
+
+const chapterPlanned = async (db: Db, storyId: string, number: number, branch: string) =>
+  Boolean(await db.selectFrom("story_chapter").select("number").where("story_id", "=", storyId).where("number", "=", number).where("branch", "=", branch).executeTakeFirst());
+
+/** Words the choices after the story's current chapter, from its text, and logs them as the offer. A story already offered is left as it is. */
+async function offerAfter(db: Db, storyId: string, current: StoryState, models: boolean): Promise<StoryState> {
+  const read = current.offered[current.chapter] ? null : await chaptersRead(db, storyId, current);
+  if (!read) return current;
+  const { choices } = await wordChoices(db, current, `story/${storyId}/choices/${current.chapter}`, read, models);
+  try {
+    return await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: current.chapter, choices }], "director");
+  } catch (e) {
+    // Another call offered first: use what it offered.
+    if (!(e instanceof StoryOperationRejected)) throw e;
+    return loadStory(db, storyId);
+  }
+}
+
 /** Makes whatever the story needs next and does not have yet: the current chapter's row, the offer after it once it is written, and the chapter behind each offered choice. */
 /** models: false makes everything without a model call (code's own choices and titles), for when the budget is spent. */
 export async function prepare(db: Db, storyId: string, { models = true }: { models?: boolean } = {}): Promise<StoryState> {
@@ -62,27 +114,28 @@ export async function prepare(db: Db, storyId: string, { models = true }: { mode
     // The first chapter is titled from its brief, which holds no secrets. A later chapter is planned when its choice is
     // offered; if a crash lost that, it takes the title logged with the offer, and its brief never goes to a model here.
     const offeredTitle = state.offered[state.chapter - 1]?.find((c) => c.action === branch)?.title;
-    const title =
-      state.chapter === 1
-        ? models
-          ? (await titleChapter(db, briefFor(state, intentions), `story/${storyId}/title/1`, state.plan!)).title
-          : "Chapter one"
-        : (offeredTitle ?? `Chapter ${state.chapter}`);
-    await planChapter(db, storyId, state.chapter, branch, state, title, intentions);
+    if (state.chapter === 1 && models) {
+      // A paid title, made under the lease and planned before the lease is let go: a request that comes after finds the row, and makes no call.
+      await leased(db, storyId, async () => {
+        if (await chapterPlanned(db, storyId, state.chapter, branch)) return;
+        const { title } = await titleChapter(db, briefFor(state, intentions), `story/${storyId}/title/1`, state.plan!);
+        await planChapter(db, storyId, state.chapter, branch, state, title, intentions);
+      });
+    } else {
+      const title = state.chapter === 1 ? "Chapter one" : (offeredTitle ?? `Chapter ${state.chapter}`);
+      await planChapter(db, storyId, state.chapter, branch, state, title, intentions);
+    }
   }
   if (state.ending) return state;
   // At the last chapter of an act whose next act is not planned, there is nothing to offer yet: the act's plan (acts.ts) is what the choices lead into.
   if (state.plan && awaitsAct(state.plan, state.chapter) !== null) return state;
   const read = state.offered[state.chapter] ? null : await chaptersRead(db, storyId, state);
   if (read) {
-    const { choices } = await wordChoices(db, state, `story/${storyId}/choices/${state.chapter}`, read, models);
-    try {
-      state = await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: state.chapter, choices }], "director");
-    } catch (e) {
-      // Another call offered first: use what it offered.
-      if (!(e instanceof StoryOperationRejected)) throw e;
-      state = await loadStory(db, storyId);
-    }
+    // The wording is a paid call when models are on: made under the lease, against the story as it stands under it. A request that
+    // finds the lease held keeps the state it has, and the offer is made by the holder or by a later request.
+    state = models
+      ? ((await leased(db, storyId, async () => offerAfter(db, storyId, await loadStory(db, storyId), models))) ?? state)
+      : await offerAfter(db, storyId, state, models);
   }
   for (const c of state.offered[state.chapter] ?? []) {
     if (!has(state.chapter + 1, c.action)) {

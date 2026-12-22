@@ -31,7 +31,8 @@ import type { Action, EndingKind, StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
-const V2: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
+const V2: Settings = { ...SETTINGS, director: 2 };
+const V3: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
 const start = (plan: StoryPlan, settings = V2): StoryState => ({ ...emptyStory(), plan, settings });
 /** The route that takes the first legal action after every chapter (the open deed, then the first naming): every chapter's state, first to last. */
 function route(plan: StoryPlan, settings = V2): StoryState[] {
@@ -165,12 +166,46 @@ describe("the brief under the version 2 director", () => {
 
   it("is recorded at a story's start and read from its settings; a story with none is directed as it was", () => {
     expect(directorOf(SETTINGS)).toBe(1);
-    expect(directorOf(V2)).toBe(DIRECTOR_VERSION);
+    expect(directorOf(V2)).toBe(2);
+    expect(directorOf(V3)).toBe(DIRECTOR_VERSION);
     const begun = replayStory([{ id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: V2 } }]);
     expect(begun.settings?.director).toBe(2);
     const old = applyStory(emptyStory(), { id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: SETTINGS } });
     expect(old.settings?.director).toBeUndefined();
     expect(briefFor(takeAction(takeAction(old, "c1-deed"), "c2-deed"))).not.toHaveProperty("pace");
+  });
+
+  it("carries typed protagonist stakes and turns only for a story begun under director 3", () => {
+    const throughline = { want: "Keep her position.", personalStake: "Her brother's fees depend on it.", opposition: "Her employer distrusts her.", change: "She asks for help." };
+    const turns = [
+      {
+        event: "She learns the copy was seen after closing.",
+        situationChange: "The employer's accusation no longer holds.",
+        viewpointWant: "Find out who saw it.",
+        obstacle: "Her employer will not answer her.",
+        characterSubtext: [{ character: "Mr. Hurd", wantOrSuspicion: "Keep the inquiry away from his desk." }],
+      },
+      {
+        event: "She asks the clerk who left the door open.",
+        situationChange: "The clerk becomes an ally but risks his place.",
+        viewpointWant: "Win the clerk's help.",
+        obstacle: "He fears losing his place.",
+        characterSubtext: [{ character: "Ned Kettle", wantOrSuspicion: "Protect his wages without betraying anyone." }],
+      },
+    ];
+    const plan = {
+      ...medium,
+      stakes: "Her place and her brother's fees are at risk.",
+      acts: medium.acts.map((act) => ({ ...act, throughline, turns })),
+    };
+    const current = briefFor(start(plan, V3));
+    expect(current.protagonist).toEqual({
+      name: SETTINGS.protagonist.name,
+      stakes: plan.stakes,
+      throughline,
+      turns,
+    });
+    expect(briefFor(start(medium, V2))).not.toHaveProperty("protagonist");
   });
 });
 

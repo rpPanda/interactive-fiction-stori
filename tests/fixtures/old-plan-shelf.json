@@ -1,0 +1,638 @@
+{
+  "acts": [
+    {
+      "hook": "The ink on the order has scarcely dried, and the bank has already paid the money away.",
+      "time": "Monday, 16 June 1890, 9:30 a.m.",
+      "beats": [
+        "{{protagonist}} brings Holmes a notice that sixty pounds has been paid from their savings on an order they deny signing. The loss threatens money they had counted on having available.",
+        "Watson receives {{protagonist}} with sympathy, while Bradstreet explains that the bank has retained the disputed order in its ordinary voucher tray.",
+        "Holmes considers the signature without pronouncing upon it. His confidence in Watson leaves his friend free to accompany {{protagonist}} and pursue the matter."
+      ],
+      "place": "Holmes’s sitting room, Baker Street, London",
+      "number": 1,
+      "mustNot": [
+        "Identify the forger or explain the debt, tracing, delivery, or burned letter.",
+        "Make either named suspect the focus of the final paragraph."
+      ],
+      "present": [
+        "watson",
+        "holmes",
+        "bradstreet"
+      ]
+    },
+    {
+      "hook": "The bank can name the recipient of the money, but the relevant payment book is not in the room.",
+      "time": "Monday, 16 June 1890, 11:00 a.m.",
+      "beats": [
+        "After their chosen errand, Watson and {{protagonist}} join a meeting at the bank. Bradstreet has asked Windibank and McCarthy to attend because both had business connected with the disputed paper.",
+        "McCarthy acknowledges that he went to the bank that morning, but grows reserved when asked about a paper burned at his lodging. Holmes and Watson treat him fairly, remembering his straightforwardness, even as his silence invites questions.",
+        "Windibank is visibly uneasy under Holmes’s cold regard. Among several business envelopes produced for comparison is one bearing his office’s violet seal.",
+        "Bradstreet learns that the payment went out promptly and asks the bank to obtain the recipient’s records."
+      ],
+      "place": "A private room at the City bank, London",
+      "number": 2,
+      "mustNot": [
+        "Explain why McCarthy burned the letter or what the letter contained.",
+        "State that Windibank forged the order, identify his debt as the reason, or describe the tracing as an established fact.",
+        "Give either of the opening inquiry’s exclusive discoveries to a route that did not take it."
+      ],
+      "present": [
+        "watson",
+        "holmes",
+        "bradstreet",
+        "windibank",
+        "mccarthy"
+      ]
+    },
+    {
+      "hook": "The complaint lies open before {{protagonist}}, with a blank space for a name.",
+      "time": "Monday, 16 June 1890, 3:30 p.m.",
+      "beats": [
+        "{{protagonist}} and Watson return from their chosen inquiry to the bank, where Bradstreet has called the others together before closing.",
+        "McCarthy’s connection with the delivered paper remains troublesome, and his refusal to discuss the burned letter makes him look worse. Holmes and Watson do not abandon their regard for him, though neither can account for every detail.",
+        "Windibank presses for an end to the questioning, while Holmes answers him with scrupulous coldness. Bradstreet has sent to the payment recipient for the underlying bill and expects an answer in the morning.",
+        "The inspector asks {{protagonist}} whether any name should be entered beside the complaint."
+      ],
+      "place": "The bank manager’s room, City of London",
+      "number": 3,
+      "mustNot": [
+        "Reveal the forger, the complete motive and method, or McCarthy’s innocent explanation.",
+        "Give discoveries from an inquiry that was not chosen.",
+        "Have Holmes settle the question for {{protagonist}}."
+      ],
+      "present": [
+        "watson",
+        "holmes",
+        "bradstreet",
+        "windibank",
+        "mccarthy"
+      ]
+    },
+    {
+      "hook": null,
+      "time": "Tuesday, 17 June 1890, 9:30 a.m.",
+      "beats": [
+        "After the chosen response to Bradstreet’s question, Watson and {{protagonist}} come to the bank for the recipient’s answer. Bradstreet has invited both men back to examine the records.",
+        "A receipted bill arrives from Rooke & Co.; the order and the payment are accounted for, and Bradstreet takes the statements needed for his inquiry.",
+        "McCarthy explains the burned letter and his part in delivering the folded paper. Watson sees the effect of the disclosure on him and on {{protagonist}}.",
+        "The bank and Bradstreet settle what can immediately be done, and {{protagonist}} leaves with the truth known."
+      ],
+      "place": "The bank manager’s room, City of London",
+      "number": 4,
+      "mustNot": [
+        "Leave the forgery or McCarthy’s conduct unexplained.",
+        "Give Holmes the protagonist’s deduction when the evidence {{protagonist}} found is sufficient.",
+        "Treat the choice of whom to name, or the costs of earlier inquiries, as if they made no difference."
+      ],
+      "present": [
+        "watson",
+        "holmes",
+        "bradstreet",
+        "windibank",
+        "mccarthy"
+      ]
+    }
+  ],
+  "book": {
+    "bonds": [
+      {
+        "from": "watson",
+        "moment": "Watson is repelled by Holmes’s egotism.",
+        "toward": "holmes",
+        "standings": [
+          {
+            "axis": "trust",
+            "word": "trusts"
+          },
+          {
+            "axis": "affection",
+            "word": "fond"
+          },
+          {
+            "axis": "respect",
+            "word": "admires"
+          }
+        ]
+      },
+      {
+        "from": "holmes",
+        "moment": "Holmes introduces Watson to Lord St. Simon as his friend and colleague.",
+        "toward": "watson",
+        "standings": [
+          {
+            "axis": "trust",
+            "word": "trusts"
+          },
+          {
+            "axis": "affection",
+            "word": "fond"
+          },
+          {
+            "axis": "respect",
+            "word": "respects"
+          }
+        ]
+      },
+      {
+        "from": "windibank",
+        "moment": "Windibank pales and looks for escape when Holmes tells him he has been caught.",
+        "toward": "holmes",
+        "standings": [
+          {
+            "axis": "fear",
+            "word": "afraid"
+          }
+        ]
+      },
+      {
+        "from": "holmes",
+        "moment": "Holmes calls Windibank a cold-blooded scoundrel and predicts he will commit worse crimes.",
+        "toward": "windibank",
+        "standings": [
+          {
+            "axis": "respect",
+            "word": "despises"
+          }
+        ]
+      },
+      {
+        "from": "holmes",
+        "moment": "Holmes concludes that James is genuinely puzzled, not hiding the killer's identity.",
+        "toward": "mccarthy",
+        "standings": [
+          {
+            "axis": "trust",
+            "word": "trusts"
+          }
+        ]
+      },
+      {
+        "from": "watson",
+        "moment": "Watson now accepts that James is innocent and credits Holmes with saving him.",
+        "toward": "mccarthy",
+        "standings": [
+          {
+            "axis": "trust",
+            "word": "trusts"
+          }
+        ]
+      },
+      {
+        "from": "holmes",
+        "moment": "Holmes expresses confidence that Bradstreet will handle Neville’s account appropriately and keep the matter from court.",
+        "toward": "bradstreet",
+        "standings": [
+          {
+            "axis": "trust",
+            "word": "trusts"
+          }
+        ]
+      },
+      {
+        "from": "bradstreet",
+        "moment": "Bradstreet thanks Holmes for solving the case and wishes he knew how Holmes reaches his results.",
+        "toward": "holmes",
+        "standings": [
+          {
+            "axis": "respect",
+            "word": "admires"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "key": "watson",
+        "note": "Dr. Watson is a married physician, Holmes’s friend and colleague, an occasional assistant in his cases, and the narrator of their adventures. He is a trusted companion and sounding board for Holmes. Traits: He is a dependable, discreet companion who assists Holmes and is willing to offer advice. Holmes calls his silence invaluable, but also teases him for being too timid in drawing inferences. Wants: The book shows no private ambition for Watson. He seems willing to help Holmes with cases and values their companionship. Fears: No specific fear is shown. Holmes calls Watson too timid in drawing inferences, but this describes his reasoning rather than establishing a fear. Speech: Watson’s distinctive verbal habits are not established in these passages. Holmes describes him as notably silent, and the record identifies him as the narrator of the events."
+      },
+      {
+        "key": "holmes",
+        "note": "Sherlock Holmes is a Baker Street consulting detective whose work centers on solving unusual cases through observation and reasoning. Dr. Watson is his trusted friend and chronicler; Holmes also works with clients and, at times, police investigators. He uses disguises and close attention to evidence to get at the truth. Traits: Holmes is intensely observant, precise, and confident in his reasoning, and he prizes proof over conjecture. He treats strong emotion as a distraction and often speaks of it with scorn, yet he can show sympathy for people who have been wronged. His deductions can be wry and playful as well as incisive. Wants: He wants to solve difficult and unusual cases by applying observation and logic. He values reaching a conclusion supported by proof rather than conjecture. Fears: No personal fear is identified in the supplied material. He willingly enters dangerous or unsettling investigations, but the passages do not say what, if anything, he fears. Speech: Holmes speaks in a controlled, precise register, often addressing people formally and stating deductions with certainty. He also uses dry irony and teasing turns, especially with Watson, and can sound dismissive a…"
+      },
+      {
+        "key": "bradstreet",
+        "note": "Inspector Bradstreet is a Scotland Yard policeman in B Division who works alongside Sherlock Holmes on criminal investigations. He helps deal with Neville St. Clair’s double life and investigates a gang of counterfeiters. Traits: Bradstreet is practical and observant: he weighs how a letter might have been sent and reasons about what the evidence suggests. He is methodical in the field, using a map and compasses to narrow the search, and speaks thoughtfully about his conclusions. Wants: He wants the Hugh Boone disguise to end and the St. Clair affair kept from becoming a public court case. In the search for the counterfeiters, he is keen to locate the people they are pursuing. Fears: No fear or specific thing he avoids is shown in the book. Speech: He speaks in a concise, matter-of-fact professional register. He offers practical explanations and frames deductions cautiously, using turns such as “Probably” and “of course.”"
+      },
+      {
+        "key": "windibank",
+        "note": "James Windibank is Mary Sutherland’s stepfather and a travelling wine salesman. To keep Mary from marrying and leaving home with her income, he disguised himself as Hosmer Angel and staged a romance that ended in a fake disappearance. Traits: He is controlling, barring Mary from outings, and calculating enough to build a disguise and elaborate deception around her. Holmes calls the trick selfish and heartless; when exposed, Windibank bolts rather than face him. Wants: He wants Mary to stay at home and not marry, so her money remains available to the household. He sustains the deception by making her devoted to Hosmer Angel and uncertain about his fate. Fears: He visibly fears being exposed: he turns white when Holmes names him and runs when Holmes confronts him. The book does not establish any broader fear. Speech: The book gives little of his speech. When Holmes presses him, he uses a dismissive, brisk register—calling the explanation “fantastic talk” and telling Holmes to catch the man—while his earlier polite reply follows a startled reaction."
+      },
+      {
+        "key": "mccarthy",
+        "note": "James McCarthy is Charles McCarthy’s only son, arrested for his father’s murder after a quarrel and later acquitted. He loves Miss Turner, but a secret earlier marriage to a Bristol barmaid complicates their prospects; Holmes keeps the truth of Miss Turner’s father’s confession from him. Traits: He is described by Miss Turner as tender-hearted, and his actions fit that account: he runs back to his injured father, holds him, and seeks help. He is intensely devoted to Miss Turner. He is also guarded about the quarrel with his father, which he declines to explain at the inquest. Wants: He loves Miss Turner and, despite knowing marriage is impossible while his earlier marriage stands, would give “his very eyes” to marry her. The barmaid’s letter claiming there is no tie between them consoles him. Fears: The book shows no particular fear or avoidance. He faces a murder charge and the possibility of hanging, but no passage reports him expressing fear about it. Speech: His recorded account is orderly and formal, setting out events in sequence and distinguishing what he saw from what he did not know. He withholds the substance of his quarrel with his father at the inquest. The book gives…"
+      }
+    ]
+  },
+  "cast": [
+    {
+      "age": "adult",
+      "key": "watson",
+      "name": "Dr. Watson",
+      "part": "A physician and friend of Holmes who accompanies {{protagonist}}.",
+      "role": null,
+      "sheet": "A composed, observant doctor with a practical manner, Watson values loyalty and discretion. He says, “Let us hear the account in full before we judge it.”",
+      "worldName": "Dr. Watson"
+    },
+    {
+      "age": "adult",
+      "key": "holmes",
+      "name": "Sherlock Holmes",
+      "part": "A consulting detective acquainted with the people involved.",
+      "role": null,
+      "sheet": "Lean and precise, Holmes notices small discrepancies and speaks with controlled dry wit. He wants a sound account of the facts. “A detail is useful only when we know what it excludes.”",
+      "worldName": "Sherlock Holmes"
+    },
+    {
+      "age": "adult",
+      "key": "bradstreet",
+      "name": "Inspector Bradstreet",
+      "part": "A Scotland Yard inspector asked to consider a disputed bank order.",
+      "role": null,
+      "sheet": "A businesslike policeman, Bradstreet prefers a statement that can be checked to a flourish of suspicion. He says, “Give me the dates, and we shall begin there.”",
+      "worldName": "Inspector Bradstreet"
+    },
+    {
+      "age": "adult",
+      "key": "windibank",
+      "name": "Mr. James Windibank",
+      "part": "A wine merchant’s representative with business in the City.",
+      "role": "culprit",
+      "sheet": "Neat and guarded, Windibank has a smooth, dismissive manner and is anxious to preserve his professional standing. “There is no advantage in making a public matter of it.”",
+      "worldName": "Mr. James Windibank"
+    },
+    {
+      "age": "adult",
+      "key": "mccarthy",
+      "name": "Mr. James McCarthy",
+      "part": "A visitor to London known to Holmes and Watson.",
+      "role": "false-suspect",
+      "sheet": "A young man of straightforward manners, James is considerate of others and sometimes stubborn in their defence. He says, “I can answer for my own actions, but not for another’s affairs.”",
+      "worldName": "Mr. James McCarthy"
+    }
+  ],
+  "hook": "A signature can open a bank account—and close an innocent man’s mouth.",
+  "blurb": "In June 1890, {{protagonist}} brings an alarming bank order to Baker Street. Dr. Watson, Holmes’s dependable and discreet friend, follows the inquiry alongside them through the City’s offices and private rooms. The order bears a familiar signature, but the account holder denies writing it. Who forged it, and why?",
+  "canon": "keep",
+  "genre": {
+    "id": "mystery",
+    "version": 2
+  },
+  "title": "The Order at the Bank",
+  "length": "short",
+  "stakes": "Until the order is explained, {{protagonist}}’s savings and an innocent person’s reputation remain in jeopardy.",
+  "actions": [
+    {
+      "key": "examine-voucher",
+      "kind": "deed",
+      "after": 1,
+      "label": "Dr. Watson asks to examine the order",
+      "place": "The bank’s voucher counter, City of London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "reveals": [
+          "practice-marks",
+          "violet-wax"
+        ]
+      },
+      "outcome": "With {{protagonist}}’s consent, Watson examines the order taken from the bank’s voucher tray. He notices the impressions and the wax before the bank meeting begins.",
+      "present": [
+        "watson"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "wine-office",
+      "kind": "course",
+      "after": 1,
+      "label": "Go to the wine merchant’s office",
+      "place": "The wine merchant’s office, Fenchurch Street, London",
+      "effects": {
+        "cost": "Watson misses a professional appointment and forfeits its fee; he must also find time to see the patient later.",
+        "flags": [],
+        "reveals": [
+          "window-trace",
+          "overdue-note"
+        ]
+      },
+      "outcome": "Watson and {{protagonist}} visit the wine office, where he overhears a request for time to pay and notices marks on a pane. Their errand and the subsequent bank meeting keep him from his appointment.",
+      "present": [
+        "watson",
+        "windibank"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "james-lodging",
+      "kind": "course",
+      "after": 1,
+      "label": "Visit Mr. James McCarthy’s lodging",
+      "place": "James McCarthy’s lodging, Bloomsbury, London",
+      "effects": {
+        "cost": "Watson’s blunt questioning offends James, who becomes unwilling to confide personal matters to him.",
+        "flags": [],
+        "reveals": [
+          "delivery-signature"
+        ]
+      },
+      "outcome": "James receives Watson and {{protagonist}} at his lodging; a bank receipt establishes that he carried a folded order. His manner changes when Watson asks about a burned paper.",
+      "present": [
+        "watson",
+        "mccarthy"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "payment-record",
+      "kind": "deed",
+      "after": 2,
+      "label": "{{protagonist}} requests the bank’s payment record",
+      "place": "The bank’s records room, City of London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "reveals": [
+          "payment-entry"
+        ]
+      },
+      "outcome": "The bank lets {{protagonist}} and Watson inspect the relevant entry. It names the account to which the sixty pounds was paid.",
+      "present": [
+        "watson"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "search-case",
+      "kind": "deed",
+      "after": 2,
+      "label": "{{protagonist}} searches Mr. James McCarthy’s writing-case",
+      "place": "James McCarthy’s lodging, Bloomsbury, London",
+      "effects": {
+        "cost": "James resents the intrusion and will no longer receive {{protagonist}} privately.",
+        "flags": [],
+        "reveals": [
+          "delivery-signature"
+        ]
+      },
+      "outcome": "{{protagonist}} searches the writing-case at James’s lodging while Watson is present and finds his bank receipt, or sees it again if it was already shown. James discovers the intrusion and objects.",
+      "present": [
+        "watson",
+        "mccarthy"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "office-seal",
+      "kind": "course",
+      "after": 2,
+      "label": "Go to the wine office",
+      "place": "The wine merchant’s office, Fenchurch Street, London",
+      "effects": {
+        "cost": "The wine firm objects to the inquiry and refuses further business with {{protagonist}}.",
+        "flags": [],
+        "reveals": [
+          "violet-wax"
+        ]
+      },
+      "outcome": "{{protagonist}} and Watson compare the office’s sealing wax with the bank paper, establishing or confirming their resemblance. The firm takes exception to the visit.",
+      "present": [
+        "watson",
+        "windibank"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "name-windibank",
+      "kind": "deed",
+      "after": 3,
+      "label": "{{protagonist}} names Mr. James Windibank to Inspector Bradstreet",
+      "place": "Inspector Bradstreet’s office, Scotland Yard, London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "names": {
+          "target": "windibank",
+          "thread": "whodunit"
+        },
+        "reveals": []
+      },
+      "outcome": "{{protagonist}} gives Windibank’s name privately to Bradstreet. Next morning the inspector hears their account before they all return to the bank room.",
+      "present": [
+        "watson",
+        "bradstreet"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "confront-windibank",
+      "kind": "course",
+      "after": 3,
+      "label": "Confront Mr. James Windibank at the bank",
+      "place": "The bank’s waiting room, City of London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "names": {
+          "target": "windibank",
+          "thread": "whodunit"
+        },
+        "reveals": []
+      },
+      "outcome": "{{protagonist}} chooses to put the accusation to Windibank himself the next morning. Watson accompanies them to the bank’s waiting room before the meeting.",
+      "present": [
+        "watson",
+        "windibank"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "name-mccarthy",
+      "kind": "deed",
+      "after": 3,
+      "label": "{{protagonist}} accuses Mr. James McCarthy to Inspector Bradstreet",
+      "place": "The bank’s entrance hall, City of London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "names": {
+          "target": "mccarthy",
+          "thread": "whodunit"
+        },
+        "reveals": []
+      },
+      "outcome": "{{protagonist}} names James in the complaint. Watson accompanies them to meet Bradstreet at the bank, where James must hear the charge.",
+      "present": [
+        "watson",
+        "bradstreet",
+        "mccarthy"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    },
+    {
+      "key": "keep-silent",
+      "kind": "course",
+      "after": 3,
+      "label": "Go to Baker Street",
+      "place": "Holmes’s sitting room, Baker Street, London",
+      "effects": {
+        "cost": null,
+        "flags": [],
+        "names": {
+          "target": null,
+          "thread": "whodunit"
+        },
+        "reveals": []
+      },
+      "outcome": "{{protagonist}} gives Bradstreet no name and goes with Watson to Baker Street. In the morning they accompany Holmes to hear the bank’s answer.",
+      "present": [
+        "watson",
+        "holmes"
+      ],
+      "requires": {
+        "flags": [],
+        "reveals": []
+      }
+    }
+  ],
+  "endings": {
+    "dark": "The bank contests responsibility, and much of {{protagonist}}’s savings is lost despite the truth coming out. James is cleared, but the suspicion and intrusions of the inquiry have made a lasting breach; {{protagonist}} leaves the City to begin putting their affairs in order.",
+    "hopeful": "The bank restores {{protagonist}}’s money, and Bradstreet takes the forged order into his keeping. James leaves cleared, though he has had to disclose the existence of a confidence he wished to protect.",
+    "bittersweet": "The bank agrees to return part of the money while the remainder is disputed. The truth clears James, but the inquiry has left {{protagonist}} with less money and less ease among the people drawn into it."
+  },
+  "telling": {
+    "mode": "alternating",
+    "span": null,
+    "person": "third",
+    "viewpoints": [
+      {
+        "name": "{{protagonist}}",
+        "about": "A person drawn into a City mystery, determined to learn what has happened to their savings."
+      },
+      {
+        "name": "Dr. Watson",
+        "about": "Holmes’s dependable, discreet friend and colleague, a physician ready to help those in difficulty."
+      }
+    ]
+  },
+  "threads": [
+    {
+      "key": "whodunit",
+      "kind": "whodunit",
+      "answer": {
+        "text": "The bank accepted the forged order and paid Windibank’s debt. McCarthy signed the bank’s book only to acknowledge delivery; he had not witnessed the signature and did not know what the folded paper contained. He burned a private letter from Miss Turner about her father’s health because she had asked him to destroy it, and he was reluctant to explain the letter to strangers. The bank kept the forged order in its ordinary, open-topped voucher tray among the day’s papers.",
+        "target": "windibank",
+        "details": [
+          {
+            "key": "motive",
+            "text": "Windibank had a personal debt of sixty pounds to the bill-discounter Rooke & Co. A judgment for nonpayment would have exposed his finances and endangered his position."
+          },
+          {
+            "key": "means",
+            "text": "Windibank traced {{protagonist}}’s signature from a wine-delivery receipt against a pane of glass and forged it on an order transferring sixty pounds from their bank account to Rooke & Co. He sealed the folded order with his office’s violet wax and persuaded McCarthy, who was going to the bank, to deliver it as an ordinary business paper."
+          }
+        ]
+      },
+      "opensIn": 1,
+      "reveals": [
+        {
+          "key": "practice-marks",
+          "text": "On the back of the order, shallow impressions run in hesitant loops beside the figure 60, repeated more than once.",
+          "meaning": "Someone practised the signature and amount before completing the order.",
+          "pointsTo": "means"
+        },
+        {
+          "key": "violet-wax",
+          "text": "A flake of violet sealing wax caught in the order’s fold has the same unusually gritty surface as wax used at Windibank’s office.",
+          "meaning": "The paper passed through Windibank’s office before it reached the bank.",
+          "pointsTo": "culprit"
+        },
+        {
+          "key": "window-trace",
+          "text": "A pane in the wine office bears half-rubbed, reversed pen strokes, including a fragment resembling the end of {{protagonist}}’s name.",
+          "meaning": "The pane was used to trace a specimen of {{protagonist}}’s signature in Windibank’s office.",
+          "pointsTo": "means"
+        },
+        {
+          "key": "overdue-note",
+          "text": "From the office passage comes Windibank’s voice, urgently asking Rooke & Co. for more time on a sixty-pound note; the request is refused.",
+          "meaning": "Windibank had a pressing personal debt to Rooke & Co.",
+          "pointsTo": "motive"
+        },
+        {
+          "key": "delivery-signature",
+          "text": "A bank receipt among McCarthy’s papers records his delivery of a folded order on the morning the money was paid.",
+          "meaning": "McCarthy carried the order to the bank; this alone does not show that he wrote or read it.",
+          "pointsTo": "false-suspect"
+        },
+        {
+          "key": "payment-entry",
+          "text": "The bank’s payment record gives Rooke & Co. as the recipient of the sixty pounds.",
+          "meaning": "The forged payment went to the firm holding Windibank’s personal debt.",
+          "pointsTo": "motive"
+        }
+      ],
+      "outcomes": [
+        {
+          "key": "pieced-together",
+          "line": "",
+          "when": {
+            "kind": "revealed",
+            "thread": "whodunit",
+            "atLeast": "proof"
+          }
+        },
+        {
+          "key": "by-events",
+          "line": "Rooke & Co. sends the receipted bill bearing Windibank’s own signature, and Bradstreet places it beside the bank’s payment record. Faced with the payment of his personal debt, Windibank admits tracing the signature and handing the folded order to McCarthy for delivery. McCarthy then explains that he burned Miss Turner’s private letter at her request, not to destroy evidence about the order.",
+          "when": {
+            "kind": "not",
+            "rule": {
+              "kind": "revealed",
+              "thread": "whodunit",
+              "atLeast": "proof"
+            }
+          }
+        }
+      ],
+      "question": "Who forged the order on {{protagonist}}’s account, and why?",
+      "suspects": [
+        "windibank",
+        "mccarthy"
+      ],
+      "resolvesIn": 4,
+      "proofNeeded": 2
+    }
+  ],
+  "question": "Who forged the order on {{protagonist}}’s account, and why?",
+  "signature": {
+    "crime": "forgery",
+    "hiding": "in-plain-sight"
+  }
+}

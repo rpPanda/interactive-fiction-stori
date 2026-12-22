@@ -5,7 +5,7 @@ import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import { SETTINGS } from "@/fixtures/stories/long";
 import type { CastingMaterial } from "@/src/story/casting";
 import type { StoryPlan } from "@/src/story/plan";
-import { MYSTERY_FORM, spineActsOf, type PartOutput, type Spine } from "@/src/story/planner-long";
+import { CURRENT_MYSTERY_FORM, spineActsOf, type PartOutputWithTurns, type SpineWithTurns } from "@/src/story/planner-long";
 import { stripSpine } from "@/src/story/headless";
 import type { Settings } from "@/src/story/state";
 
@@ -15,22 +15,22 @@ export const casting: CastingMaterial = { candidates: [], bonds: [] };
 /** The fixture's spine, with its cast taken from no book, and each part's output with the keys of its part. */
 export function actStory() {
   const { spine, planned } = evalStory();
-  const S: Spine = { ...spine, cast: spine.cast.map((c) => ({ ...c, worldName: null })) };
-  const parts: PartOutput[] = planned.map((p, i) => ({ ...p, actions: p.actions.map((a) => ({ ...a, key: `p${i + 1}-${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") })) }));
+  const S: SpineWithTurns = { ...spine, cast: spine.cast.map((c) => ({ ...c, worldName: null })) };
+  const parts: PartOutputWithTurns[] = planned.map((p, i) => ({ ...p, actions: p.actions.map((a) => ({ ...a, key: `p${i + 1}-${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") })) }));
   return { S, parts };
 }
 
 /** The story's plan as it begins: the spine and the first act in detail, carrying its spine. */
 export function startPlan(settings: Settings = SETTINGS): StoryPlan {
   const { S, parts } = actStory();
-  const plan = MYSTERY_FORM.assemble(S, [parts[0], null, null, null], casting, settings, "medium");
+  const plan = CURRENT_MYSTERY_FORM.assemble(S, [parts[0], null, null, null], casting, settings, "medium");
   return { ...plan, spine: { acts: spineActsOf(plan, "medium", { by: "planner", actions: parts[0].actions }), form: S } };
 }
 
 /** The whole plan: every act in detail, as a story planned whole has it. */
 export function wholePlan(settings: Settings = SETTINGS): StoryPlan {
   const { S, parts } = actStory();
-  return stripSpine(MYSTERY_FORM.assemble(S, parts, casting, settings, "medium"));
+  return stripSpine(CURRENT_MYSTERY_FORM.assemble(S, parts, casting, settings, "medium"));
 }
 
 /** What an act plan operation holds for an act (from 2) as the fixture plans it, with an opening for each choice at the break before it. */

@@ -23,7 +23,7 @@ export function noteOf(c: CastingCandidate): string {
 }
 
 /** The bonds between the plan's world characters and each one's sheet. Everyone else (invented people) has none. */
-export function bookFor(plan: Casts, material: CastingMaterial): BookMaterial {
+export function bookFor(plan: Pick<Casts, "cast">, material: CastingMaterial): BookMaterial {
   const fromWorld = plan.cast.flatMap((c) => {
     const found = c.worldName ? material.candidates.find((x) => x.name === c.worldName) : undefined;
     return found ? [{ key: c.key, candidate: found }] : [];

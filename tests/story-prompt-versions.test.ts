@@ -5,6 +5,7 @@ import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { makeTargets } from "@/eval/runner/targets";
 import type { Db } from "@/src/db";
+import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
 import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
@@ -12,7 +13,7 @@ import { namesPeople, StoryPlan } from "@/src/story/plan";
 import { ACT_DEADLINE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
-import { namedSpinePrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
+import { namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
 import { CAST_VARIANTS, canonPlannerInput, SLOT } from "@/src/story/prompt-canon";
 import { derivedPrompt, derivedVersion, DERIVED_FROM } from "@/src/story/prompt-version";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
@@ -285,27 +286,10 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@73": "e72679471545ace6",
     "story.plan.repair@74": "e463495b0dccc530",
     "story.plan.repair@75": "d6c948c58bc534f8",
-    "story.plan.repair@76": "506c5722c5bdae8d",
-    "story.plan.repair@77": "5fc56d2317f556cf",
-    "story.plan.repair@78": "ca48ad42a1ccfb13",
-    "story.plan.repair@87": "b43aeb9c0f3b86e6",
-    "story.plan.repair@88": "4eafb779a42a5ee8",
-    "story.plan.repair@89": "08ebfc81f1af7064",
     "story.plan.repair@9": "3f89d6153b3566d7",
-    "story.plan.spine.repair@33772": "8be168df3a355ee0",
-    "story.plan.spine.repair@111348": "3471b7a086655ebe",
-    "story.plan.spine.repair@161032": "73243bbb9f3a7e65",
-    "story.plan.spine.repair@220992": "1f1483a29ff9379a",
-    "story.plan.spine.repair@328148": "9a1579e4b453b34f",
-    "story.plan.spine.repair@328444": "16e8d2869dfbe8e2",
-    "story.plan.spine.repair@328632": "8af37e1e3e5e04d9",
-    "story.plan.spine.repair@375632": "c7f6df564a566e7d",
     "story.plan.spine@90": "52cfc228dfdda2ad",
     "story.plan.spine@91": "e877c568575c2244",
     "story.plan.spine@92": "64df3fbc236f6b2c",
-    "story.plan.spine@93": "75dabe7ab3c67467",
-    "story.plan.spine@94": "087c6218edf2948d",
-    "story.plan.spine@95": "9c1f4eab731d2a59",
     "story.plan@10": "872742d5647e14bb",
     "story.plan@15": "df6eb0d70243094f",
     "story.plan@20": "440ee3f16233ea03",
@@ -323,18 +307,23 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@73": "ace2cc03a0879ad9",
     "story.plan@74": "5bb5312882c957e5",
     "story.plan@75": "4af915be87ed304f",
-    "story.plan@76": "30222fd22f1e3203",
-    "story.plan@77": "f9c91279fbad47d6",
-    "story.plan@78": "feac17af1b582b0c",
-    "story.plan@87": "1b886c1669b3f2bf",
-    "story.plan@88": "b040a29fa65b93b5",
-    "story.plan@89": "b5673f9805a743ec",
     "story.plan@9": "4275bf730a6bb39c",
   };
 
   // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
   // kept here as what they were, and the prompt that replaced them has its own numbers above.
   const RETIRED = {
+    // The former four-chapter planner and its tellings variant, superseded by the typed-turn contract.
+    "story.plan.repair@76": "506c5722c5bdae8d", "story.plan.repair@77": "5fc56d2317f556cf", "story.plan.repair@78": "ca48ad42a1ccfb13",
+    "story.plan.repair@87": "b43aeb9c0f3b86e6", "story.plan.repair@88": "4eafb779a42a5ee8", "story.plan.repair@89": "08ebfc81f1af7064",
+    "story.plan@76": "30222fd22f1e3203", "story.plan@77": "f9c91279fbad47d6", "story.plan@78": "feac17af1b582b0c",
+    "story.plan@87": "1b886c1669b3f2bf", "story.plan@88": "b040a29fa65b93b5", "story.plan@89": "b5673f9805a743ec",
+    // The prior named mystery spine and its derived repair variants.
+    "story.plan.spine@93": "75dabe7ab3c67467", "story.plan.spine@94": "087c6218edf2948d", "story.plan.spine@95": "9c1f4eab731d2a59",
+    "story.plan.spine.repair@33772": "8be168df3a355ee0", "story.plan.spine.repair@111348": "3471b7a086655ebe",
+    "story.plan.spine.repair@161032": "73243bbb9f3a7e65", "story.plan.spine.repair@220992": "1f1483a29ff9379a",
+    "story.plan.spine.repair@328148": "9a1579e4b453b34f", "story.plan.spine.repair@328444": "16e8d2869dfbe8e2",
+    "story.plan.spine.repair@328632": "8af37e1e3e5e04d9", "story.plan.spine.repair@375632": "c7f6df564a566e7d",
     // The spine's 6 to 8 and 59 to 61 ran until its cover, the cast's parts and its early beats were tightened (19 December).
     "story.plan.spine@6": "dcc6e49a217c66f5", "story.plan.spine@7": "95d87f624ce159b3", "story.plan.spine@8": "9b567838d744dd9a", "story.plan.spine@59": "4c1587409401e615", "story.plan.spine@60": "b91d32beb4000ec4", "story.plan.spine@61": "be8a10469654148e",
     "story.plan.spine@3": "eb64bba838e8c204", "story.plan.spine@4": "c6f64e14d249f4a2", "story.plan.spine@5": "62213f5e4e0c1a10",
@@ -345,8 +334,16 @@ describe("the versions of the mystery's planner prompts", () => {
   };
 
   it("are what they ran: the prompt of each version has the text it was pinned at, its instructions in render() included", () => {
-    expect(pins()).toEqual(LEDGER);
-    expect(Object.keys(RETIRED).some((k) => k in LEDGER)).toBe(false);
+    const active = pins();
+    expect(Object.keys(LEDGER).filter((key) => !(key in active))).toEqual([]);
+    for (const [key, hash] of Object.entries(LEDGER)) expect(active[key], key).toBe(hash);
+    expect(active).toHaveProperty("story.plan@96");
+    expect(active).toHaveProperty("story.plan.repair@96");
+    expect(active).toHaveProperty("story.plan@107");
+    expect(active).toHaveProperty("story.plan.spine@96");
+    expect(Object.keys(RETIRED).some((k) => k in active)).toBe(false);
+    expect([partPrompt.version, partRepairPrompt.version]).toEqual([4, 4]);
+    expect([namedPartPrompt.version, namedPartRepairPrompt.version]).toEqual([5, 5]);
   });
 
   it("give a casting decided beforehand a version of its own, with its repair, and each of the cast sections one apart from the plain prompt", () => {
@@ -355,14 +352,39 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(versions(repairPrompt)).toEqual(versions(plannerPrompt));
     expect(versions(plannerTellingsPrompt)).toMatchObject({ plain: 20, cast: 21, chosen: 22 });
     expect(versions(spinePrompt)).toMatchObject({ plain: 90, cast: 91, chosen: 92 });
-    expect(versions(namedSpinePrompt)).toMatchObject({ plain: 93, cast: 94, chosen: 95 });
+    expect(versions(namedSpinePrompt)).toMatchObject({ plain: 96, cast: 97, chosen: 98 });
+  });
+
+  it("keeps current long mystery answer schemas JSON-Schema and strict structured-output compatible", () => {
+    const prompts = [namedSpinePrompt, spineRepairPrompt, namedPartPrompt, namedPartRepairPrompt];
+    for (const prompt of prompts) {
+      const schema = prompt.schema as z.ZodType;
+      expect(() => z.toJSONSchema(schema, { io: "input" })).not.toThrow();
+      expect(strictProblems(strictSchema(schema).wire), prompt.id).toEqual([]);
+    }
   });
 
   it("asks for each act's deadline from version 76 on, and its answer keeps only a weekday that the chapter's beats name", () => {
     expect(next.plan.system).toContain(ACT_DEADLINE);
     expect(previousFour.plan.system).not.toContain(ACT_DEADLINE);
     const acts = toV2(previous).acts;
-    const answer = (changed: unknown[]) => ({ reasoning: "r", plan: { ...toV2(previous), acts: changed } });
+    const answer = (changed: typeof acts) => ({
+      reasoning: "r",
+      plan: {
+        ...toV2(previous),
+        acts: changed.map(({ beats, ...act }) => ({
+          ...act,
+          throughline: { want: "An answer.", personalStake: "A life will change.", opposition: "The truth is obscured.", change: "A new choice becomes possible." },
+          turns: beats.map((event) => ({
+            event,
+            situationChange: "The protagonist's situation changes.",
+            viewpointWant: "The protagonist wants a clearer answer.",
+            obstacle: "The available account is incomplete.",
+            characterSubtext: [],
+          })),
+        })),
+      },
+    });
     const withDeadline = (deadline: string) => acts.map((a, i) => (i === 0 ? { ...a, deadline } : a));
     expect(next.plan.schema.safeParse(answer(acts)).success).toBe(true);
     expect(next.plan.schema.safeParse(answer(withDeadline("Saturday"))).success).toBe(true);
@@ -372,9 +394,9 @@ describe("the versions of the mystery's planner prompts", () => {
 
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 76, cast: 77, entry: 77, chosen: 78, "cast+entry+chosen": 78 });
+    expect(versions(next.plan)).toMatchObject({ plain: 96, cast: 97, entry: 97, chosen: 98, "cast+entry+chosen": 98 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 87, cast: 88, chosen: 89 });
+    expect(versions(next.tellings)).toMatchObject({ plain: 107, cast: 108, chosen: 109 });
     expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
     expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));

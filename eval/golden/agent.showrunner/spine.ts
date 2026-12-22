@@ -3,7 +3,7 @@
 // the detective and his friend, played by Captain Harrow and Agnes Pell. Everything else stays as the fixture has it; the story's
 // words about Baker Street and Holmes read as the harbour's. Synthetic: the story is made to be planned a part of, not to be read.
 import { syntheticPlanV2 } from "@/fixtures/stories/long";
-import { Spine, type PartOutput } from "@/src/story/planner-long";
+import { namedSpinePrompt, type PartOutputWithTurns, type SpineWithTurns } from "@/src/story/planner-long";
 
 const RENAMES: [RegExp, string][] = [
   [/Sherlock Holmes/g, "Captain Harrow"],
@@ -26,15 +26,37 @@ export function evalStory() {
   for (const key of ["acts", "actions", "parts", "book", "length", "canon"]) delete rest[key];
   const last = acts.length - 1;
   const inPart = (p: { from: number; to: number }) => actions.filter((a) => a.after >= p.from && a.after <= Math.min(p.to, last));
-  const spine = Spine.parse({
-    ...rest,
-    cast: plan.cast.map((c) => ({ ...c, worldName: WORLD_NAMES[c.key] ?? null })),
-    parts: parts.map((p) => ({
-      ...p,
-      chapters: acts.filter((a) => a.number >= p.from && a.number <= p.to),
-      findsClues: [...new Set(inPart(p).flatMap((a) => a.effects.clues))],
-    })),
+  const turnActs = acts.map((act) => {
+    const { beats, ...chapter } = act;
+    return {
+      ...chapter,
+      throughline: {
+        want: plan.stakes ?? plan.hook,
+        personalStake: plan.stakes ?? plan.hook,
+        opposition: plan.question,
+        change: act.hook ?? beats.at(-1) ?? act.place,
+      },
+      turns: beats.map((event) => ({
+        event,
+        situationChange: event,
+        viewpointWant: plan.stakes ?? plan.hook,
+        obstacle: plan.question,
+        characterSubtext: [],
+      })),
+    };
   });
-  const planned: PartOutput[] = parts.map((p) => ({ reasoning: "A part of the fixture.", chapters: acts.filter((a) => a.number >= p.from && a.number <= p.to), actions: inPart(p) }));
+  const spine = (namedSpinePrompt.schema.parse({
+    reasoning: "The fixture's spine.",
+    spine: {
+      ...rest,
+      cast: plan.cast.map((c) => ({ ...c, worldName: WORLD_NAMES[c.key] ?? null })),
+      parts: parts.map((p) => ({
+        ...p,
+        chapters: turnActs.filter((a) => a.number >= p.from && a.number <= p.to),
+        findsClues: [...new Set(inPart(p).flatMap((a) => a.effects.clues))],
+      })),
+    },
+  }) as { reasoning: string; spine: SpineWithTurns }).spine;
+  const planned: PartOutputWithTurns[] = parts.map((p) => ({ reasoning: "A part of the fixture.", chapters: turnActs.filter((a) => a.number >= p.from && a.number <= p.to), actions: inPart(p) }));
   return { spine, planned };
 }

@@ -71,6 +71,16 @@ export function splitScenes(brief: Brief, pack: Paced, length: Length = "short")
   const sections = brief.sections ?? [];
   if (sections.length === 1) return [];
   const count = sections.length || sceneCount(pack, length, range, brief.pace);
+  const turns = brief.protagonist?.turns ?? [];
+  const fallbackTurnAt = placed(turns.length, count);
+  const turnAt = turns.map((_, turn) => {
+    if (sections.length) {
+      const must = brief.items?.findIndex((item) => item.kind === "beat" && item.index === turn) ?? -1;
+      const section = must < 0 ? -1 : sections.findIndex((candidate) => candidate.covers.includes(must));
+      if (section >= 0) return section;
+    }
+    return fallbackTurnAt[turn];
+  });
   const at = placed(brief.must.length, count);
   const scenes: { section?: number; must: number[]; should: number[]; may: number[] }[] = sections.length
     ? sections.map((s, i) => ({ section: i + 1, must: s.covers.filter((c) => c < brief.must.length), should: [], may: [] }))
@@ -94,6 +104,7 @@ export function splitScenes(brief: Brief, pack: Paced, length: Length = "short")
     number: i + 1,
     ...(scene.section ? { section: scene.section } : {}),
     present: [hero, ...others.filter((p) => arrival.get(p)! <= i)],
+    ...(brief.protagonist ? { turns: turns.filter((_, turn) => turnAt[turn] === i) } : {}),
     must: scene.must,
     should: scene.should,
     may: scene.may,

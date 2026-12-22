@@ -64,7 +64,47 @@ export const ROMANCE_SHORT: StoryPlan = {
       ],
       "beats": [
         "Harriet meets Jane and Elizabeth while Miss Pritchard searches for a promised volume; Elizabeth makes Harriet laugh at the competing claims of two subscribers.",
-        "Jane mentions a call at which she was overlooked. Elizabeth quietly asks Harriet not to repeat it, and Mrs. Fenwick reminds Harriet of an engagement for the following morning."
+        "Jane mentions a call at which she was overlooked. Elizabeth quietly asks Harriet not to repeat it, and Mrs. Fenwick reminds Harriet of an engagement for the following morning.",
+        "Miss Pritchard comes back with the promised volume and finds Harriet and the Bennet sisters at the counter, talking low."
+      ],
+      "throughline": {
+        "want": "To find out what Elizabeth means by her company before deciding what to make of it.",
+        "personalStake": "Her quick judgement has served her well in Meryton, and a wrong reading of Elizabeth could cost her an acquaintance she has begun to value.",
+        "opposition": "Elizabeth's own guardedness, and a shop where any word spoken at the counter can be overheard and carried out the door.",
+        "change": "Harriet is trusted with a confidence and must keep it, so she moves from watching Elizabeth at a distance to sharing something with her."
+      },
+      "turns": [
+        {
+          "event": "Harriet meets Jane and Elizabeth while Miss Pritchard searches for a promised volume; Elizabeth makes Harriet laugh at the competing claims of two subscribers.",
+          "situationChange": "Harriet, who meant only to watch the Bennet sisters from a distance, is drawn into their talk and laughs in front of the shop, so she is now on speaking terms with Elizabeth.",
+          "viewpointWant": "To keep her own judgement of the room and not give herself away by laughing too readily.",
+          "obstacle": "Elizabeth's quickness, which gets Harriet laughing before she has decided what she thinks of her.",
+          "characterSubtext": []
+        },
+        {
+          "event": "Jane mentions a call at which she was overlooked. Elizabeth quietly asks Harriet not to repeat it, and Mrs. Fenwick reminds Harriet of an engagement for the following morning.",
+          "situationChange": "Harriet is trusted with a small hurt of Jane's and asked to keep it, so she now holds a confidence she did not seek, and her next morning is already promised to Mrs. Fenwick.",
+          "viewpointWant": "To learn what Elizabeth is asking of her, and to answer without taking a side in the Bennets' affairs.",
+          "obstacle": "Mrs. Fenwick's reminder cuts the talk short before Harriet can ask why Elizabeth wants it kept.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Wants Jane's disappointment kept from the neighbourhood, and watches to see whether Harriet will agree."
+            }
+          ]
+        },
+        {
+          "event": "Miss Pritchard comes back with the promised volume and finds Harriet and the Bennet sisters at the counter, talking low.",
+          "situationChange": "Miss Pritchard has seen Harriet in a low, earnest talk with the Bennet sisters, so Harriet is now someone the library's keeper will ask about, and she must decide what to say.",
+          "viewpointWant": "To leave the shop with Jane's confidence kept and nothing more said than she must.",
+          "obstacle": "Miss Pritchard's open curiosity, and a shop so small that anything said at the counter can be heard from the shelves.",
+          "characterSubtext": [
+            {
+              "character": "Miss Anne Pritchard",
+              "wantOrSuspicion": "Takes an interest in any talk held at her counter, and may take this one for gossip."
+            }
+          ]
+        }
       ],
       "mustNot": [
         "Explain Elizabeth's private feelings or the full reason she will later hold back.",
@@ -83,7 +123,47 @@ export const ROMANCE_SHORT: StoryPlan = {
       ],
       "beats": [
         "The morning's separate errands bring Harriet and the Bennet sisters back to the library, where a new parcel has arrived.",
+        "Miss Pritchard asks Harriet's opinion of the new novels and keeps her at the counter while Elizabeth is at the shelves.",
         "Elizabeth and Harriet find an opportunity for conversation amid Miss Pritchard's business; Jane makes an easy, affectionate companion to them both."
+      ],
+      "throughline": {
+        "want": "To learn whether Elizabeth still wants her company now that they share a confidence.",
+        "personalStake": "Her own discretion is now in question, and one careless word from the library would cost her Elizabeth's trust.",
+        "opposition": "A busy shop full of other people's errands, and Elizabeth's own care about being seen to seek her out.",
+        "change": "Elizabeth's request turns from a confidence to a question about Harriet's own time, so the matter is now Harriet's to answer."
+      },
+      "turns": [
+        {
+          "event": "The morning's separate errands bring Harriet and the Bennet sisters back to the library, where a new parcel has arrived.",
+          "situationChange": "Harriet is back in the shop where she was asked yesterday to keep Jane's disappointment to herself, and the new parcel keeps the sisters here, so she cannot leave without seeming to avoid them.",
+          "viewpointWant": "To finish her own errand and learn whether Elizabeth is as easy with her as she was yesterday.",
+          "obstacle": "The shop is busy with the parcel and Jane is at her elbow, so no private word is yet possible.",
+          "characterSubtext": []
+        },
+        {
+          "event": "Miss Pritchard asks Harriet's opinion of the new novels and keeps her at the counter while Elizabeth is at the shelves.",
+          "situationChange": "Harriet must give a considered opinion of the new novels in front of the shop, and her chance to speak with Elizabeth is put off until Miss Pritchard lets her go.",
+          "viewpointWant": "To be civil to Miss Pritchard and still reach Elizabeth before the sisters leave.",
+          "obstacle": "Miss Pritchard's questions are friendly, but they keep Harriet in full view of the shop.",
+          "characterSubtext": [
+            {
+              "character": "Miss Anne Pritchard",
+              "wantOrSuspicion": "Is still curious about the talk she found at her counter yesterday, and may be keeping Harriet close to hear more."
+            }
+          ]
+        },
+        {
+          "event": "Elizabeth and Harriet find an opportunity for conversation amid Miss Pritchard's business; Jane makes an easy, affectionate companion to them both.",
+          "situationChange": "Harriet and Elizabeth exchange a few private sentences amid the shop's business, and Elizabeth's manner is warmer than her words, so Harriet must decide how much of her own liking to show.",
+          "viewpointWant": "To find out what Elizabeth wants of her without saying more than she means.",
+          "obstacle": "Miss Pritchard's business and Jane's presence keep the talk to small matters.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Wants a word with Harriet and keeps it light in front of the shop."
+            }
+          ]
+        }
       ],
       "mustNot": [
         "Disclose the full obstacle or Elizabeth's unspoken love.",
@@ -105,6 +185,50 @@ export const ROMANCE_SHORT: StoryPlan = {
         "A few minutes of relative privacy leave Harriet and Elizabeth more conscious of each other than the ordinary visit would suggest.",
         "After the visit, Jane brings Harriet a note: Elizabeth asks for a private word at Mrs. Fenwick's the next morning, or on Oakham Mount if Harriet prefers."
       ],
+      "throughline": {
+        "want": "To learn what the look and the silence meant, without asking about them outright.",
+        "personalStake": "Being wrong would cost her an acquaintance she values; being right would commit her to a choice the neighbourhood would watch.",
+        "opposition": "Mrs. Fenwick's plain dealing and the visit's company, which leave no room to speak, and a neighbourhood that knows everyone's affairs.",
+        "change": "Harriet is asked for a private word and must decide whether to answer it and where, so the question is now hers to act on."
+      },
+      "turns": [
+        {
+          "event": "Jane and Elizabeth call at Purvis Lodge; Mrs. Fenwick joins the party, and the conversation turns from books to the neighbourhood's talent for knowing everyone's affairs.",
+          "situationChange": "The talk turns to what the neighbourhood knows of everyone, so Harriet must keep her face steady while her friendship with Elizabeth may already be noticed.",
+          "viewpointWant": "To turn the talk away from anyone's affairs, her own included.",
+          "obstacle": "Mrs. Fenwick's plain interest in what everyone knows keeps bringing the talk back to the neighbourhood.",
+          "characterSubtext": [
+            {
+              "character": "Mrs. Agnes Fenwick",
+              "wantOrSuspicion": "Values plain dealing and may take a sidestep for evasion."
+            }
+          ]
+        },
+        {
+          "event": "A few minutes of relative privacy leave Harriet and Elizabeth more conscious of each other than the ordinary visit would suggest.",
+          "situationChange": "Harriet becomes more aware of Elizabeth than she meant to be, and of how her own feelings have moved, so the ordinary friendship she planned to keep no longer seems ordinary to her.",
+          "viewpointWant": "To understand what passed between them in those few minutes, and to show nothing of it.",
+          "obstacle": "The room is still full of company, and the few minutes end before either can say what she meant.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Wants a few more minutes with Harriet than the visit allows."
+            }
+          ]
+        },
+        {
+          "event": "After the visit, Jane brings Harriet a note: Elizabeth asks for a private word at Mrs. Fenwick's the next morning, or on Oakham Mount if Harriet prefers.",
+          "situationChange": "Harriet holds Elizabeth's written request for a private word with two places to choose from, so she must decide whether to answer at all, and where.",
+          "viewpointWant": "To understand what the request asks of her, and to decide whether to answer it.",
+          "obstacle": "The note asks for a private word without saying why, so Harriet cannot tell from it what Elizabeth wants.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Leaves Harriet the choice of place, so as not to press her."
+            }
+          ]
+        }
+      ],
       "mustNot": [
         "State the full obstacle or Elizabeth's unspoken love.",
         "Assume which earlier confidence, walk, or errand Harriet chose."
@@ -122,7 +246,52 @@ export const ROMANCE_SHORT: StoryPlan = {
       ],
       "beats": [
         "Elizabeth's folded note reaches Harriet before the afternoon is out.",
+        "Mrs. Fenwick sees the note in Harriet's hand and asks, plainly, what it says.",
         "Jane makes it possible for Harriet and Elizabeth to speak privately. Their meeting gives their acquaintance its final shape."
+      ],
+      "throughline": {
+        "want": "To say plainly what she has come to feel, and to hear Elizabeth's answer without deciding it for her.",
+        "personalStake": "Her habit of judging quickly could end an acquaintance that has come to matter more than she meant it to.",
+        "opposition": "Elizabeth's caution, and a town in which a private understanding cannot easily stay private.",
+        "change": "The chapter moves toward a plain understanding between them, whatever its shape, so Harriet knows what Elizabeth can offer and what she can accept."
+      },
+      "turns": [
+        {
+          "event": "Elizabeth's folded note reaches Harriet before the afternoon is out.",
+          "situationChange": "Harriet now holds Elizabeth's own words, written and folded, and must decide what to do with them rather than wait for word.",
+          "viewpointWant": "To read the note without letting her face show what it does to her.",
+          "obstacle": "The note is written to be read slowly, and Harriet's habit is to decide what people mean before they finish.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Is uncertain how her note will be taken."
+            }
+          ]
+        },
+        {
+          "event": "Mrs. Fenwick sees the note in Harriet's hand and asks, plainly, what it says.",
+          "situationChange": "Harriet is asked a direct question in front of her hostess and cannot read or answer the note in peace, so she must either tell Mrs. Fenwick something or find a way to speak to Elizabeth apart.",
+          "viewpointWant": "To answer Mrs. Fenwick honestly without giving away what the note says.",
+          "obstacle": "Mrs. Fenwick will not take a vague answer, and the parlour is too small for a private one.",
+          "characterSubtext": [
+            {
+              "character": "Mrs. Agnes Fenwick",
+              "wantOrSuspicion": "Values plain dealing and wants a straight answer rather than a polite one."
+            }
+          ]
+        },
+        {
+          "event": "Jane makes it possible for Harriet and Elizabeth to speak privately. Their meeting gives their acquaintance its final shape.",
+          "situationChange": "Harriet and Elizabeth speak without an audience for the first time, and what is said settles what their acquaintance will be from here on.",
+          "viewpointWant": "To say plainly what she has come to feel, and to hear Elizabeth out without deciding for her.",
+          "obstacle": "Elizabeth's caution, and the cost to both of them of anything said openly.",
+          "characterSubtext": [
+            {
+              "character": "Elizabeth Bennet",
+              "wantOrSuspicion": "Is unsure whether she has already said too much, and waits to see how Harriet takes it."
+            }
+          ]
+        }
       ],
       "mustNot": [
         "Assume that Harriet and Elizabeth become lovers.",

@@ -16,30 +16,57 @@ import { castSheetProblems, hopeProblems, LISTABLE_CHAPTERS, spineProblems, vali
 import { modelLeaks } from "./leaks";
 import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
-import { fromV2, PlannedStoryV2, toV2 } from "./plan-v2";
-import { DatedAct } from "./plan-parts";
+import { briefFor } from "./director";
+import { fromV2, PlannedStoryV2, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
+import { Act, PlannerAct, Weekday, withLegacyBeats } from "./plan-parts";
 import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
 import { repeatProblems, type RecentPlan } from "./recent";
 import { seedsText, type PlannerSeed } from "./seeds";
-import { DIRECTOR_VERSION, type Settings } from "./state";
+import { DIRECTOR_VERSION, emptyStory, type Settings } from "./state";
 import { CANON_LINE, PROTAGONIST, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
 import { asData } from "./untrusted";
 import { AUDIENCE, type WorldMaterial } from "./world";
 
+const plannerReasoning = z.string().describe("Brief notes before the plan: the wrong, why this culprit, how each choice leads somewhere different, and which routes reach each tone of ending");
+
+/** A new mystery answer: typed chapter through-lines and turns, with engine beats derived from each turn's event. */
 export const PlannerOutput = z.object({
-  reasoning: z.string().describe("Brief notes before the plan: the wrong, why this culprit, how each choice leads somewhere different, and which routes reach each tone of ending"),
-  plan: PlannedStoryV2,
+  reasoning: plannerReasoning,
+  plan: PlannedStoryV2WithTurns,
 });
 export type PlannerOutput = z.infer<typeof PlannerOutput>;
+
+/** The prior mystery answer shape, kept for plans explicitly requested under an older prompt version. */
+const LegacyAct = Act.omit({ throughline: true, turns: true });
+const PlannedStoryV2Legacy = PlannedStoryV2.extend({
+  acts: z.array(LegacyAct).min(3).max(24),
+});
+const PlannerOutputLegacy = z.object({ reasoning: plannerReasoning, plan: PlannedStoryV2Legacy });
 
 /** What the variant of the planner that may tell chapters in sections returns: the same plan, and how it is told where it is not simply as its telling says. */
 export const PlannerTellingsOutput = PlannerOutput.extend({ tellings: PlannedTellings });
 export type PlannerTellingsOutput = z.infer<typeof PlannerTellingsOutput>;
 
-/** The answer of a planner that asks for each act's deadline (ACT_DEADLINE): the same plan, each act with its deadline. */
-const PlannerOutputDated = PlannerOutput.extend({ plan: PlannedStoryV2.extend({ acts: z.array(DatedAct).min(3).max(24) }) });
+/** A new answer whose deadline is named by one of its plot turns. */
+const PlannerActDated = PlannerAct.extend({ deadline: Weekday.nullish() }).refine(
+  (act) => act.deadline == null || act.turns.some((turn) => turn.event.includes(act.deadline!)),
+  "the deadline's weekday is named by none of the chapter's turns",
+);
+const LegacyDatedAct = LegacyAct.extend({ deadline: Weekday.nullish() }).refine(
+  (act) => act.deadline == null || act.beats.some((beat) => beat.includes(act.deadline!)),
+  "the deadline's weekday is named by none of the chapter's beats",
+);
+const PlannerOutputDated = PlannerOutput.extend({
+  plan: PlannedStoryV2WithTurns.omit({ acts: true }).extend({ acts: z.array(PlannerActDated).min(3).max(24) }),
+});
+/** Historical dated answers retain the original beats-only shape. */
+const PlannerOutputDatedLegacy = PlannerOutputLegacy.extend({
+  plan: PlannedStoryV2Legacy.extend({ acts: z.array(LegacyDatedAct).min(3).max(24) }),
+});
+const PlannerTellingsOutputLegacy = PlannerOutputLegacy.extend({ tellings: PlannedTellings });
+const PlannerTellingsOutputDatedLegacy = PlannerOutputDatedLegacy.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: PlannedTellings });
 
 /**
@@ -49,6 +76,7 @@ const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: Planned
 export const RULES = {
   keys: `- Keys are short, lowercase, with hyphens: "clerk", "torn-letter". Every key you refer to must exist.`,
   cast: `- cast: 4 to 8 people besides the protagonist, who is not in the cast. Prefer people from the world, above all those <casting> suggests for each role (worldName = their name exactly as given); invent people the world lacks, in its period and manner (worldName = null). part is what the reader may know, never the plot role. sheet is public: appearance, manner, wants, a line of their speech; no secrets. age: adult unless the world says otherwise.`,
+  castSheets: `- cast: 4 to 8 people besides the protagonist, who is not in the cast. Prefer people from the world, above all those <casting> suggests for each role (worldName = their name exactly as given); invent people the world lacks, in its period and manner (worldName = null). part is what the reader may know, never the plot role. sheet is public: appearance, manner, wants, and concrete individual speech traits; no sample dialogue, stock verbal tics or secrets. age: adult unless the world says otherwise.`,
   secrets: `- secrets: culprit is a cast key and one of the suspects; motive, means and truth say exactly what happened. At least two suspects.`,
   /** The clue fields; a short plan adds that every clue is found by an action. */
   clues: `- clues: 3 to 8. text is what the protagonist comes upon, written so it does not give the answer away; meaning is what it shows; pointsTo is culprit, motive, means or false-suspect.`,
@@ -71,8 +99,10 @@ export const RULES = {
   cover: `- title, hook, question, stakes and blurb are the book's front and back cover, seen before anyone reads: they must not give away who did it, why or how, nor single anyone out. hook is one line that draws a reader in. stakes is one line on what is at risk if the question is not answered. blurb is one paragraph of three to five sentences: whose eyes we see it through (by their about line, or {{protagonist}}), where and when, what has gone wrong, and the question; it names no culprit and ends on the question, not an answer.`,
 } as const;
 
-/** The fields of a chapter's plan, as every planner words them. */
-export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. beats are events in the story that happen in that chapter whatever the reader chose, written as story, never as instructions about rules, clues or effects.`;
+/** The fields of a new chapter plan, as every current planner words them. */
+export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. throughline is the protagonist's want, personalStake, opposition and change in this chapter; its opposition is a situation or force, never one cast member. turns lists events that happen whatever the reader chose; each turn changes the protagonist's situation, not just the task they undertake. Each turn's event is one beat; situationChange says how it changes the protagonist's circumstances, options or understanding. viewpointWant records the active viewpoint's immediate objective, and obstacle names its concrete resistance, a thing or circumstance, never a cast member. characterSubtext holds another person's unstated aim, identified by their exact cast-sheet name or {{protagonist}}; use an empty list for a solo turn, and whenever an aim would single anyone out: never a suspicion, a hidden motive, or a reluctance that marks one person as resisting or hiding. Never a protected answer or secret. Keep the existing target word count for each chapter and plan roughly one situation-changing turn per 500–700 target words. Spread turns through the chapter; do not leave a decisive discovery at the very end after routine work. Disagreements have consequences for relationships, choices or circumstances. If chapters are divided into scenes, every scene needs a turn without changing the scene count or target words; plan only as many turns as the word-density target supports.`;
+/** The fields as prior mystery prompt versions asked for them. */
+export const LEGACY_ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. beats are events in the story that happen in that chapter whatever the reader chose, written as story, never as instructions about rules, clues or effects.`;
 export const ACT_MUST_NOT = `mustNot lists what that chapter must not show.`;
 /** The deadline of a chapter, from the short planner of DEADLINE_FROM on: a weekday one of its beats names, or null. */
 export const ACT_DEADLINE = `deadline is the weekday that a beat of this chapter names as the day the story needs something done by ("by Thursday", "before Friday's hearing"), exactly as the beat states it; null for everything else: a weekday that only says when something happens, a relative time such as "yesterday" or "in a week", or no time at all. Never invent or work out a date or weekday.`;
@@ -122,13 +152,15 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean): string {
+function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
   const hope = pack.hope!;
   const inquiry = last === 2 ? "after = 1 offers" : `after = 1 to after = ${last - 1} each offer`;
   const early = last === 2 ? "chapter 1" : `chapters 1 to ${last - 1}`;
+  const cast = turns ? RULES.castSheets : RULES.cast;
+  const actFields = turns ? ACT_FIELDS : LEGACY_ACT_FIELDS;
   return `You plan one short mystery set in an existing story world, to be read like a novel with choices: ${word} chapters, with a choice at the end of chapters ${upTo(last)}. It is a story, not a game: there is no losing and no early end; every route reads all ${word} chapters, the truth always comes out in the last one, and what differs is what it cost and where it leaves the protagonist. You decide what is true and what can happen; another model writes the prose later, from briefs made out of your plan, and never sees the secrets until the last chapter.
 
 ${DATA_NOTE}
@@ -144,10 +176,10 @@ ${pack.planner.choices.short}
 
 Rules the plan is checked against (a plan that breaks one is rejected):
 ${RULES.keys}
-${RULES.cast}
+${cast}
 ${RULES.secrets}
 ${RULES.clues} Every clue must be found by at least one action's effects.
-- acts: exactly ${word}, numbered 1 to ${n}. ${ACT_FIELDS} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}
+- acts: exactly ${word}, numbered 1 to ${n}. ${actFields} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}
 - actions: ${inquiry} 3 actions of inquiry; after = ${last} offers 4 to 6 actions: naming the culprit, naming the false suspect, and at least one that names nobody. ${ACCUSES}; only after = ${last} actions name anyone. ${OPEN_ACTIONS}
 ${RULES.kind}
 ${RULES.distinct}
@@ -244,7 +276,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
- * 9: the planner and its repair; 20: asking for tellings (the texts at 11 to 19 were only ever on branches); 3 and 6: the longer story's spine; 23 and 34: the earlier four-chapter prompts; 45 and 56: those prompts with the protagonist naming rule; 6 and 59 before, 90 and 93 after: the longer story's spine, when its cover and early beats were tightened (19 December).
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins. The current four-chapter prompts use 96 and 107. For the long spine, 90 remains historical, 93 is retired, and the current typed-turn prompt uses 96.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -262,6 +294,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   87: { cast: 88, chosen: 89 },
   90: { cast: 91, chosen: 92 },
   93: { cast: 94, chosen: 95 },
+  96: { cast: 97, chosen: 98 },
+  107: { cast: 108, chosen: 109 },
 };
 
 /**
@@ -343,25 +377,33 @@ export function recentText(recent: RecentPlan[] = []): string {
 }
 
 /** The system prompt that also asks for tellings: the same rules, and the ones for how chapters may be told, before the reasoning. */
-export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" | "telling">) =>
-  system.replace("\n\nWrite the reasoning first, briefly, then the plan.", `\n${tellingsRule(pack)}\n\nWrite the reasoning first, briefly, then the plan, then the tellings and misreadings (empty lists if the story has none).`);
+export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" | "telling">, turns: boolean) =>
+  system.replace(
+    "\n\nWrite the reasoning first, briefly, then the plan.",
+    `\n${tellingsRule(pack)}${turns ? "\n- For a chapter told in sections, use no more sections than turns; assign a distinct turn beat index in covers to each section, provided the minimum section length fits the chapter target. Do not add turns merely to populate sections. If the scene/word target cannot support that many turn-bearing sections, use fewer sections or leave the chapter unsectioned." : ""}\n\nWrite the reasoning first, briefly, then the plan, then the tellings and misreadings (empty lists if the story has none).`,
+  );
 
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
- * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters (versions 9 and 20, with the cast variants
- * in MYSTERY_CAST_VERSIONS), version 2 four (45 and 56): a story is planned in the pack its plan records.
+ * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
+ * current four-chapter plans use 96 and 107: a story is planned in the pack its plan records.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;
-  const system = shortSystem(pack, version >= 45, dated);
-  const plannerOutput = dated ? PlannerOutputDated : PlannerOutput;
-  const plannerTellingsOutput = dated ? PlannerTellingsOutputDated : PlannerTellingsOutput;
+  const turns = version >= 96;
+  const system = shortSystem(pack, version >= 45, dated, turns);
+  const plannerOutput = turns
+    ? dated ? PlannerOutputDated : PlannerOutput
+    : dated ? PlannerOutputDatedLegacy : PlannerOutputLegacy;
+  const plannerTellingsOutput = turns
+    ? dated ? PlannerTellingsOutputDated : PlannerTellingsOutput
+    : dated ? PlannerTellingsOutputDatedLegacy : PlannerTellingsOutputLegacy;
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
     id: "story.plan",
     version,
     system,
     schemaName: "story_plan",
-    schema: plannerOutput,
+    schema: plannerOutput as z.ZodType<PlannerOutput>,
     render: (input) => `${worldText(input.world)}${castingSection(input.casting, pack, input)}\n\n${protagonistText(input.settings)}${hintText(input)}${recentText(input.recent)}${version >= 62 ? `\n\n${intentionsText(input.intentions ?? { text: null, acts: [], withheld: false })}` : ""}\n\nPlan the story.`,
   };
   const repair: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerOutput> = {
@@ -369,7 +411,7 @@ export function shortPlanners(pack: GenrePack, version: number) {
     version,
     system,
     schemaName: "story_plan",
-    schema: plannerOutput,
+    schema: plannerOutput as z.ZodType<PlannerOutput>,
     render: ({ world, casting, settings, mode, recent, previous, problems, entry, chosen, premise, intentions }) => `${worldText(world)}${castingSection(casting, pack, { settings, entry, chosen })}
 
 ${protagonistText(settings)}${hintText({ mode, settings, premise })}${recentText(recent)}${version >= 62 ? `\n\n${intentionsText(intentions ?? { text: null, acts: [], withheld: false })}` : ""}
@@ -384,25 +426,25 @@ ${problems.map((p) => `- ${asData(p)}`).join("\n")}
 
 The previous plan was rejected for the problems listed. Return the whole plan again with every problem fixed and as little else changed as possible.`,
   };
-  const told = withTellingsRule(system, pack);
+  const told = withTellingsRule(system, pack, turns);
   const tellings: PromptModule<PlannerInput, PlannerTellingsOutput> = {
     ...(plan as unknown as PromptModule<PlannerInput, PlannerTellingsOutput>),
     version: withTellingsVersion(version),
     system: told,
-    schema: plannerTellingsOutput,
+    schema: plannerTellingsOutput as z.ZodType<PlannerTellingsOutput>,
   };
   const repairTellings: PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput> = {
     ...(repair as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, PlannerTellingsOutput>),
     version: withTellingsVersion(version),
     system: told,
-    schema: plannerTellingsOutput,
+    schema: plannerTellingsOutput as z.ZodType<PlannerTellingsOutput>,
     render: (input) => repair.render(input).replace("\n\n<problems>", `\n\n<previous_tellings>\n${asData(JSON.stringify(plannedTellingsOf(input.previous)))}\n</previous_tellings>\n\n<problems>`),
   };
   return { plan, repair, tellings, repairTellings };
 }
 
-/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for three, 45 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: DEADLINE_FROM };
+/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for the historical three-chapter pack, 96 for four. */
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: 96 };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {
@@ -459,6 +501,74 @@ export const planningProblems = (plan: StoryPlan, settings: Settings): string[] 
   ];
 };
 
+/** Checks only plans with the new typed-turn contract; old stored acts remain valid without it. */
+export function typedTurnProblems(plan: StoryPlan, settings: Settings): string[] {
+  if (!plan.acts.some((act) => act.throughline || act.turns)) return [];
+  const names = new Set([...plan.cast.map((member) => member.name), "{{protagonist}}"]);
+  const problems: string[] = [];
+  const directedSettings = { ...settings, director: DIRECTOR_VERSION };
+
+  for (const act of plan.acts) {
+    if (!act.throughline || !act.turns?.length) {
+      problems.push(`chapter ${act.number} needs both a throughline and at least one plot turn`);
+      continue;
+    }
+    const turns = act.turns;
+    const events = turns.map((turn) => turn.event);
+    if (act.beats.length !== events.length || act.beats.some((beat, index) => beat !== events[index])) {
+      problems.push(`chapter ${act.number}: legacy beats must match turn events in order`);
+    }
+    for (const [index, turn] of turns.entries()) {
+      for (const item of turn.characterSubtext) {
+        if (!names.has(item.character)) {
+          problems.push(`chapter ${act.number}, turn ${index + 1}: characterSubtext must use an exact cast-sheet name or {{protagonist}}`);
+        }
+      }
+    }
+
+    const sections = plan.tellings?.find((telling) => telling.chapter === act.number)?.sections ?? [];
+    if (sections.length > turns.length) {
+      const turnNoun = turns.length === 1 ? "turn" : "turns";
+      problems.push(`chapter ${act.number} has ${sections.length} sections but only ${turns.length} ${turnNoun}; each section needs its own turn`);
+    } else if (sections.length) {
+      const sectionTurns = sections.map((section) => [
+        ...new Set(section.covers.flatMap((cover) =>
+          cover.kind === "beat" && cover.index < turns.length ? [cover.index] : [],
+        )),
+      ]);
+      let previousTurn = -1;
+      for (const candidates of sectionTurns) {
+        const nextTurn = candidates.find((turn) => turn > previousTurn);
+        if (nextTurn === undefined) {
+          problems.push(`chapter ${act.number}: every section must cover a distinct situation-changing turn in plan order`);
+          break;
+        }
+        previousTurn = nextTurn;
+      }
+    }
+
+    const brief = briefFor({ ...emptyStory(), plan, settings: directedSettings, chapter: act.number });
+    const minTurns = Math.max(1, Math.ceil(brief.targetWords / 700));
+    const maxTurns = Math.max(1, Math.floor(brief.targetWords / 500));
+    if (turns.length < minTurns) {
+      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at least ${minTurns} to keep turns within about 700 words`);
+    }
+    if (turns.length > maxTurns) {
+      problems.push(`chapter ${act.number} has ${turns.length} turns for a ${brief.targetWords}-word target; use at most ${maxTurns} to keep turns about 500 words apart`);
+    }
+
+    const scenes = brief.scenes ?? [];
+    if (scenes.length > maxTurns) {
+      problems.push(`chapter ${act.number} needs ${scenes.length} turn-bearing scenes, but its ${brief.targetWords}-word target supports at most ${maxTurns} turns at about 500–700 words each`);
+    }
+    const empty = scenes.filter((scene) => !scene.turns?.length).map((scene) => scene.number);
+    if (empty.length) {
+      problems.push(`chapter ${act.number} has scene(s) ${empty.join(", ")} without a situation-changing turn`);
+    }
+  }
+  return problems;
+}
+
 export type PlanResult = { ok: true; plan: StoryPlan; callIds: string[] } | { ok: false; problems: string[]; callIds: string[] };
 
 /**
@@ -478,19 +588,27 @@ export async function planStory(db: Db, given: PlannerInput, unit: string, long?
   const pack = getPack("genre", PACK.id, given.packVersion)!;
   const prompts = shortPlannersOf(pack);
   // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
-  const finish = (plan: PlannedStoryV2, tellings?: PlannedTellings): StoryPlan =>
-    withWorldAges(withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings), casting);
+  const finish = (answer: PlannerOutput["plan"], tellings?: PlannedTellings): StoryPlan => {
+    const plan = { ...answer, acts: answer.acts.map(withLegacyBeats) };
+    return withWorldAges(withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings), casting);
+  };
   // The variant that may tell chapters in sections is asked for; every other request is the prompt it always was.
   const asking = input.tellings ? { plan: prompts.tellings, repair: prompts.repairTellings } : { plan: prompts.plan, repair: prompts.repair };
   type Answer = PlannerOutput & { tellings?: PlannedTellings };
   const planPrompt = asking.plan as unknown as PromptModule<PlannerInput, Answer>;
   const repairAs = asking.repair as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, Answer>;
+  const checkSettings = { ...input.settings, director: DIRECTOR_VERSION };
   const check = async (plan: StoryPlan) => {
-    const problems = [...validatePlan(plan, input.settings), ...planningProblems(plan, input.settings), ...castProblems(plan, casting, castRulesOf(input, pack))];
+    const problems = [
+      ...validatePlan(plan, checkSettings),
+      ...planningProblems(plan, checkSettings),
+      ...typedTurnProblems(plan, checkSettings),
+      ...castProblems(plan, casting, castRulesOf(input, pack)),
+    ];
     if (problems.length) return problems;
     const alike = [...castSheetProblems(plan), ...determinantRouteProblems(plan, input.settings, casting), ...routeBriefProblems(plan, input.settings, casting), ...repeatProblems(plan, input.recent ?? [])];
     if (alike.length) return alike;
-    const leaks = await modelLeaks(db, plan, input.settings, unit);
+    const leaks = await modelLeaks(db, plan, checkSettings, unit);
     callIds.push(...leaks.callIds);
     return leaks.problems;
   };

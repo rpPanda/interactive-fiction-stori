@@ -1,11 +1,11 @@
 // Plan version 2: the plan as the planner writes it and as every story begun before the genre-neutral core stored it
 // (plan/book-engine/b-story-core-and-packs.md, B6). It is a mystery's own shape: a culprit, clues that point at the
 // culprit, the motive, the means or a false suspect, and how many of them piece the truth together. The planner still
-// returns this shape (its prompts and schemas are unchanged), and fromV2 turns it into the plan the engine reads: one
-// whodunit thread of plan v3. toV2 is the way back, for showing a planner the plan it made. Stored version-2 logs are
-// read through fromV2 and never rewritten.
+// historical prompts and stored plans retain this shape, and fromV2 turns it into the plan the engine reads: one
+// whodunit thread of plan v3. New mystery answers use PlannedStoryV2WithTurns and derive the legacy beats before fromV2.
+// toV2 is the way back, for showing a planner the plan it made. Stored version-2 logs are read through fromV2 and never rewritten.
 import { z } from "zod";
-import { Act, Blurb, CastMember, Part, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial } from "./plan-parts";
+import { Act, Blurb, CastMember, Part, PlannerAct, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial } from "./plan-parts";
 import type { Rule } from "./rules";
 import type { Action, StoryPlan, Thread } from "./plan";
 import { CANONS, LENGTHS } from "./terms";
@@ -97,7 +97,7 @@ export const StoryPlanV2 = z.object({
 });
 export type StoryPlanV2 = z.infer<typeof StoryPlanV2>;
 
-/** What the planner returns: the plan without what code adds (the book's material, the length and canon asked for), with the signature, stakes, blurb and telling required. */
+/** The legacy answer shape: no book material, length or canon, with the signature, stakes, blurb and telling required. */
 export const PlannedStoryV2 = StoryPlanV2.omit({ book: true, length: true, canon: true }).extend({
   stakes: Stakes,
   blurb: Blurb,
@@ -105,6 +105,12 @@ export const PlannedStoryV2 = StoryPlanV2.omit({ book: true, length: true, canon
   signature: Signature,
 });
 export type PlannedStoryV2 = z.infer<typeof PlannedStoryV2>;
+
+/** The new planner answer shape: turns are returned and beats are derived for the engine. */
+export const PlannedStoryV2WithTurns = PlannedStoryV2.omit({ acts: true, parts: true }).extend({
+  acts: z.array(PlannerAct).min(3).max(24),
+});
+export type PlannedStoryV2WithTurns = z.infer<typeof PlannedStoryV2WithTurns>;
 
 /** The key and kind of the one thread a version-2 plan has. */
 export const WHODUNIT = "whodunit";

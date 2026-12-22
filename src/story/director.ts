@@ -179,6 +179,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
   const earlier = taken.slice(0, -1);
   const protagonist = settings.protagonist.name;
   const v2 = directorOf(settings) >= 2;
+  const v3 = directorOf(settings) >= 3;
 
   const pack = genreOf(plan);
   const reveals = revealsOf(plan);
@@ -286,6 +287,9 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
+    ...(v3 && plan.stakes && act.throughline && act.turns?.length
+      ? { protagonist: { name: protagonist, stakes: plan.stakes, throughline: act.throughline, turns: act.turns } }
+      : {}),
     must,
     should,
     may: [...knownReveals.map((r) => fill(kindOfReveal(r.key).briefs.recall, { hero, text: r.text })), ...(scored?.callbacks.filter((c) => c.tier === "colour").map(callbackLine) ?? [])],

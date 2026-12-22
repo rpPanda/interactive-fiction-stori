@@ -114,6 +114,28 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(long).toHaveLength(4);
   });
 
+  it("gives each scene ordered, situation-changing turns from the protagonist's through-line", () => {
+    const turns = Array.from({ length: 6 }, (_, i) => ({
+      event: `Turn ${i + 1}.`,
+      situationChange: `The protagonist's situation changes ${i + 1}.`,
+      viewpointWant: `The viewpoint wants ${i + 1}.`,
+      obstacle: `A different obstacle blocks it ${i + 1}.`,
+      characterSubtext: [{ character: "Warden Hale", wantOrSuspicion: `Keep the account private ${i + 1}.` }],
+    }));
+    const arcBrief = {
+      ...brief,
+      protagonist: {
+        name: brief.present[0],
+        stakes: "Her position is at risk.",
+        throughline: { want: "Keep her post.", personalStake: "Her brother depends on her.", opposition: "Her employer mistrusts her.", change: "She asks for help." },
+        turns,
+      },
+    };
+    const scenes = splitScenes(arcBrief, mystery, "short");
+    expect(scenes.every((scene) => scene.turns?.length)).toBe(true);
+    expect(scenes.flatMap((scene) => scene.turns)).toEqual(turns);
+  });
+
   it("makes a section a scene: one scene for each section, in its voice, and a single section is no scene", () => {
     const base = { ...briefOf(TELLING_SCENARIOS[0]), wordRange: { min: 3500, max: 4500 }, targetWords: 4000 };
     expect(base.sections).toHaveLength(3);
@@ -177,6 +199,54 @@ describe("a story begun before scenes is what it always was", () => {
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
     expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 16 });
     expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
+  });
+});
+
+describe("the writer's prompt for a typed protagonist through-line", () => {
+  it("carries stakes and local turns into new chapter and scene prompts without changing legacy versions", () => {
+    const base = briefFor(at(["follow-ned"]));
+    const turns = Array.from({ length: 6 }, (_, i) => ({
+      event: `Turn ${i + 1}.`,
+      situationChange: `The protagonist's situation changes ${i + 1}.`,
+      viewpointWant: `The viewpoint wants ${i + 1}.`,
+      obstacle: `A different obstacle blocks it ${i + 1}.`,
+      characterSubtext: [
+        { character: "{{protagonist}}", wantOrSuspicion: `Keep the account private ${i + 1}.` },
+        { character: "Warden Hale", wantOrSuspicion: `Protect the off-stage account ${i + 1}.` },
+      ],
+    }));
+    const arc = {
+      ...base,
+      protagonist: {
+        name: base.present[0],
+        stakes: "Her position is at risk.",
+        throughline: { want: "Keep her post.", personalStake: "Her brother depends on her.", opposition: "Her employer mistrusts her.", change: "She asks for help." },
+        turns,
+      },
+    };
+    const arcBrief = { ...arc, scenes: splitScenes(arc, mystery, "short") };
+    const context = chapterContext(at(["follow-ned"]), arcBrief, world, [], "so far", false);
+    const writer = writerPrompt(context);
+    const scene = scenePrompt(context, 2, [], []);
+    expect(writer.version).toBe(17);
+    expect(writer.prompt).toContain("Story stakes: Her position is at risk.");
+    expect(writer.prompt).toContain("What changes: She asks for help.");
+    expect(writer.prompt).toContain(`${base.present[0]}: Keep the account private 3.`);
+    expect(writer.prompt).not.toContain("Warden Hale");
+    expect(writer.prompt).not.toContain("Protect the off-stage account 3.");
+    expect(writer.system).toContain("Each turn must change the protagonist's concrete situation");
+    expect(scene.version).toBe(19);
+    expect(scene.prompt).toContain("Turn 3.");
+    expect(scene.prompt).not.toContain("Turn 1.");
+    expect(scene.prompt).toContain("Changes the protagonist's situation: The protagonist's situation changes 3.");
+    expect(scene.prompt).toContain("The viewpoint wants 3.");
+    expect(scene.prompt).toContain(`${base.present[0]}: Keep the account private 3.`);
+    expect(scene.prompt).not.toContain("Warden Hale");
+    expect(scene.prompt).not.toContain("Protect the off-stage account 3.");
+    const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
+    const toldContext = chapterContext(at(["follow-ned"], narrated), arcBrief, world, [], "so far", false);
+    expect(writerPrompt(toldContext).version).toBe(18);
+    expect(scenePrompt(toldContext, 2, [], []).version).toBe(20);
   });
 });
 

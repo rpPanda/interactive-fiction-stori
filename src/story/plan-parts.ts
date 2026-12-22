@@ -1,6 +1,6 @@
 // The parts of a story plan that plan version 2 (the whodunit planning form, plan-v2.ts) and version 3 (plan.ts) share:
-// the cast, the chapters, how the story is told, the cover. Strict-schema friendly: every field is required; "none" is
-// null or [].
+// the cast, the chapters, how the story is told, the cover. PlannerAct is the strict answer shape; stored Act keeps its
+// newer throughline and turns optional so earlier plans still parse.
 import { z } from "zod";
 import { AXES } from "@/src/world/operations";
 
@@ -10,6 +10,28 @@ export const MAX_CHAPTERS = 24;
 export const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
 export const line = z.string().trim().min(1).max(600);
 export const lines = z.array(line);
+
+/** The protagonist's want, personal stake, opposition and change within one chapter. */
+export const ProtagonistThroughline = z.object({
+  want: line,
+  personalStake: line,
+  opposition: line,
+  change: line,
+});
+export type ProtagonistThroughline = z.infer<typeof ProtagonistThroughline>;
+
+/** An event in a chapter and how it changes the protagonist's situation. */
+export const PlotTurn = z.object({
+  event: line,
+  situationChange: line,
+  viewpointWant: line,
+  obstacle: line,
+  characterSubtext: z.array(z.object({
+    character: z.string().trim().min(1).max(80),
+    wantOrSuspicion: line,
+  })),
+});
+export type PlotTurn = z.infer<typeof PlotTurn>;
 
 export const CastMember = z.object({
   key,
@@ -49,10 +71,27 @@ export const Act = z.object({
   present: z.array(key),
   /** Beats that land in this chapter whatever was chosen. */
   beats: lines,
+  /** The protagonist's chapter-long through-line. Absent on older stored plans. */
+  throughline: ProtagonistThroughline.optional(),
+  /** Situation-changing plot turns, one for each beat. Absent on older stored plans. */
+  turns: z.array(PlotTurn).optional(),
   /** What this chapter must not show, besides the fixed secrets. */
   mustNot: lines,
   /** What the last paragraph lands on. Null for chapter 3, which ends the story. */
   hook: line.nullable(),
+});
+
+/** What new planners return: turns are canonical; the engine's legacy beats are derived from their events. */
+export const PlannerAct = Act.omit({ beats: true, throughline: true, turns: true }).extend({
+  throughline: ProtagonistThroughline,
+  turns: z.array(PlotTurn).min(1),
+});
+export type PlannerAct = z.infer<typeof PlannerAct>;
+
+/** Keeps the engine's chapter shape, deriving beats from turns when a new answer omits them. */
+export const withLegacyBeats = (act: PlannerAct | z.infer<typeof Act>): z.infer<typeof Act> => ({
+  ...act,
+  beats: "beats" in act ? act.beats : act.turns.map((turn) => turn.event),
 });
 
 /** The days of the week a deadline may name, as a chapter's beat states them. */

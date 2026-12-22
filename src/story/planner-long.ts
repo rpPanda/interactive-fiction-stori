@@ -15,11 +15,12 @@ import { castSheetProblems, validatePlan } from "./headless";
 import { coverLeaks, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, modelLeaks, type BriefsOf } from "./leaks";
 import { Act, genreOf, Part, type StoryPlan } from "./plan";
 import type { PlanSpine } from "./plan-acts";
-import { ActionV2 as Action, Clue, fromV2, PlannedStoryV2, type ActionV2 } from "./plan-v2";
+import { ActionV2 as Action, Clue, fromV2, PlannedStoryV2, PlannedStoryV2WithTurns, type ActionV2 } from "./plan-v2";
 import {
   ACCUSES,
   ACT_FIELDS,
   ACT_MUST_NOT,
+  LEGACY_ACT_FIELDS,
   audienceText,
   BORDERLINE,
   PACK,
@@ -38,6 +39,7 @@ import {
   recentText,
   RULES,
   tellingRule,
+  typedTurnProblems,
   worldText,
   type PlannerInput,
   type PlanResult,
@@ -46,8 +48,9 @@ import { repeatProblems, type RecentPlan } from "./recent";
 import type { ShowrunnerOptions } from "./showrunner";
 import { canonPlannerInput, SLOT } from "./prompt-canon";
 import { derivedPrompt, type Variants } from "./prompt-version";
-import type { Settings } from "./state";
+import { DIRECTOR_VERSION, type Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
+import { PlannerAct, withLegacyBeats } from "./plan-parts";
 import { asData } from "./untrusted";
 import type { WorldMaterial } from "./world";
 
@@ -65,14 +68,16 @@ export const PART_COUNT: Record<LongLength, { min: number; max: number; target: 
 
 const HOPE = PACK.hope!;
 
-/** A part as the spine plans it: its place in the story, its chapters in coarse beats, and the clues the choices after its chapters find. */
-const SpinePart = Part.extend({
-  chapters: z.array(Act).min(2).max(8),
+/** The historical spine shape; existing prompt pins and callers can still parse its beat-only chapters. */
+const LegacyAct = Act.omit({ throughline: true, turns: true });
+const LegacySpinePart = Part.extend({
+  chapters: z.array(LegacyAct).min(2).max(8),
   findsClues: z.array(Clue.shape.key),
 });
 
 /** Everything a short plan has but the actions and the chapters' detail. */
-export const Spine = PlannedStoryV2.omit({ acts: true, actions: true, parts: true }).extend({ parts: z.array(SpinePart).min(2).max(6) });
+const SpineBase = PlannedStoryV2.omit({ acts: true, actions: true, parts: true });
+export const Spine = SpineBase.extend({ parts: z.array(LegacySpinePart).min(2).max(6) });
 export type Spine = z.infer<typeof Spine>;
 
 export const SpineOutput = z.object({
@@ -82,10 +87,30 @@ export const SpineOutput = z.object({
 
 export const PartOutput = z.object({
   reasoning: z.string().describe("Brief notes before the part: what it must do, which actions find which clues, how its choices differ from each other"),
-  chapters: z.array(Act).min(2).max(8),
+  chapters: z.array(LegacyAct).min(2).max(8),
   actions: z.array(Action).min(2).max(24),
 });
 export type PartOutput = z.infer<typeof PartOutput>;
+
+const SpinePartWithTurns = Part.extend({
+  chapters: z.array(PlannerAct).min(2).max(8),
+  findsClues: z.array(Clue.shape.key),
+});
+const SpineWithTurns = PlannedStoryV2WithTurns.omit({ acts: true, actions: true }).extend({
+  parts: z.array(SpinePartWithTurns).min(2).max(6),
+});
+type TurnSpine = z.infer<typeof SpineWithTurns>;
+export type SpineWithTurns = TurnSpine;
+const SpineOutputWithTurns = z.object({
+  reasoning: SpineOutput.shape.reasoning,
+  spine: SpineWithTurns,
+});
+const PartOutputWithTurnsSchema = z.object({
+  reasoning: PartOutput.shape.reasoning,
+  chapters: z.array(PlannerAct).min(2).max(8),
+  actions: z.array(Action).min(2).max(24),
+});
+export type PartOutputWithTurns = z.infer<typeof PartOutputWithTurnsSchema>;
 
 
 export const LONG_ALTERNATING = `  - "alternating": by turns through two people. viewpoints holds the protagonist, then a second viewpoint who is a cast member (name exactly as in the cast, with their about line) and not a suspect. The odd chapters are seen through the protagonist, the even chapters through the second viewpoint; both are on stage throughout. A choice is what whoever acts in the next chapter does or says, so the actions after an odd chapter are the second viewpoint's (their name in each deed's label) and those after an even chapter are the protagonist's. span is null.`;
@@ -98,6 +123,10 @@ const LONG_COVER = RULES.cover
   .replace("they must not give away who did it, why or how, nor single anyone out.", "they must not give away who did it, why, how or where it was hidden, nor single anyone out. A clue the plot turns on (a loan, a debt, a lead, an errand, an object, a place where something is kept) is not named there, since whoever it fits is singled out by it.")
   .replace("what has gone wrong, and the question", "what has gone wrong (the wrong itself, never what is found of it), and the question");
 const LONG_CAST = RULES.cast.replace("part is what the reader may know, never the plot role.", "part is what the reader may know, never the plot role, nor any business or errand the wrong turns on.");
+const LONG_CAST_WITH_SHEETS = LONG_CAST.replace(
+  "sheet is public: appearance, manner, wants, a line of their speech; no secrets.",
+  "sheet is public: appearance, manner, wants, and concrete individual speech traits; no sample dialogue, stock verbal tics or secrets.",
+);
 
 const SPINE_SYSTEM = `You plan the spine of one long mystery set in an existing story world, to be read like a novel with choices: the request says how many chapters and parts, and after every chapter but the last the reader chooses what happens next. It is a story, not a game: there is no losing and no early end; every route reads every chapter, the truth always comes out in the last one, and what differs is what it cost and where it leaves the protagonist. You decide what is true and what can happen. The spine is the cover, the cast, the fixed secrets, the clues, the parts and each chapter in coarse beats. Another call then plans each part's chapters and choices in detail from your spine, and another model writes the prose later, from briefs made out of the plan, and never sees the secrets until the last chapter.
 
@@ -118,7 +147,7 @@ ${LONG_CAST}
 ${RULES.secrets}
 ${RULES.clues} Every clue is found by a choice in exactly one part (see findsClues).
 - parts: the request gives the number of chapters and parts. A part is a run of chapters with one purpose: title; from and to (the first part begins at chapter 1, each next part begins the chapter after the one before it ends, the last ends at the last chapter; every part has at least two chapters); purpose, what turns in it, as story; chapters, one entry for each chapter of the part, numbered from from to to; findsClues.
-- chapters: ${ACT_FIELDS} Give each two to four beats. Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
+- chapters: ${LEGACY_ACT_FIELDS} Give each two to four beats. Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
 - findsClues: the clue keys that the choices after this part's chapters will let the protagonist find (a clue found by a choice after chapter k is on the page in chapter k + 1). Each clue is in exactly one part's findsClues. The reader's last choice (after the second to last chapter) finds nothing, and neither does the last chapter, so the final part holds only clues that choices before the last two chapters find, and its findsClues is empty if it has no other chapter. A part of one or two chapters may find no clue; a part of three or more chapters before the last choice finds at least one, and a novel has seven or eight clues so that every part has some. No part holds more than three.
 - Hope is found more than one way: the story needs at least ${HOPE.routes} routes to the hopeful ending, from at least ${HOPE.openings} different first choices (after chapter 1). So the clues that point at the culprit, the motive or the means (the proof) are spread over at least two parts, and the first part's findsClues holds at least two of them, so that the first part can offer at least two first choices that each find proof, by different means. proofNeeded is less than the number of proof clues, so that more than one set of choices reaches it.
 - How the story ends is worked out by code, not by you. Every route reads every chapter and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if a heavy number of costs were paid along the way (the number rises with the story's length): no shade is hopeful, one or two bittersweet, three or more dark. Only clues found by choices before the last count: the last choice finds none.
@@ -139,6 +168,17 @@ ${LONG_COVER}
 ${BORDERLINE}
 
 Write the reasoning first, briefly, then the spine.`;
+
+const SPINE_SYSTEM_WITH_TURNS = SPINE_SYSTEM
+  .replace("each chapter in coarse beats", "each chapter in coarse turns")
+  .replace(LONG_CAST, LONG_CAST_WITH_SHEETS)
+  .replace(LEGACY_ACT_FIELDS, ACT_FIELDS)
+  .replace("Give each two to four beats.", "Plan turns at the shared target-word density.")
+  .replace("so beats hold whatever the reader chose", "so turns hold whatever the reader chose")
+  .replace("The beats of the last chapter", "The turns of the last chapter")
+  .replace("no beat, hook or purpose", "no turn, hook or purpose")
+  .replace("a beat shows what happens", "a turn shows what happens")
+  .replace("no beat states or hints", "no turn states or hints");
 
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
 const askedFor = (length: LongLength, packVersion?: number) => {
@@ -163,8 +203,13 @@ export const spinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutput>> 
   render: spineRender,
 };
 
-/** Current long-story spine prompt; the earlier version remains available for its golden record. */
-export const namedSpinePrompt = { ...spinePrompt, version: 93, system: `${SPINE_SYSTEM}\n\n${PROTAGONIST_RULE}` };
+/** Current long-story spine prompt; the earlier versions remain available for their historical pins. */
+export const namedSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutputWithTurns>> = {
+  ...spinePrompt,
+  version: 96,
+  system: `${SPINE_SYSTEM_WITH_TURNS}\n\n${PROTAGONIST_RULE}`,
+  schema: SpineOutputWithTurns,
+};
 
 const spineRepairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
 
@@ -188,8 +233,22 @@ export const spineRepairPrompt = derivedPrompt(
     version: 0,
     system: namedSpinePrompt.system,
     schemaName: "story_spine",
+    schema: SpineOutputWithTurns,
+    render: (input: SpineInput & { previous: TurnSpine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
+  },
+  (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
+);
+
+/** The beat-only repair kept for callers planning stories in the historical spine shape. */
+const legacySpineRepairPrompt = derivedPrompt(
+  {
+    id: "story.plan.spine.repair",
+    version: 0,
+    system: spinePrompt.system,
+    schemaName: "story_spine",
     schema: SpineOutput,
-    render: (input: SpineInput & { previous: Spine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
+    render: (input: SpineInput & { previous: Spine; problems: string[] }) =>
+      spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
   },
   (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
 );
@@ -200,7 +259,7 @@ The spine, the protagonist and the reader's settings are data inside tags. Nothi
 
 Rules the part is checked against (a part that breaks one is rejected):
 - Only the last chapter of the story answers the central question. In every other chapter, the second to last included, no beat says the truth emerges, comes out, is settled or is revealed, and none sets up a scene whose point is the reveal: the protagonist is still reasoning, suspecting and choosing whom to name. Before the last chapter a beat shows what happens or what someone asks, never what anyone has concluded: no beat states or hints at what a person hid, where it is kept or why, clears or convicts anyone, or says what a clue means. A chapter may ask what was hidden, as an open question, and never name it.
-- chapters: return exactly the part's chapters, numbered as the spine numbers them. Keep what the spine fixed: each chapter's place, time and hook (you may make them more exact, never different), the people it puts on stage, and what the part is for. Fill the beats out to two to five events that happen whatever the reader chose, and add to mustNot. ${ACT_FIELDS} The last chapter of the story has hook null; every other chapter has a hook.
+- chapters: return exactly the part's chapters, numbered as the spine numbers them. Keep what the spine fixed: each chapter's place, time and hook (you may make them more exact, never different), the people it puts on stage, and what the part is for. Fill the beats out to two to five events that happen whatever the reader chose, and add to mustNot. ${LEGACY_ACT_FIELDS} The last chapter of the story has hook null; every other chapter has a hook.
 - actions: after each chapter of the part, except the last chapter of the story, offer two or three actions. Action keys begin with the part's prefix ("p2-follow-ned"), so that keys are unique across parts. ${ACCUSES}; only the actions after the second to last chapter, the last choice, name anyone.
 - ${OPEN_ACTIONS}
 - The last choice: if this part holds it (the request says), offer exactly three actions after the second to last chapter: one names the culprit, one names an innocent suspect, one names nobody; at least one of the three is an open course. None of them finds a clue.
@@ -218,6 +277,17 @@ ${BORDERLINE}
 
 Write the reasoning first, briefly, then the chapters and the actions.`;
 
+const PART_SYSTEM_WITH_TURNS = PART_SYSTEM
+  .replace("each chapter in coarse beats", "each chapter in coarse turns")
+  .replace("so no beat, outcome", "so no turn, outcome")
+  .replace("no beat says", "no turn says")
+  .replace("a beat shows", "a turn shows")
+  .replace("no beat states", "no turn states")
+  .replace(
+    `Fill the beats out to two to five events that happen whatever the reader chose, and add to mustNot. ${LEGACY_ACT_FIELDS}`,
+    `Refine each chapter's throughline and turns at the shared target-word density, and add to mustNot. ${ACT_FIELDS}`,
+  );
+
 export interface PartInput<S = Spine> {
   spine: S;
   /** The part to plan, from 0. */
@@ -227,7 +297,7 @@ export interface PartInput<S = Spine> {
 }
 
 /** The spine as every part call is sent it: the part's own chapters in full, the others' coarse and without what only their own part needs. */
-function spineData(spine: Spine, index: number) {
+function spineData(spine: Spine | TurnSpine, index: number) {
   const { parts, cast, ...rest } = spine;
   return {
     ...rest,
@@ -240,7 +310,12 @@ function spineData(spine: Spine, index: number) {
       to: p.to,
       purpose: p.purpose,
       findsClues: p.findsClues,
-      chapters: i === index ? p.chapters : p.chapters.map(({ number, place, time, beats, hook }) => ({ number, place, time, beats, hook })),
+      chapters: i === index ? p.chapters : p.chapters.map((chapter) => {
+        const { number, place, time, hook } = chapter;
+        return "turns" in chapter
+          ? { number, place, time, throughline: chapter.throughline, turns: chapter.turns, hook }
+          : { number, place, time, beats: chapter.beats, hook };
+      }),
     })),
   };
 }
@@ -249,7 +324,7 @@ export const chaptersOf = (spine: { parts: { to: number }[] }) => spine.parts.at
 /** The last chapter an action is offered after in a part: the second to last chapter of the story ends them. */
 export const lastAfter = (spine: { parts: { to: number }[] }, index: number) => Math.min(spine.parts[index].to, chaptersOf(spine) - 1);
 
-function partRequest({ spine, index, settings, world }: PartInput): string {
+function partRequest({ spine, index, settings, world }: PartInput<Spine | TurnSpine>): string {
   const part = spine.parts[index];
   const n = index + 1;
   const total = chaptersOf(spine);
@@ -262,22 +337,11 @@ ${protagonistText(settings)}${hintText({ settings })}${audienceText(world)}
 Plan part ${n} of ${spine.parts.length}, "${asData(part.title)}": chapters ${part.from} to ${part.to} of ${total}. Offer actions after chapters ${part.from} to ${lastAfter(spine, index)}; the last choice of the story is after chapter ${total - 1}${part.to >= total - 1 ? ", which this part holds" : ", which a later part holds"}. Begin every action key with "p${n}-". The clues this part's actions find: ${part.findsClues.length ? part.findsClues.join(", ") : "none"}.`;
 }
 
-export const partPrompt: PromptModule<PartInput, PartOutput> = {
-  id: "story.plan.part",
-  version: 4,
-  system: PART_SYSTEM,
-  schemaName: "story_part",
-  schema: PartOutput,
-  render: partRequest,
+type PartRepairInput = PartInput<Spine | TurnSpine> & {
+  previous: { chapters: unknown[]; actions: unknown[] };
+  problems: string[];
 };
-
-export const partRepairPrompt: PromptModule<PartInput & { previous: PartOutput; problems: string[] }, PartOutput> = {
-  id: "story.plan.part.repair",
-  version: 4,
-  system: PART_SYSTEM,
-  schemaName: "story_part",
-  schema: PartOutput,
-  render: (input) => `${partRequest(input)}
+const partRepairRequest = (input: PartRepairInput) => `${partRequest(input)}
 
 <previous_part>
 ${asData(JSON.stringify({ chapters: input.previous.chapters, actions: input.previous.actions }))}
@@ -287,7 +351,41 @@ ${asData(JSON.stringify({ chapters: input.previous.chapters, actions: input.prev
 ${input.problems.map((p) => `- ${asData(p)}`).join("\n")}
 </problems>
 
-The previous version of this part was rejected for the problems listed. Return the whole part again with every problem fixed and as little else changed as possible.`,
+The previous version of this part was rejected for the problems listed. Return the whole part again with every problem fixed and as little else changed as possible.`;
+
+export const partPrompt: PromptModule<PartInput<Spine>, PartOutput> = {
+  id: "story.plan.part",
+  version: 4,
+  system: PART_SYSTEM,
+  schemaName: "story_part",
+  schema: PartOutput,
+  render: (input) => partRequest(input),
+};
+
+export const partRepairPrompt: PromptModule<PartInput<Spine> & { previous: PartOutput; problems: string[] }, PartOutput> = {
+  id: "story.plan.part.repair",
+  version: 4,
+  system: PART_SYSTEM,
+  schemaName: "story_part",
+  schema: PartOutput,
+  render: partRepairRequest,
+};
+
+/** Current part prompts return typed turns; the earlier beat-only prompts remain available at their original versions. */
+export const namedPartPrompt: PromptModule<PartInput<Spine | TurnSpine>, PartOutputWithTurns> = {
+  ...partPrompt,
+  version: 5,
+  system: PART_SYSTEM_WITH_TURNS,
+  schema: PartOutputWithTurnsSchema,
+  render: (input) => partRequest(input),
+};
+
+export const namedPartRepairPrompt: PromptModule<PartInput<Spine | TurnSpine> & { previous: PartOutputWithTurns; problems: string[] }, PartOutputWithTurns> = {
+  ...partRepairPrompt,
+  version: 5,
+  system: PART_SYSTEM_WITH_TURNS,
+  schema: PartOutputWithTurnsSchema,
+  render: partRepairRequest,
 };
 
 /**
@@ -338,7 +436,7 @@ export function planCost(length: Length): number {
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
-export function spineProblems(spine: Spine, length: LongLength, pack: Pick<GenrePack, "lengths"> = LATEST): string[] {
+export function spineProblems(spine: Spine | TurnSpine, length: LongLength, pack: Pick<GenrePack, "lengths"> = LATEST): string[] {
   const problems: string[] = [];
   const parts = spine.parts;
   const range = partCount(pack, length);
@@ -389,11 +487,11 @@ export function spineProblems(spine: Spine, length: LongLength, pack: Pick<Genre
 }
 
 /** The plan as far as the spine goes, as the planner writes it: no actions, so only what the spine alone decides can be checked on it. */
-function skeletonV2(spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength) {
+function skeletonV2(spine: Spine | TurnSpine, casting: CastingMaterial, settings: Settings, length: LongLength) {
   const { parts, ...rest } = spine;
   return {
     ...rest,
-    acts: parts.flatMap((p) => p.chapters),
+    acts: parts.flatMap((p) => p.chapters.map(withLegacyBeats)),
     parts: parts.map(({ title, from, to, purpose }) => ({ title, from, to, purpose })),
     actions: [] as ActionV2[],
     book: bookFor(rest, casting),
@@ -402,25 +500,25 @@ function skeletonV2(spine: Spine, casting: CastingMaterial, settings: Settings, 
   };
 }
 
-const skeleton = (spine: Spine, casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan => fromV2(skeletonV2(spine, casting, settings, length), { id: pack.id, version: pack.version });
+const skeleton = (spine: Spine | TurnSpine, casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan => fromV2(skeletonV2(spine, casting, settings, length), { id: pack.id, version: pack.version });
 
 /**
  * The plan from the spine and what each part returned (null where a part has not): the parts' chapters, numbered from
  * their part's first chapter, and their actions. A part that returned the wrong number of chapters keeps the spine's.
  * The planner's whodunit form is read into the plan the engine checks (fromV2).
  */
-export function assembleLong(spine: Spine, outputs: (PartOutput | null)[], casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan {
+export function assembleLong(spine: Spine | TurnSpine, outputs: (PartOutput | PartOutputWithTurns | null)[], casting: CastingMaterial, settings: Settings, length: LongLength, pack: Pick<GenrePack, "id" | "version"> = PACK): StoryPlan {
   const base = skeletonV2(spine, casting, settings, length);
   const acts = spine.parts.flatMap((p, i) => {
     const refined = outputs[i]?.chapters;
-    return (refined?.length === p.chapters.length ? refined : p.chapters).map((c, j) => ({ ...c, number: p.from + j }));
+    return (refined?.length === p.chapters.length ? refined : p.chapters).map((c, j) => ({ ...withLegacyBeats(c), number: p.from + j }));
   });
   const actions = outputs.flatMap((o, i) => (o?.actions ?? []).filter((a) => a.after >= spine.parts[i].from && a.after <= lastAfter(spine, i)));
   return fromV2({ ...base, acts, actions }, { id: pack.id, version: pack.version });
 }
 
 /** Problems with one part's output that the part alone decides: what it was asked for, before the plan is checked whole. */
-export function partOutputProblems(spine: Spine, index: number, out: PartOutput): string[] {
+export function partOutputProblems(spine: Spine | TurnSpine, index: number, out: PartOutput | PartOutputWithTurns): string[] {
   const part = spine.parts[index];
   const n = index + 1;
   const prefix = `p${n}-`;
@@ -595,7 +693,11 @@ export interface LongDeps {
   showrunner?: ShowrunnerOptions;
 }
 
-export const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [...validatePlan(plan, settings), ...planningProblems(plan, settings)];
+export const defaultRouteProblems = (plan: StoryPlan, settings: Settings) => [
+  ...validatePlan(plan, settings),
+  ...planningProblems(plan, settings),
+  ...typedTurnProblems(plan, settings),
+];
 
 /**
  * What a genre's long planner differs in: its prompts and the shapes they return, and the checks that read the spine and
@@ -622,20 +724,20 @@ export interface LongForm<S extends { parts: { from: number; to: number }[] }, O
   pack: GenrePack;
 }
 
-const mysteryForms = new Map<number, LongForm<Spine, PartOutput>>();
+const mysteryForms = new Map<number, LongForm<TurnSpine, PartOutputWithTurns>>();
 
 /**
  * The mystery's long form in a version of its pack: the chapters and acts a story is asked for and held to are the pack's, and the plans it assembles record the
  * version, so a story is read in the pack it was planned in. The first version is what every story stored before the counts changed was planned in.
  */
-export function mysteryForm(pack: GenrePack): LongForm<Spine, PartOutput> {
+export function mysteryForm(pack: GenrePack): LongForm<TurnSpine, PartOutputWithTurns> {
   let form = mysteryForms.get(pack.version);
   if (!form) {
     form = {
       spinePrompt: namedSpinePrompt,
       spineRepairPrompt,
-      partPrompt,
-      partRepairPrompt,
+      partPrompt: namedPartPrompt,
+      partRepairPrompt: namedPartRepairPrompt,
       spineProblems: (spine, length) => spineProblems(spine, length, pack),
       skeleton: (spine, casting, settings, length) => skeleton(spine, casting, settings, length, pack),
       assemble: (spine, outputs, casting, settings, length) => assembleLong(spine, outputs, casting, settings, length, pack),
@@ -651,8 +753,28 @@ export function mysteryForm(pack: GenrePack): LongForm<Spine, PartOutput> {
   return form;
 }
 
-/** The long form as it was for the chapters stories had before (the first version of the mystery pack): for the plans and tests made under it. */
-export const MYSTERY_FORM = mysteryForm(PACK);
+/** The historical beat-only form, kept for stored-plan tooling and existing callers. */
+export const LEGACY_MYSTERY_FORM: LongForm<Spine, PartOutput> = {
+  spinePrompt,
+  spineRepairPrompt: legacySpineRepairPrompt,
+  partPrompt,
+  partRepairPrompt,
+  spineProblems: (spine, length) => spineProblems(spine, length, PACK),
+  skeleton: (spine, casting, settings, length) => skeleton(spine, casting, settings, length, PACK),
+  assemble: (spine, outputs, casting, settings, length) => assembleLong(spine, outputs, casting, settings, length, PACK),
+  partProblems: partOutputProblems,
+  spans: (spine) => spine.parts.map(({ from, to, findsClues }) => ({ from, to, findsClues })),
+  castProblems: () => [],
+  repeats: repeatProblems,
+  terms: MYSTERY_TERMS,
+  pack: PACK,
+};
+
+/** The long form as it was for chapters planned before typed turns. */
+export const MYSTERY_FORM = LEGACY_MYSTERY_FORM;
+
+/** The typed-turn form used for new long mystery plans. */
+export const CURRENT_MYSTERY_FORM = mysteryForm(LATEST);
 
 /**
  * Plans a medium or novel story: the spine, then every part at once, then the checks. The parts with problems are
@@ -712,6 +834,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const casting = given.casting ?? (await loadCastingMaterial(db, given.world.id));
   const input: SpineInput = { ...given, casting, length };
   const { settings, recent = [] } = given;
+  const checkSettings = { ...settings, director: DIRECTOR_VERSION };
   const ctx = { db, stage: "story-plan", tier: "strong" as const, unit, choice: roleChoice("strong", "high"), noRetry: true, maxInputTokens: PLAN_INPUT_CAP };
   const callIds: string[] = [];
   const fail = (problems: string[]): PlanResult => ({ ok: false, problems: [...new Set(problems)], callIds });
@@ -753,7 +876,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
     const request = { spine, index, settings, world: given.world };
     if (agent && !previous) {
       const { planPartWithShowrunner } = await import("./showrunner");
-      const agentRun = await planPartWithShowrunner({ db, form, spine, index, outputs: planned, given, casting, length, unit, options: agent, routeProblems: deps.routeProblems ?? defaultRouteProblems });
+      const agentRun = await planPartWithShowrunner({ db, form, spine, index, outputs: planned, given: { ...given, settings: checkSettings }, casting, length, unit, options: agent, routeProblems: deps.routeProblems ?? defaultRouteProblems });
       callIds.push(...agentRun.callIds);
       usedAgent = Boolean(agentRun.output);
       if (agentRun.output) return agentRun.output;
@@ -781,10 +904,10 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
     let out = await planned(null, []);
     for (let round = 0; ; round++) {
       if (typeof out === "string") return fail([`the call for act 1 failed: ${out}`]);
-      const input = { form, spine, index: 0, prior: [], casting, settings, length, rules: castRulesOf(given, form.pack), routeProblems: deps.routeProblems ?? defaultRouteProblems };
+      const input = { form, spine, index: 0, prior: [], casting, settings: checkSettings, length, rules: castRulesOf(given, form.pack), routeProblems: deps.routeProblems ?? defaultRouteProblems };
       const problems = checkPart(input, { part: out, beats: [] });
       if (!problems.length) {
-        const leaks = await modelLeaks(db, form.assemble(spine, [out, ...none.slice(1)], casting, settings, length), settings, unit, deps.briefsOf);
+        const leaks = await modelLeaks(db, form.assemble(spine, [out, ...none.slice(1)], casting, checkSettings, length), checkSettings, unit, deps.briefsOf);
         callIds.push(...leaks.callIds);
         problems.push(...leaks.problems);
       }
@@ -827,10 +950,10 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
     if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart };
     const plan = form.assemble(spine, outputs, casting, settings, length);
     outputs.forEach((o, i) => byPart.get(i)!.push(...form.partProblems(spine, i, o!)));
-    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, settings), ...castSheetProblems(plan), ...castProblems(plan, casting, castRulesOf(given, form.pack)), ...form.castProblems(plan, casting)];
+    const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, checkSettings), ...castSheetProblems(plan), ...castProblems(plan, casting, castRulesOf(given, form.pack)), ...form.castProblems(plan, casting)];
     merge(attributeProblems(whole, plan, spans, form.terms));
     if (!spineFound.length && ![...byPart.values()].some((ps) => ps.length)) {
-      const leaks = await modelLeaks(db, plan, settings, unit, deps.briefsOf);
+      const leaks = await modelLeaks(db, plan, checkSettings, unit, deps.briefsOf);
       callIds.push(...leaks.callIds);
       merge(attributeProblems(leaks.problems, plan, spans, form.terms));
     }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BriefSection, ItemRef } from "./plan-telling";
-import { Weekday } from "./plan-parts";
+import { PlotTurn, ProtagonistThroughline, Weekday } from "./plan-parts";
 
 /**
  * One scene of a chapter written in scenes (src/story/scenes.ts): what it lands, who is on stage and how long it runs. The must,
@@ -13,6 +13,8 @@ export const SceneBrief = z.object({
   section: z.number().int().positive().optional(),
   /** Who is on stage: the people the earlier scenes brought on, and those this one does. */
   present: z.array(z.string()).min(1),
+  /** The protagonist's situation-changing turns this scene lands; absent from stories begun before the through-line. */
+  turns: z.array(PlotTurn).optional(),
   must: z.array(z.number().int().nonnegative()),
   should: z.array(z.number().int().nonnegative()),
   may: z.array(z.number().int().nonnegative()),
@@ -34,6 +36,15 @@ export const Brief = z.object({
   setting: z.object({ place: z.string(), time: z.string() }),
   /** Names as the character sheets give them. Only these characters are on stage. */
   present: z.array(z.string()).min(1),
+  /** The protagonist's want, stake, opposition and change, with the story stakes and chapter turns. */
+  protagonist: z
+    .object({
+      name: z.string().min(1),
+      stakes: z.string().min(1),
+      throughline: ProtagonistThroughline,
+      turns: z.array(PlotTurn).min(1),
+    })
+    .optional(),
   must: z.array(z.string()).min(1),
   should: z.array(z.string()),
   may: z.array(z.string()),

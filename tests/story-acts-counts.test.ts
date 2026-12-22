@@ -54,10 +54,10 @@ describe("the short planner for four chapters", () => {
     expect(result.plan.genre).toEqual({ id: "mystery", version: 2 });
     expect(result.plan.acts).toHaveLength(4);
     expect(checkPlan(result.plan)).toEqual([]);
-    expect(model.calls[0]).toEqual({ id: "story.plan", version: 76 });
+    expect(model.calls[0]).toEqual({ id: "story.plan", version: 96 });
     // A reader's cast choices are a variant of it, one version on.
     await planStory({} as Db, { world, settings: { ...SETTINGS, cast: { default: "leads-present", presence: { holmes: "absent" } } }, casting, recent: [] } as never, "u");
-    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 77)).toBe(true);
+    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 97)).toBe(true);
   });
 
   it("holds a plan to the chapters of the pack it records: four in version 2, three in version 1, whichever the model wrote", async () => {
@@ -85,8 +85,8 @@ describe("the short planner for four chapters", () => {
     expect(next.plan.system).not.toMatch(/three chapters|chapter 3 has hook null/);
     expect(plannerPrompt.system).toContain("three chapters, with a choice at the end of chapters 1 and 2");
     expect(shortPlannersOf(PACK).plan.system).toBe(plannerPrompt.system);
-    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([76, 76, 87, 87]);
-    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(77);
+    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([96, 96, 107, 107]);
+    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(97);
   });
 
   it("asks a genre that plans directly for four chapters, with the choices after each chapter", () => {
@@ -97,8 +97,40 @@ describe("the short planner for four chapters", () => {
   });
 });
 
-/** A seven-chapter spine in three acts, in the settlement story's cast and clues. */
-function sevenChapters(): Spine {
+/** Each chapter's throughline and the one plot turn it holds, in the settlement story: what happens in it whatever the reader chose. */
+const SEVEN_TURNS = [
+  {
+    throughline: { want: "Hester wants the settlement found before Saturday, when Mr. Hurd means to name her as the copyist.", personalStake: "Her place at the stationer's and her brother's school fees depend on her being believed.", opposition: "Mr. Hurd has already decided the copyist is to blame, and tells the clerks so.", change: "She stops waiting for the house to clear her and takes her trouble to a detective." },
+    turn: { event: "Hester tells Holmes how the fair copy went missing from the locked copying-room on Friday evening.", situationChange: "She is no longer only the accused: a man of reputation has heard her out.", viewpointWant: "To get Holmes to take the case before Saturday.", obstacle: "Holmes will not commit himself until he has seen the room with his own eyes.", characterSubtext: [{ character: "Sherlock Holmes", wantOrSuspicion: "Suspects the copying-room was not as locked as Mr. Hurd says." }] },
+  },
+  {
+    throughline: { want: "Hester wants to see the copying-room and the side door before the house tidies them.", personalStake: "If the room yields nothing, the blame falls on her alone.", opposition: "The clerks will not meet her eye, and every answer about the house comes back through Mr. Hurd.", change: "She learns that the house would rather blame her than look at itself." },
+    turn: { event: "Holmes goes over the copying-room and the shop's side door with Hester while the clerks stay at their desks.", situationChange: "The house now knows a detective is in the shop, and the copyist is under his eye.", viewpointWant: "To learn who else could draw a bolt or keep a key to the side door.", obstacle: "Each clerk she asks says he was at his desk all Friday and saw nothing.", characterSubtext: [{ character: "Sherlock Holmes", wantOrSuspicion: "Notices which clerk answers too quickly, and says nothing of it." }] },
+  },
+  {
+    throughline: { want: "Hester wants to learn what Mr. Lisle knew of the settlement before the firm closes ranks.", personalStake: "Mr. Lisle has the run of the shop's side door, so her case may rest on what he says.", opposition: "Mr. Farrant wants the matter settled quietly, to keep his firm's name out of it.", change: "She learns that the firm's good name weighs more with its partners than her innocence does." },
+    turn: { event: "Holmes and Hester are told at the door of Farrant and Royce that Mr. Farrant will see them, but only for a quarter of an hour and on his terms.", situationChange: "They have a hearing, and the firm's terms show how much it wants its name kept out of the matter.", viewpointWant: "To learn what Mr. Lisle knew of the settlement, and when.", obstacle: "The firm's clerks have their orders, and the partners' room stays shut.", characterSubtext: [{ character: "Mr. Farrant", wantOrSuspicion: "Believes in evidence and in his firm's good name, in that order." }] },
+  },
+  {
+    throughline: { want: "Hester wants to speak to Ned Kettle, the junior clerk, before Mr. Hurd can.", personalStake: "Ned is the one clerk who has had money lately, and she needs to know why.", opposition: "The house keeps its clerks apart, and Hester is watched whenever she leaves the shop.", change: "She begins to suspect the clerk who has had money lately." },
+    turn: { event: "A note from Ned Kettle asks Hester to meet him after dark, and Holmes reads it twice before he lets her go.", situationChange: "Hester has a lead, and the meeting may be watched.", viewpointWant: "To learn what Ned knows about the money he has had.", obstacle: "Holmes insists on walking part of the way, which the note forbids.", characterSubtext: [{ character: "Ned Kettle", wantOrSuspicion: "Wants his money kept quiet and his name out of the house's talk." }] },
+  },
+  {
+    throughline: { want: "Hester wants proof of who had the side door open on Friday night.", personalStake: "Without proof, Mr. Hurd's word will be taken over hers by Saturday.", opposition: "Ned has gone quiet since the note, and the house has tightened its doors.", change: "She starts to reason like the thief, asking what each person gained by Friday night." },
+    turn: { event: "Holmes and Hester walk the lane behind the shop at dusk, and the house's windows go dark one by one.", situationChange: "Whoever is inside may now know the lane is watched.", viewpointWant: "To learn who has come and gone by the side door since Friday.", obstacle: "The lane is dark, and the side door shows no light.", characterSubtext: [{ character: "Mr. Edmund Lisle", wantOrSuspicion: "Wants the firm's business kept out of the shop's trouble." }] },
+  },
+  {
+    throughline: { want: "Hester wants to prove who took the settlement before Mr. Hurd gathers the house to judge her.", personalStake: "Her brother's school fees and her name both go onto Saturday's ledger.", opposition: "Mr. Hurd has set the house against her, and the clerks will say what they have seen of her.", change: "She gives up hoping for a quiet clearing and plans a public one." },
+    turn: { event: "A clerk brings word that Mr. Hurd has called the house together for Saturday morning to hear the copyist answer for the settlement.", situationChange: "The clerks have been told what to say, and the reckoning has a day and an hour.", viewpointWant: "To be in the room when the house is gathered, and to say what she knows first.", obstacle: "Mr. Hurd has put it about that the copyist must answer first and be heard after.", characterSubtext: [{ character: "Mr. Josiah Hurd", wantOrSuspicion: "Expects the answers to point at the copyist and wants them said aloud." }] },
+  },
+  {
+    throughline: { want: "Hester wants the settlement and her name back before the house sits down to judge her.", personalStake: "Her place and her brother's school fees hang on what is said in the copying-room.", opposition: "Mr. Hurd means to have her named as the thief before the whole house.", change: "She stops asking to be believed and makes the house look at the evidence instead." },
+    turn: { event: "Holmes sends word to Mr. Hurd and the clerks that the matter will be answered in the copying-room on Saturday morning.", situationChange: "The question is set for the room where the settlement was lost.", viewpointWant: "To put the evidence in front of everyone who had a key, a reason or a day to spare.", obstacle: "Mr. Hurd will not come to the room unless he is made to.", characterSubtext: [{ character: "Sherlock Holmes", wantOrSuspicion: "Has his answer, and is waiting for the house to be assembled before he gives it." }] },
+  },
+];
+
+/** A seven-chapter spine in three acts, in the settlement story's cast and clues. No return type: its chapters satisfy both the beat-only spine and the typed-turn one. */
+function sevenChapters() {
   const rest = Spine.omit({ parts: true }).parse(PLAN_V2);
   const acts = [
     [1, 2, ["unbolted-door", "debt-letter"]],
@@ -114,7 +146,10 @@ function sevenChapters(): Spine {
       to,
       purpose: `What turns in act ${i + 1}.`,
       findsClues: [...findsClues],
-      chapters: Array.from({ length: to - from + 1 }, (_, j) => ({ number: from + j, place: `Place ${from + j}`, time: `Day ${from + j}`, present: ["holmes"], beats: [`Something happens in chapter ${from + j}.`], mustNot: ["Say nothing of the truth."], hook: from + j === 7 ? null : `Chapter ${from + j} ends.` })),
+      chapters: Array.from({ length: to - from + 1 }, (_, j) => {
+        const { throughline, turn } = SEVEN_TURNS[from + j - 1];
+        return { number: from + j, place: `Place ${from + j}`, time: `Day ${from + j}`, present: ["holmes"], throughline, turns: [turn], beats: [turn.event], mustNot: ["Say nothing of the truth."], hook: from + j === 7 ? null : `Chapter ${from + j} ends.` };
+      }),
     })),
   };
 }

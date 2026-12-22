@@ -2,18 +2,21 @@
 
 **What it is.** One batch of 5 invited readers each reads a prepared shelf story on https://ifstori.website, and the owner watches the first sessions. The pilot spends at most $5 on the site's keys and uses prepared stories only. Public sign-up stays as it is. This is not a launch.
 
-**Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. They have no password reset either: a reader who forgets their password asks the owner. The lead's quick read (a model's, not a human review) of the six prepared shelf stories found all six complete and readable. Suggested to feature: *The Order at the Bank*, *The Saturday Train*, *The Patroness's Initials*; the others (*The Hours Between*, *A Visit Prolonged*, *The Missing Relief Roll*) are weaker. The owner reads the featured ones first. The contact address for readers is `hello@ifstori.website`, an alias at the registrar that forwards to the owner's inbox (set up by the owner; forwarding not yet tested).
+**Accounts and stories.** The lead has made five reader accounts, Pilot Reader 1 to 5. Their addresses are made up and their passwords are random. They are stored in `~/.config/ifstori/pilot-accounts.txt` (mode 600) and never in the repository. Readers do not sign up, so this batch does not test sign-up. Password reset by email is not offered on the site: the reset pages say so and point to `hello@ifstori.website`. A reader who forgets their password asks the owner. The lead's quick read (a model's, not a human review) of the six prepared shelf stories found all six complete and readable. Suggested to feature: *The Order at the Bank*, *The Saturday Train*, *The Patroness's Initials*; the others (*The Hours Between*, *A Visit Prolonged*, *The Missing Relief Roll*) are weaker. The owner reads the featured ones first. The contact address for readers is `hello@ifstori.website`, an alias at the registrar that forwards to the owner's inbox (set up by the owner; forwarding not yet tested).
 
 ## Before handing out the first login
-- [x] Password reset is live, and the owner's test mail arrived and worked (2026-12-17).
+- [ ] Both reset pages show the unavailable copy on the deployed site (`/sign-in/forgot-password`, `/sign-in/reset-password`). The owner's reset-mail test of 17 December 2026 covered the reset that this replaces.
 - [x] The cloud recovery drill has been rerun: first read 212.816 s against the 5-minute target, counts matched (docs/DEPLOY.md, "Recovery drill (O2)", 17 December 2026).
 - [ ] The owner has read the featured stories.
-- [ ] `hello@ifstori.website` forwards: send it one test mail from another address and see it arrive.
+- [ ] `https://ifstori.website/privacy` loads signed out and shows the current notice. Only GET and HEAD are public for that path.
+- [ ] Operator deletion is rehearsed: `npx tsx scripts/delete-account.ts --email <address> --dry-run`, with `--confirm-host <exact host>` for the cloud database. It is not an npm script. The dry run rolls back, and no pilot account is deleted for this check.
+- [ ] Weekly retention check: the Worker's Monday 07:00 UTC cleanup (`wrangler.jsonc`, `0 7 * * mon`) has completed on the deployed Worker, and the owner or lead has seen its `privacy retention` log line, which holds counts only.
+- [ ] **Owner:** `hello@ifstori.website` forwards: send it one test mail from another address and see it arrive. No agent can check this.
 
 ## The $5
-No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic. Check it by hand after each session and daily until day 14:
+No code enforces it. Only the $20 monthly limit and the $2 per reader per day are automatic, and both stay as they are. Check it by hand after each session and daily until day 14:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:cost -- --from <first login day> --to <tomorrow>'`
-Read the line `Of which live (site set): $…` (the pilot's real spend; the `Payers` line also counts copied test rows), and add $0.20 for each unpriced story call the report names (none on 18 December). **At $4, stop handing out logins and starting stories.**
+Read the line `Of which live (site set): $…` (the pilot's real spend; the `Payers` line also counts copied test rows), and add $0.20 for each unpriced story call the report names (none on 18 December). **At $4, stop handing out logins and starting stories.** This stop is manual: no code enforces it.
 Each start also makes the site write a replacement title, which is extra cost. The shelf is the same for everyone, so readers may pick any listed title, not only the featured ones.
 
 ## The session
@@ -28,7 +31,7 @@ Then ask:
 ## After
 Count day 7 and day 14 from the last reader's first session. Run the reading report (read-only). It shows finishes, "would read another" answers, returns and waits:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from <first login day> --to <day after last start> --as-of <today>'`
-Then run the cost command above over the whole pilot.
+Then run the cost command above over the whole pilot. Both reports are read-only, and the reading report prints counts only, never identifiers or answers.
 **Pass rule for 5 readers:** 4 of 5 reach a story without help, and none of the problems in "Stop at once" below. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
 **Stop at once** if there is any privacy, safety, duplicate-charge or lost-progress problem, or if spend reaches $4.
 

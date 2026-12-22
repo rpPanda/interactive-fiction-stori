@@ -2,13 +2,14 @@
 // an update to a new edition, and the move of a reader's worlds at sign-in.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sql } from "kysely";
+import { sql, type KyselyPlugin } from "kysely";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { loadCastingMaterial } from "@/src/story/casting";
 import { createStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
+import { yourWorld } from "@/app/w/[world]/yours/data";
 import { applyEdits } from "@/src/world/edits";
 import { appendReaderOperations, currentReaderWorld, endOfBook, ensureReaderWorld, getReaderWorld, loadReaderOperations, moveReaderWorlds, newerEdition, readerRefusal, readerSnapshot, rebaseReaderWorld, startFresh, stableId, type NewReaderOperation } from "@/src/world/reader-world";
 import { emptyWorld } from "@/src/world/reducer";
@@ -16,6 +17,20 @@ import { pinFor, snapshotAt } from "@/src/world/snapshot";
 import type { OperationBody } from "@/src/world/operations";
 import { createTestDb } from "./test-db";
 import { buildWorld, part } from "./world-fixture";
+
+function captureQueries(db: Db) {
+  const queries: { sql: string; parameters: readonly unknown[] }[] = [];
+  const plugin: KyselyPlugin = {
+    transformQuery({ node, queryId }) {
+      queries.push(db.getExecutor().compileQuery(node, queryId));
+      return node;
+    },
+    async transformResult({ result }) {
+      return result;
+    },
+  };
+  return { db: db.withPlugin(plugin), queries };
+}
 
 describe("a reader's world", () => {
   let db: Db;
@@ -133,6 +148,38 @@ describe("a reader's world", () => {
     const theirs = await ensureReaderWorld(db, other, w.worldId);
     expect((await readerSnapshot(db, theirs.id)).state.events).toEqual(base.state.events);
     await expect(worldLens(db, { worldId: randomUUID(), seq: 0, readerWorldId: theirs.id })).rejects.toThrow(/another world/);
+  });
+
+  it("bounds pinned operation reads in SQL and leaves current snapshots complete", async () => {
+    const rw = await ensureReaderWorld(db, `anon_${"c".repeat(32)}`, w.worldId);
+    await appendReaderOperations(db, rw.id, [
+      op(event("The first reader turn", [w.id.agnes, w.id.harrow])),
+      op(event("The later reader turn", [w.id.agnes, w.id.harrow])),
+    ]);
+
+    const captured = captureQueries(db);
+    const pinned = await readerSnapshot(captured.db, rw.id, 1);
+    const operationReads = captured.queries.filter((query) => query.sql.includes('from "reader_world_operation"'));
+
+    expect(operationReads).toHaveLength(1);
+    expect(operationReads[0].sql).toMatch(/"seq" <= \$2/);
+    expect(operationReads[0].sql).toContain('order by "seq"');
+    expect(operationReads[0].parameters).toEqual([rw.id, "1"]);
+    expect(Object.values(pinned.state.events).map((e) => e.summary)).toContain("The first reader turn");
+    expect(Object.values(pinned.state.events).map((e) => e.summary)).not.toContain("The later reader turn");
+    expect(Object.values((await readerSnapshot(db, rw.id)).state.events).map((e) => e.summary)).toContain("The later reader turn");
+  });
+
+  it("reuses the operation list while building Your world", async () => {
+    const rw = await ensureReaderWorld(db, `anon_${"d".repeat(32)}`, w.worldId);
+    await appendReaderOperations(db, rw.id, [op(event("A change on this reader's world", [w.id.agnes, w.id.harrow]))]);
+    const captured = captureQueries(db);
+
+    const result = await yourWorld(captured.db, rw, "the-lantern-keepers");
+
+    expect(result.changeCount).toBe(1);
+    expect(result.stories).toHaveLength(1);
+    expect(captured.queries.filter((query) => query.sql.includes('from "reader_world_operation"'))).toHaveLength(1);
   });
 
   it("is a log that is only added to", async () => {

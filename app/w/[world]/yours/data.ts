@@ -42,7 +42,12 @@ async function storiesOf(db: Db, ids: string[]): Promise<Map<string, { title: st
 }
 
 export async function yourWorld(db: Db, rw: ReaderWorld, worldSlug: string): Promise<YourWorld> {
-  const [ops, { state }, newer] = await Promise.all([loadReaderOperations(db, rw.id), readerSnapshot(db, rw.id), newerEdition(db, rw)]);
+  const operations = loadReaderOperations(db, rw.id);
+  const [ops, { state }, newer] = await Promise.all([
+    operations,
+    operations.then((loaded) => readerSnapshot(db, rw.id, undefined, loaded)),
+    newerEdition(db, rw),
+  ]);
   const known = await storiesOf(db, [...new Set([...ops.map((o) => o.storyId), ...rw.dropped.map((d) => d.storyId)])]);
   const stories = new Map<string, StoryChanges>();
   for (const op of ops) {

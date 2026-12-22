@@ -149,9 +149,9 @@ type Verdict =
   | { status: "copy"; of: string }
   | { status: "cannot"; reason: string }
   | { status: "unchanged" }
-  | { status: "convert"; plan: StoryPlan; version: 2 | 3; shape: "old" | "mixed"; chapters: number; beats: number };
+  | { status: "convert"; plan: StoryPlan; version: 2 | 3; shape: "old" | "mixed" | "typed"; chapters: number; beats: number };
 
-function verdict(stored: unknown): Verdict {
+export function verdict(stored: unknown): Verdict {
   if (typeof stored === "object" && stored !== null && "copyOf" in stored) return { status: "copy", of: String(stored.copyOf) };
   let plan: StoryPlan;
   try {
@@ -159,16 +159,17 @@ function verdict(stored: unknown): Verdict {
   } catch (error) {
     return { status: "cannot", reason: reasonOf(error) };
   }
-  const acts = (stored as { acts: { turns?: unknown; beats: string[] }[] }).acts;
+  const acts = (stored as { acts: { turns?: unknown; throughline?: unknown; beats: string[] }[] }).acts;
   const fresh = acts.filter((act) => act.turns === undefined);
-  if (!isVersion2(stored) && fresh.length === 0) return { status: "unchanged" };
+  const unthroughlined = acts.filter((act) => act.throughline === undefined);
+  if (!isVersion2(stored) && fresh.length === 0 && unthroughlined.length === 0) return { status: "unchanged" };
   if (canonical(plan) === canonical(stored)) return { status: "unchanged" };
   return {
     status: "convert",
     plan,
     version: isVersion2(stored) ? 2 : 3,
-    shape: fresh.length === acts.length ? "old" : "mixed",
-    chapters: fresh.length,
+    shape: fresh.length === acts.length ? "old" : fresh.length === 0 ? "typed" : "mixed",
+    chapters: unthroughlined.length,
     beats: fresh.reduce((n, act) => n + act.beats.length, 0),
   };
 }

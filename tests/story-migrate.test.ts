@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { StoryPlanV3 } from "@/src/story/plan";
 import oldPlan from "./fixtures/old-plan-shelf.json";
-import { convertPlan } from "../scripts/migrate-stories";
+import { convertPlan, verdict } from "../scripts/migrate-stories";
 
 const withoutNew = (plan: { acts: { turns?: unknown; throughline?: unknown }[] }) => ({ ...plan, acts: plan.acts.map((act) => ({ ...act, turns: undefined, throughline: undefined })) });
 
@@ -28,5 +28,15 @@ describe("convertPlan", () => {
   it("keeps the chapter count and every other field", () => {
     expect(plan.acts).toHaveLength(oldPlan.acts.length);
     expect(withoutNew(plan)).toEqual(withoutNew(StoryPlanV3.parse(oldPlan)));
+  });
+});
+
+describe("the migration's verdict", () => {
+  const plan = convertPlan(oldPlan);
+
+  it("migrates a plan that has turns but no throughline, and leaves a converted plan unchanged", () => {
+    const noThroughline = { ...plan, acts: plan.acts.map((act) => ({ ...act, throughline: undefined })) };
+    expect(verdict(noThroughline)).toMatchObject({ status: "convert", shape: "typed", chapters: plan.acts.length, beats: 0 });
+    expect(verdict(plan)).toEqual({ status: "unchanged" });
   });
 });

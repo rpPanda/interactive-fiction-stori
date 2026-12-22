@@ -52,6 +52,17 @@ export interface WaitSummary {
   p95: number | null;
 }
 
+/** One chapter's reach in the first week, over the observed starters whose pinned story has that chapter. */
+export interface ChapterReach {
+  chapter: number;
+  /** The chapter's page was seen, over the starters whose pinned story has it. */
+  seen: Ratio;
+  /** An accepted choice after the chapter, over the readers who saw it and whose story has a next chapter. */
+  chose: Ratio;
+  /** The next chapter's page was seen, over the readers who chose after this chapter. */
+  nextSeen: Ratio;
+}
+
 export interface ReadingReport {
   starters: number;
   history: { coverageStart: Date | null; retainedFrom: Date; complete: boolean };
@@ -61,6 +72,7 @@ export interface ReadingReport {
   firstChoice: Ratio;
   /** The first book ended within a week of its start, over starters observed for a week. */
   finished: Ratio;
+  chapters: ChapterReach[];
   pendingReturns: number;
   /** A different story started within a week of the ending, over finishers a week past it. */
   returned: Ratio;
@@ -110,6 +122,9 @@ interface Stages {
   finish: number | null;
   returned: boolean;
   answer: Answer | null;
+  /** Chapters whose page was seen, and chapters after which a choice was accepted, within the first week. */
+  seen: Set<number>;
+  chose: Set<number>;
 }
 
 type OwnedRow = MilestoneRow & { readerId: string };
@@ -153,6 +168,7 @@ export function readingReport(input: ReportInput): ReadingReport {
     firstPage: { n: observed.filter((s) => s.page).length, of: observed.length },
     firstChoice: { n: observed.filter((s) => s.choice).length, of: observed.length },
     finished: { n: finishers.length, of: observed.length },
+    chapters: chapterReachOf(observed),
     pendingReturns: finishers.length - returnable.length,
     returned: { n: returnable.filter((s) => s.returned).length, of: returnable.length },
     northStar: { n: oldEnough.filter((s) => s.returned).length, of: oldEnough.length, pending: stages.length - oldEnough.length },
@@ -198,14 +214,37 @@ function stagesOf(book: Book, byReader: Map<string, Book[]>): Stages {
   const returned =
     finish !== null &&
     (byReader.get(book.readerId) ?? []).some((other) => other.storyId !== book.storyId && other.start > finish && other.start <= finish + WEEK);
+  const seen = new Set(book.observations.filter((o) => o.kind === "page_seen" && inFirstWeek(o.at)).map((o) => o.chapter));
+  const chose = new Set(book.observations.filter((o) => o.kind === "chosen" && inFirstWeek(o.at)).map((o) => o.chapter));
   return {
     book,
-    page: inFirstWeek(book.observations.find((o) => o.kind === "page_seen" && o.chapter === 1)?.at),
-    choice: book.observations.some((o) => o.kind === "chosen" && inFirstWeek(o.at)),
+    page: seen.has(1),
+    choice: chose.size > 0,
     finish,
     returned,
     answer: book.observations.find((o) => o.kind === "feedback")?.answer ?? null,
+    seen,
+    chose,
   };
+}
+
+/** Each chapter's reach over the observed starters. A chapter counts only for starters whose pinned story has it. */
+function chapterReachOf(observed: Stages[]): ChapterReach[] {
+  const pinned = (stage: Stages) => stage.book.chapters ?? 0;
+  const longest = Math.max(0, ...observed.map(pinned));
+  return Array.from({ length: longest }, (_, index) => {
+    const chapter = index + 1;
+    const withChapter = observed.filter((stage) => pinned(stage) >= chapter);
+    const withNext = observed.filter((stage) => pinned(stage) > chapter);
+    const sawChapter = withNext.filter((stage) => stage.seen.has(chapter));
+    const choseAfter = withNext.filter((stage) => stage.chose.has(chapter));
+    return {
+      chapter,
+      seen: { n: withChapter.filter((stage) => stage.seen.has(chapter)).length, of: withChapter.length },
+      chose: { n: sawChapter.filter((stage) => stage.chose.has(chapter)).length, of: sawChapter.length },
+      nextSeen: { n: choseAfter.filter((stage) => stage.seen.has(chapter + 1)).length, of: choseAfter.length },
+    };
+  });
 }
 
 function waitOf(observations: Observation[]): WaitSummary {

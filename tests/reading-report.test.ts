@@ -196,6 +196,56 @@ describe("the reader cohort report", () => {
   ])("first-week stages: %s", (_name, rows, expected) => {
     expect(report(rows)).toMatchObject(expected);
   });
+
+  it("reports chapter reach over the first week at each pinned length, leaving pending starters and orphaned pages out", () => {
+    const reach = report(
+      [
+        row("p1", "P", "started", D0),
+        row("p1", "P", "page_seen", at(D0, 1), 1),
+        row("p1", "P", "chosen", at(D0, 2), 1),
+        row("p1", "P", "page_seen", at(D0, 3), 2),
+        row("p1", "P", "chosen", at(D0, 4), 2),
+        row("p1", "P", "page_seen", at(D0, 5), 3),
+        row("p1", "P", "chosen", at(D0, 6), 3),
+        row("p1", "P", "page_seen", at(D0, 7), 4),
+        row("p1", "P", "finished", at(D0, 8)),
+        row("q1", "Q", "started", D0),
+        row("q1", "Q", "page_seen", at(D0, 1), 1),
+        row("q1", "Q", "chosen", at(D0, 2), 1),
+        row("q1", "Q", "page_seen", at(D0, 3), 2),
+        row("r1", "R", "started", D0),
+        row("r1", "R", "page_seen", at(D0, 1), 1),
+        row("s1", "S", "started", D0),
+        row("s1", "S", "page_seen", at(D0, 1), 1),
+        row("s1", "S", "chosen", at(D0, 2), 1),
+        row("s1", "S", "page_seen", at(D0, 100), 2),
+        row("t1", "T", "started", D0),
+        row("t1", "T", "page_seen", at(D0, 1), 1),
+        row("t1", "T", "chosen", at(D0, 2), 1),
+        row("t1", "T", "page_seen", at(D0, 169), 2),
+        row("l1", "L", "started", D0),
+        row("l1", "L", "page_seen", at(D0, 1), 1),
+        row("l1", "L", "chosen", at(D0, 2), 1),
+        row("l1", "L", "page_seen", at(D0, 3), 2),
+        row("l1", "L", "chosen", at(D0, 4), 2),
+        row("l1", "L", "page_seen", at(D0, 5), 3),
+        row("w1", "W", "started", at(TO, -72)),
+        row("w1", "W", "page_seen", at(TO, -71), 1),
+        // A start pruned by retention leaves its later pages orphaned: they belong to no starter.
+        row("o1", "O", "page_seen", at(D0, 1), 1),
+        row("o1", "O", "chosen", at(D0, 2), 1),
+      ],
+      { lengths: { l1: 3 } },
+    );
+    expect(reach).toMatchObject({ starters: 7, pendingStarters: 1, excluded: { orphans: 2 } });
+    expect(reach.chapters).toEqual([
+      { chapter: 1, seen: { n: 6, of: 6 }, chose: { n: 5, of: 6 }, nextSeen: { n: 4, of: 5 } },
+      { chapter: 2, seen: { n: 4, of: 6 }, chose: { n: 2, of: 4 }, nextSeen: { n: 2, of: 2 } },
+      { chapter: 3, seen: { n: 2, of: 6 }, chose: { n: 1, of: 1 }, nextSeen: { n: 1, of: 1 } },
+      { chapter: 4, seen: { n: 1, of: 5 }, chose: { n: 0, of: 0 }, nextSeen: { n: 0, of: 0 } },
+    ]);
+    expect(reach.chapters[0].seen).toEqual(reach.firstPage);
+  });
 });
 
 describe("the report's dates", () => {
@@ -346,6 +396,8 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     expect(stdout).toMatch(/first-book ending\s+2\/4 \(50%\)/);
     expect(stdout).toMatch(/a different story started\s+1\/2 \(50%\)/);
     expect(stdout).toMatch(/North star \(4 starters 14 days old, 1 pending\): 1\/4 \(25%\)/);
+    expect(stdout).toMatch(/chapter 4\n\s+page seen\s+0\/4 \(0%\) of starters with it/);
+    expect(stdout).toMatch(/not observed to reach the next chapter/);
     expect(stdout).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   }, 60_000);
 

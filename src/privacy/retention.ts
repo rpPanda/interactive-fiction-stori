@@ -4,7 +4,8 @@ import { MILESTONE_RETENTION_DAYS, pruneMilestones } from "@/src/story/milestone
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const RETENTION_DAYS = MILESTONE_RETENTION_DAYS;
+// Re-exported, not copied: this module sits in an import cycle, so reading the value at load time throws.
+export { MILESTONE_RETENTION_DAYS as RETENTION_DAYS };
 export const RETENTION_TEXT_REMOVED = "text removed by retention; re-running costs money";
 
 export interface RetentionCounts {
@@ -14,9 +15,9 @@ export interface RetentionCounts {
 
 /** Deletes expired reading observations and scrubs expired call text atomically, preserving the model-call ledger. */
 export async function applyPrivacyRetention(db: Db, now = new Date()): Promise<RetentionCounts> {
-  const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY_MS);
+  const cutoff = new Date(now.getTime() - MILESTONE_RETENTION_DAYS * DAY_MS);
   return db.transaction().execute(async (trx) => {
-    const milestonesPruned = await pruneMilestones(trx, { olderThanDays: RETENTION_DAYS, now });
+    const milestonesPruned = await pruneMilestones(trx, { olderThanDays: MILESTONE_RETENTION_DAYS, now });
     const calls = await trx
       .updateTable("model_call")
       .set({ request: sql`'{}'::jsonb`, raw_output: null, parsed: null })

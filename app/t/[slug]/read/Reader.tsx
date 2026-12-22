@@ -206,6 +206,11 @@ export function spaceContinues(
   return e.key === " " && onSurface && selection === "" && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented;
 }
 
+/** Whether the live reading edge is still in view before a new passage is appended. */
+export function atLiveReadingEdge(edge: Pick<DOMRect, "top" | "bottom">, viewportHeight: number): boolean {
+  return edge.bottom > 0 && edge.top < viewportHeight;
+}
+
 /** The controls that answer Space themselves: a press that lands on one of them is not the reading surface's. */
 export const SPACE_OWNERS =
   "button, a, summary, dialog, [role~=button], [role~=link], [role~=checkbox], [role~=switch], [role~=radio], [role~=tab], [role~=menuitem], [role~=option], [role~=combobox], [role~=slider], [role~=spinbutton], [role~=textbox], [role~=dialog], [role~=alertdialog]";
@@ -529,6 +534,7 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
+  const atLiveEdge = useRef(false);
   const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
   const [questionSpoken, setQuestionSpoken] = useState(false); // the live region names the choices' question, unless focus has gone to the legend that names it
   const decidedPress = useRef(0); // the last press whose focus was decided
@@ -536,6 +542,21 @@ function Book({
   // newer one's attach.
   const follow = useCallback((el: HTMLElement | null) => {
     if (el) followRef.current = el;
+  }, []);
+  useEffect(() => {
+    const update = () => {
+      const edge = followRef.current;
+      atLiveEdge.current = Boolean(
+        edge?.isConnected && atLiveReadingEdge(edge.getBoundingClientRect(), window.innerHeight),
+      );
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
   }, []);
   const toldRef = useRef<HTMLParagraphElement | null>(null);
   const keptRef = useRef<HTMLParagraphElement>(null);
@@ -1130,7 +1151,7 @@ function Book({
   // wins, so a new plate is never half above the screen.
   const newestLast = fresh.at(-1)?.id;
   useEffect(() => {
-    if (!newest || !newestLast) return;
+    if (!newest || !newestLast || journalOpen || !atLiveEdge.current) return;
     const first = document.getElementById(`beat-${newest}`);
     const last = document.getElementById(`beat-${newestLast}`);
     if (!first || !last) return;
@@ -1142,7 +1163,7 @@ function Book({
     } else {
       (follow ?? last).scrollIntoView({ block: "nearest", behavior });
     }
-  }, [newest, newestLast, reduced]);
+  }, [newest, newestLast, reduced, journalOpen]);
 
   // Focus is decided once for each explicit continuation (Continue, or Space), in the commit that press causes: to the choices' legend,
   // the bound edition, or the page's anchor, which stays mounted through every wait; and left where it is while Continue is still
@@ -1670,12 +1691,12 @@ function Book({
           closedNotice()
         ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
-            <p className={styles.waiting}>
+            <p className={styles.waiting} role="status">
               {blockedWhy ? paused(true) : "We could not finish the next chapter. Everything you have read is still here."}
             </p>
             {isLive ? (
               <>
-                {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
+                {liveNote ? <p className={styles.waiting} role="status">{liveNote}</p> : null}
                 {blockedWhy ? (
                   <Link href="/books" className={styles.textControl}>
                     Your books
@@ -1963,6 +1984,12 @@ function Book({
         ) : null}
       </article>
 
+      {isLive ? (
+        <footer className={styles.privacy}>
+          <Link href="/privacy">Privacy</Link>
+        </footer>
+      ) : null}
+
       {/* A live region, always in the page: a short cue for what has changed (a passage, a wait, the choices, the end). The prose itself is read in the column. */}
       <p className="visually-hidden" role="status">
         {finished
@@ -2079,7 +2106,7 @@ export function EditionShare({ storyId, state }: { storyId: string; state: Share
   return (
     <div className={styles.shareEnding}>
       <Link href={`/e/${state.publicId ?? storyId}`} className={styles.textControl}>
-        Share this edition
+        Review who can read this edition
       </Link>
       <p className={styles.shareAudience}>{editionAudience(state)}</p>
     </div>

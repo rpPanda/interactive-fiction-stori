@@ -47,7 +47,7 @@ beforeEach(() => {
   mocked.after.length = 0;
   mocked.begin.mockReset().mockResolvedValue({ ok: true, storyId: STORY_ID, worldId: randomUUID() });
   mocked.choose.mockReset().mockResolvedValue({
-    chapters: [{ number: 1, chosen: { id: "choice-1" } }],
+    chapters: [{ number: 1, chosen: { id: "choice-1" }, paragraphs: [] }],
   });
   mocked.read.mockReset();
   mocked.needsWriting.mockReset().mockResolvedValue(false);
@@ -70,8 +70,8 @@ describe("live reading measurement hooks", () => {
     const { chooseLive } = await import("@/app/t/[slug]/read/actions");
     mocked.choose.mockResolvedValueOnce({
       chapters: [
-        { number: 1, chosen: { id: "choice-1" } },
-        { number: 2, chosen: { id: "choice-from-another-tab" } },
+        { number: 1, chosen: { id: "choice-1" }, paragraphs: [] },
+        { number: 2, chosen: { id: "choice-from-another-tab" }, paragraphs: [] },
       ],
     });
     expect(await chooseLive(STORY_ID, "choice-1", POSITION)).toHaveProperty("story");
@@ -125,7 +125,7 @@ describe("live reading measurement hooks", () => {
   it("does not finish a book when a read poll returns the ending", async () => {
     const { readLiveStory } = await import("@/app/t/[slug]/read/actions");
     mocked.read.mockResolvedValue({
-      chapters: [{ number: 1, complete: true }],
+      chapters: [{ number: 1, complete: true, paragraphs: [] }],
       ending: { tone: "hopeful", epilogue: [] },
       frontispiecePending: false,
       headpiecePending: false,

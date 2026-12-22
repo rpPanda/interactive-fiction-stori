@@ -48,7 +48,7 @@ const LOVE = ROMANCE_SHORT.cast.find((c) => c.role === "love-interest")!.key;
 const OTHER = ROMANCE_SHORT.cast.find((c) => c.role === null)!.key;
 /** The spoiler check the planner calls for the fixture: the longer one for a plan of more than three chapters. Its briefs carry each chapter's turns, so the check goes in two batches (leaks.ts). */
 const LEAKS = `story.plan.leaks.romance${ROMANCE_SHORT.acts.length > 3 ? ".long" : ""}`;
-const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance", packVersion: 2 };
+const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance" };
 
 /** What a model's answer looks like for the fixture: the planner's form, as JSON. */
 const answer = (plan: StoryPlan) => JSON.parse(JSON.stringify({ reasoning: "Harriet and Ashby: a debt stands between them.", plan: plannedFrom(pack, plan) })) as { reasoning: string; plan: ReturnType<typeof plannedFrom> };
@@ -151,7 +151,7 @@ describe("the generic planner's prompts", () => {
     expect(plan.system).toContain("the love interest does not trust the protagonist");
     expect(plan.system).toMatch(/trust: distrusts, doubts, unsure, trusts, confides/);
     expect(plan.system).toMatch(/no shade: hopeful; 1 to 2 shades: bittersweet; 3 or more: dark/);
-    expect(plan.system).toContain('"Eleanor tells Mr. Ashcombe what she overheard"');
+    expect(plan.system).toContain('"Iris tells Teo what she overheard"');
     expect(plan.system).toMatch(/two or more in a short story/);
     expect(plan.system).not.toMatch(/four or more in a medium story/);
     expect(form.spinePrompt.system).toMatch(/the number that counts rises with the story's length/);

@@ -24,11 +24,11 @@ const mk = (a: Omit<StoryPlan["actions"][number], "requires" | "present" | "plac
 
 const standing = (from: string, toward: string, axis: "trust" | "affection", word: string) => ({ from, toward, axis, word }) as const;
 
-/** The live romance@2 planner's short plan (four chapters, golden case short-wry), checked by hand. Its tests read its routes, not a list of them here. */
+/** The live romance@2 planner's short plan (four chapters, golden case short-wry), checked by hand, stamped romance@3 because the planning and ending mechanics are unchanged. Its tests read its routes, not a list of them here. */
 export const ROMANCE_SHORT: StoryPlan = {
   "genre": {
     "id": "romance",
-    "version": 2
+    "version": 3
   },
   "title": "A Private Understanding",
   "hook": "In Meryton, even a harmless confidence can become the day's entertainment.",

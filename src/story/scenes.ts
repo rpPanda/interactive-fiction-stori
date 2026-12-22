@@ -1,15 +1,15 @@
-// A chapter in scenes. Chapters of a story begun with the scene form (Settings.scenes) are three or four scenes of about
-// 1,000 to 1,400 words, written one at a time and set apart by a scene break; choices still come only at the chapter's
-// end. This file is the code half: how many scenes a chapter has, how its brief is divided among them, and how scenes
-// are told apart in the stored paragraphs. It is a pure function of the chapter's brief and the genre's pacing, with no
-// model and no storage, so the same state always gives the same scenes. The writer (telling/write.ts) writes from it.
+// A chapter in scenes. Chapters of a story begun with the scene form (Settings.scenes) are split into up to three or four
+// scenes of about 1,000 to 1,400 words, written one at a time and set apart by a scene break; choices still come only at
+// the chapter's end. This file is the code half: how many scenes a chapter has, how its brief is divided among them, and
+// how scenes are told apart in the stored paragraphs. It is a pure function of the chapter's brief and the genre's pacing,
+// with no model and no storage, so the same state always gives the same scenes. The writer (telling/write.ts) writes from it.
 //
 // Scenes and sections (plan/book-engine/c-author-and-narrator.md, C2): the rule is that a section is a scene. A chapter told in
 // sections (two or more) has one scene for each, in order, each written in its section's voice sheet and opened by the mark its
 // section has (a heading naming the teller, a form's own marks, else the scene break), so a scene break and a section boundary
 // are the same place on the page and everything that reads sections (claims, the grader, the reading page) reads scenes too. A
-// chapter told in one piece has the pack's three or four scenes, and a chapter with a single section, which has nothing to break
-// at, is written as it always was, in one call.
+// chapter told in one piece has as many scenes as its events require, up to the pack's three or four; a chapter with a
+// single section, which has nothing to break at, is written as it always was, in one call.
 import type { Brief, SceneBrief } from "./brief";
 import { markLine } from "./plan";
 import type { Length } from "./terms";
@@ -38,7 +38,7 @@ export const sceneSpan = (pack: Paced, length: Length = "short") => pack.pacing[
 
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 
-/** How many scenes a chapter told in one piece has: its length over a scene's, within the pack's span, the least where the pace is to tighten. */
+/** The length- and pace-based scene target, before splitScenes caps it to the available events. */
 export function sceneCount(pack: Paced, length: Length, range: WordRange, pace: Brief["pace"]): number {
   const { min, max } = sceneSpan(pack, length);
   return pace === "tighten" ? min : clamp(Math.round(midWords(range) / SCENE_WORDS), min, max);
@@ -56,22 +56,31 @@ function placed(count: number, parts: number): number[] {
 
 const HONORIFIC = /^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/;
 const wordIn = (w: string, text: string) => new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u").test(text);
-/** Whether the text names the person: by a capitalised word of their name that the others of the cast do not share with the protagonist. */
-const names = (person: string, text: string) => person.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !HONORIFIC.test(w) && wordIn(w, text));
+/** Whether text names a person by one of their capitalised name words not shared with another cast member. */
+const names = (person: string, text: string, cast: string[]) =>
+  person.split(/\s+/).some(
+    (word) =>
+      /^\p{Lu}/u.test(word) &&
+      !HONORIFIC.test(word) &&
+      !cast.some((other) => other !== person && other.split(/\s+/).some((name) => name.toLowerCase() === word.toLowerCase())) &&
+      wordIn(word, text),
+  );
 
 /**
- * The scenes of a chapter's brief, in order; none for a chapter with a single section. The must items go in runs to the scenes
- * (an opening outcome to the first and the closing passage to the last), the should and may items likewise, and the cast: the
- * people on stage grow as scenes bring them on, each in the first scene whose items name them (those no item names, in the
- * first), the protagonist or hero in all. With sections, each scene is a section and has the items that section lands. The
- * chapter's words are divided evenly among the scenes. The hook, and the end of the chapter, belong to the last scene alone.
+ * The scenes of a chapter's brief, in order; none for a chapter with a single section. Without sections, fewer than two
+ * events means a single-call chapter; otherwise scenes are capped at one per turn (or one per must item when there is no
+ * through-line), so each advances something. With sections, the planned section count fixes the scene count. The must,
+ * should and may items go in order, as do turns, and people come on in the first scene whose items name them (those no item
+ * names, in the first). The chapter's words are divided evenly among scenes. The hook belongs only to the last scene.
  */
 export function splitScenes(brief: Brief, pack: Paced, length: Length = "short"): SceneBrief[] {
   const range = brief.wordRange ?? { min: brief.targetWords, max: brief.targetWords };
   const sections = brief.sections ?? [];
   if (sections.length === 1) return [];
-  const count = sections.length || sceneCount(pack, length, range, brief.pace);
   const turns = brief.protagonist?.turns ?? [];
+  const events = turns.length || brief.must.length;
+  if (!sections.length && events < 2) return [];
+  const count = sections.length || Math.min(sceneCount(pack, length, range, brief.pace), events);
   const fallbackTurnAt = placed(turns.length, count);
   const turnAt = turns.map((_, turn) => {
     if (sections.length) {
@@ -95,7 +104,14 @@ export function splitScenes(brief: Brief, pack: Paced, length: Length = "short")
   const arrival = new Map<string, number>();
   const witnesses = new Map(sections.flatMap((s, i) => (s.howTheyKnow === "witnessed" && s.knower ? [[i + 1, s.knower] as const] : [])));
   others.forEach((person) => {
-    const named = scenes.findIndex((scene) => [...scene.must.map((i) => brief.must[i]), ...scene.should.map((i) => brief.should[i]), ...scene.may.map((i) => brief.may[i])].some((t) => names(person, t)));
+    const named = scenes.findIndex((scene, sceneIndex) =>
+      [
+        ...scene.must.map((i) => brief.must[i]),
+        ...scene.should.map((i) => brief.should[i]),
+        ...scene.may.map((i) => brief.may[i]),
+        ...turns.filter((_, turn) => turnAt[turn] === sceneIndex).map((turn) => turn.event),
+      ].some((text) => names(person, text, brief.present)),
+    );
     const witness = scenes.findIndex((scene) => scene.section !== undefined && witnesses.get(scene.section) === person);
     const first = [named, witness].filter((n) => n >= 0);
     arrival.set(person, first.length ? Math.min(...first) : 0);

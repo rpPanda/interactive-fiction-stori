@@ -1,5 +1,5 @@
-// A chapter in scenes (src/story/scenes.ts, telling/write.ts): the brief is divided among three or four scenes by code and
-// deterministically, each scene is its own call that is given the scenes before it, a live chapter streams scene after scene,
+// A chapter in scenes (src/story/scenes.ts, telling/write.ts): the brief is divided among as many scenes as its events need,
+// within the pack's pacing target, deterministically. Each scene is its own call that is given the scenes before it; a live chapter streams scene after scene,
 // a held one writes them all and goes through the gate once, and a story begun without the scene form is what it always was.
 // The model's stream and the checks' answers are scripted.
 import { randomUUID } from "node:crypto";
@@ -66,13 +66,14 @@ describe("a chapter's brief divided among its scenes", () => {
   const brief = briefFor(at(["follow-ned"]));
   const scenes = brief.scenes!;
 
-  it("is a pure function of the state, and has the pack's length and three or four scenes", () => {
+  it("is a pure function of the state, keeps the pack's length, and uses no more scenes than events", () => {
     expect(JSON.stringify(briefFor(at(["follow-ned"])))).toBe(JSON.stringify(brief));
     expect(() => Brief.parse(JSON.parse(JSON.stringify(brief)))).not.toThrow();
     expect(brief.wordRange).toEqual({ min: 3500, max: 4500 });
     expect(brief.targetWords).toBe(4000);
-    expect(scenes.length).toBeGreaterThanOrEqual(3);
-    expect(scenes.length).toBeLessThanOrEqual(4);
+    expect(scenes.length).toBeGreaterThanOrEqual(2);
+    expect(scenes.length).toBeLessThanOrEqual(brief.protagonist?.turns.length ?? brief.must.length);
+    expect(scenes.every((scene) => scene.turns?.length || scene.must.length)).toBe(true);
     expect(scenes.map((s) => s.number)).toEqual(scenes.map((_, i) => i + 1));
     // The scenes' words add up to the chapter's range.
     expect(scenes.reduce((n, s) => n + s.wordRange.min, 0)).toBe(3500);
@@ -86,9 +87,29 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(sorted("may")).toEqual(brief.may.map((_, i) => i));
     expect(scenes[0].must).toContain(0);
     expect(scenes.at(-1)!.must).toContain(brief.must.length - 1);
-    // A chapter with fewer items than scenes spreads them from the first scene to the last.
-    const thin = splitScenes({ ...brief, must: ["a", "b"], should: [], may: [] }, mystery, "short");
-    expect(thin.map((s) => s.must)).toEqual([[0], [], [1]]);
+    // When the must items are the only events, the scene count follows them instead of creating a spacer.
+    const thin = splitScenes({ ...brief, protagonist: undefined, must: ["a", "b"], should: [], may: [] }, mystery, "short");
+    expect(thin.map((s) => s.must)).toEqual([[0], [1]]);
+    expect(splitScenes({ ...brief, protagonist: undefined, must: ["one event"], should: [], may: [] }, mystery)).toEqual([]);
+  });
+
+  it("does not bring a shared-surname character on for another character's name", () => {
+    const family = splitScenes(
+      {
+        ...brief,
+        protagonist: undefined,
+        present: ["Lead", "Casey Lee", "Jordan Lee"],
+        must: ["A record is opened.", "Casey Lee's note is found.", "Jordan Lee arrives."],
+        should: [],
+        may: [],
+      },
+      mystery,
+    );
+    expect(family.map((scene) => scene.present)).toEqual([
+      ["Lead"],
+      ["Lead", "Casey Lee"],
+      ["Lead", "Casey Lee", "Jordan Lee"],
+    ]);
   });
 
   it("has the people on stage grow, the hero in every scene", () => {
@@ -109,9 +130,10 @@ describe("a chapter's brief divided among its scenes", () => {
   });
 
   it("makes a tighter chapter of fewer scenes, and a longer one of more", () => {
-    expect(splitScenes({ ...brief, pace: "tighten" }, mystery, "short")).toHaveLength(3);
+    const events = brief.protagonist?.turns.length ?? brief.must.length;
+    expect(splitScenes({ ...brief, pace: "tighten" }, mystery, "short")).toHaveLength(Math.min(3, events));
     const long = splitScenes({ ...brief, wordRange: { min: 4000, max: 5000 }, targetWords: 4500 }, romance, "short");
-    expect(long).toHaveLength(4);
+    expect(long).toHaveLength(Math.min(4, events));
   });
 
   it("gives each scene ordered, situation-changing turns from the protagonist's through-line", () => {
@@ -191,13 +213,13 @@ describe("a story begun before scenes is what it always was", () => {
     expect(brief.wordRange).toEqual({ min: 1200, max: 1600 });
   });
 
-  it("is told apart from scenes in the prompts' versions: 15 for the plain sheet and 16 for the telling profile", () => {
+  it("is told apart from scenes in the prompts' versions: 31 for the plain sheet and 32 for the telling profile", () => {
     const brief = briefFor(at(["follow-ned"]));
     const plain = chapterContext(at(["follow-ned"]), brief, world, [], "so far", false);
-    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 15 });
+    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 31 });
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
-    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 16 });
+    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 32 });
     expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
   });
 });
@@ -231,11 +253,13 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(writer.version).toBe(21);
     expect(writer.prompt).toContain("Story stakes: Her position is at risk.");
     expect(writer.prompt).toContain("What changes: She asks for help.");
+    expect(writer.prompt).toContain(`Name: ${base.present[0]}\nWant: Keep her post.`);
+    expect(writer.prompt).toContain("Personal stake: Her brother depends on her.\nOpposition:");
     expect(writer.prompt).toContain(`${base.present[0]}: Keep the account private 3.`);
     expect(writer.prompt).not.toContain("Warden Hale");
     expect(writer.prompt).not.toContain("Protect the off-stage account 3.");
     expect(writer.system).toContain("Each turn must change the protagonist's concrete situation");
-    expect(scene.version).toBe(23);
+    expect(scene.version).toBe(33);
     expect(scene.prompt).toContain("Turn 3.");
     expect(scene.prompt).not.toContain("Turn 1.");
     expect(scene.prompt).toContain("Changes the protagonist's situation: The protagonist's situation changes 3.");
@@ -246,7 +270,74 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const toldContext = chapterContext(at(["follow-ned"], narrated), arcBrief, world, [], "so far", false);
     expect(writerPrompt(toldContext).version).toBe(22);
-    expect(scenePrompt(toldContext, 2, [], []).version).toBe(24);
+    expect(scenePrompt(toldContext, 2, [], []).version).toBe(34);
+  });
+
+  const twoTurnContext = () => {
+    const base = briefFor(at(["follow-ned"]));
+    const turn = (event: string, situationChange: string, viewpointWant: string, obstacle: string) => ({
+      event,
+      situationChange,
+      viewpointWant,
+      obstacle,
+      characterSubtext: [],
+    });
+    const turns = [
+      turn("Morgan asks for a record.", "The request makes a decision possible.", "Morgan wants the record.", "The record is being withheld."),
+      turn("The response reaches Morgan.", "The reply changes what Morgan can do.", "Morgan wants an answer.", "The record remains incomplete."),
+    ];
+    const protagonist = {
+      name: "Morgan",
+      pronouns: "they/them",
+      standing: "An employee asked to answer a question.",
+      fear: "Their position may be lost.",
+      stakes: "Their work may end.",
+      throughline: { want: "Keep their work.", personalStake: "Someone depends on them.", opposition: "Their employer doubts them.", change: "They ask for help." },
+      turns,
+    };
+    const twoTurnBrief = {
+      ...base,
+      present: ["Morgan", "Riley"],
+      must: ["Morgan asks for a record.", "A reply reaches Morgan."],
+      should: [],
+      may: ["A detail about the room.", "Morgan remembers Riley's advice."],
+      protagonist,
+    };
+    const scenes = splitScenes(twoTurnBrief, mystery, "short");
+    const context = chapterContext(at(["follow-ned"]), { ...twoTurnBrief, scenes }, world, [], "so far", false);
+    context.characters = [{ name: "Riley", sheet: "A colleague.", speech: "Speaks cautiously.", agenda: "Wants the record kept private." }];
+    return { brief: twoTurnBrief, scenes, context };
+  };
+
+  it("uses the two available turns and preserves the chapter's full range", () => {
+    const { brief, scenes } = twoTurnContext();
+    expect(scenes).toHaveLength(2);
+    expect(scenes.every((scene) => scene.turns?.length)).toBe(true);
+    expect(scenes.reduce((total, scene) => total + scene.wordRange.min, 0)).toBe(brief.wordRange!.min);
+    expect(scenes.reduce((total, scene) => total + scene.wordRange.max, 0)).toBe(brief.wordRange!.max);
+  });
+
+  it("joins scenes, names possible arrivals, and renders optional hero and cast details", () => {
+    const { context } = twoTurnContext();
+    const first = scenePrompt(context, 1, [], []);
+    const later = scenePrompt(context, 2, [["Morgan asked for the record."]], []);
+
+    expect(first.prompt).toContain("who the protagonist is, what they want now, and what may go wrong");
+    expect(later.prompt).toContain("Join: continue from the preceding scene's last line in the same place and moment");
+    expect(later.prompt).toContain("New to this scene's stage list: Riley.");
+    expect(later.prompt).toContain("A name here is not an instruction to enter; show an entrance only if an assigned event calls for it");
+    expect(later.prompt).not.toContain("beginning at a later moment, in a new place");
+    expect(later.prompt).toContain("Present by this scene: Morgan, Riley.");
+    expect(later.prompt).toContain("Anyone shown leaving in an earlier scene is absent until seen returning.");
+    expect(later.prompt).toContain("If anyone leaves during this scene, show the departure;");
+    expect(later.system).toContain("A question, accusation or offer gets a response or a visible refusal or silence.");
+    expect(later.prompt).toContain("Pronouns: they/them");
+    expect(later.prompt).toContain("Standing: An employee asked to answer a question.");
+    expect(later.prompt).toContain("Fear: Their position may be lost.");
+    expect(later.prompt).toContain("Speech: Speaks cautiously.");
+    expect(later.prompt).toContain("Agenda: Wants the record kept private.");
+    expect(writerPrompt(context).version).toBe(29);
+    expect(later.version).toBe(37);
   });
 });
 

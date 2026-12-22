@@ -28,11 +28,23 @@ Then ask:
 3. "Who would you send this to?"
 4. "Did anything about how the page looked get in your way?"
 
+## A week later (the owner asks each reader, through a channel the owner already uses with them)
+The owner has decided to ask these three questions, one week after each reader's first session. They are not emailed to the account address, which is made up. No reminder, no prompt to start a story, no reward. Record the answers as counts only.
+1. Did you finish the story you started? If not, what made you stop?
+2. Have you read another story since we spoke? If not, what would have made you want to?
+3. Did anything go wrong, such as losing your place or a charge you did not expect?
+
 ## After
 Count day 7 and day 14 from the last reader's first session. Run the reading report (read-only). It shows finishes, "would read another" answers, returns and waits:
 `bash -c 'source scripts/cloud/env.sh && DATABASE_URL=$CLOUD_DATABASE_URL npm run report:reading -- --from <first login day> --to <day after last start> --as-of <today>'`
-Then run the cost command above over the whole pilot. Both reports are read-only, and the reading report prints counts only, never identifiers or answers.
-**Pass rule for 5 readers:** 4 of 5 reach a story without help, and none of the problems in "Stop at once" below. Finishing and "would read another" need a second batch, for 10 readers in all. *This is the lead's reading; the owner to confirm.*
+Then run the cost command above over the whole pilot. Both reports are read-only, and the reading report prints counts only, never identifiers or answers. The reading report does not exclude the owner, so your own test reading is counted (`docs/MANUAL-VERIFICATION.md:18`). Start `--from` after the owner's last test start. Never hard-code identities.
+**Pilot bar (settled; supersedes the rule above and the B1 pilot-go line in `plan/roadmap/04-operations.md`):** 3 of 5 finish a story within 168 hours of the first observed start, and 2 of 5 start a different story within 168 hours after that finish. The reading report defines it (`src/story/reading-report.ts`):
+- **Cohort:** each invited reader's first observed start, when it is short. The five readers make the denominator, 5, for both numbers. A reader whose first start is not short, or falls outside the report's window, is left out and counted in `excluded`. If that happens the denominator is not 5: the lead reports it and the owner decides how to count it.
+- **Finish:** the `finished` milestone of that story, at or after its start and up to 168 hours after it. Numerator: the report's `finished.n`.
+- **Second story:** a different story ID of the same reader, started strictly after that finish and up to 168 hours after it. A new edition of the same title counts, because each edition has its own story ID; resuming a story already begun does not. The owner confirms this reading.
+- **Numerator for the second story:** the report's `returned.n`. Do not use its printed `of`: it counts only finishers at least 168 hours past their ending, not the five readers.
+- **When to read it:** only when `pendingStarters` and `pendingReturns` are both 0.
+
 **Stop at once** if there is any privacy, safety, duplicate-charge or lost-progress problem, or if spend reaches $4.
 
 Not verified: what is on the live shelf now.

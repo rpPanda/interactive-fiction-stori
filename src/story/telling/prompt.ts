@@ -435,18 +435,22 @@ const sceneSystem = (base: string, telling: boolean, arc: boolean, revised: bool
   if (revised) {
     out += "\n\n- A question, accusation or offer gets a response or a visible refusal or silence. If it remains open, make that clear and carry it forward; answer it in the next scene that can resolve it.";
   }
+  const padding = revised
+    ? "A scene with few beats reaches its length by playing each turn out in full on the page (the talk, the action, the detail of the place), never by summary and never by padding with what does not happen."
+    : "Do not pad to reach the bottom.";
   out = replaced(
     out,
     "- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.",
     arc
-      ? "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. Do not pad to reach the bottom. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last."
+      ? "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. " + padding + " Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last."
       : "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. A scene with few beats reaches its length by playing each one out in full on the page (the talk, the action, the detail of the place), never by summary and never by padding with what does not happen. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last.",
   );
+  const ending = revised ? "once its turns and must items have landed and it has reached its length, and stops" : "once its turns and must items have landed, and stops";
   out = replaced(
     out,
     "- End on the hook. The last paragraph lands it and stops, on an image or a line of action or speech: no summary, no reflection afterwards, no moral, no hint of what the reader might choose next.",
     arc
-      ? "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. The turns the scene is given land in it, in order. Only the people the scene brief lists as on stage take part in it. A scene ends on an image or a line of action or speech once its turns and must items have landed, and stops: no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next."
+      ? "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. The turns the scene is given land in it, in order. Only the people the scene brief lists as on stage take part in it. A scene ends on an image or a line of action or speech " + ending + ": no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next."
       : "- Scenes: write only the scene you are given, from where the scenes already written leave off, and never repeat, summarise or write ahead of them. The brief's must items are numbered: land those the scene names, in scene, and none of the others, which other scenes land. Only the people the scene brief lists as on stage take part in it. A scene ends on an image or a line of action or speech, once its business is played out in full, and stops: no summary, no reflection afterwards, no moral, no pointing at what comes next. Only the last scene lands the chapter's hook; it ends the chapter, with no hint of what the reader might choose next.",
   );
   out = replaced(
@@ -556,7 +560,8 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Scene-form version 1 uses versions 31–34 without new hero or cast notes and 35–38 with them. Stories with no recorded scene
+ * Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
+ * ending, and use 41–42 and 45–46 (33–34 and 37–38 are retired). Stories with no recorded scene
  * form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
 export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
@@ -569,7 +574,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (revised) version = 31 + (arc ? 2 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  if (revised) version = 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (arc) version = telling ? 24 : 23;
   else version = telling ? 16 : 15;
   const earlier = before.length

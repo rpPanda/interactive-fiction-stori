@@ -375,6 +375,7 @@ export interface Story {
   read_world_ops: number | null;
   reader_world_id: string | null;
   reflected_at: Timestamp | null;
+  preparing_until: Timestamp | null;
   public_id: string | null;
   published_at: Timestamp | null;
   removed_at: Timestamp | null;

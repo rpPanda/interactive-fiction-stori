@@ -690,6 +690,8 @@ export async function begin(slug: string, terms: Terms, beginKey: string, who: W
     const reason = started.none === "busy" ? "busy" : started.none === "not-ready" ? "not-ready" : started.none === "terms" ? "bad-terms" : started.none === "age" ? "age" : "no-title";
     return { ok: false, reason, worldId };
   }
+  // Only the request that made the story prepares it: a replay of the key gives the story as it stands.
+  if (!started.fresh) return { ok: true, storyId: started.storyId, worldId };
   // A begin key from before the novel rules may give back a story begun under the old ones: closed, but still the reader's to read.
   const payer = await payerOf(db, await storyWho(db, started.storyId));
   await preparing(payer, (models) => prepare(db, started.storyId, { models })).catch((e: unknown) => {

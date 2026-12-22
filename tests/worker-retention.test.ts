@@ -33,7 +33,7 @@ describe("the Worker's weekly privacy retention", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     mocks.applyPrivacyRetention.mockResolvedValueOnce({ milestonesPruned: 2, modelCallsScrubbed: 3 });
 
-    await worker.scheduled({ cron: "0 7 * * 1" }, env);
+    await worker.scheduled({ cron: "0 7 * * mon" }, env);
 
     expect(process.env.DATABASE_URL).toBe(HYPERDRIVE_URL);
     expect(mocks.applyPrivacyRetention).toHaveBeenCalledTimes(1);
@@ -46,7 +46,7 @@ describe("the Worker's weekly privacy retention", () => {
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.applyPrivacyRetention.mockRejectedValueOnce(new Error("update failed for model_call row"));
 
-    await expect(worker.scheduled({ cron: "0 7 * * 1" }, env)).rejects.toThrow("update failed for model_call row");
+    await expect(worker.scheduled({ cron: "0 7 * * mon" }, env)).rejects.toThrow("update failed for model_call row");
 
     expect(errorLog).toHaveBeenCalledTimes(1);
     expect(errorLog).toHaveBeenCalledWith("privacy retention failed");

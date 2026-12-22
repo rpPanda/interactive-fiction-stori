@@ -51,7 +51,7 @@ describe("the short planner for four chapters", () => {
     model.answer = (id, given) => (id === "story.plan" ? { reasoning: "ok", plan: fourChapters() } : id.startsWith("story.plan.leaks") ? leaks(given) : null);
     const result = await planStory({} as Db, { world, settings: SETTINGS, casting, recent: [] } as never, "u");
     if (!result.ok) throw new Error(result.problems.join("; "));
-    expect(result.plan.genre).toEqual({ id: "mystery", version: 2 });
+    expect(result.plan.genre).toEqual({ id: "mystery", version: 3 });
     expect(result.plan.acts).toHaveLength(4);
     expect(checkPlan(result.plan)).toEqual([]);
     expect(model.calls[0]).toEqual({ id: "story.plan", version: 96 });
@@ -194,7 +194,7 @@ describe("a longer story's chapters and acts", () => {
     model.answer = (id, input) => (id === "story.plan.spine" ? { reasoning: "ok", spine } : id.startsWith("story.plan.leaks") ? leaks(input) : id === "story.plan.part" ? partOf(spine, (input as { index: number }).index) : null);
     const result = await planLongStory({} as Db, given, "u", deps);
     if (!result.ok) throw new Error(result.problems.join("; "));
-    expect(result.plan.genre).toEqual({ id: "mystery", version: 2 });
+    expect(result.plan.genre).toEqual({ id: "mystery", version: 3 });
     expect(result.plan.acts).toHaveLength(7);
     expect(result.plan.parts).toHaveLength(3);
     expect(result.plan.length).toBe("medium");

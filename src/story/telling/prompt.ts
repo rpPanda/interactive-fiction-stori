@@ -287,7 +287,7 @@ function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = fa
     ? `\n\nTurns, in order:\n${chapterTurns.map((turn, i) => `${i + 1}. ${turnText(turn, protagonist.name, [protagonist.name, ...b.present])}`).join("\n")}`
     : "";
   return `<protagonist_throughline>
-Name: ${data(protagonist.name)}${includeWriterDetails && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}
+Name: ${data(protagonist.name)}${includeWriterDetails && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}
 Want: ${data(protagonist.throughline.want)}
 Personal stake: ${data(protagonist.throughline.personalStake)}${includeWriterDetails && protagonist.fear ? `\nFear: ${data(protagonist.fear)}` : ""}
 Opposition: ${data(protagonist.throughline.opposition)}
@@ -386,11 +386,13 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
   // Existing briefs keep their original text and versions (11/12, or 21/22 with a through-line). When new hero or cast
-  // notes are present, their rendered details use distinct versions (27/28, or 29/30 with a through-line).
+  // notes are present, their rendered details use distinct versions (27/28, or 29/30 with a through-line; 47/48 where the
+  // hero has pronouns, which bind speech as well as narration).
   const arc = Boolean(c.brief.protagonist);
   const details = hasWriterDetails(c);
+  const pronouns = Boolean(c.brief.protagonist?.pronouns);
   const baseVersion = (arc ? 21 : 11) + (c.voice.telling ? 1 : 0);
-  const version = details ? (arc ? 29 : 27) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const version = details ? (arc ? (pronouns ? 47 : 29) : 27) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
@@ -561,8 +563,8 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
  * Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
- * ending, and use 41–42 and 45–46 (33–34 and 37–38 are retired). Stories with no recorded scene
- * form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
+ * ending, and use 41–42 and 45–46, or 49–50 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
+ * retired). Stories with no recorded scene form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
 export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
   const scene = c.brief.scenes![number - 1];
@@ -570,11 +572,12 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   const arc = Boolean(c.brief.protagonist);
   const revised = c.sceneFormVersion !== undefined;
   const details = revised && hasWriterDetails(c);
+  const pronouns = Boolean(c.brief.protagonist?.pronouns);
   let variant: ScenePromptVariant;
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (revised) version = 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  if (revised) version = pronouns ? 49 + (telling ? 1 : 0) : 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (arc) version = telling ? 24 : 23;
   else version = telling ? 16 : 15;
   const earlier = before.length

@@ -335,13 +335,13 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(later.prompt).toContain("Anyone shown leaving in an earlier scene is absent until seen returning.");
     expect(later.prompt).toContain("If anyone leaves during this scene, show the departure;");
     expect(later.system).toContain("A question, accusation or offer gets a response or a visible refusal or silence.");
-    expect(later.prompt).toContain("Pronouns: they/them");
+    expect(later.prompt).toContain("Pronouns: they/them. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.");
     expect(later.prompt).toContain("Standing: An employee asked to answer a question.");
     expect(later.prompt).toContain("Fear: Their position may be lost.");
     expect(later.prompt).toContain("Speech: Speaks cautiously.");
     expect(later.prompt).toContain("Agenda: Wants the record kept private.");
-    expect(writerPrompt(context).version).toBe(29);
-    expect(later.version).toBe(45);
+    expect(writerPrompt(context).version).toBe(47);
+    expect(later.version).toBe(49);
   });
 });
 

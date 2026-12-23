@@ -89,6 +89,20 @@
   gap: var(--gap);
 }
 
+.empty {
+  flex: 1;
+  min-width: 0;
+  max-width: 40rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.empty p {
+  margin-bottom: 0.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
 .row {
   display: flex;
   min-width: 0;

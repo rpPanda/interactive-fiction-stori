@@ -37,6 +37,7 @@ type Props = {
   label: string;
   welcome?: ReactNode; // a line above the covers; the page decides whom it is for
   filters?: ReactNode; // optional controls above the covers
+  emptyState?: ReactNode; // shown when no fresh covers remain
 };
 
 const TITLE_STEP = 450;
@@ -86,7 +87,7 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState }: Props) {
   const mine = useInProgress(inProgress);
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
@@ -103,31 +104,37 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
       ) : null}
       <div className={styles.stage}>
         {mine ? <Continue {...mine} /> : null}
-        <ol className={styles.row}>
-          {shown.map((t, i) => (
-            <li key={t.slug} className={styles.item}>
-              <Link
-                href={t.href}
-                className={styles.link}
-                aria-label={`${t.title}. ${t.hook} Read the back cover.`}
-                data-pending={stages[i] === "blank" || undefined}
-              >
-                <Cover
-                  title={t}
-                  stage={stages[i]}
-                  live={live === i}
-                  heading="h2"
-                  priority={i < 2}
-                  sizes="(max-width: 700px) 80vw, 30vw"
-                />
-              </Link>
-              <p className={styles.caption}>
-                <span className={styles.genre}>{t.kind}</span>
-                {t.note ? <span className={styles.sample}>{t.note}</span> : null}
-              </p>
-            </li>
-          ))}
-        </ol>
+        {shown.length ? (
+          <ol className={styles.row}>
+            {shown.map((t, i) => (
+              <li key={t.slug} className={styles.item}>
+                <Link
+                  href={t.href}
+                  className={styles.link}
+                  aria-label={`${t.title}. ${t.hook} Read the back cover.`}
+                  data-pending={stages[i] === "blank" || undefined}
+                >
+                  <Cover
+                    title={t}
+                    stage={stages[i]}
+                    live={live === i}
+                    heading="h2"
+                    priority={i < 2}
+                    sizes="(max-width: 700px) 80vw, 30vw"
+                  />
+                </Link>
+                <p className={styles.caption}>
+                  <span className={styles.genre}>{t.kind}</span>
+                  {t.note ? <span className={styles.sample}>{t.note}</span> : null}
+                </p>
+              </li>
+            ))}
+          </ol>
+        ) : emptyState ? (
+          <div className={styles.empty} role="status">
+            {emptyState}
+          </div>
+        ) : null}
       </div>
     </section>
   );

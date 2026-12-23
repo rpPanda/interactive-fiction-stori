@@ -10,7 +10,7 @@ import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
 import { filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState } from "@/lib/shelf-filter";
-import { coverOf, FOR, lengthNote, planningTime, sourceLine } from "@/lib/titles";
+import { coverOf, FOR, lengthNote, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -47,6 +47,22 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db), searchParams]);
   const filters = shelfFilterState(tonight, query);
   const matchingTonight = filterShelfTitles(tonight, filters);
+  const emptyState =
+    tonight.length === 0 ? (
+      <>
+        <p>No stories are ready tonight.</p>
+        <Link href="/books" className="textlink">
+          Your books
+        </Link>
+      </>
+    ) : matchingTonight.length === 0 ? (
+      <>
+        <p>No titles match your search and filters.</p>
+        <Link href="/" className="textlink">
+          Clear search and filters
+        </Link>
+      </>
+    ) : undefined;
   const worldOptions = Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }));
   const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = matchingTonight.map((t) => {
@@ -61,13 +77,14 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         <span>{NIGHT.format(new Date(`${nightOf(now).date}T12:00:00Z`))}</span>
       </Masthead>
       <main>
-        {tonight.length ? (
-          <Shelf
-            titles={titles}
-            label="Tonight’s titles"
-            inProgress="browser"
-            welcome={<Welcome />}
-            filters={
+        <Shelf
+          titles={titles}
+          label="Tonight’s titles"
+          inProgress="browser"
+          welcome={<Welcome />}
+          emptyState={emptyState}
+          filters={
+            tonight.length ? (
               <ShelfFilters
                 filters={filters}
                 genres={genreFilterOptions}
@@ -75,19 +92,16 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
                 worlds={worldOptions}
                 resultCount={titles.length}
               />
-            }
-          />
-        ) : (
-          <p className={styles.none}>No stories are ready tonight. Come back soon.</p>
-        )}
+            ) : null
+          }
+        />
 
         {worlds.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
             <div className={styles.head}>
               <h2 id="worlds">Or start your own, in a world</h2>
               <p>
-                Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story planned for you alone: a short story takes{" "}
-                {planningTime("short")} before its first chapter is ready, and a novel takes {planningTime("novel")}.
+                Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story made for you.
               </p>
             </div>
             <ul className={styles.list}>

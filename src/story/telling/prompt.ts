@@ -564,7 +564,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
  * Legacy scene prompts that carry stored hero pronouns use 51–52. Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
  * ending, and use 41–42 and 45–46, or 49–50 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
- * retired). Stories with no recorded scene form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
+ * retired). Stories with no recorded scene form and no stored hero pronouns keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
 export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
   const scene = c.brief.scenes![number - 1];

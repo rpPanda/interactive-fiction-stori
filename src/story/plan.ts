@@ -80,6 +80,9 @@ export const Hero = z.object({
   externalWant: line.optional(),
   personalWant: line.optional(),
   fear: line.optional(),
+  thingAtRisk: line.optional(),
+  whyItMatters: line.optional(),
+  /** A specific weakness, expressed as an action pattern that contradicts what they want or claim. */
   contradiction: line.optional(),
   vulnerability: line.optional(),
 });

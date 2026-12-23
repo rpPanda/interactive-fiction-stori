@@ -17,7 +17,7 @@ import {
   type StoryGlance,
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
-import { coverOf, planningTime } from "@/lib/titles";
+import { coverOf, lengthKind, planningTime } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
@@ -256,7 +256,7 @@ export function BookSections({
 }
 
 function Edition({ book }: { book: Book }) {
-  const rest = [book.world, book.telling].filter(Boolean).join(" · ");
+  const rest = [book.world, book.length && lengthKind(book.length), book.telling].filter(Boolean).join(" · ");
   return (
     <p className={styles.ed}>
       {book.number ? formatNumber(book.number) : "No. ____"}
@@ -282,7 +282,7 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
       <div>
         <h3 className={styles.t}>{book.title}</h3>
         <Edition book={book} />
-        <p className={styles.where}>{lines.where}</p>
+        {lines.where ? <p className={styles.where}>{lines.where}</p> : null}
         <p className={styles.when}>{closed ? WORLD_CLOSED : lines.when}</p>
       </div>
       <div className={styles.acts}>

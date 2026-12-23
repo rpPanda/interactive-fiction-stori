@@ -74,6 +74,17 @@ describe("sortBooks", () => {
     expect(tally(p, NOW)).toBe("Four editions since 2 December. One finished.");
     expect(tally(plate(sortBooks([])), NOW)).toBe("No books yet.");
   });
+
+  it("carries each edition's length, and null when it has none", () => {
+    const books = sortBooks([
+      ["medium", opened("Medium", { length: "medium", readAt: at(8) })],
+      ["unset", opened("Unset", { readAt: at(7) })],
+    ]).reading;
+    expect(books.map((b) => [b.slug, b.length])).toEqual([
+      ["medium", "medium"],
+      ["unset", null],
+    ]);
+  });
 });
 
 describe("what a book says of its place", () => {
@@ -83,7 +94,7 @@ describe("what a book says of its place", () => {
   it("keeps the place of a reader who has begun the chapter", () => {
     const story = { target: 3, chapters: [chapter(1, true)], ending: null };
     expect(placeLines(book, story, NOW)).toEqual({
-      where: "A short story. Chapter 1 of about 3.",
+      where: "Chapter 1 of about 3.",
       when: "Last read yesterday at 23:10. Your place is kept.",
     });
   });
@@ -91,7 +102,7 @@ describe("what a book says of its place", () => {
   it("uses the live story target without falling back to an older chapter count", () => {
     const novel = { ...book, edition: { ...book.edition, length: "novel" as const } };
     expect(placeLines(novel, { target: 12, chapters: [chapter(1, true)], ending: null }, NOW).where).toBe(
-      "A novel. Chapter 1 of about 12.",
+      "Chapter 1 of about 12.",
     );
   });
 
@@ -109,7 +120,7 @@ describe("what a book says of its place", () => {
   });
 
   it("falls back to what the record knows when the engine has no story", () => {
-    expect(placeLines(book, null, NOW)).toEqual({ where: "A short story.", when: "Last read yesterday at 23:10. Your place is kept." });
+    expect(placeLines(book, null, NOW)).toEqual({ where: null, when: "Last read yesterday at 23:10. Your place is kept." });
   });
 
   it("describes a finished book", () => {

@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
+import { getPack } from "@/src/packs";
+import { StoryPlan } from "@/src/story/plan";
+import { PlannerOutputTagged, plannedTags, shortPlannersOf } from "@/src/story/planner";
 import {
   BONDS,
   BondTagSchema,
@@ -36,7 +41,7 @@ import {
 
 const baseTags = (overrides: Partial<StoryTags> = {}): StoryTags => ({
   kind: ["Magic system"],
-  mood: ["Cosy", "Lighthearted"],
+  moods: ["Cosy", "Lighthearted"],
   pace: ["Steady"],
   era: ["Contemporary"],
   setting: [],
@@ -162,7 +167,7 @@ describe("story tags", () => {
     expect(RATING_MARKS).toEqual({ Tense: "T", Eerie: "T", Teen: "T", Dark: "A", Grim: "A" });
     expect(StoryTagsSchema.safeParse(baseTags()).success).toBe(true);
     expect(checkTags({ ...baseTags(), kind: ["Fantasy"] }, "adults")).toBeNull();
-    expect(checkTags({ ...baseTags(), mood: ["Cosy", "Unknown"] }, "adults")).toBeNull();
+    expect(checkTags({ ...baseTags(), moods: ["Cosy", "Unknown"] }, "adults")).toBeNull();
     expect(checkTags({ ...baseTags(), extra: [] }, "adults")).toBeNull();
     expect(checkTags({ ...baseTags(), pace: "Fast" }, "adults")).toBeNull();
   });
@@ -170,13 +175,13 @@ describe("story tags", () => {
   it("checkTags enforces the counts, the rating gate and the teen rule", () => {
     const valid = baseTags();
     expect(checkTags(valid, "everyone")).toEqual(valid);
-    expect(checkTags({ ...valid, kind: ["Magic system", "Dragons"], mood: ["Cosy", "Lighthearted", "Funny"], themes: ["Loyalty", "Justice"] }, "everyone")).not.toBeNull();
+    expect(checkTags({ ...valid, kind: ["Magic system", "Dragons"], moods: ["Cosy", "Lighthearted", "Funny"], themes: ["Loyalty", "Justice"] }, "everyone")).not.toBeNull();
 
     for (const missing of [
       { ...valid, pace: [] },
       { ...valid, ending: [] },
       { ...valid, era: [] },
-      { ...valid, mood: ["Cosy"] },
+      { ...valid, moods: ["Cosy"] },
       { ...valid, themes: [] },
       { ...valid, kind: [] },
       { ...valid, stakes: [] },
@@ -185,7 +190,7 @@ describe("story tags", () => {
     }
 
     for (const overLimit of [
-      { ...valid, mood: ["Cosy", "Lighthearted", "Funny", "Wry"] },
+      { ...valid, moods: ["Cosy", "Lighthearted", "Funny", "Wry"] },
       { ...valid, themes: ["Loyalty", "Justice", "Grief"] },
       { ...valid, kind: ["Magic system", "Dragons", "Ordinary magic"] },
       { ...valid, setting: ["City", "Workplace"] },
@@ -208,17 +213,17 @@ describe("story tags", () => {
     };
     expect(checkTags({ ...twelveDescriptive, notices: ["Violence (not graphic)", "Death of a character", "Self-harm or suicide", "Abuse (off page)", "Strong language"] }, "adults")).not.toBeNull();
     expect(checkTags({ ...twelveDescriptive, protagonist: ["Investigator"] }, "adults")).toBeNull();
-    expect(checkTags({ ...valid, mood: ["Cosy", "Cosy"] }, "adults")).toBeNull();
+    expect(checkTags({ ...valid, moods: ["Cosy", "Cosy"] }, "adults")).toBeNull();
 
     for (const tag of ["Tense", "Eerie"] as const) {
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "everyone")).toBeNull();
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "teens")).not.toBeNull();
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "adults")).not.toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "everyone")).toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "teens")).not.toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "adults")).not.toBeNull();
     }
     for (const tag of ["Dark", "Grim"] as const) {
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "everyone")).toBeNull();
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "teens")).toBeNull();
-      expect(checkTags({ ...valid, mood: ["Cosy", tag] }, "adults")).not.toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "everyone")).toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "teens")).toBeNull();
+      expect(checkTags({ ...valid, moods: ["Cosy", tag] }, "adults")).not.toBeNull();
     }
     expect(checkTags({ ...valid, protagonist: ["Teen"] }, "everyone")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"] }, "teens")).not.toBeNull();
@@ -226,5 +231,28 @@ describe("story tags", () => {
     expect(checkTags({ ...valid, protagonist: ["Teen"], kind: ["Forced proximity"] }, "teens")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Enemies to lovers"] }, "teens")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Found family"] }, "teens")).not.toBeNull();
+  });
+});
+
+describe("tags in planned and stored stories", () => {
+  it("a plan without tags still parses, and malformed stored tags read as untagged", () => {
+    const plan = StoryPlan.parse(PLAN);
+    expect(plan.tags).toBeUndefined();
+    expect(StoryPlan.parse({ ...plan, tags: baseTags() }).tags).toEqual(baseTags());
+    expect(StoryPlan.parse({ ...plan, tags: { kind: ["Fantasy"] } }).tags).toBeUndefined();
+  });
+
+  it("the planner keeps only tags that pass for the world's rating, and malformed tags never fail its answer", () => {
+    expect(PlannerOutputTagged.shape.tags.parse({ kind: ["Fantasy"] })).toBeUndefined();
+    expect(PlannerOutputTagged.shape.tags.parse("{}")).toBeUndefined();
+    expect(plannedTags(baseTags({ moods: ["Cosy", "Dark"] }), "teens")).toBeUndefined();
+    expect(plannedTags(baseTags({ moods: ["Cosy", "Dark"] }), "adults")).toEqual(baseTags({ moods: ["Cosy", "Dark"] }));
+    expect(plannedTags(undefined, "adults")).toBeUndefined();
+    expect(plannedTags(baseTags(), null)).toBeUndefined();
+  });
+
+  it("the tagged short planner's answer schema is in the subset a strict structured call takes", () => {
+    const { wire } = strictSchema(shortPlannersOf(getPack("genre", "mystery")!).plan.schema);
+    expect(strictProblems(wire)).toEqual([]);
   });
 });

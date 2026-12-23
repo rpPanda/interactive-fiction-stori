@@ -9,7 +9,7 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { ACT_DEADLINE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, TAGS_FROM, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { namedSpinePrompt, spinePrompt, spineRepairPrompt } from "@/src/story/planner-long";
@@ -206,6 +206,7 @@ describe("the versions of the mystery's planner prompts", () => {
   const next = shortPlannersOf(getPack("genre", "mystery")!);
   const previousShort = shortPlanners(getPack("genre", "mystery")!, 45);
   const previousFour = shortPlanners(getPack("genre", "mystery")!, 62);
+  const previousDated = shortPlanners(getPack("genre", "mystery")!, 76);
   it("passes author direction as data to short plan and repair prompts", () => {
     const intentions = { text: "Let trust develop slowly.", acts: [{ act: 1, note: "Keep the reveal quiet.", pace: "ease" as const }], withheld: false };
     for (const pack of [getPack("genre", "mystery")!, getPack("genre", "romance")!]) {
@@ -239,6 +240,10 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: previousFour.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: previousFour.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousFour.tellings.render(i) },
       { prompt: previousFour.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousFour.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousDated.plan, render: (i: ReturnType<typeof canonPlannerInput>) => previousDated.plan.render(i) },
+      { prompt: previousDated.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousDated.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousDated.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousDated.tellings.render(i) },
+      { prompt: previousDated.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousDated.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
       { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: plannerTellingsPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerTellingsPrompt.render(i) },
@@ -291,6 +296,18 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan.repair@87": "b43aeb9c0f3b86e6",
     "story.plan.repair@88": "4eafb779a42a5ee8",
     "story.plan.repair@89": "08ebfc81f1af7064",
+    "story.plan.repair@166": "e81f2b04a055c48c",
+    "story.plan.repair@167": "bd88224a1e40d5a6",
+    "story.plan.repair@168": "5a0b74e1dd40df94",
+    "story.plan.repair@177": "20100608a9e6efa5",
+    "story.plan.repair@178": "f3aade0859707f49",
+    "story.plan.repair@179": "b6344b6a770cc630",
+    "story.plan.repair@76": "506c5722c5bdae8d",
+    "story.plan.repair@77": "5fc56d2317f556cf",
+    "story.plan.repair@78": "ca48ad42a1ccfb13",
+    "story.plan.repair@87": "b43aeb9c0f3b86e6",
+    "story.plan.repair@88": "4eafb779a42a5ee8",
+    "story.plan.repair@89": "08ebfc81f1af7064",
     "story.plan.repair@9": "3f89d6153b3566d7",
     "story.plan.spine.repair@33772": "8be168df3a355ee0",
     "story.plan.spine.repair@111348": "3471b7a086655ebe",
@@ -323,6 +340,18 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@73": "ace2cc03a0879ad9",
     "story.plan@74": "5bb5312882c957e5",
     "story.plan@75": "4af915be87ed304f",
+    "story.plan@76": "30222fd22f1e3203",
+    "story.plan@77": "f9c91279fbad47d6",
+    "story.plan@78": "feac17af1b582b0c",
+    "story.plan@87": "1b886c1669b3f2bf",
+    "story.plan@88": "b040a29fa65b93b5",
+    "story.plan@89": "b5673f9805a743ec",
+    "story.plan@166": "1d529e72b3816894",
+    "story.plan@167": "9dbdb6a5c94abe60",
+    "story.plan@168": "d58916e165307154",
+    "story.plan@177": "203be6367e353049",
+    "story.plan@178": "9a67f4956668e00c",
+    "story.plan@179": "38d4ed177e09c51f",
     "story.plan@76": "30222fd22f1e3203",
     "story.plan@77": "f9c91279fbad47d6",
     "story.plan@78": "feac17af1b582b0c",
@@ -370,11 +399,19 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(next.plan.schema.safeParse(answer(withDeadline("Soon"))).success).toBe(false);
   });
 
+  it("asks the current planner for tags beside the plan under fresh versions", () => {
+    const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
+    expect(versions(next.plan)).toMatchObject({ plain: TAGS_FROM, cast: TAGS_FROM + 1, entry: TAGS_FROM + 1, chosen: TAGS_FROM + 2, "cast+entry+chosen": TAGS_FROM + 2 });
+    expect(versions(next.tellings)).toMatchObject({ plain: TAGS_FROM + 11, cast: TAGS_FROM + 12, chosen: TAGS_FROM + 13 });
+    expect(next.repairTellings.system).toContain("tags: beside plan, not inside it");
+    expect(previousFour.plan.system).not.toContain("tags: beside plan, not inside it");
+  });
+
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 76, cast: 77, entry: 77, chosen: 78, "cast+entry+chosen": 78 });
+    expect(versions(next.plan)).toMatchObject({ plain: TAGS_FROM, cast: TAGS_FROM + 1, entry: TAGS_FROM + 1, chosen: TAGS_FROM + 2, "cast+entry+chosen": TAGS_FROM + 2 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 87, cast: 88, chosen: 89 });
+    expect(versions(next.tellings)).toMatchObject({ plain: TAGS_FROM + 11, cast: TAGS_FROM + 12, chosen: TAGS_FROM + 13 });
     expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
     expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));

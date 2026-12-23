@@ -118,7 +118,7 @@ export const ContentNoticeSchema = z.enum(CONTENT_NOTICES);
 
 export const StoryTagsSchema = z.strictObject({
   kind: z.array(KindTagSchema),
-  mood: z.array(MoodTagSchema),
+  moods: z.array(MoodTagSchema),
   pace: z.array(PaceTagSchema),
   era: z.array(EraTagSchema),
   setting: z.array(SettingTagSchema),
@@ -171,8 +171,8 @@ export function checkTags(tags: unknown, rating: Rating): StoryTags | null {
     selected.pace.length !== 1 ||
     selected.ending.length !== 1 ||
     selected.era.length !== 1 ||
-    selected.mood.length < 2 ||
-    selected.mood.length > 3 ||
+    selected.moods.length < 2 ||
+    selected.moods.length > 3 ||
     selected.themes.length < 1 ||
     selected.themes.length > 2 ||
     selected.kind.length < 1 ||
@@ -191,7 +191,7 @@ export function checkTags(tags: unknown, rating: Rating): StoryTags | null {
 
   const descriptiveCount =
     selected.kind.length +
-    selected.mood.length +
+    selected.moods.length +
     selected.pace.length +
     selected.era.length +
     selected.setting.length +
@@ -205,7 +205,7 @@ export function checkTags(tags: unknown, rating: Rating): StoryTags | null {
     selected.ending.length;
   if (descriptiveCount > 12) return null;
 
-  const ratedTags: DescriptiveTag[] = [...selected.mood, ...selected.protagonist];
+  const ratedTags: DescriptiveTag[] = [...selected.moods, ...selected.protagonist];
   if (
     ratedTags.some((tag) => {
       const mark = RATING_MARKS[tag];

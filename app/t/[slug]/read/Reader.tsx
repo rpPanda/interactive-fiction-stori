@@ -89,10 +89,12 @@ const RETIRED_TEXT =
 const SETTING_TEXT = "The rest of the chapter is being set.";
 const OFFER_TEXT = "The choices are being set.";
 const NEXT_CHAPTER_TEXT = "The next chapter is being set.";
-const PLACE_KEPT_TEXT = "Your place is kept.";
+const PLACE_KEPT_TEXT = "This chapter is still being set. Your place is kept.";
 const LONG_WAIT_TEXT = "This chapter is taking longer than usual, but your place is kept, so you can close the book and come back to it.";
 export const READ_POLL_NOTICE = "The story could not be refreshed just now. It will try again automatically; if you are offline, check your connection. Your place is kept.";
 export const READ_MISSING_STORY_NOTICE = "This edition isn’t available.";
+const CLOSED_EDITION_TEXT =
+  "This edition was begun before the press changed how its stories are made, so it can’t be carried on, but everything written for it stays here to read.";
 /** What the page says while the budget holds back the writing: a recoverable pause that the page does not retry, so nothing is asked of the reader but to wait or come back. The server's reason names keys and limits, so the page does not repeat it. */
 const paused = (failed: boolean) =>
   `Writing is paused for now. What you have read stays here and your place is kept. ${failed ? "This chapter can be tried again from this page once there is room." : "Writing picks up the next time this story is read, once there is room."}`;
@@ -455,6 +457,32 @@ export function UnavailableEdition() {
         </Link>
       </div>
     </article>
+  );
+}
+
+export function ReaderRecap({
+  chapters,
+  live,
+  returning,
+  name,
+}: {
+  chapters: Pick<StoryView["chapters"][number], "chosen">[];
+  live: boolean;
+  returning: boolean;
+  name: string;
+}) {
+  const recap = live && returning ? recapOf(chapters).map((line) => fill(line, name)) : [];
+  if (!recap.length) return null;
+
+  return (
+    <section className={styles.resumeRecap}>
+      <h3 className={styles.partEndHead}>The story so far</h3>
+      <ul className={styles.partEndRecap}>
+        {recap.map((line, index) => (
+          <li key={`${index}-${line}`}>{line}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -893,7 +921,11 @@ function Book({
       } else {
         if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
-        setLiveNote("busy" in result ? "The press is busy just now." : result.error);
+        setLiveNote(
+          "busy" in result
+            ? "The story could not start just now. Your edition is still set; try again in a moment."
+            : result.error,
+        );
         setBeginStuck(true);
       }
     };
@@ -1350,10 +1382,7 @@ function Book({
   function closedNotice() {
     return (
       <div className={styles.unavailable} ref={follow} tabIndex={-1}>
-        <p className={styles.waiting}>
-          This edition was begun before the press changed how its stories are made, so it can’t be carried on, but
-          everything written for it stays here to read.
-        </p>
+        <p className={styles.waiting}>{CLOSED_EDITION_TEXT}</p>
         <button type="button" className={styles.textControl} onClick={newEdition}>
           Begin a new edition of {t.title}
         </button>
@@ -1362,12 +1391,10 @@ function Book({
   }
 
   /** While the next words are being set, or held back: one plain line, and two quiet actions beside it. */
-  function waitNote(text: string, status = false) {
+  function waitNote(text: string) {
     return (
       <>
-        <p className={styles.waiting} role={status ? "status" : undefined}>
-          {text}
-        </p>
+        <p className={styles.waiting}>{text}</p>
         <div className={styles.waitActions}>
           <button type="button" className={styles.textControl} onClick={(e) => openSofar(e.currentTarget)}>
             Read the story so far
@@ -1647,6 +1674,14 @@ function Book({
           {isCurrent && met.length ? <MarginPeople people={met} /> : null}
         </div>
         <Epigraph kind={g.openings.epigraph} epigraph={epigraphOf(ch)} />
+        {isCurrent && !(pending && partEnd) ? (
+          <ReaderRecap
+            chapters={chapters.slice(0, i + 1)}
+            live={isLive}
+            returning={keptAt !== undefined || progress.made.length > 0}
+            name={name}
+          />
+        ) : null}
         {i === 0 && samples && !isLive ? <p className={styles.sampleLabel}>Sample prose, synthetic</p> : null}
 
         <div className={styles.beats}>
@@ -1696,7 +1731,7 @@ function Book({
         {isCurrent && blank ? (
           <div className={styles.blank} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {blockedWhy ? waitNote(paused(false), true) : set === 0 ? waitNote(longWait ? LONG_WAIT_TEXT : PLACE_KEPT_TEXT) : null}
+            {blockedWhy ? waitNote(paused(false)) : set === 0 ? waitNote(longWait ? LONG_WAIT_TEXT : PLACE_KEPT_TEXT) : null}
           </div>
         ) : null}
 
@@ -1704,12 +1739,12 @@ function Book({
           closedNotice()
         ) : isCurrent && unavailable && !closed && shown >= set ? (
           <div className={styles.unavailable} ref={follow} tabIndex={-1}>
-            <p className={styles.waiting} role="status">
+            <p className={styles.waiting}>
               {blockedWhy ? paused(true) : "We could not finish the next chapter. Everything you have read is still here."}
             </p>
             {isLive ? (
               <>
-                {liveNote ? <p className={styles.waiting} role="status">{liveNote}</p> : null}
+                {liveNote ? <p className={styles.waiting}>{liveNote}</p> : null}
                 {blockedWhy ? (
                   <Link href="/books" className={styles.textControl}>
                     Your books
@@ -1721,7 +1756,7 @@ function Book({
                     onClick={async () => {
                       pendingReading.current = null;
                       const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
-                      setLiveNote(again ? null : "Not yet: the press needs a rest. Come back to this page later; your place is kept.");
+                      setLiveNote(again ? null : "The chapter could not be restarted just now. Your place is kept; come back later.");
                       setRefresh((n) => n + 1);
                     }}
                   >
@@ -1768,7 +1803,7 @@ function Book({
               )}
             </legend>
             {isLive && liveNote ? (
-              <p className={styles.waiting} role="status">
+              <p className={styles.waiting}>
                 {liveNote}
               </p>
             ) : null}
@@ -1800,12 +1835,12 @@ function Book({
               onWho={openWho}
               blankRef={follow}
             />
-            {blockedWhy ? <p className={styles.waiting} role="status">{paused(false)}</p> : null}
+            {blockedWhy ? <p className={styles.waiting}>{paused(false)}</p> : null}
           </>
         ) : isCurrent && pending ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
-            {blockedWhy ? waitNote(paused(false), true) : waitNote(NEXT_CHAPTER_TEXT)}
+            {blockedWhy ? waitNote(paused(false)) : waitNote(NEXT_CHAPTER_TEXT)}
           </div>
         ) : null}
       </section>
@@ -1840,7 +1875,6 @@ function Book({
       data-ready={ready || undefined}
       data-journal={journalOpen || undefined}
     >
-      <p className="visually-hidden" role="status" />
       <header className={styles.running}>
         <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}
@@ -1886,12 +1920,12 @@ function Book({
         ) : null}
 
         {storyId && closedStory === storyId ? (
-          <p className={styles.waiting} role="status">
+          <p className={styles.waiting}>
             {WORLD_CLOSED}
           </p>
         ) : null}
         {storyId && readIssue === storyId ? (
-          <p className={styles.waiting} role="status">
+          <p className={styles.waiting}>
             {READ_POLL_NOTICE}
           </p>
         ) : null}
@@ -1911,7 +1945,7 @@ function Book({
               {t.chapterOne ? <> <span>{t.chapterOne}</span></> : null}
             </h2>
             {isLive ? (
-              <div className={styles.blank} role="status">
+              <div className={styles.blank}>
                 <span className={styles.blankRule} aria-hidden="true" />
                 <p className={styles.waiting}>
                   {!ready
@@ -2003,29 +2037,48 @@ function Book({
         </footer>
       ) : null}
 
-      {/* A live region, always in the page: a short cue for what has changed (a passage, a wait, the choices, the end). The prose itself is read in the column. */}
+      {/* One live region announces a short cue for what changed; the prose itself stays in the reading column. */}
       <p className="visually-hidden" role="status">
-        {finished
-          ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
-          : choosing
-            ? questionSpoken
-              ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
-              : ""
-            : waiting && blank
-              ? longWait
-                ? LONG_WAIT_TEXT
-                : SETTING_TEXT
-              : pending
-                ? current?.endsPart || view?.actBreak
-                  ? partEndWords(view?.actBreak?.stage)
-                  : NEXT_CHAPTER_TEXT
-                : fresh.length
-                  ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
-                  : blank
-                    ? SETTING_TEXT
-                    : awaitingOffer
-                      ? OFFER_TEXT
-                      : ""}
+        {liveNote ??
+          (readIssue === storyId
+            ? READ_POLL_NOTICE
+            : storyId && closedStory === storyId
+              ? WORLD_CLOSED
+              : blockedWhy
+                ? paused(unavailable)
+                : finished
+                  ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
+                  : choosing
+                    ? questionSpoken
+                      ? `${question} ${capital(numberWord(current?.choices.length ?? 0))} choices below.`
+                      : ""
+                    : waiting && blank
+                      ? longWait
+                        ? LONG_WAIT_TEXT
+                        : SETTING_TEXT
+                      : pending
+                        ? current?.endsPart || view?.actBreak
+                          ? partEndWords(view?.actBreak?.stage)
+                          : NEXT_CHAPTER_TEXT
+                        : unavailable && !closed
+                          ? "We could not finish the next chapter. Everything you have read is still here."
+                          : fresh.length
+                            ? `Passage ${Math.max(1, ends.filter((e) => e <= shown).length)} added.`
+                            : blank
+                              ? SETTING_TEXT
+                              : awaitingOffer
+                                ? OFFER_TEXT
+                                : !view && isLive && ready
+                                  ? t.retired
+                                    ? RETIRED_TEXT
+                                    : !edition?.set
+                                      ? "Set your edition from the title’s back cover first, and the story will begin here."
+                                      : storyId
+                                        ? PLACE_KEPT_TEXT
+                                        : "Your story is being begun. Its first chapter will be set here as it is written."
+                                  : closed && !ending && current && shown >= set
+                                    ? CLOSED_EDITION_TEXT
+                                    : "")}
       </p>
 
       <Journal
@@ -2164,13 +2217,11 @@ function ShareSample({ slug, title }: { slug: string; title: string }) {
   ) : null;
 }
 
-/** After the bound edition, a pause, then the next title in the same world, the question, and the quiet ways on. */
+/** After the bound edition: the next title in the same world, the question, and the quiet ways on. */
 function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?: string; slug: string; title: string }) {
   const next = after?.next;
-  // Once a control here has focus, the group is shown at once and stays shown: the pause is for the eye, not for a keyboard reader.
-  const [revealed, setRevealed] = useState(false);
   return (
-    <div className={revealed ? `${styles.onward} ${styles.revealed}` : styles.onward} onFocus={() => setRevealed(true)}>
+    <div className={styles.onward}>
       {next ? (
         <section aria-labelledby="next-heading">
           <h2 className={styles.nextHeading} id="next-heading">
@@ -2291,7 +2342,7 @@ export function BoundEdition({
 
         <div className={styles.boundColophon} style={step()}>
           <p className={styles.imprint}>
-            ifstori · {formatNumber(number ?? 412)}
+            ifstori{number !== undefined ? ` · ${formatNumber(number)}` : ""}
           </p>
           <p>
             One copy, printed for {name}. Set in {faces}.{finishedOn ? ` Finished ${finishedOn}.` : ""}

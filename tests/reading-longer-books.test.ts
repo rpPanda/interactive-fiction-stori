@@ -174,6 +174,11 @@ describe("waiting and failure on the page", () => {
     expect(html).toContain(">Your books</a>");
   });
 
+  it("uses one live announcement region for a reading wait", async () => {
+    const html = await page("turn");
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+  });
+
   it("says a failed chapter in plain words, with Try again and no technical detail", async () => {
     const html = await page("offline");
     const from = html.indexOf("We could not finish the next chapter.");

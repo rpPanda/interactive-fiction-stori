@@ -123,6 +123,23 @@ describe("the ending's next actions", () => {
     expect(html).toContain("Browse tonight’s titles");
     expect(html).toContain("Your books, where this one now stands finished");
   });
+
+  it("keeps ending actions usable without a decorative delay", () => {
+    const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "read.module.css"), "utf8");
+    const onward = css.match(/\.onward\s*\{([^}]*)\}/)?.[1] ?? "";
+
+    expect(onward).not.toMatch(/animation|opacity|pointer-events\s*:\s*none/);
+    expect(css).not.toContain("@keyframes onward-open");
+    expect(css).not.toContain(".onward.revealed");
+  });
+});
+
+describe("the bound edition number", () => {
+  it("omits an unknown number and prints a known one", () => {
+    expect(endScreen()).toContain("ifstori</p>");
+    expect(endScreen()).not.toContain("0412");
+    expect(endScreen({ number: 413 })).toContain("ifstori · No. 0413");
+  });
 });
 
 describe("the edition card link", () => {

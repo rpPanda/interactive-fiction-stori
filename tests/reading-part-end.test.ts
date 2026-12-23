@@ -21,6 +21,7 @@ import { fallbackPick } from "@/src/story/telling/choices";
 import { storyView } from "@/src/story/view";
 import { setRating } from "@/src/world/ready";
 import { PartEnd } from "@/app/t/[slug]/read/KitParts";
+import { ReaderRecap } from "@/app/t/[slug]/read/Reader";
 import { nameForms, nameRuns, partEndWords, recapOf, RECAP_LINES } from "@/app/t/[slug]/read/kit-marks";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
@@ -31,6 +32,8 @@ const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([4, 0, 0, 0]), Buff
 const told = (n: number) => `They took the turn numbered ${n}.`;
 const render = (over: Partial<Parameters<typeof PartEnd>[0]> = {}) =>
   renderToStaticMarkup(createElement(PartEnd, { recap: [], people: [], onWho: () => {}, blankRef: () => {}, ...over }));
+const renderReaderRecap = (over: Partial<Parameters<typeof ReaderRecap>[0]> = {}) =>
+  renderToStaticMarkup(createElement(ReaderRecap, { chapters: [], live: true, returning: false, name: "Marian Quill", ...over }));
 
 describe("the words of the wait", () => {
   it("say the honest stage in plain words, and 'set' where the stage is not known, with no count, percent or time", () => {
@@ -51,6 +54,33 @@ describe("the story so far", () => {
     expect(recapOf(chapters(9))).toHaveLength(RECAP_LINES);
     // A chapter with no turn taken (the one being read) adds nothing.
     expect(recapOf([...chapters(2), { chosen: null }])).toEqual([told(1), told(2)]);
+  });
+});
+
+describe("the returning reader's recap", () => {
+  it("shows the story so far from chapters already left, and nothing of the current one", () => {
+    const html = renderReaderRecap({
+      returning: true,
+      chapters: [
+        { chosen: { id: "one", told: "{first} carried the letter." } },
+        { chosen: { id: "two", told: "They followed the lantern." } },
+        { chosen: null },
+        { chosen: { id: "four", told: "The current chapter's choice." } },
+      ],
+    });
+
+    expect(html).toContain("The story so far");
+    expect(html).toContain("Marian carried the letter.");
+    expect(html).toContain("They followed the lantern.");
+    expect(html).not.toContain("The current chapter's choice.");
+  });
+
+  it("a first visit shows no recap", () => {
+    const firstVisit = [{ chosen: null }];
+    expect(renderReaderRecap({ chapters: firstVisit })).not.toContain("The story so far");
+    expect(renderReaderRecap({ live: false, returning: true, chapters: [{ chosen: { id: "one", told: told(1) } }] })).not.toContain(
+      "The story so far",
+    );
   });
 });
 

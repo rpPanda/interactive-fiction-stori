@@ -198,11 +198,13 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     signedOut();
     const backCover = (await answer(BackCover, listedSlug)).join(" ");
     expect(backCover).toContain("Read the first chapter");
+    expect(backCover).toContain("Sign in to open the book");
     expect(backCover).toMatch(new RegExp(`${PLAN.acts.length}\\s+chapters`));
     expect(backCover).not.toContain("planned in full");
     const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
     expect(chapter).toContain("opened the ledger");
     expect(chapter).toContain("A new edition begins at the beginning, so the first choice is yours.");
+    expect(chapter).toContain("Sign in to go on");
     expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-in?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
   });
 

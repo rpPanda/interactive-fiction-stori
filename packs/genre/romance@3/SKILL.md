@@ -71,7 +71,7 @@ Only what an action sets counts. A standing is unset at the start, and what the 
 
 ## Costs
 
-A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("Pia is hurt that she was not told", "a friend stops speaking to her", "the rival is cooler to her for a week"). The reader is never told the cost; later chapters show it. Give different actions different costs; after every chapter leave at least one action that costs nothing, so that a reader can keep clear of heavy costs.
+A cost is a lasting loss felt later, never announced (someone is hurt, a friend stops speaking, the rival turns cool). Every option has a meaningful tradeoff or consequence, even when effects.cost is null: null means no lasting cost, not no consequence. Vary lasting costs and leave at least one no-lasting-cost option after every chapter.
 
 ## How the story ends
 
@@ -98,13 +98,11 @@ Write each ending as story in two or three sentences with no conditions or rules
 
 For the writer:
 
-Romance turns on wanting, risk and the gap between feeling and speech; show it in what people say and withhold.
+Romance turns on wanting, risk and what stays unsaid; show it in what people say and withhold. Open with a disturbing event that makes the promise clear: the protagonist's want, the pair's draw, what holds them apart, and what's at stake.
 
-Show early who the protagonist is, wants and fears, what the meeting could cost or change, and the disturbing event.
+Each scene causes the next by changing what someone knows, wants, risks or can do. Significant characters pursue aims through action; let the pair's standing shift in uneven turns, with concrete thought.
 
-Each scene shifts the pair's standing: closer, warier or mistaken. Let banter cost or reveal; keep turns uneven, voices distinct and thought concrete.
-
-Give family and community their own wants; let them press the couple. Show warmth and trust in action; leave planted understanding unexplained; give rival and obstacle motives. Keep questions open, show choices in changed conduct, and keep it tender, non-explicit.
+Give family, community, rival and obstacle their own aims through action. Plant major setups for payoffs by an ending that closes the central problem, shows protagonist change and accounts for past choices. Keep warmth and trust in action, questions open, and the romance tender, non-explicit.
 
 A loss must threaten something the reader feels; show why it cannot simply be redone.
 

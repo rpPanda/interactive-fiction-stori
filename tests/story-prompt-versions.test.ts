@@ -10,7 +10,7 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_PLAN_RULES, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_PLAN_RULES, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { craftPeoplePartPrompt, craftPeoplePartRepairPrompt, craftPeopleSpinePrompt, craftSpineRepairPrompt, namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt, peopleSpinePrompt, spinePrompt, spineRepairPrompt, mysteryForm } from "@/src/story/planner-long";
@@ -325,33 +325,33 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
   const CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@152": "941c483b7c57a078",
-    "story.plan.repair@153": "e2f222fb3b9cf117",
-    "story.plan.repair@154": "2cdc4c969ee99179",
-    "story.plan.repair@163": "3476264ec259e2f5",
-    "story.plan.repair@164": "479bee8494d15ff4",
-    "story.plan.repair@165": "a58381f63d72a5f7",
-    "story.plan@152": "50266191028f641b",
-    "story.plan@153": "0e5d4f2555221d22",
-    "story.plan@154": "9c4331763a37a45d",
-    "story.plan@163": "19b5367b70d7a9d8",
-    "story.plan@164": "d9e1b118e722376d",
-    "story.plan@165": "2b92163f3503666d",
+    "story.plan.repair@166": "e97263f384109e97",
+    "story.plan.repair@167": "1aba6dc7be8d7c70",
+    "story.plan.repair@168": "e43929531346195e",
+    "story.plan.repair@177": "f2e620a54018d425",
+    "story.plan.repair@178": "32344775f12e2614",
+    "story.plan.repair@179": "9381059001033591",
+    "story.plan@166": "365d48e383fd4b08",
+    "story.plan@167": "f010467a95154424",
+    "story.plan@168": "fd07acd0a1727ec6",
+    "story.plan@177": "9cf19e472e5e7e3b",
+    "story.plan@178": "8b4fe0df4662cec0",
+    "story.plan@179": "7843504abe972ae2",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
-    "story.plan.part.repair@8": "49b9952ddc8aa006",
-    "story.plan.part@8": "e17cdcbf5a657aed",
-    "story.plan.spine.repair@108520": "d93e7f51a529fc55",
-    "story.plan.spine.repair@127820": "d090697fbafc7650",
-    "story.plan.spine.repair@176728": "fa96cabbe89474a1",
-    "story.plan.spine.repair@312480": "4dff410e9fcf2209",
-    "story.plan.spine.repair@314660": "514827563a74db42",
-    "story.plan.spine.repair@33788": "0b23b952e2943b46",
-    "story.plan.spine.repair@353824": "02d273721c8edda8",
-    "story.plan.spine.repair@68940": "b571c6d5b5b0ef8d",
-    "story.plan.spine@152": "e1e7fb96aad36146",
-    "story.plan.spine@153": "02153eb2e18eb463",
-    "story.plan.spine@154": "06349b8ee349b40c",
+    "story.plan.part.repair@9": "49272acc8dbb9182",
+    "story.plan.part@9": "e9146e8dac6302f7",
+    "story.plan.spine.repair@213932": "a1d0794b7a5fd61b",
+    "story.plan.spine.repair@220324": "c595e8a8208b5032",
+    "story.plan.spine.repair@293404": "01d895b97071cd2d",
+    "story.plan.spine.repair@327300": "d7009f58eede7c6b",
+    "story.plan.spine.repair@328164": "1a222d9387af4e51",
+    "story.plan.spine.repair@332424": "c125e239010c6a0e",
+    "story.plan.spine.repair@349608": "8493d7e755cdd4f8",
+    "story.plan.spine.repair@53956": "5680b32eefa7c052",
+    "story.plan.spine@155": "f42566fa10bcdcc8",
+    "story.plan.spine@156": "5604ff71ea7765bc",
+    "story.plan.spine@157": "a17a0ce1191d4ef1",
   };
 
   /**
@@ -491,9 +491,9 @@ describe("the versions of the mystery's planner prompts", () => {
   it("pins the unreleased craft planner under new prompt and cast-variant versions", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) =>
       Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, mysteryV3.roles.map((role) => role.key))).version]));
-    expect(versions(craft.plan)).toMatchObject({ plain: 152, cast: 153, entry: 153, chosen: 154, "cast+entry+chosen": 154 });
+    expect(versions(craft.plan)).toMatchObject({ plain: 166, cast: 167, entry: 167, chosen: 168, "cast+entry+chosen": 168 });
     expect(versions(craft.repair)).toEqual(versions(craft.plan));
-    expect(versions(craft.tellings)).toMatchObject({ plain: 163, cast: 164, chosen: 165 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: 177, cast: 178, chosen: 179 });
     expect(versions(craft.repairTellings)).toEqual(versions(craft.tellings));
     expect(craft.plan.system).toContain("externalWant");
     expect(craft.plan.system).toContain(CRAFT_ACT_FIELDS);
@@ -509,11 +509,27 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(released.partPrompt).toBe(peoplePartPrompt);
     expect(craft.spinePrompt).toBe(craftPeopleSpinePrompt);
     expect(craft.partPrompt).toBe(craftPeoplePartPrompt);
-    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([152, 8, 8]);
+    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([155, 9, 9]);
     expect(craft.spinePrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.partPrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.spinePrompt.system).toContain(CRAFT_PLAN_RULES);
     expect(craft.partPrompt.system).toContain(CRAFT_PLAN_RULES);
+    expect(craft.spinePrompt.system).toContain(mysteryV3.planner.choices.long);
+    expect(craft.partPrompt.system).toContain(mysteryV3.planner.choices.long);
+    expect(craft.spinePrompt.system).toContain(`- ${mysteryV3.borderline[0]}`);
+    expect(craft.partPrompt.system).toContain(`- ${mysteryV3.borderline[0]}`);
+    expect(craft.partPrompt.system).toContain(CRAFT_COST_TOLD);
+    expect(craft.partPrompt.system.indexOf(CRAFT_PLAN_RULES))
+      .toBeLessThan(craft.partPrompt.system.indexOf("Borderline cases, decided by the rules above:"));
+    expect(craft.spinePrompt.system.indexOf(CRAFT_PLAN_RULES))
+      .toBeLessThan(craft.spinePrompt.system.indexOf("Borderline cases, decided by the rules above:"));
+    expect(craft.partPrompt.system.split(mysteryV3.planner.choices.long)).toHaveLength(2);
+
+    const shortCraft = shortPlannersOf(mysteryV3).plan;
+    expect(shortCraft.system).toContain(CRAFT_COST_TOLD);
+    expect(shortCraft.system).toContain(`- ${mysteryV3.borderline[0]}`);
+    expect(genericPrompts(mysteryV3).plan.system).toContain(CRAFT_COST_TOLD);
+    expect(genericLongForm(mysteryV3).partPrompt.system).toContain(CRAFT_COST_TOLD);
   });
 
   it("give a casting decided beforehand a version of its own, with its repair, and each of the cast sections one apart from the plain prompt", () => {

@@ -1,5 +1,4 @@
-// New stories are planned for the chapters and acts of the genre packs of version 2 (four chapters, 6 to 8 in two or three acts, 11 to 14 in four or five), in
-// the pack version their plan records; stories stored under version 1 keep theirs. Models are stubbed.
+// New stories follow the requested genre-pack version and record it; mystery@1 keeps its original three-chapter contract. Models are stubbed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
@@ -43,7 +42,22 @@ function fourChapters(): StoryPlanV2 {
     { ...early[2], key: "ask-farrant", after: 2, label: "Hester asks Mr. Farrant what Lisle knew of the settlement", effects: { clues: [], flags: [], cost: "Lisle grows careful when he speaks to her." }, outcome: "Mr. Farrant answers her civilly, and not at all.", place: "Mr. Farrant's room at Farrant and Royce", present: ["farrant"] },
   ];
   const reckoning = base.actions.filter((a) => a.after === 2).map((a) => ({ ...a, after: 3 }));
-  return { ...base, acts, actions: [...early, ...second2, ...reckoning] };
+  return {
+    ...base,
+    hero: {
+      pronouns: "she/her",
+      standing: "Hester is the copyist at Farrant and Royce.",
+      externalWant: "To find who altered the account before the hearing.",
+      personalWant: "To be trusted by the people who employ her.",
+      fear: "Being blamed and losing her position.",
+      thingAtRisk: "Her position at Farrant and Royce.",
+      whyItMatters: "Keeping it is the only way to pay her brother's fees and stay independent.",
+      contradiction: "She wants to be trusted but hides what she noticed.",
+      vulnerability: "Her wages support her brother's schooling.",
+    },
+    acts,
+    actions: [...early, ...second2, ...reckoning],
+  };
 }
 
 describe("the short planner for four chapters", () => {
@@ -54,10 +68,10 @@ describe("the short planner for four chapters", () => {
     expect(result.plan.genre).toEqual({ id: "mystery", version: 3 });
     expect(result.plan.acts).toHaveLength(4);
     expect(checkPlan(result.plan)).toEqual([]);
-    expect(model.calls[0]).toEqual({ id: "story.plan", version: 124 });
+    expect(model.calls[0]).toEqual({ id: "story.plan", version: 166 });
     // A reader's cast choices are a variant of it, one version on.
     await planStory({} as Db, { world, settings: { ...SETTINGS, cast: { default: "leads-present", presence: { holmes: "absent" } } }, casting, recent: [] } as never, "u");
-    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 125)).toBe(true);
+    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 167)).toBe(true);
   });
 
   it("holds a plan to the chapters of the pack it records: four in version 2, three in version 1, whichever the model wrote", async () => {
@@ -85,8 +99,8 @@ describe("the short planner for four chapters", () => {
     expect(next.plan.system).not.toMatch(/three chapters|chapter 3 has hook null/);
     expect(plannerPrompt.system).toContain("three chapters, with a choice at the end of chapters 1 and 2");
     expect(shortPlannersOf(PACK).plan.system).toBe(plannerPrompt.system);
-    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([124, 124, 135, 135]);
-    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(125);
+    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([166, 166, 177, 177]);
+    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(167);
   });
 
   it("asks a genre that plans directly for four chapters, with the choices after each chapter", () => {

@@ -26,6 +26,7 @@ import {
   ACT_FIELDS,
   ACT_MUST_NOT,
   CRAFT_ACT_FIELDS,
+  CRAFT_COST_TOLD,
   CRAFT_PLAN_RULES,
   ALTERNATING_PARITY,
   audienceText,
@@ -515,7 +516,7 @@ ${genreRules(pack)}
 - requires: an action may require only a ${moment} or a flag that an action after an earlier chapter finds or sets, never its own; most actions require nothing.
 ${kindRule(pack)}
 ${distinctRule}
-${NEUTRAL_RULES.cost} Most actions after ${early} cost something different; some cost nothing. ${RULES.costTold}
+${NEUTRAL_RULES.cost} Most actions after ${early} cost something different; some cost nothing. ${pack.version >= 3 ? CRAFT_COST_TOLD : RULES.costTold}
 ${standingsRule}
 ${RULES.outcome}
 ${toneAndStandings(pack, "short", "story")}
@@ -741,7 +742,7 @@ Rules the part is checked against (a part that breaks one is rejected):
 - Flags belong to one part: requires.flags may name only a flag set by an earlier action of the same part, and a flag is set only if a later action of the same part requires it. No flag crosses to another part.
 ${kindRule(pack)}
 ${distinctRule}
-${NEUTRAL_RULES.cost} About a third of the actions cost something, each a different cost; the rest cost null. After every chapter at least one action costs nothing, so that a reader who wants to can keep clear of heavy costs. ${RULES.costTold}
+${NEUTRAL_RULES.cost} About a third of the actions cost something, each a different cost; the rest cost null. After every chapter at least one action costs nothing, so that a reader who wants to can keep clear of heavy costs. ${pack.version >= 3 ? CRAFT_COST_TOLD : RULES.costTold}
 ${standingsRule} Standings are the story's heart: across the part, its actions move how the people stand a real step at a time, in different directions on different routes.
 ${RULES.outcome}
 ${toneAndStandings(pack, "long", "part")}

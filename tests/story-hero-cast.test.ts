@@ -155,16 +155,52 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(152);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(166);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_ACT_FIELDS);
 
-    const noSpecificStakes = { ...plan, genre: { id: "mystery", version: 3 }, hero: LEGACY_HERO };
+    const noSpecificStakes = {
+      ...plan,
+      genre: { id: "mystery", version: 3 },
+      hero: {
+        standing: HERO.standing,
+        externalWant: HERO.externalWant,
+        personalWant: HERO.personalWant,
+        fear: HERO.fear,
+        contradiction: HERO.contradiction,
+        vulnerability: HERO.vulnerability,
+      },
+    };
     expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete thingAtRisk");
+    expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete whyItMatters");
+    const shelfProblems = planningProblems(noSpecificStakes, SETTINGS, { requireSpecificStakes: false });
+    expect(shelfProblems.filter((problem) => problem.includes("the protagonist needs a concrete"))).toEqual([]);
+    expect(planningProblems({
+      ...noSpecificStakes,
+      hero: { ...noSpecificStakes.hero, externalWant: "" },
+    }, SETTINGS, { requireSpecificStakes: false }).join("\n"))
+      .toContain("the protagonist needs a concrete externalWant grounded in the book and reader choices");
     expect(planningProblems({ ...noSpecificStakes, genre: { id: "mystery", version: 2 } }, SETTINGS).join("\n"))
       .not.toContain("thingAtRisk");
+
+    const noLastingCosts = {
+      ...noSpecificStakes,
+      hero: HERO,
+      actions: noSpecificStakes.actions.map((action) =>
+        action.after === 1 ? { ...action, effects: { ...action.effects, cost: null } } : action),
+    };
+    expect(planningProblems(noLastingCosts, SETTINGS).join("\n"))
+      .not.toContain("chapter-1 choices with lasting costs need distinct costs");
+    const repeatedLastingCosts = {
+      ...noSpecificStakes,
+      hero: HERO,
+      actions: noSpecificStakes.actions.map((action) =>
+        action.after === 1 ? { ...action, effects: { ...action.effects, cost: "A lasting cost." } } : action),
+    };
+    expect(planningProblems(repeatedLastingCosts, SETTINGS).join("\n"))
+      .toContain("chapter-1 choices with lasting costs need distinct costs");
   });
 });
 

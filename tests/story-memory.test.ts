@@ -515,6 +515,8 @@ describe("past partial events recalled with a different outcome", () => {
         const promptModule = prompt as { system: string; render(input: unknown): string };
         const rendered = promptModule.render(input);
         expect(promptModule.system).toContain("event told differently");
+        expect(promptModule.system).toContain("For a settled event (not an account a character merely claims)");
+        expect(promptModule.system).toContain("Memory framing does not make the same attempt a new occasion");
         expect(rendered).toContain(scenario.fact.quote);
         expect(rendered).toContain(scenario.chapter);
       }

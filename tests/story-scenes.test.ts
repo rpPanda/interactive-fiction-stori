@@ -198,8 +198,6 @@ describe("a chapter's brief divided among its scenes", () => {
     const prose = Array.from({ length: 40 }, () => Array.from({ length: 100 }, (_, i) => `w${i}`).join(" "));
     expect(codeGrade(brief, [...prose.slice(0, 20), "@break", ...prose.slice(20)], state.plan!, false).problems).toEqual([]);
     expect(codeGrade(brief, prose.slice(0, 14), state.plan!, false).problems).toContainEqual(expect.stringContaining("against a range of 3500 to 4500"));
-    // Short of the range's least is a problem, even at 86% of it: a chapter of 3,000 words is not 3,500.
-    expect(codeGrade(brief, prose.slice(0, 30), state.plan!, false).problems).toContainEqual(expect.stringContaining("against a range of 3500 to 4500"));
     // A scene far from its own range is a warning, however the chapter's total comes out.
     const skewed = codeGrade(brief, [...prose.slice(0, 2), "@break", ...prose.slice(2, 24), "@break", ...prose.slice(24, 40)], state.plan!, false);
     expect(skewed.problems).toEqual([]);

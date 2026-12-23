@@ -15,10 +15,13 @@ export const EDIT_INPUT_CAP = 80_000;
 export const EDIT_OUTPUT_CAP = 8_000;
 /** A whole-chapter read must not keep a held chapter for ever. */
 export const EDIT_MS = 90_000;
+/** The least share of the brief's range a chapter or scene must retain. */
+export const WORD_FLOOR = 0.75;
 const LEGACY_WORD_FLOOR = 0.6;
 
-/** The least words the writer or editor may keep: the least the pack's range gives, or for a story with only the older target, a share of it. */
-export const floorOf = (brief: Brief) => (brief.wordRange ? brief.wordRange.min : Math.ceil(brief.targetWords * LEGACY_WORD_FLOOR));
+/** The least words the writer or editor may keep, including stories with only the older target. */
+export const floorOf = (brief: Brief) =>
+  brief.wordRange ? Math.ceil(brief.wordRange.min * WORD_FLOOR) : Math.ceil(brief.targetWords * LEGACY_WORD_FLOOR);
 
 const FaultKind = z.enum([
   "scene-join",
@@ -137,7 +140,7 @@ function sceneStartsValid(brief: Brief, paragraphs: string[], starts?: number[])
 function meetsFloor(brief: Brief, paragraphs: string[], starts?: number[]): boolean {
   if (brief.scenes) {
     if (!sceneStartsValid(brief, paragraphs, starts)) return false;
-    return brief.scenes.every((scene, i) => wordsOf(paragraphs.slice(starts[i], starts[i + 1] ?? paragraphs.length)) >= scene.wordRange.min);
+    return brief.scenes.every((scene, i) => wordsOf(paragraphs.slice(starts[i], starts[i + 1] ?? paragraphs.length)) >= scene.wordRange.min * WORD_FLOOR);
   }
   return wordsOf(paragraphs) >= floorOf(brief);
 }

@@ -8,6 +8,6 @@ import type { Brief } from "@/src/story/brief";
 export const shortBrief = (brief: Brief): Brief => ({
   ...brief,
   targetWords: 30,
-  wordRange: { min: 15, max: 40 },
+  wordRange: { min: 20, max: 40 },
   ...(brief.scenes ? { scenes: brief.scenes.map((s) => ({ ...s, wordRange: { min: 8, max: 16 } })) } : {}),
 });

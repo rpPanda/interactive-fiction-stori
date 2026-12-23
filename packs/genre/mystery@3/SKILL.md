@@ -68,7 +68,7 @@ Only the last chapter answers the central question. The second to last chapter, 
 
 ## Costs
 
-A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("the one who vouched for them no longer trusts them", "‹name› loses the room they rent", "word of the errand gets about"). The reader is never told the cost; later chapters show it. Give different actions different costs, leave some at nothing, and after every chapter leave at least one action that costs nothing, so that a reader who wants to can keep clear of heavy costs.
+A cost is what taking the action costs the protagonist or someone near them, as later chapters will feel it ("the one who vouched for them no longer trusts them", "‹name› loses the room they rent", "word of the errand gets about"). The reader is never told the cost; later chapters show it. Every option has a meaningful tradeoff or consequence, even when effects.cost is null: null means no lasting cost, not no consequence. Vary lasting costs and leave at least one action with no lasting cost after every chapter.
 
 ## How the story ends
 
@@ -97,9 +97,9 @@ For the writer:
 
 Mystery: what keeps the reader turning the page is suspicion and the wish to reason it out. The reader should get a little ahead of the protagonist, be allowed to be wrong for a while, and feel the pull of the next fact.
 
-The opening owes the reader the wrong, and why it is dangerous to someone, early, through what happens to the protagonist. It is not an inventory of the place, the people or the past; those come in as each scene needs them.
+Open on a disturbing event that makes the mystery promise unmistakable: the wrong and its human stakes are clear before background arrives.
 
-Every scene changes what the reader suspects: a new fact, a lie caught, or a door closed. When it has done that, the scene ends.
+Make each scene cause the next through a change in suspicion, knowledge, risk or possibility. Significant characters pursue their own aims through action; suspects want and hide different things for their own reasons.
 
 Facts are said once, on the page where they are found. After that they are only used: acted on, questioned or relied on, never restated or explained again.
 
@@ -107,9 +107,9 @@ When someone's account changes, someone on the page notices, or the prose plants
 
 Each suspect wants something of their own and hides something for a reason of their own. Their answers differ in what they hide, not only in how they are worded.
 
-A clue is placed in plain sight among other details, given no more weight than they are, and never explained when it is planted. Fair play stays: everything the reader needs to reason to the answer is on the page.
+Before the final reveal, put the decisive evidence and all facts needed to infer the solution and motive on-page. Make each necessary clue available on at least one route; plant clues plainly among other details, never explaining their answer when planted.
 
-Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally.
+Keep suspicion on more than one person and questions open. Plant major setups for payoffs resolved by an ending that closes the central wrong, shows the protagonist changed, and accounts for past choices; show consequences in conduct, not as a tally.
 
 A loss must threaten something the reader feels; show why it cannot simply be redone.
 

@@ -85,7 +85,9 @@ export const PlannedHeroCraft = z
     externalWant: line.describe("What they concretely want to achieve in this story"),
     personalWant: line.describe("What they privately want from the people or life involved"),
     fear: line.describe("What they are most afraid of losing or facing in this story"),
-    contradiction: line.describe("A specific gap between what they want or claim and how fear makes them act"),
+    thingAtRisk: line.describe("The specific thing the protagonist stands to lose in this story"),
+    whyItMatters: line.describe("Why losing that specific thing matters personally to the protagonist"),
+    contradiction: line.describe("A specific weakness shown as a contradictory action pattern: the gap between what they want or claim and what they do when afraid"),
     vulnerability: line.describe("A concrete exposure or need that can make their choices costly"),
   })
   .nullable()

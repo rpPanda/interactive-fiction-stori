@@ -10,7 +10,7 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { ACT_DEADLINE, CRAFT_PLAN_RULES, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_PLAN_RULES, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { craftPeoplePartPrompt, craftPeoplePartRepairPrompt, craftPeopleSpinePrompt, craftSpineRepairPrompt, namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt, peopleSpinePrompt, spinePrompt, spineRepairPrompt, mysteryForm } from "@/src/story/planner-long";
@@ -325,33 +325,33 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
   const CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@138": "ffc2f08dcb4acaa8",
-    "story.plan.repair@139": "645cb6d4b6869d00",
-    "story.plan.repair@140": "ead2bdbd9451790d",
-    "story.plan.repair@149": "3c0a91a390f184d1",
-    "story.plan.repair@150": "ab55a401015c2eed",
-    "story.plan.repair@151": "96425890d85e0d64",
-    "story.plan@138": "40b4dc4d4f34f2d1",
-    "story.plan@139": "d8900981134dce64",
-    "story.plan@140": "f5c50a3e0c5df399",
-    "story.plan@149": "5d7d5d6ad106e682",
-    "story.plan@150": "5eb287ccc5fb402a",
-    "story.plan@151": "b762173e6c8cba1e",
+    "story.plan.repair@152": "941c483b7c57a078",
+    "story.plan.repair@153": "e2f222fb3b9cf117",
+    "story.plan.repair@154": "2cdc4c969ee99179",
+    "story.plan.repair@163": "3476264ec259e2f5",
+    "story.plan.repair@164": "479bee8494d15ff4",
+    "story.plan.repair@165": "a58381f63d72a5f7",
+    "story.plan@152": "50266191028f641b",
+    "story.plan@153": "0e5d4f2555221d22",
+    "story.plan@154": "9c4331763a37a45d",
+    "story.plan@163": "19b5367b70d7a9d8",
+    "story.plan@164": "d9e1b118e722376d",
+    "story.plan@165": "2b92163f3503666d",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
-    "story.plan.part.repair@7": "89d707e7c3e2c858",
-    "story.plan.part@7": "9a50f7ed9dc69fa0",
-    "story.plan.spine.repair@115084": "5bf8bb4cb33b8cf6",
-    "story.plan.spine.repair@178960": "15ed7c35e79e7db4",
-    "story.plan.spine.repair@180184": "c430020ae389b745",
-    "story.plan.spine.repair@185468": "890136d1f635b849",
-    "story.plan.spine.repair@261088": "7c9a5c49f4886de6",
-    "story.plan.spine.repair@337428": "7bc8fcf92a0b0312",
-    "story.plan.spine.repair@338556": "4412f1931f1278ac",
-    "story.plan.spine.repair@369276": "7b67c6bd48383a43",
-    "story.plan.spine@138": "d76bb8f983eacdda",
-    "story.plan.spine@139": "8159864867b4f2ea",
-    "story.plan.spine@140": "90257d3a150b001f",
+    "story.plan.part.repair@8": "49b9952ddc8aa006",
+    "story.plan.part@8": "e17cdcbf5a657aed",
+    "story.plan.spine.repair@108520": "d93e7f51a529fc55",
+    "story.plan.spine.repair@127820": "d090697fbafc7650",
+    "story.plan.spine.repair@176728": "fa96cabbe89474a1",
+    "story.plan.spine.repair@312480": "4dff410e9fcf2209",
+    "story.plan.spine.repair@314660": "514827563a74db42",
+    "story.plan.spine.repair@33788": "0b23b952e2943b46",
+    "story.plan.spine.repair@353824": "02d273721c8edda8",
+    "story.plan.spine.repair@68940": "b571c6d5b5b0ef8d",
+    "story.plan.spine@152": "e1e7fb96aad36146",
+    "story.plan.spine@153": "02153eb2e18eb463",
+    "story.plan.spine@154": "06349b8ee349b40c",
   };
 
   /**
@@ -491,11 +491,12 @@ describe("the versions of the mystery's planner prompts", () => {
   it("pins the unreleased craft planner under new prompt and cast-variant versions", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) =>
       Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, mysteryV3.roles.map((role) => role.key))).version]));
-    expect(versions(craft.plan)).toMatchObject({ plain: 138, cast: 139, entry: 139, chosen: 140, "cast+entry+chosen": 140 });
+    expect(versions(craft.plan)).toMatchObject({ plain: 152, cast: 153, entry: 153, chosen: 154, "cast+entry+chosen": 154 });
     expect(versions(craft.repair)).toEqual(versions(craft.plan));
-    expect(versions(craft.tellings)).toMatchObject({ plain: 149, cast: 150, chosen: 151 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: 163, cast: 164, chosen: 165 });
     expect(versions(craft.repairTellings)).toEqual(versions(craft.tellings));
     expect(craft.plan.system).toContain("externalWant");
+    expect(craft.plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
     expect(craftPins()).toEqual(CRAFT_LEDGER);
     expect(craftLongPins()).toEqual(CRAFT_LONG_LEDGER);
@@ -508,7 +509,9 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(released.partPrompt).toBe(peoplePartPrompt);
     expect(craft.spinePrompt).toBe(craftPeopleSpinePrompt);
     expect(craft.partPrompt).toBe(craftPeoplePartPrompt);
-    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([138, 7, 7]);
+    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([152, 8, 8]);
+    expect(craft.spinePrompt.system).toContain(CRAFT_ACT_FIELDS);
+    expect(craft.partPrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.spinePrompt.system).toContain(CRAFT_PLAN_RULES);
     expect(craft.partPrompt.system).toContain(CRAFT_PLAN_RULES);
   });

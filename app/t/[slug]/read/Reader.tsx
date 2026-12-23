@@ -486,6 +486,35 @@ export function ReaderRecap({
   );
 }
 
+type ReaderRecapAtOpen = { storyId: string; returning: boolean } | null;
+
+/** Saved progress and a chosen chapter count only as they stood on the first read of this story in the page. */
+export function captureReaderRecapAtOpen(
+  current: ReaderRecapAtOpen,
+  storyId: string,
+  hasSavedProgress: boolean,
+  hasChosenChapter: boolean,
+): ReaderRecapAtOpen {
+  if (current?.storyId === storyId) return current;
+  return { storyId, returning: hasSavedProgress && hasChosenChapter };
+}
+
+type RefusedChoiceNote = { storyId: string; chapter: number; afterRead: number; text: string };
+
+export function choiceFailureIsStale(
+  refusal: RefusedChoiceNote | null,
+  storyId: string,
+  read: number,
+  chapters: ReadonlyArray<Pick<StoryView["chapters"][number], "number" | "chosen">>,
+) {
+  return Boolean(
+    refusal &&
+      refusal.storyId === storyId &&
+      read > refusal.afterRead &&
+      chapters.some((chapter) => chapter.number > refusal.chapter || (chapter.number === refusal.chapter && chapter.chosen !== null)),
+  );
+}
+
 function Book({
   title: t,
   story,
@@ -538,6 +567,7 @@ function Book({
   const [missingStory, setMissingStory] = useState<string | null>(null);
   const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
   const [choicePending, setChoicePending] = useState<string | null>(null);
+  const refusedChoiceNote = useRef<RefusedChoiceNote | null>(null);
   // The live choice just made, told at once: the engine's own answer replaces it (see chooseLiveStory).
   const [picked, setPicked] = useState<{ storyId: string; chapter: number; told: string } | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
@@ -672,6 +702,7 @@ function Book({
 
   // The stored edition is the truth, so another tab's progress is never overwritten.
   const stored = readProgress(edition);
+  const hasStoredChoices = stored.made.length > 0;
   // A live story's choices are the engine's; the kept place counts only while it is on the same choices.
   const liveMade = useMemo(() => liveView?.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : [])) ?? [], [liveView]);
   const sameMade = stored.made.join(">") === liveMade.join(">");
@@ -781,6 +812,17 @@ function Book({
   // they had in view, as it was kept on this device or another.
   const kept = usePlace(ek);
   const keptAt = kept && storyId && kept.storyId === storyId ? kept.at : undefined;
+  const [recapAtOpen, setRecapAtOpen] = useState<ReaderRecapAtOpen>(null);
+  if (storyId && liveView && kept !== undefined && recapAtOpen?.storyId !== storyId) {
+    setRecapAtOpen(
+      captureReaderRecapAtOpen(
+        recapAtOpen,
+        storyId,
+        keptAt !== undefined || hasStoredChoices,
+        liveView.chapters.some((chapter) => chapter.chosen !== null),
+      ),
+    );
+  }
   const given = seq.slice(0, shown);
   const movedRef = useKeepPlace(
     given.map((p) => p.id),
@@ -952,6 +994,21 @@ function Book({
     heldLive.current = json;
     setLiveRead({ storyId: id, view: next });
   }, []);
+  const clearRefusedChoiceNote = useCallback((
+    read: number,
+    chapters?: ReadonlyArray<Pick<StoryView["chapters"][number], "number" | "chosen">>,
+  ) => {
+    const refusal = refusedChoiceNote.current;
+    if (!refusal) return;
+    if (refusal.storyId !== storyId) {
+      refusedChoiceNote.current = null;
+      setLiveNote((current) => (current === refusal.text ? null : current));
+      return;
+    }
+    if (read <= refusal.afterRead || (chapters !== undefined && !choiceFailureIsStale(refusal, storyId, read, chapters))) return;
+    refusedChoiceNote.current = null;
+    setLiveNote((current) => (current === refusal.text ? null : current));
+  }, [storyId]);
   useEffect(() => {
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
     const missing = missingStory === storyId;
@@ -980,6 +1037,7 @@ function Book({
           setChoicePending((pending) => (pending === storyId ? null : pending));
         }
         if (!next) {
+          clearRefusedChoiceNote(turn);
           pendingReading.current = null;
           const active = document.activeElement;
           if (active instanceof HTMLElement && readerPage.current?.contains(active)) {
@@ -992,11 +1050,13 @@ function Book({
         setMissingStory(null);
         // Only a story has chapters; the other answer says its world is closed.
         if (!("chapters" in next)) {
+          clearRefusedChoiceNote(turn);
           pendingReading.current = null;
           setChoicePending((pending) => (pending === storyId ? null : pending));
           return setClosedStory(storyId);
         }
         if (next.failed) pendingReading.current = null;
+        clearRefusedChoiceNote(turn, next.chapters);
         setClosedStory(null);
         holdLive(storyId, next);
       } catch {
@@ -1021,7 +1081,7 @@ function Book({
       if (every !== null) window.clearInterval(every);
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote]);
 
   useLayoutEffect(() => {
     if (unavailableEdition) {
@@ -1317,6 +1377,7 @@ function Book({
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         choiceReconcileAfter.current = { storyId, read: reads.current.asked };
+        refusedChoiceNote.current = { storyId, chapter: current.number, afterRead: reads.current.asked, text: result.error };
         refusedChoice.current = { storyId, chapter: current.number, held: heldFocus };
         setRefresh((n) => n + 1);
         return;
@@ -1341,6 +1402,7 @@ function Book({
         pendingReading.current = { ...timing, confirmed: true };
       }
       setLiveNote(null);
+      refusedChoiceNote.current = null;
       if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
       setChoicePending((pending) => (pending === storyId ? null : pending));
       reads.current.applied = ++reads.current.asked;
@@ -1678,7 +1740,7 @@ function Book({
           <ReaderRecap
             chapters={chapters.slice(0, i + 1)}
             live={isLive}
-            returning={keptAt !== undefined || progress.made.length > 0}
+            returning={Boolean(recapAtOpen && recapAtOpen.storyId === storyId && recapAtOpen.returning)}
             name={name}
           />
         ) : null}

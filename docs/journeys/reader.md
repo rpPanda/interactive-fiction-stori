@@ -112,7 +112,7 @@ New words for the product, flagged rather than settled: **Your books** (the libr
 One pass, Impeccable's critique method: Assessment A by an Opus reviewer on every page and state at both widths, Assessment B by the mechanical detector. A scored the set 23 of 36 on Nielsen's heuristics and judged it specific to this product ("reads as a small press, not a game"), with copy as its weakest part. Applied:
 
 - **One fact everywhere.** Captions say "From about 20 minutes", matching the back cover; one edition number per book across pages; the returning reader's book is not also a fresh title on the same shelf.
-- **No engine words.** "Canon" became "How close to the books", "Told tense" became "and tense", "Tone" became "Mood", "Rated 12+" became "For 12 and over", "titles ready" became "stories ready".
+- **No engine words.** "Canon" became "How close to the books", "Told tense" became "and tense", "Mood" became "Tone", "Rated 12+" became "For 12 and over", "titles ready" became "stories ready".
 - **One threshold, not two.** The back cover opens the book on defaults; Your edition is optional.
 - **The ending ends in a next book, not a menu.** Six onward options became one featured title and two links, after a pause.
 - **Rules, not boxes.** The dashed "Ask for another" box became a ruled slot; the page proof lost its shadow (it is not a book); one ink button per page in Your books; the chapter squares, which read as a progress bar, were dropped.

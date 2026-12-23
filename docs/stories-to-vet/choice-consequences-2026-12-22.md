@@ -33,6 +33,9 @@ a demonstrated recurring failure. Keep criterion grades separate from blockers.
 review. The three reference notes below contain no additional route prose. The
 short-quality review does list proposed Path B actions, but says their later
 offers and chapters are unseen; those are not stored alternate routes.
+This inventory follows the paths listed in P3-03a. It excludes `quality/`,
+which is not in that input list and contains three route notes plus
+`styles-before.md`; the 14-route count below applies only to the listed inputs.
 
 | Stored note | Route(s) recorded | Two stored routes differing at the first meaningful choice? |
 | --- | --- | --- |
@@ -116,12 +119,12 @@ in the named route note.
   the offers (`:56`, `:68`, `:145`, `:310`); C fail—“truth is told behind the
   protagonist’s back” (`:22`); E pass—“steps outside her head for one
   paragraph” to answer the question (`:22`).
-- `novel-first/1-holmes-hopeful.md`: N pass—ch. 2, “found a typed letter
-  signed by Mr. Gresham” (`:157`); K unknown—the note records a changed
+- `novel-first/1-holmes-hopeful.md`: N pass—ch. 2, “a typed letter signed by
+  Mr. Gresham” (`:157`); K unknown—the note records a changed
   Holmes destination but does not assess every offer (`:23`); C unknown;
   E pass—“The bales return” (`:454`).
 - `novel-first/2-austen-dark.md`: N pass—ch. 2, “Miss Pritchard brought it
-  from the cupboard” (`:161`); K fail—the review records “Call on the
+  from the cupboard” (`:153`); K fail—the review records “Call on the
   neighbour in Meryton” before that person appears
   (`short-quality-review-2026-12-17.md:93-95`); C unknown; E pass—“The truth
   comes out, the apology is made” (`:21`).

@@ -282,7 +282,7 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
       <div>
         <h3 className={styles.t}>{book.title}</h3>
         <Edition book={book} />
-        <p className={styles.where}>{lines.where}</p>
+        {lines.where ? <p className={styles.where}>{lines.where}</p> : null}
         <p className={styles.when}>{closed ? WORLD_CLOSED : lines.when}</p>
       </div>
       <div className={styles.acts}>

@@ -141,19 +141,15 @@ export type StoryGlance = {
   ending: { line: string } | null;
 };
 
-const KIND = { short: "A short story", medium: "A medium-length story", novel: "A novel" };
-
 /**
- * The two lines under a book being read: "A short story. Chapter 2 of about 3." and either "Chapter three is ready for
- * you." (the reader has not begun the chapter the story has written) or when they were last here and that their place
- * is kept. The engine's story may not have been read yet, or may be gone; the lines then say only what the record knows.
+ * The lines under a book being read say which chapter is ready or being set, or that the reader's place is kept.
+ * The engine's story may not have been read yet, or may be gone; then only the time and saved-place note remain.
  */
 export function placeLines(book: Book, story: StoryGlance | null, now: number) {
-  const kind = KIND[book.edition.length ?? "short"];
   const last = book.readAt ? `Last read ${whenLine(book.readAt, now)}. ` : "";
-  if (!story || story.chapters.length === 0) return { where: `${kind}.`, when: `${last}Your place is kept.` };
+  if (!story || story.chapters.length === 0) return { where: null, when: `${last}Your place is kept.` };
   const chapter = story.chapters.length;
-  const where = `${kind}. Chapter ${chapter} of about ${Math.max(story.target, chapter)}.`;
+  const where = `Chapter ${chapter} of about ${Math.max(story.target, chapter)}.`;
   // The kept place counts only while it is on the same choices as the engine's.
   const made = story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
   const kept = readProgress(book.edition);

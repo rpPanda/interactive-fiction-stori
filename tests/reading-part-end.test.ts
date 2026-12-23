@@ -21,7 +21,7 @@ import { fallbackPick } from "@/src/story/telling/choices";
 import { storyView } from "@/src/story/view";
 import { setRating } from "@/src/world/ready";
 import { PartEnd } from "@/app/t/[slug]/read/KitParts";
-import { ReaderRecap } from "@/app/t/[slug]/read/Reader";
+import { captureReaderRecapAtOpen, ReaderRecap } from "@/app/t/[slug]/read/Reader";
 import { nameForms, nameRuns, partEndWords, recapOf, RECAP_LINES } from "@/app/t/[slug]/read/kit-marks";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
@@ -81,6 +81,24 @@ describe("the returning reader's recap", () => {
     expect(renderReaderRecap({ live: false, returning: true, chapters: [{ chosen: { id: "one", told: told(1) } }] })).not.toContain(
       "The story so far",
     );
+  });
+
+  it("requires saved progress and an earlier choice on opening, and does not change that decision during the session", () => {
+    const firstVisit = captureReaderRecapAtOpen(null, "story-one", false, false);
+    expect(firstVisit?.returning).toBe(false);
+    expect(captureReaderRecapAtOpen(firstVisit, "story-one", true, true)).toBe(firstVisit);
+
+    const returning = captureReaderRecapAtOpen(null, "story-two", true, true);
+    expect(returning?.returning).toBe(true);
+    expect(captureReaderRecapAtOpen(null, "story-three", true, false)?.returning).toBe(false);
+  });
+
+  it("keeps the recap above a returning reader's final chapter", () => {
+    const html = renderReaderRecap({
+      returning: true,
+      chapters: [{ chosen: { id: "one", told: told(1) } }, { chosen: null }],
+    });
+    expect(html).toContain("The story so far");
   });
 });
 

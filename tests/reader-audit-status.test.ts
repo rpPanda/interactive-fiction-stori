@@ -3,10 +3,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askStatusFailure } from "@/app/books/Books";
-import { READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
+import { choiceFailureIsStale, READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
 import { askStatusError } from "@/app/w/[world]/Another";
 
 describe("reader polling errors", () => {
+  it("keeps a refused-choice note until a newer read shows the chapter moved on", () => {
+    const refusal = { storyId: "story", chapter: 2, afterRead: 5, text: "That choice could not be made." };
+    const unchanged = [{ number: 2, chosen: null }];
+    const chosen = [{ number: 2, chosen: { id: "other", told: "They chose otherwise." } }];
+
+    expect(choiceFailureIsStale(refusal, "story", 5, chosen)).toBe(false);
+    expect(choiceFailureIsStale(refusal, "story", 6, unchanged)).toBe(false);
+    expect(choiceFailureIsStale(refusal, "other-story", 6, chosen)).toBe(false);
+    expect(choiceFailureIsStale(refusal, "story", 6, chosen)).toBe(true);
+    expect(choiceFailureIsStale(refusal, "story", 7, [{ number: 3, chosen: null }])).toBe(true);
+  });
+
   it("maps returned world-page action errors to their message", () => {
     expect(askStatusError({ error: WORLD_CLOSED })).toBe(WORLD_CLOSED);
     expect(askStatusError(null)).toBe("That request could not be found. Try again to submit it.");

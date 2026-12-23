@@ -44,6 +44,7 @@ describe("ageOf", () => {
     ["Unknown; a young lady still at school", "minor"],
     ["Fifteen", "minor"],
     ["middle-aged", "adult"],
+    ["I am an adult.", "adult"],
     ["not yet sixteen", "minor"],
     ["a girl of twelve", "minor"],
     ["I am 23 years old.", "adult"],

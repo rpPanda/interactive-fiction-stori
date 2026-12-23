@@ -12,7 +12,7 @@ import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
-import { nextTitle, titleBySlug } from "@/src/story/titles";
+import { nextEndingTitle, titleBySlug } from "@/src/story/titles";
 import { Reader, ReaderShell } from "./Reader";
 import { kitForFirstPaint } from "./first-kit";
 import { kitWorn } from "./worn-kit";
@@ -54,7 +54,7 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   const kit = found ? await kitForFirstPaint(db, found.world.id, slug, read) : kitWorn(Object.values(PUBLISHED)[0]);
   for (const href of lookFontFiles(kit)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const card = found ? cardOf(found) : null;
-  const next = found ? await nextTitle(db, found.world.id, slug) : null;
+  const next = found ? await nextEndingTitle(db, found.world.id, slug, new Date()) : null;
   const nextCard = next ? cardOf(next, await plateFor(db, next)) : null;
 
   const first = comfortOf(read);

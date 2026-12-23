@@ -1,6 +1,5 @@
 // The end of a finished book (R4): the next title in the same world first, tonight's titles and Your books always, and the one
-// question an owner is asked. The saver's order, failure and retry are checked as plain functions; the browser run checks the pause,
-// focus and the requests themselves.
+// question an owner is asked. The saver's order, failure and retry are checked as plain functions.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
@@ -94,6 +93,7 @@ describe("the ending's next actions", () => {
     const finished = { ...view, chapters: [first] };
     const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY, view: finished, worldName: "Sherlock Holmes’s London", number: 413, endedOn: "2026-12-21", onNewEdition: () => {} });
     expect(html).toContain("A road not taken: “Follow Tench to the docks”.");
+    expect(html).toContain("She kept the letter.");
     expect(html.indexOf("A road not taken:")).toBeLessThan(html.indexOf("Begin a new edition of The Fog Ledger"));
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeGreaterThan(-1);
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeLessThan(html.indexOf("Read next:"));

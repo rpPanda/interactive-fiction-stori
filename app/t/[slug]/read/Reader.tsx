@@ -2303,7 +2303,7 @@ function ShareSample({ slug, title }: { slug: string; title: string }) {
   ) : null;
 }
 
-/** After the bound edition: the next title in the same world, the question, and the quiet ways on. */
+/** After the bound edition: the next available title, the question, and the quiet ways on. */
 function Onward({
   after,
   askAnother,

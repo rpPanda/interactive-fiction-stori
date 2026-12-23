@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Edition } from "@/lib/edition";
 import { NarrationTerms } from "@/src/story/terms";
-import { byteLength, COMFORT_VALUES, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
+import { byteLength, COMFORT_VALUES, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_SAVED_VALUE_BYTES, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
 
 const text = z.string().max(2048);
 const count = z.number().finite();
@@ -47,6 +47,12 @@ const EditionSchema = z.object({
 
 /** Where a reader last was in an edition (lib/edition.ts, Place): the story it is in, the paragraph last in view, and when. */
 const PlaceSchema = z.object({ storyId: z.uuid(), at: z.string().regex(/^\d{1,3}\.e?\d{1,4}$/), readAt: count });
+const SavedSchema = z.object({
+  slug: z.string().max(160),
+  title: z.string().max(256),
+  world: z.string().max(256),
+  savedAt: count,
+});
 
 export type Entry = { key: string; value: string };
 export type CheckedEntry = { key: string; kind: KeyKind; value: string; readAt: number | null };
@@ -77,6 +83,19 @@ export function checkEntry(entry: Entry, now: number): { ok: true; entry: Checke
   if (kind === "comfort") {
     if (!COMFORT_VALUES[key].includes(value)) return { ok: false, error: "That reading setting is not valid." };
     return { ok: true, entry: { key, kind, value, readAt: null } };
+  }
+
+  if (kind === "saved") {
+    if (byteLength(value) > MAX_SAVED_VALUE_BYTES) return { ok: false, error: `The saved title ${key} is too large.` };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return { ok: false, error: `The saved title ${key} is not valid.` };
+    }
+    const record = SavedSchema.safeParse(parsed);
+    if (!record.success) return { ok: false, error: `The saved title ${key} is not valid.` };
+    return { ok: true, entry: { key, kind, value: JSON.stringify(record.data), readAt: null } };
   }
 
   let parsed: unknown;

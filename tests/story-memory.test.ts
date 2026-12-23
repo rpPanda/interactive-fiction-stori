@@ -452,7 +452,7 @@ describe("the narrow check", () => {
 });
 
 describe("past partial events recalled with a different outcome", () => {
-  const cases = [
+  const cases: { fact: Fact; additionalFacts?: Fact[]; chapter: string; quote: string | null }[] = [
     {
       fact: fact("f1", {
         subject: "Nell",
@@ -480,6 +480,15 @@ describe("past partial events recalled with a different outcome", () => {
         kind: "event",
         quote: "At Tuesday's practice, Arthur was called away before he could play the final verse, and the practice ended.",
       }),
+      additionalFacts: [
+        fact("f5", {
+          subject: "Sherlock Holmes",
+          text: "Sherlock Holmes lost his pocket watch.",
+          kind: "event",
+          says: "Dr. Watson",
+          quote: "Dr. Watson said Sherlock Holmes lost his pocket watch.",
+        }),
+      ],
       chapter: "Years later, Agnes remembered Tuesday's practice. Arthur was still playing through the final verse when she was called away.",
       quote: "Arthur was still playing through the final verse when she was called away.",
     },
@@ -495,7 +504,7 @@ describe("past partial events recalled with a different outcome", () => {
     },
   ];
 
-  it("passes completed, ongoing, and separate retellings with the settled-event rule", async () => {
+  it("applies the settled-event rule to completed, ongoing, separate, and claims-bearing retellings", async () => {
     structuredCall.mockImplementation(async (_context, prompt, input) => {
       const chapter = (input as { chapter: string }).chapter;
       const scenario = cases.find((candidate) => candidate.chapter === chapter);
@@ -509,8 +518,9 @@ describe("past partial events recalled with a different outcome", () => {
 
     for (const scenario of cases) {
       structuredCall.mockClear();
-      const state = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts: [scenario.fact] }));
-      recall.mockResolvedValueOnce([{ ...scenario.fact, chapter: 1, score: 1 }]);
+      const facts = [scenario.fact, ...(scenario.additionalFacts ?? [])];
+      const state = replayStory(ops(start, { kind: "fact.record", chapter: 1, facts }));
+      recall.mockResolvedValueOnce(facts.map((recorded) => ({ ...recorded, chapter: 1, score: 1 })));
 
       const findings = await findContradictions({} as Db, "test-story", state, scenario.chapter, "test-memory-check");
 
@@ -521,14 +531,17 @@ describe("past partial events recalled with a different outcome", () => {
 
       const generalRequests = structuredCall.mock.calls.filter(([, prompt]) => prompt.id === "story.memory.check");
       expect(generalRequests).toHaveLength(2);
+      const usesClaimsPrompt = facts.some((recorded) => Boolean(recorded.says));
       for (const [, prompt, input] of generalRequests) {
-        const promptModule = prompt as { system: string; render(input: unknown): string };
+        const promptModule = prompt as { version: number; system: string; render(input: unknown): string };
         const rendered = promptModule.render(input);
+        expect(promptModule.version).toBe(usesClaimsPrompt ? 9 : 8);
         expect(promptModule.system).toContain("event told differently");
         expect(promptModule.system).toContain("For a settled event (not an account a character merely claims)");
         expect(promptModule.system).toContain("or as still being underway");
         expect(promptModule.system).toContain("Memory framing does not make the same attempt a new occasion");
         expect(promptModule.system).toContain("a genuinely separate occurrence is not a contradiction");
+        if (usesClaimsPrompt) expect(promptModule.system).toContain("A chapter that tells the same event differently from a claim");
         expect(rendered).toContain(scenario.fact.quote);
         expect(rendered).toContain(scenario.chapter);
       }

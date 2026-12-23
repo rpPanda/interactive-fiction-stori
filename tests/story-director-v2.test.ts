@@ -160,6 +160,27 @@ describe("the brief under the version 2 director", () => {
     expect(route(PLAN).every((s) => briefFor(s).pace === undefined)).toBe(true);
   });
 
+  it("includes adjacent dates and instructs against a different stated gap only in later time-jump chapters", () => {
+    const plan: StoryPlan = {
+      ...PLAN,
+      telling: { ...PLAN.telling!, mode: "time-jumps", span: "Across four years" },
+      acts: PLAN.acts.map((act, index) => ({
+        ...act,
+        time: ["November 1813", "November 1815", "November 1817"][index] ?? act.time,
+      })),
+    };
+    const brief = briefFor({ ...start(plan), chapter: 2 });
+
+    expect(brief.setting.time).toBe("November 1815");
+    expect(brief.should).toEqual([
+      "This chapter is set at a later time than the last: the last was November 1813, this one is November 1815 (Across four years in all). Let the reader feel exactly that much time passed, in what has changed for the people and the place, without a summary of the gap and without stating a different gap.",
+    ]);
+    expect(briefFor(start(plan)).should.some((line) => line.startsWith("This chapter is set at a later time"))).toBe(false);
+
+    const ordinary: StoryPlan = { ...plan, telling: { ...plan.telling!, mode: "close", span: null } };
+    expect(briefFor({ ...start(ordinary), chapter: 2 }).should.some((line) => line.startsWith("This chapter is set at a later time"))).toBe(false);
+  });
+
   it("names the key chapters the pack's pacing asks for: the first, the one before the last choice, and the last", () => {
     expect(medium.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(medium, n))).toEqual([1, 9, 10]);
     expect(PLAN.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(PLAN, n))).toEqual([1, 2, 3]);

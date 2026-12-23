@@ -563,6 +563,7 @@ function Book({
   const [liveRead, setLiveRead] = useState<{ storyId: string; view: LiveReaderStory } | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped to read the live story again at once
   const [liveNote, setLiveNote] = useState<string | null>(null);
+  const [answerStatus, setAnswerStatus] = useState<{ storyId: string; status: AnswerStatus } | null>(null);
   const [closedStory, setClosedStory] = useState<string | null>(null); // the story whose world its author has closed
   const [missingStory, setMissingStory] = useState<string | null>(null);
   const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
@@ -574,6 +575,9 @@ function Book({
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
+  const announceAnswerStatus = useCallback((answerStoryId: string, status: AnswerStatus) => {
+    setAnswerStatus({ storyId: answerStoryId, status });
+  }, []);
   const choosingLive = useRef(false);
   const choiceReconcileAfter = useRef<{ storyId: string; read: number } | null>(null);
   const missingRecheckStarted = useRef<string | null>(null);
@@ -2069,6 +2073,7 @@ function Book({
             onNewEdition={persist ? newEdition : undefined}
             after={after}
             askAnother={askedStory(owned, { storyId, viewer: sessionUser, eligible: eligibleToAsk })}
+            onAnswerStatusChange={announceAnswerStatus}
             headingRef={boundRef}
             endLineRef={boundEndLineRef}
           />
@@ -2101,12 +2106,13 @@ function Book({
 
       {/* One live region announces a short cue for what changed; the prose itself stays in the reading column. */}
       <p className="visually-hidden" role="status">
-        {liveNote ??
-          (readIssue === storyId
-            ? READ_POLL_NOTICE
-            : storyId && closedStory === storyId
-              ? WORLD_CLOSED
-              : blockedWhy
+        {readIssue === storyId
+          ? READ_POLL_NOTICE
+          : storyId && closedStory === storyId
+            ? WORLD_CLOSED
+            : answerNoteFor(answerStatus, storyId) ??
+              liveNote ??
+              (blockedWhy
                 ? paused(unavailable)
                 : finished
                   ? `${fresh.length ? "Passage added. " : ""}${words.end.replace(/[.!]+$/, "")}. The bound edition follows.`
@@ -2138,9 +2144,9 @@ function Book({
                                       : storyId
                                         ? PLACE_KEPT_TEXT
                                         : "Your story is being begun. Its first chapter will be set here as it is written."
-                                  : closed && !ending && current && shown >= set
-                                    ? CLOSED_EDITION_TEXT
-                                    : "")}
+                                : closed && !ending && current && shown >= set
+                                  ? CLOSED_EDITION_TEXT
+                                  : "")}
       </p>
 
       <Journal
@@ -2194,13 +2200,31 @@ export const ANSWER_NOTE: Record<AnswerStatus | "idle", string> = {
   unconfirmed: "We couldn't confirm your answer. Choose it again to try once more.",
 };
 
+/** Ending-answer feedback belongs in the Reader's single live region, and only for the edition that asked. */
+export function answerNoteFor(
+  announcement: { storyId: string; status: AnswerStatus } | null,
+  storyId: string | undefined,
+): string | null {
+  return announcement && announcement.storyId === storyId ? ANSWER_NOTE[announcement.status] : null;
+}
+
 /** Would you read another? A press saves that answer; a press of another answer corrects it in the same row. */
-function Another({ storyId }: { storyId: string }) {
+function Another({
+  storyId,
+  onStatusChange,
+}: {
+  storyId: string;
+  onStatusChange?: (storyId: string, status: AnswerStatus) => void;
+}) {
   const [chosen, setChosen] = useState<ReadingAnswer | null>(null);
   const [status, setStatus] = useState<AnswerStatus | "idle">("idle");
   const saver = useMemo(
-    () => answerSaver((answer) => sendReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer }), setStatus),
-    [storyId],
+    () =>
+      answerSaver((answer) => sendReadingMilestone({ storyId, kind: "feedback", chapter: 0, answer }), (next) => {
+        setStatus(next);
+        onStatusChange?.(storyId, next);
+      }),
+    [storyId, onStatusChange],
   );
   return (
     <div className={styles.another}>
@@ -2222,7 +2246,7 @@ function Another({ storyId }: { storyId: string }) {
           </button>
         ))}
       </div>
-      <p className={styles.anotherStatus} role="status">
+      <p className={styles.anotherStatus}>
         {ANSWER_NOTE[status]}
       </p>
     </div>
@@ -2280,7 +2304,19 @@ function ShareSample({ slug, title }: { slug: string; title: string }) {
 }
 
 /** After the bound edition: the next title in the same world, the question, and the quiet ways on. */
-function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?: string; slug: string; title: string }) {
+function Onward({
+  after,
+  askAnother,
+  slug,
+  title,
+  onAnswerStatusChange,
+}: {
+  after?: After;
+  askAnother?: string;
+  slug: string;
+  title: string;
+  onAnswerStatusChange?: (storyId: string, status: AnswerStatus) => void;
+}) {
   const next = after?.next;
   return (
     <div className={styles.onward}>
@@ -2304,7 +2340,7 @@ function Onward({ after, askAnother, slug, title }: { after?: After; askAnother?
         </section>
       ) : null}
       <ShareSample slug={slug} title={title} />
-      {askAnother ? <Another storyId={askAnother} /> : null}
+      {askAnother ? <Another storyId={askAnother} onStatusChange={onAnswerStatusChange} /> : null}
       <p className={styles.ways}>
         <Link href="/">Browse tonight’s titles</Link>
         <Link href="/books">Your books, where this one now stands finished</Link>
@@ -2331,6 +2367,7 @@ export function BoundEdition({
   onNewEdition,
   after,
   askAnother,
+  onAnswerStatusChange,
   headingRef,
   endLineRef,
 }: {
@@ -2350,6 +2387,7 @@ export function BoundEdition({
   end: string;
   endedOn?: string;
   onNewEdition?: () => void;
+  onAnswerStatusChange?: (storyId: string, status: AnswerStatus) => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   endLineRef?: React.RefObject<HTMLParagraphElement | null>;
 }) {
@@ -2462,7 +2500,7 @@ export function BoundEdition({
               </a>
             ) : null}
           </div>
-          <Onward after={after} askAnother={askAnother} slug={t.slug} title={t.title} />
+          <Onward after={after} askAnother={askAnother} slug={t.slug} title={t.title} onAnswerStatusChange={onAnswerStatusChange} />
         </>
       )}
     </section>

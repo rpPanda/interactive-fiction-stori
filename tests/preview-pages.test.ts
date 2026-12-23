@@ -26,6 +26,7 @@ import { createTestDb, databaseNow } from "./test-db";
 import { buildWorld } from "./world-fixture";
 import BackCover, { generateMetadata as backMetadata } from "@/app/t/[slug]/page";
 import FirstChapter, { generateMetadata as firstMetadata } from "@/app/t/[slug]/first/page";
+import SignInPage from "@/app/sign-in/page";
 import { GET as coverPng, GET as editionCard, HEAD as coverHead } from "@/app/t/[slug]/cover.png/route";
 import { sendSample } from "@/app/t/[slug]/CopySampleLink";
 import { createStory } from "@/src/story/store";
@@ -105,6 +106,20 @@ function hrefs(node: unknown): string[] {
   if (!node || typeof node !== "object" || !("props" in node)) return [];
   const { href, children } = (node as { props: { href?: unknown; children?: unknown } }).props;
   return [...(typeof href === "string" ? [href] : []), ...hrefs(children)];
+}
+async function signInDetails(next: string) {
+  const suspense = SignInPage({ searchParams: Promise.resolve({ next }) } as never) as {
+    props: { children: { type: (props: unknown) => Promise<unknown>; props: unknown } };
+  };
+  const stage = (await suspense.props.children.type(suspense.props.children.props)) as {
+    props: { lede: unknown; children: unknown };
+  };
+  const authForm = Array.isArray(stage.props.children) ? stage.props.children[0] : stage.props.children;
+  const formProps =
+    authForm && typeof authForm === "object" && "props" in authForm
+      ? (authForm as { props: { next?: string } }).props
+      : undefined;
+  return { copy: strings(stage.props.lede).join(" "), next: formProps?.next };
 }
 
 /**
@@ -214,6 +229,23 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       await expect(BackCover({ params: Promise.resolve({ slug }) } as never), slug).rejects.toThrow(SIGN_IN(slug));
       await expect(FirstChapter({ params: Promise.resolve({ slug }) } as never), slug).rejects.toThrow(SIGN_IN(slug));
     }
+  });
+
+  it("explains title-link sign-in without naming the title and keeps the intended destination", async () => {
+    signedOut();
+    const open = await signInDetails(`/t/${listedSlug}?open=1`);
+    const withheld = await signInDetails(`/t/${shutSlug}?open=1`);
+    const explanation = "After you sign in, you’ll return to this title if it’s open to you.";
+
+    expect(open.copy).toContain(explanation);
+    expect(withheld.copy).toBe(open.copy);
+    expect(open.copy).not.toContain(listedSlug);
+    expect(withheld.copy).not.toContain(shutSlug);
+    expect(open.copy).not.toContain("The Lamp Room");
+    expect(withheld.copy).not.toContain("The Shut Room");
+    expect(open.next).toBe(`/t/${listedSlug}?open=1`);
+    expect(withheld.next).toBe(`/t/${shutSlug}?open=1`);
+    expect((await signInDetails("/books")).copy).not.toContain(explanation);
   });
 
   it("sends a signed-out visitor who holds an ask from before the gate to sign in, not to a not-found page", async () => {

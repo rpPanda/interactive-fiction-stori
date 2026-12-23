@@ -6,7 +6,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, EditionShare, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { ANSWER_NOTE, answerNoteFor, answerSaver, askedStory, BoundEdition, EditionShare, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
 import type { ShareState } from "@/app/t/[slug]/read/actions";
 import { CopySampleLink } from "@/app/t/[slug]/CopySampleLink";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
@@ -131,6 +131,33 @@ describe("the ending's next actions", () => {
     expect(onward).not.toMatch(/animation|opacity|pointer-events\s*:\s*none/);
     expect(css).not.toContain("@keyframes onward-open");
     expect(css).not.toContain(".onward.revealed");
+  });
+});
+
+describe("ending-answer announcements", () => {
+  it("announces feedback in the Reader's one status and ignores another edition's answer", () => {
+    expect(answerNoteFor({ storyId: STORY, status: "saving" }, STORY)).toBe(ANSWER_NOTE.saving);
+    expect(answerNoteFor({ storyId: STORY, status: "saved" }, "another-story")).toBeNull();
+    expect(answerNoteFor(null, STORY)).toBeNull();
+
+    const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+    const status = reader.lastIndexOf('<p className="visually-hidden" role="status">');
+    const poll = reader.indexOf("readIssue === storyId", status);
+    const closed = reader.indexOf("closedStory === storyId", status);
+    const answer = reader.indexOf("answerNoteFor(answerStatus, storyId)", status);
+    expect(status).toBeGreaterThan(-1);
+    expect(reader).toContain("onAnswerStatusChange={announceAnswerStatus}");
+    expect(reader).toContain("onAnswerStatusChange={onAnswerStatusChange}");
+    expect(reader).toContain("onStatusChange={onAnswerStatusChange}");
+    expect(reader).toContain("onStatusChange?.(storyId, next)");
+    expect(poll).toBeGreaterThan(status);
+    expect(poll).toBeLessThan(answer);
+    expect(closed).toBeGreaterThan(status);
+    expect(closed).toBeLessThan(answer);
+
+    const html = endScreen({ askAnother: STORY });
+    expect(html).not.toContain('role="status"');
+    expect(html).toContain("Would you read another?");
   });
 });
 
@@ -367,7 +394,7 @@ describe("the owner's share line at the ending", () => {
 
     const onward = reader.indexOf("function Onward");
     const sample = reader.indexOf("<ShareSample slug={slug} title={title} />", onward);
-    const another = reader.indexOf("{askAnother ? <Another storyId={askAnother} /> : null}", sample);
+    const another = reader.indexOf("{askAnother ? <Another", sample);
     expect(sample).toBeGreaterThan(onward);
     expect(another).toBeGreaterThan(sample);
     expect(another).toBeLessThan(reader.indexOf("<p className={styles.ways}>", another));

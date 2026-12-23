@@ -17,7 +17,7 @@ import {
   type StoryGlance,
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
-import { coverOf, planningTime } from "@/lib/titles";
+import { coverOf, lengthKind, planningTime } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
@@ -256,7 +256,7 @@ export function BookSections({
 }
 
 function Edition({ book }: { book: Book }) {
-  const rest = [book.world, book.telling].filter(Boolean).join(" · ");
+  const rest = [book.world, book.telling, book.length ? lengthKind(book.length) : null].filter(Boolean).join(" · ");
   return (
     <p className={styles.ed}>
       {book.number ? formatNumber(book.number) : "No. ____"}

@@ -52,6 +52,18 @@ describe("sortBooks", () => {
   ];
   const shelf = sortBooks(records);
 
+  it("sortBooks carries each edition's length, and null when it has none", () => {
+    const books = sortBooks([
+      ["medium", opened("Medium", { length: "medium" })],
+      ["without-length", opened("Without length")],
+    ]).reading;
+
+    expect(books.map(({ slug, length }) => [slug, length])).toEqual([
+      ["medium", "medium"],
+      ["without-length", null],
+    ]);
+  });
+
   it("counts a record once it has a story, and keeps samples and asked-for titles out of the count", () => {
     expect(shelf.reading.map((b) => b.slug)).toEqual(["newer", "older", "a-case-of-your-own"]);
     expect(shelf.finished.map((b) => b.slug)).toEqual(["done"]);

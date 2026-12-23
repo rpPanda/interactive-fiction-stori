@@ -39,9 +39,10 @@ export const MEMORY_SCHEMA_VERSION = 5;
  * The director that briefs a new story's chapters (plan/book-engine/e-director-and-longer-books.md, E1). 2: salience-scored
  * callbacks and bonds with cooldowns, the pack's pace in the brief, key chapters on the strong model, and a live repair of
  * a contradiction before a chapter written ahead is released. 3 carries the planner's protagonist through-line, stakes and
- * turns into each chapter brief. A story records it at its start; one begun before it has none and replays byte for byte.
+ * turns into each chapter brief. 4 carries current choice-driven relationships separately from the book's bonds. A story
+ * records its director at the start; older stories keep the brief they were written under.
  */
-export const DIRECTOR_VERSION = 3;
+export const DIRECTOR_VERSION = 4;
 /** The director a story is under: 1 for every story begun before directors were recorded. */
 export const directorOf = (settings: Pick<Settings, "director"> | null | undefined) => settings?.director ?? 1;
 

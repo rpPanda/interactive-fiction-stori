@@ -9,6 +9,7 @@ import { midWords, wordRange } from "./playbooks/words";
 import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
 import { paceOfAct, type ReadIntentions } from "./intentions";
 import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
+import { PROTAGONIST as PROTAGONIST_KEY, type StandingReading } from "./rules";
 import { chapterWords, inScenes, splitScenes } from "./scenes";
 import { PROTAGONIST } from "./terms";
 
@@ -48,6 +49,25 @@ function bondLine(plan: StoryPlan, b: Bond): string {
   const [from, toward] = names(plan, [b.from, b.toward]);
   const words = b.standings.map((s) => s.word).join(", ");
   return `In the book, ${from} stands toward ${toward}: ${words}${b.moment ? ` (${b.moment})` : ""}. Let it show in how they speak and act toward each other, never stated as a rating.`;
+}
+
+/** The latest choice-driven standings for people on stage, distinct from the book's bonds. */
+function storyStandingLines(plan: StoryPlan, protagonist: string, present: string[], standings: StandingReading[]): string[] {
+  const castMember = (key: string) => plan.cast.find((c) => c.key === key) ?? plan.cast.find((c) => c.role === key);
+  const canonical = (key: string) => (key === PROTAGONIST_KEY ? key : (castMember(key)?.key ?? key));
+  const display = (key: string) => (key === PROTAGONIST_KEY ? protagonist : (castMember(key)?.name ?? key));
+  const current = new Map<string, { from: string; toward: string; word: string }>();
+  for (const standing of standings) {
+    const from = canonical(standing.from);
+    const toward = canonical(standing.toward);
+    current.set(`${from}\0${toward}\0${standing.axis}`, { from, toward, word: standing.word });
+  }
+  return [...current.values()]
+    .filter((standing) => present.includes(display(standing.from)) && present.includes(display(standing.toward)))
+    .map(
+      ({ from, toward, word }) =>
+        `In this story, show how ${display(from)} regards ${display(toward)}: ${word}. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.`,
+    );
 }
 
 /** What a misreading looks like in a section's brief: the teller's error, carried and never corrected there, and never the answer. */
@@ -188,6 +208,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
   const protagonist = protagonistOf(plan, settings).name;
   const v2 = directorOf(settings) >= 2;
   const v3 = directorOf(settings) >= 3;
+  const v4 = directorOf(settings) >= 4;
 
   const pack = genreOf(plan);
   const reveals = revealsOf(plan);
@@ -217,6 +238,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
   const bonds = scored ? scored.bonds : (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
   should.push(...bonds.map((b) => bondLine(plan, b)));
+  if (v4) should.push(...storyStandingLines(plan, protagonist, present, state.standings));
   const pace = v2 ? paceOf(plan, number, intentions) : null;
   if (pace) should.push(PACE_LINE[pace]);
   if (gap) {

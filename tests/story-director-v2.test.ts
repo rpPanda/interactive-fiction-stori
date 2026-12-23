@@ -32,7 +32,8 @@ import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, le
 
 const medium = syntheticPlan("medium");
 const V2: Settings = { ...SETTINGS, director: 2 };
-const V3: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
+const V3: Settings = { ...SETTINGS, director: 3 };
+const CURRENT: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
 const start = (plan: StoryPlan, settings = V2): StoryState => ({ ...emptyStory(), plan, settings });
 /** The route that takes the first legal action after every chapter (the open deed, then the first naming): every chapter's state, first to last. */
 function route(plan: StoryPlan, settings = V2): StoryState[] {
@@ -167,7 +168,8 @@ describe("the brief under the version 2 director", () => {
   it("is recorded at a story's start and read from its settings; a story with none is directed as it was", () => {
     expect(directorOf(SETTINGS)).toBe(1);
     expect(directorOf(V2)).toBe(2);
-    expect(directorOf(V3)).toBe(DIRECTOR_VERSION);
+    expect(directorOf(V3)).toBe(3);
+    expect(directorOf(CURRENT)).toBe(DIRECTOR_VERSION);
     const begun = replayStory([{ id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: V2 } }]);
     expect(begun.settings?.director).toBe(2);
     const old = applyStory(emptyStory(), { id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: SETTINGS } });
@@ -206,6 +208,60 @@ describe("the brief under the version 2 director", () => {
       turns,
     });
     expect(briefFor(start(medium, V2))).not.toHaveProperty("protagonist");
+  });
+
+  it("shows current choice-driven relationships separately from book bonds only under the new director", () => {
+    const first = medium.actions.find((a) => a.after === 1)!;
+    const plan: StoryPlan = {
+      ...medium,
+      book: {
+        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust", word: "trusts" }], moment: "They have worked together for years." }],
+        notes: [],
+      },
+      actions: medium.actions.map((a) =>
+        a.key === first.key
+          ? {
+              ...a,
+              present: ["hurd", "ned"],
+              effects: { ...a.effects, standings: [{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }] },
+            }
+          : a,
+      ),
+    };
+    const old = takeAction(start(plan, { ...V2, director: 3 }), first.key);
+    const current = takeAction(start(plan, CURRENT), first.key);
+    const oldShould = briefFor(old).should;
+    const currentShould = briefFor(current).should;
+
+    expect(old.standings).toEqual([{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }]);
+    expect(oldShould).toContain("In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.");
+    expect(oldShould.some((line) => line.startsWith("In the story"))).toBe(false);
+    expect(currentShould).toContain("In this story, show how Mr. Josiah Hurd regards Ned Kettle: distrusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.");
+    expect(currentShould).toContain(oldShould.find((line) => line.startsWith("In the book"))!);
+    expect(current.facts).toEqual({});
+    expect(currentShould.join("\n")).not.toMatch(/\b\d+\b|score|meter/i);
+  });
+
+  it("renders a choice-driven protagonist standing with the personalized name, not the rule key", () => {
+    const first = medium.actions.find((a) => a.after === 1)!;
+    const plan: StoryPlan = {
+      ...medium,
+      actions: medium.actions.map((a) =>
+        a.key === first.key
+          ? {
+              ...a,
+              present: ["hurd"],
+              effects: { ...a.effects, standings: [{ from: "protagonist", toward: "hurd", axis: "trust", word: "trusts" }] },
+            }
+          : a,
+      ),
+    };
+    const settings: Settings = { ...CURRENT, protagonist: { ...CURRENT.protagonist, name: "Ada Vale" } };
+    const state = takeAction(start(plan, settings), first.key);
+    const line = briefFor(state).should.find((item) => item.startsWith("In this story"));
+
+    expect(line).toBe("In this story, show how Ada Vale regards Mr. Josiah Hurd: trusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.");
+    expect(line).not.toContain("protagonist");
   });
 });
 

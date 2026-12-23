@@ -148,14 +148,17 @@ function withArcRules(system: string): string {
 const WRITER_SYSTEM_ARC = withArcRules(WRITER_SYSTEM);
 const WRITER_SYSTEM_ARC_TELLING = withArcRules(WRITER_SYSTEM_TELLING);
 const CRAFT_WRITER_RULES = `Fiction-craft guidance:
-- In chapter 1, establish early who the protagonist is, how they came to be here, what they want now, and why a deadline or possible loss matters to them. Let the reader infer the rest from choices and behaviour; never recite the protagonist's profile as a list.
-- Land chapter 1 on the unresolved choice created by the protagonist's hesitation. Make the cost of either direction legible in the scene, but do not choose for the reader or explain which way is right.
+- In chapter 1, establish early who the protagonist is, how they came to be here and what they want now. Show what the threatened loss does to a person in the scene: whoever it would leave short, hurt or blame speaks or acts on the page, not only the protagonist's standing. Let the reader infer the rest from choices and behaviour; never recite the protagonist's profile as a list.
+- Land chapter 1 on a moment of the protagonist's hesitation, shown in what they do or say, and stop there. Make the cost of each direction visible in the scene as what it would take from someone. Never list the courses or deeds open to the protagonist, in narration or speech; the app shows the reader the choices after the chapter. Do not choose for the reader or explain which way is right.
 - Keep each turn causal: want, obstacle, attempt, change, then the new problem. Give every significant person present an aim of their own, carried in what they do, say or avoid.
 - If someone goes against a warning, show a believable reason in their goals, constraints or knowledge; do not make them implausibly careless to force the plot.
 - Respect physical cause and effect, including what a particular object could leave behind in the time available. Keep days, plans and arrangements consistent, and do not let anyone refer to a conversation that has not happened.
 - Keep pronouns and their referents clear, and honour the source world's class, customs and household life. The household is doing its own work around the central action, not standing as scenery.
 - Do not describe different people with the same sentence template. Keep their voices distinct; never flatten them into one smooth narrator.
-- A recurring line, object or subject returns only if its meaning changes. Do not repeat or explain what the scene has already revealed, felt, argued, joked or answered; trust the reader. Let each scene's ending arise from its own change rather than a repeated cliffhanger shape.`;
+- A recurring line, object or subject returns only if its meaning changes. Do not repeat or explain what the scene has already revealed, felt, argued, joked or answered; trust the reader. Let each scene's ending arise from its own change rather than a repeated cliffhanger shape.
+- Figures: a count, total or difference on the page is one the brief or the story's record gives, and it reads the same wherever it appears. Where the brief gives no figure, let the people speak without one ("most of the stock is gone"). Work each sum out before it goes on the page: the parts add to the total, and a difference is the total less what was counted.
+- Narration is plain: ordinary sentences that say what happened. Cut any clause added only to sound finished, such as a balanced pair, a self-judging aside or a closing epigram, and let a sentence end on its fact.
+- A scene or chapter ends on a moment in the story: a gesture, a line of talk or an action. It does not close on a summary of what is known, or on a list of what could be done next.`;
 const CRAFT_VOICE_EXAMPLES: Record<string, string> = {
   mystery: "The letter lay under the ash. Its fold was still clean.",
   romance: "He moved the chair closer. She left a space between their cups.",
@@ -423,13 +426,13 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
   // Existing briefs keep their original structure but take the shared writer rules at versions 12/13, or 22/23 with a
-  // through-line. New hero/cast details have distinct versions (28/29, 30/31, 48/49 with pronouns, or 59/60 for craft).
+  // through-line. New hero/cast details have distinct versions (28/29, 30/31, 48/49 with pronouns, or 63/64 for craft).
   const arc = Boolean(c.brief.protagonist);
   const details = hasWriterDetails(c);
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
   const craft = hasCraftArc(c);
   const baseVersion = (arc ? 22 : 12) + (c.voice.telling ? 1 : 0);
-  const version = craft ? 59 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const version = craft ? 63 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
@@ -598,7 +601,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 59–60, beyond their scene variants 54–57. Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
+ * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 63–64, and their scene variants 67–68 (revised form) and 69–70 (legacy). Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
  * ending, and use 42–43 and 46–47, or 50–51 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
  * retired). Stories with no recorded scene form and no stored hero pronouns use the current prompts (16/17 or 24/25); retired intermediate versions 18–21 are not used.
  */
@@ -614,7 +617,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (craft) version = (revised ? 54 : 56) + (telling ? 1 : 0);
+  if (craft) version = (revised ? 67 : 69) + (telling ? 1 : 0);
   else if (revised) version = pronouns ? 50 + (telling ? 1 : 0) : 32 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (pronouns) version = 52 + (telling ? 1 : 0);
   else if (arc) version = telling ? 25 : 24;

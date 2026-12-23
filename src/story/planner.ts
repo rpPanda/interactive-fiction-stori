@@ -83,7 +83,7 @@ const PlannerOutputPeopleLegacy = PlannerOutputDated.extend({
 });
 const PlannerTellingsOutputPeopleLegacy = PlannerOutputPeopleLegacy.extend({ tellings: PlannedTellings });
 /** Current short mystery prompt version for the expanded craft contract. */
-export const CRAFT_FROM = 166;
+export const CRAFT_FROM = 180;
 const PlannerOutputCraft = PlannerOutputPeople.extend({
   plan: PlannedStoryV2WithPeopleCraft.omit({ acts: true }).extend({ acts: z.array(PlannerActDatedCraft).min(3).max(24) }),
 });
@@ -151,6 +151,11 @@ export const CRAFT_PLAN_RULES = `- protagonist: externalWant is the concrete thi
 - choices: each option is a real trade-off, with a concrete good gained and something meaningful risked or given up. The outcome shows the consequence; use effects.cost for losses that last into later chapters. A null effects.cost means no lasting cost is carried forward, not that the choice is consequence-free.
 - warnings: when a character acts against a warning, the plan gives a believable reason rooted in their goals, constraints or knowledge. Do not make them careless merely to force a turn.
 - chapter 1 choice: the hook lands on an unresolved decision arising from the protagonist's hesitation. Each offered choice is a real, distinct trade-off with a meaningful consequence; it need not have a lasting effects.cost. Neither is the easy or obviously correct way out. Do not decide the hesitation for the reader.`;
+
+/** The short craft planner's additions to CRAFT_PLAN_RULES: the figures a plan turns on, the people a loss reaches, and turns that never list the choices. */
+export const CRAFT_SHORT_RULES = `- figures: when a turn turns on a count, a total or a difference (items sent, items found, items short), the plan states each figure the chapters need, once, in that turn's event or the throughline. The figures add up: a total is the sum of its parts, a difference is the total less what was counted. Do not leave a count for the writer to supply, and no two chapters give the same thing different numbers.
+- stakes: what the protagonist stands to lose is something people need, keep or suffer for, not only a post, a record or a standing. In chapter 1, name the person it reaches (who goes without, is hurt or is blamed), and make that person's situation show in the first turn or the one after: on stage, or in what someone present says of them.
+- turns: a turn's event says what happens. It never lists the courses or deeds the protagonist could take next, because the app offers those choices after the chapter.`;
 
 /** The fields of a new chapter plan, as every current planner words them. */
 export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. throughline is the protagonist's want, personalStake, opposition and change in this chapter; its opposition is a situation or force, never one cast member. turns lists events that happen whatever the reader chose; each turn changes the protagonist's situation, not just the task they undertake. Each turn's event is one beat; situationChange says how it changes the protagonist's circumstances, options or understanding. viewpointWant records the active viewpoint's immediate objective, and obstacle names its concrete resistance, a thing or circumstance, never a cast member. characterSubtext holds another person's unstated aim, identified by their exact cast-sheet name or {{protagonist}}; use an empty list for a solo turn, and whenever an aim would single anyone out: never a suspicion, a hidden motive, or a reluctance that marks one person as resisting or hiding. Never a protected answer or secret. Keep the existing target word count for each chapter and plan roughly one situation-changing turn per 500–700 target words. Spread turns through the chapter; do not leave a decisive discovery at the very end after routine work. Disagreements have consequences for relationships, choices or circumstances. If chapters are divided into scenes, every scene needs a turn without changing the scene count or target words; plan only as many turns as the word-density target supports.`;
@@ -234,7 +239,7 @@ ${pack.planner.choices.short}
 
 Rules the plan is checked against (a plan that breaks one is rejected):
 ${RULES.keys}
-${cast}${people ? `\n${peopleRule(pack.withheld, inferPronouns)}` : ""}${craft ? `\n${CRAFT_PLAN_RULES}` : ""}
+${cast}${people ? `\n${peopleRule(pack.withheld, inferPronouns)}` : ""}${craft ? `\n${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}` : ""}
 ${RULES.secrets}
 ${RULES.clues} Every clue must be found by at least one action's effects.
 - acts: exactly ${word}, numbered 1 to ${n}. ${actFields} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}${people ? ` ${PEOPLE_ACT_RULE}` : ""}
@@ -335,7 +340,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: active prompt variants are pinned in tests/story-prompt-versions.test.ts;
  * retired craft numbers stay reserved but are not pinned after their prompt text is removed.
- * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 are current.
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 were current until the short craft rules on figures, stakes and turns (180 and 191) came in.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -366,6 +371,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   163: { cast: 164, chosen: 165 },
   166: { cast: 167, chosen: 168 },
   177: { cast: 178, chosen: 179 },
+  180: { cast: 181, chosen: 182 },
+  191: { cast: 192, chosen: 193 },
 };
 
 /**
@@ -456,7 +463,7 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
- * current four-chapter plans use 124 and 135 for inferred pronouns; the current craft prompts use 166 and 177.
+ * current four-chapter plans use 124 and 135 for inferred pronouns; the current craft prompts use 180 and 191.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;

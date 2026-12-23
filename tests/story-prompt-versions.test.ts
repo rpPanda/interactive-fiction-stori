@@ -325,18 +325,18 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
   const CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@166": "8796a347949676fb",
-    "story.plan.repair@167": "3df4fe3b1897f5a9",
-    "story.plan.repair@168": "63f63732dbe062ca",
-    "story.plan.repair@177": "c5078cbe8d5dc760",
-    "story.plan.repair@178": "21b718aedc040799",
-    "story.plan.repair@179": "62c3b5a94bfe8666",
-    "story.plan@166": "35cf7a0eb7d8a12d",
-    "story.plan@167": "b66469fa323fd392",
-    "story.plan@168": "c8ba0014fe6c828f",
-    "story.plan@177": "efe25b6195b1af93",
-    "story.plan@178": "71a357149cb01f5a",
-    "story.plan@179": "ddd81aaebeb6691e",
+    "story.plan.repair@180": "0677425a531a79ff",
+    "story.plan.repair@181": "851a698db41c3555",
+    "story.plan.repair@182": "c3ee4b18b4db33cd",
+    "story.plan.repair@191": "a62cf178ecf1becb",
+    "story.plan.repair@192": "d5f4b19ab76a5fbd",
+    "story.plan.repair@193": "30c999b2be22b61c",
+    "story.plan@180": "4442bb056a0e0664",
+    "story.plan@181": "0480172feb548792",
+    "story.plan@182": "ba2c4a13e3cc18fa",
+    "story.plan@191": "c498ddb841bde33f",
+    "story.plan@192": "cc442cab98bd661d",
+    "story.plan@193": "5361be176fbb5355",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
     "story.plan.part.repair@9": "1ac4223a2e92eaf5",
@@ -491,9 +491,9 @@ describe("the versions of the mystery's planner prompts", () => {
   it("pins the unreleased craft planner under new prompt and cast-variant versions", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) =>
       Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, mysteryV3.roles.map((role) => role.key))).version]));
-    expect(versions(craft.plan)).toMatchObject({ plain: 166, cast: 167, entry: 167, chosen: 168, "cast+entry+chosen": 168 });
+    expect(versions(craft.plan)).toMatchObject({ plain: 180, cast: 181, entry: 181, chosen: 182, "cast+entry+chosen": 182 });
     expect(versions(craft.repair)).toEqual(versions(craft.plan));
-    expect(versions(craft.tellings)).toMatchObject({ plain: 177, cast: 178, chosen: 179 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: 191, cast: 192, chosen: 193 });
     expect(versions(craft.repairTellings)).toEqual(versions(craft.tellings));
     expect(craft.plan.system).toContain("externalWant");
     expect(craft.plan.system).toContain(CRAFT_ACT_FIELDS);

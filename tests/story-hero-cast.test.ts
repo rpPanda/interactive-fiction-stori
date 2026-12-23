@@ -155,7 +155,7 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(166);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(180);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
@@ -232,7 +232,8 @@ describe("a story whose settings still hold the placeholder", () => {
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);
-    expect(prompt.version).toBe(59);
+    expect(prompt.version).toBe(63);
+    expect(prompt.system).toContain("Never list the courses or deeds open to the protagonist");
     expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
     expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
     expect(prompt.prompt).toContain("External want: To find who altered the account before the hearing.");

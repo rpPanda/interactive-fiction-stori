@@ -341,6 +341,28 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(writerPrompt(context).version).toBe(47);
     expect(later.version).toBe(49);
   });
+
+  it("keeps stored pronouns in legacy scene prompts without reusing the old prompt versions", () => {
+    const { context } = twoTurnContext();
+    const legacy = { ...context, sceneFormVersion: undefined };
+    const plain = scenePrompt(legacy, 1, [], []);
+    const narrated = {
+      ...SCENES,
+      narration: {
+        tense: "past" as const,
+        teller: { kind: "protagonist" as const, name: null },
+        author: { id: "world-voice", version: 1 },
+      },
+    };
+    const told = chapterContext(at(["follow-ned"], narrated), context.brief, world, [], "so far", false);
+    const telling = scenePrompt({ ...told, sceneFormVersion: undefined }, 1, [], []);
+
+    expect(plain.version).toBe(51);
+    expect(telling.version).toBe(52);
+    for (const prompt of [plain, telling]) {
+      expect(prompt.prompt).toContain("Pronouns: they/them. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.");
+    }
+  });
 });
 
 describe("what a chapter in scenes reserves", () => {

@@ -279,7 +279,7 @@ const hasWriterDetails = (c: ChapterContext) => {
     c.characters.some((character) => character.speech || character.agenda);
 };
 
-function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = false): string {
+function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = false, includePronouns = includeWriterDetails): string {
   const protagonist = b.protagonist;
   if (!protagonist) return "";
   const chapterTurns = turns ?? protagonist.turns;
@@ -287,7 +287,7 @@ function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = fa
     ? `\n\nTurns, in order:\n${chapterTurns.map((turn, i) => `${i + 1}. ${turnText(turn, protagonist.name, [protagonist.name, ...b.present])}`).join("\n")}`
     : "";
   return `<protagonist_throughline>
-Name: ${data(protagonist.name)}${includeWriterDetails && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}
+Name: ${data(protagonist.name)}${includePronouns && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}
 Want: ${data(protagonist.throughline.want)}
 Personal stake: ${data(protagonist.throughline.personalStake)}${includeWriterDetails && protagonist.fear ? `\nFear: ${data(protagonist.fear)}` : ""}
 Opposition: ${data(protagonist.throughline.opposition)}
@@ -489,14 +489,14 @@ const SCENE_SYSTEMS: Record<"legacy" | "revised", Record<ScenePromptVariant, str
 };
 
 /** The chapter's brief as a scene writer reads it: every must, should and may item numbered, so each scene can name the ones it takes. */
-function briefTextScenes(c: ChapterContext, includeWriterDetails = false): string {
+function briefTextScenes(c: ChapterContext, includeWriterDetails = false, includePronouns = includeWriterDetails): string {
   const b = c.brief;
   const sections = c.voice.telling?.sections;
   return `<brief>
 Chapter ${b.chapter.number} of ${b.chapter.of}, in ${b.scenes!.length} scenes.
 Place: ${data(b.setting.place)}
 Time: ${data(b.setting.time)}
-Present: ${data(b.present.join(", "))}${b.protagonist ? `\n\n${protagonistText(b, [], includeWriterDetails)}` : ""}
+Present: ${data(b.present.join(", "))}${b.protagonist ? `\n\n${protagonistText(b, [], includeWriterDetails, includePronouns)}` : ""}
 
 Must:
 ${numbered(b.must)}
@@ -562,7 +562,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
+ * Legacy scene prompts that carry stored hero pronouns use 51–52. Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
  * ending, and use 41–42 and 45–46, or 49–50 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
  * retired). Stories with no recorded scene form keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
@@ -578,6 +578,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   else variant = telling ? "telling" : "plain";
   let version: number;
   if (revised) version = pronouns ? 49 + (telling ? 1 : 0) : 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  else if (pronouns) version = 51 + (telling ? 1 : 0);
   else if (arc) version = telling ? 24 : 23;
   else version = telling ? 16 : 15;
   const earlier = before.length
@@ -591,7 +592,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     id: "telling.chapter",
     version,
     system: SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant],
-    prompt: `${chapterInput(c, briefTextScenes(c, revised), revised)}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
+    prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised)}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }
 

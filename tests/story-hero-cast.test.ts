@@ -9,8 +9,8 @@ import { briefFor } from "@/src/story/director";
 import { StoryPlan } from "@/src/story/plan";
 import { withLegacyBeats } from "@/src/story/plan-parts";
 import { fromV2, toV2 } from "@/src/story/plan-v2";
-import { shortPlannersOf } from "@/src/story/planner";
-import { planFrom, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
+import { shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { genericLongForm, genericPrompts, planFrom, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
 import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import { chapterContext } from "@/src/story/telling/context";
@@ -21,19 +21,20 @@ const plan = StoryPlan.parse(PLAN);
 const people = <T extends object>(cast: T[]) => cast.map((c, i) => ({ ...c, speech: i ? null : "Short, dry sentences.", agenda: "To keep the house's good name." }));
 
 /** The settlement story as a current planner answers it. */
-function answer() {
+function answer(hero = HERO) {
   const form = toV2(plan);
   const acts = form.acts.map(({ beats, ...act }) => ({
     ...act,
     throughline: { want: "An answer.", personalStake: "A place is at risk.", opposition: "The account is closed.", change: "A new choice opens." },
     turns: beats.map((event) => ({ event, situationChange: "Her position changes.", viewpointWant: "A clearer answer.", obstacle: "A missing page.", characterSubtext: [] })),
   }));
-  return { reasoning: "r", plan: { ...form, hero: HERO, cast: people(form.cast), acts } };
+  return { reasoning: "r", plan: { ...form, hero, cast: people(form.cast), acts } };
 }
 
 describe("the hero and cast of a new plan", () => {
   it("are read from a mystery answer into the plan, and shown again to its repair", () => {
     const { plan: planPrompt, repair } = shortPlannersOf(getPack("genre", "mystery")!);
+    expect(planPrompt.system).toContain("pronouns: choose he/him or she/her to match the protagonist's name and the forms of address used for them");
     const written = planPrompt.schema.parse(answer()).plan;
     const made = fromV2({ ...written, acts: written.acts.map(withLegacyBeats), length: "short", canon: "keep" });
     const stored = StoryPlan.parse(made);
@@ -51,6 +52,27 @@ describe("the hero and cast of a new plan", () => {
     expect(made.hero).toEqual(HERO);
     expect(made.cast[0]).toMatchObject({ speech: "Short, dry sentences.", agenda: "To keep the house's good name." });
     expect(plannedFrom(pack, made)).toMatchObject({ hero: HERO, cast: made.cast });
+  });
+
+  it("restricts current generic planners while preserving the legacy mystery answer shape", () => {
+    const pack = getPack("genre", "romance")!;
+    const form = plannedFrom(pack, ROMANCE_SHORT);
+    const genericAnswer = (pronouns: string) => ({
+      reasoning: "r",
+      plan: { ...form, hero: { ...HERO, pronouns }, cast: people(form.cast) },
+    });
+    const current = plannedStorySchema(pack);
+    expect(genericPrompts(pack).plan.system).toContain("pronouns: choose he/him or she/her");
+    expect(genericLongForm(pack).spinePrompt.system).toContain("pronouns: choose he/him or she/her");
+    expect(current.safeParse(genericAnswer("he/him")).success).toBe(true);
+    expect(current.safeParse(genericAnswer("she/her")).success).toBe(true);
+    expect(current.safeParse(genericAnswer("they/them")).success).toBe(false);
+
+    const mystery = getPack("genre", "mystery")!;
+    const historical = shortPlanners(mystery, 110);
+    const priorAnswer = answer({ ...HERO, pronouns: "they/them" });
+    expect(historical.plan.schema.safeParse(priorAnswer).success).toBe(true);
+    expect(shortPlannersOf(mystery).plan.schema.safeParse(priorAnswer).success).toBe(false);
   });
 });
 

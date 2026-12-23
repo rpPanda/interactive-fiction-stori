@@ -208,6 +208,7 @@ describe("the versions of the mystery's planner prompts", () => {
   const previousShort = shortPlanners(getPack("genre", "mystery")!, 45);
   const previousFour = shortPlanners(getPack("genre", "mystery")!, 62);
   const typed = shortPlanners(getPack("genre", "mystery")!, 96);
+  const previousPeople = shortPlanners(getPack("genre", "mystery")!, 110);
   it("passes author direction as data to short plan and repair prompts", () => {
     const intentions = { text: "Let trust develop slowly.", acts: [{ act: 1, note: "Keep the reveal quiet.", pace: "ease" as const }], withheld: false };
     for (const pack of [getPack("genre", "mystery")!, getPack("genre", "romance")!]) {
@@ -245,6 +246,10 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: typed.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: typed.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => typed.tellings.render(i) },
       { prompt: typed.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousPeople.plan, render: (i: ReturnType<typeof canonPlannerInput>) => previousPeople.plan.render(i) },
+      { prompt: previousPeople.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousPeople.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousPeople.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousPeople.tellings.render(i) },
+      { prompt: previousPeople.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousPeople.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: peopleSpinePrompt, render: (i: ReturnType<typeof canonPlannerInput>) => peopleSpinePrompt.render({ ...i, length: "medium" }) },
       { prompt: plannerPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => plannerPrompt.render(i) },
       { prompt: repairPrompt, render: (i: ReturnType<typeof canonPlannerInput>) => blank(repairPrompt.render({ ...i, previous, problems: [SLOT] })) },
@@ -330,27 +335,42 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@109": "41f11be948cf961b",
     "story.plan@97": "e02228733c936ca6",
     "story.plan@98": "2886a5e0da0c6509",
-    // The hero, each person's speech and agenda, and examples of no particular story.
+    // The short planner's original people answer, which still accepts book-implied forms such as they/them.
     "story.plan.repair@110": "ce4af60a15aa21a1",
     "story.plan.repair@111": "ae1d04e8b97bb38d",
     "story.plan.repair@112": "4045bfecfacfdad1",
     "story.plan.repair@121": "436b66892854334f",
     "story.plan.repair@122": "76f241906c91ce60",
     "story.plan.repair@123": "55832d36bb53909c",
-    "story.plan.spine@110": "cb4ea132e578cfd3",
-    "story.plan.spine@111": "1d6568c15db27b3e",
-    "story.plan.spine@112": "490e84f06dadfd6e",
     "story.plan@110": "0d0300a1c1a4bb0d",
     "story.plan@111": "22c5f1e303166a3d",
     "story.plan@112": "9bfb826c5ee85dfc",
     "story.plan@121": "e70a632df3e6d2e2",
     "story.plan@122": "8c9717f6dfab4524",
     "story.plan@123": "aa8dba4afe108226",
+    // The current gendered-pronoun contract for four-chapter and long mystery plans.
+    "story.plan.repair@124": "1ed205e8337acc74",
+    "story.plan.repair@125": "c149f977f1a1eb1e",
+    "story.plan.repair@126": "f60dda65c9c1a12f",
+    "story.plan.repair@135": "fccfccef34518e7d",
+    "story.plan.repair@136": "38a8a030c06d9727",
+    "story.plan.repair@137": "1e4f69e849ba617b",
+    "story.plan.spine@124": "359faa97ee318793",
+    "story.plan.spine@125": "699179a8f8ecb92e",
+    "story.plan.spine@126": "b85957a25365ac51",
+    "story.plan@124": "f5cae4679b8f5c7f",
+    "story.plan@125": "b1fccdbb3cde2142",
+    "story.plan@126": "84c966a89a86b347",
+    "story.plan@135": "d9458321f10a55b2",
+    "story.plan@136": "568de5e76b5e93ee",
+    "story.plan@137": "0b6d0e425d7214f4",
   };
 
   // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
   // kept here as what they were, and the prompt that replaced them has its own numbers above.
   const RETIRED = {
+    // The people spine prompt, superseded when its inferred pronouns became a structured he/him or she/her choice.
+    "story.plan.spine@110": "cb4ea132e578cfd3", "story.plan.spine@111": "1d6568c15db27b3e", "story.plan.spine@112": "490e84f06dadfd6e",
     // The former four-chapter planner and its tellings variant, superseded by the typed-turn contract.
     "story.plan.repair@76": "506c5722c5bdae8d", "story.plan.repair@77": "5fc56d2317f556cf", "story.plan.repair@78": "ca48ad42a1ccfb13",
     "story.plan.repair@87": "b43aeb9c0f3b86e6", "story.plan.repair@88": "4eafb779a42a5ee8", "story.plan.repair@89": "08ebfc81f1af7064",
@@ -435,9 +455,9 @@ describe("the versions of the mystery's planner prompts", () => {
 
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 110, cast: 111, entry: 111, chosen: 112, "cast+entry+chosen": 112 });
+    expect(versions(next.plan)).toMatchObject({ plain: 124, cast: 125, entry: 125, chosen: 126, "cast+entry+chosen": 126 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 121, cast: 122, chosen: 123 });
+    expect(versions(next.tellings)).toMatchObject({ plain: 135, cast: 136, chosen: 137 });
     expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
     expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));

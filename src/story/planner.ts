@@ -18,7 +18,7 @@ import { intentionsText, type ReadIntentions } from "./intentions";
 import { CRIME_KINDS, HIDING_PLACES, type StoryPlan, type TellingMode } from "./plan";
 import type { Brief } from "./brief";
 import { briefFor } from "./director";
-import { fromV2, PlannedStoryV2, PlannedStoryV2WithPeople, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
+import { fromV2, PlannedStoryV2, PlannedStoryV2WithPeople, PlannedStoryV2WithPeopleLegacy, PlannedStoryV2WithTurns, toV2 } from "./plan-v2";
 import { Act, PlannerAct, Weekday, withLegacyBeats } from "./plan-parts";
 import type { LongDeps } from "./planner-long";
 import { PlannedTellings, plannedTellingsOf, tellingsRule, withTellings, withTellingsVersion } from "./planner-tellings";
@@ -74,7 +74,11 @@ const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: Planned
 const PlannerOutputPeople = PlannerOutputDated.extend({
   plan: PlannedStoryV2WithPeople.omit({ acts: true }).extend({ acts: PlannerOutputDated.shape.plan.shape.acts }),
 });
+const PlannerOutputPeopleLegacy = PlannerOutputDated.extend({
+  plan: PlannedStoryV2WithPeopleLegacy.omit({ acts: true }).extend({ acts: PlannerOutputDated.shape.plan.shape.acts }),
+});
 const PlannerTellingsOutputPeople = PlannerOutputPeople.extend({ tellings: PlannedTellings });
+const PlannerTellingsOutputPeopleLegacy = PlannerOutputPeopleLegacy.extend({ tellings: PlannedTellings });
 
 /**
  * The rules a plan is checked against, in the words every planner (short and longer) shares, so they cannot drift.
@@ -121,8 +125,8 @@ export const NEUTRAL_RULES = {
 } as const;
 
 /** What a newer plan says of its people, which the writer is given from the first chapter. */
-export const peopleRule = (withheld: string) =>
-  `- hero and the cast's agenda and speech: hero is the protagonist as a person: pronouns; standing, why they are present in this story and what has put them here, in terms their public line does not already give; fear, what they are most afraid of in this story, concretely. A cast member's agenda is what they want in this story, plainly and in full, with what they hold back and why; speech is how they talk, in a few concrete features (register, rhythm, a habit of phrase), as the world shows it where it does. Give hero, and every cast member's agenda and speech. None of these gives away ${withheld}.`;
+export const peopleRule = (withheld: string, inferPronouns = true) =>
+  `- hero and the cast's agenda and speech: hero is the protagonist as a person: ${inferPronouns ? "pronouns: choose he/him or she/her to match the protagonist's name and the forms of address used for them in the world and book; do not use they/them" : "pronouns"}; standing, why they are present in this story and what has put them here, in terms their public line does not already give; fear, what they are most afraid of in this story, concretely. A cast member's agenda is what they want in this story, plainly and in full, with what they hold back and why; speech is how they talk, in a few concrete features (register, rhythm, a habit of phrase), as the world shows it where it does. Give hero, and every cast member's agenda and speech. None of these gives away ${withheld}.`;
 /** Added to the chapter fields of a newer prompt. */
 export const PEOPLE_ACT_RULE = "In the first chapter, the first turn's change shows what the story has at stake. present accounts for whoever of the cast would plainly be at that place at that hour: list them, or have a turn say where they are.";
 
@@ -137,6 +141,8 @@ export const ACT_DEADLINE = `deadline is the weekday that a beat of this chapter
 export const DEADLINE_FROM = 76;
 /** The first version of the short planner that asks for the hero and each person's speech and agenda. */
 export const PEOPLE_FROM = 110;
+/** First mystery prompt whose structured answer restricts inferred hero pronouns to he/him or she/her. */
+export const PRONOUNS_FROM = 124;
 /** What accuses means, and the openness every offer keeps. */
 export const ACCUSES = `accuses is the cast key the protagonist names or confronts as the one behind it, or null`;
 export const OPEN_ACTIONS = `At least two actions after each chapter must have no requirements, and among those at least one deed and one course.`;
@@ -181,7 +187,7 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false, people = false): string {
+function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false, people = false, inferPronouns = true): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
@@ -206,7 +212,7 @@ ${pack.planner.choices.short}
 
 Rules the plan is checked against (a plan that breaks one is rejected):
 ${RULES.keys}
-${cast}${people ? `\n${peopleRule(pack.withheld)}` : ""}
+${cast}${people ? `\n${peopleRule(pack.withheld, inferPronouns)}` : ""}
 ${RULES.secrets}
 ${RULES.clues} Every clue must be found by at least one action's effects.
 - acts: exactly ${word}, numbered 1 to ${n}. ${actFields} Chapters ${upTo(last)} have a hook (what the last paragraph lands on); chapter ${n} has hook null. ${ACT_MUST_NOT}${dated ? ` ${ACT_DEADLINE}` : ""}${people ? ` ${PEOPLE_ACT_RULE}` : ""}
@@ -306,7 +312,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * plain one) and the next for the reader's cast choices or the seat, and for a casting decided beforehand, which has its
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: tests/story-prompt-versions.test.ts pins what each was.
- * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. The current four-chapter prompts use 110 and 121. For the long spine, 90 and 96 remain historical, 93 is retired, and the current prompt uses 110.
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; the current four-chapter prompts use 124 and 135. For the long spine, 90 and 96 remain historical, 93 is retired, and the current prompt uses 124.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -328,6 +334,8 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   107: { cast: 108, chosen: 109 },
   110: { cast: 111, chosen: 112 },
   121: { cast: 122, chosen: 123 },
+  124: { cast: 125, chosen: 126 },
+  135: { cast: 136, chosen: 137 },
 };
 
 /**
@@ -418,17 +426,18 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
- * current four-chapter plans use 110 and 121: a story is planned in the pack its plan records.
+ * current four-chapter plans use 124 and 135: a story is planned in the pack its plan records.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;
   const turns = version >= 96;
   const people = version >= PEOPLE_FROM;
-  const system = shortSystem(pack, version >= 45, dated, turns, people);
-  const plannerOutput = people ? PlannerOutputPeople : turns
+  const inferPronouns = version >= PRONOUNS_FROM;
+  const system = shortSystem(pack, version >= 45, dated, turns, people, inferPronouns);
+  const plannerOutput = people ? inferPronouns ? PlannerOutputPeople : PlannerOutputPeopleLegacy : turns
     ? dated ? PlannerOutputDated : PlannerOutput
     : dated ? PlannerOutputDatedLegacy : PlannerOutputLegacy;
-  const plannerTellingsOutput = people ? PlannerTellingsOutputPeople : turns
+  const plannerTellingsOutput = people ? inferPronouns ? PlannerTellingsOutputPeople : PlannerTellingsOutputPeopleLegacy : turns
     ? dated ? PlannerTellingsOutputDated : PlannerTellingsOutput
     : dated ? PlannerTellingsOutputDatedLegacy : PlannerTellingsOutputLegacy;
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
@@ -476,8 +485,8 @@ The previous plan was rejected for the problems listed. Return the whole plan ag
   return { plan, repair, tellings, repairTellings };
 }
 
-/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for the historical three-chapter pack, 110 for four. */
-const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: PEOPLE_FROM };
+/** The plain prompt's version for a short story of this many chapters in the mystery: 9 for the historical three-chapter pack, 124 for four. */
+const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: PRONOUNS_FROM };
 
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {

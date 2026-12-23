@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "@/fixtures/stories/settlement";
+import { briefFor } from "@/src/story/director";
 import { StoryPlanV3, type StoryPlan } from "@/src/story/plan";
-import { applyFill, fillPlan, fillProblems, turnsNeeded, type FillOutput } from "@/src/story/planner-fill";
+import { applyFill, FillOutputSchema, fillPlan, fillProblems, fillPrompt, turnsNeeded, type FillOutput } from "@/src/story/planner-fill";
+import { peopleRule } from "@/src/story/planner";
+import { PlannedHero } from "@/src/story/plan-parts";
+import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import oldPlan from "./fixtures/old-plan-shelf.json";
 import { convertPlan, verdict } from "../scripts/migrate-stories";
 
@@ -76,6 +80,22 @@ describe("the plan-filling step", () => {
     expect(filled.stakes).toBe(thin.stakes);
   });
 
+  it("restricts inferred pronouns but carries an already stored choice into the chapter brief", () => {
+    const inferred = { pronouns: "they/them", standing: "A copyist.", fear: "Losing her place." };
+    expect(PlannedHero.safeParse(inferred).success).toBe(false);
+    expect(FillOutputSchema.shape.hero.safeParse(inferred).success).toBe(false);
+    expect(peopleRule("the answer")).toContain("choose he/him or she/her to match the protagonist's name and the forms of address");
+    expect(fillPrompt.system).toContain("Use the story evidence, not a name list or a text-matching rule.");
+
+    const stored: StoryPlan = {
+      ...thin,
+      hero: { pronouns: "they/them", standing: "A copyist.", fear: "Losing her place." },
+    };
+    const filled = applyFill(stored, answer(stored));
+    const brief = briefFor({ ...emptyStory(), plan: filled, settings: { ...SETTINGS, director: DIRECTOR_VERSION } });
+    expect(brief.protagonist?.pronouns).toBe("they/them");
+  });
+
   it("keeps a chapter's own throughline, a turn that is its own, and a cast member's speech, and writes only the stand-ins", () => {
     const own: StoryPlan = {
       ...thin,
@@ -106,8 +126,10 @@ describe("the plan-filling step", () => {
   });
 
   it("refuses a fill whose protagonist's pronouns copy a fixed secret", () => {
-    const copied = answer(thin);
-    copied.hero.pronouns = thin.threads[0].answer.details[0].text;
+    const copied = {
+      ...answer(thin),
+      hero: { ...answer(thin).hero, pronouns: thin.threads[0].answer.details[0].text },
+    } as unknown as FillOutput;
     expect(fillProblems(thin, applyFill(thin, copied), SETTINGS)).toContain("a text the fill writes copies a fixed secret");
   });
 

@@ -226,7 +226,7 @@ export const namedSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutp
 /** Current long-story spine prompt. */
 export const peopleSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOutputWithTurns>> = {
   ...spinePrompt,
-  version: 110,
+  version: 124,
   system: `${SPINE_SYSTEM_WITH_PEOPLE}\n\n${PROTAGONIST_RULE}`,
   schema: SpineOutputWithPeople,
 };

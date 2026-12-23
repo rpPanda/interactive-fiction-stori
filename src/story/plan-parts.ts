@@ -45,11 +45,24 @@ export const CastMember = z.object({
   age: z.enum(["adult", "minor", "unknown"]),
 });
 
+/** The planner's inferred, gendered pronoun form for the protagonist. */
+export const InferredPronouns = z.enum(["he/him", "she/her"]).describe("he/him or she/her, chosen from the protagonist's name and forms of address in the story");
+
 /**
  * What a newer planner answer says of the protagonist and of each cast member. Each defaults to null, so an answer without it
  * still reads; a null is left out of the plan (withoutNullPeople).
  */
 export const PlannedHero = z
+  .object({
+    pronouns: InferredPronouns,
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    fear: line.describe("What they are most afraid of in this story, concretely"),
+  })
+  .nullable()
+  .default(null);
+
+/** The prior model-answer shape, kept for stored prompt versions that allowed any pronoun string. */
+export const LegacyPlannedHero = z
   .object({
     pronouns: z.string().trim().min(1).max(40).describe("he/him, she/her or they/them, as the book or the telling implies"),
     standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),

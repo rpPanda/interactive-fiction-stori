@@ -9,7 +9,7 @@ import { briefFor } from "@/src/story/director";
 import { StoryPlan } from "@/src/story/plan";
 import { withLegacyBeats } from "@/src/story/plan-parts";
 import { fromV2, toV2 } from "@/src/story/plan-v2";
-import { CRAFT_PLAN_RULES, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { CRAFT_ACT_FIELDS, CRAFT_PLAN_RULES, planningProblems, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { genericLongForm, genericPrompts, planFrom, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
 import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
@@ -155,9 +155,16 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(138);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(152);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_ACT_FIELDS);
+
+    const noSpecificStakes = { ...plan, genre: { id: "mystery", version: 3 }, hero: LEGACY_HERO };
+    expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete thingAtRisk");
+    expect(planningProblems({ ...noSpecificStakes, genre: { id: "mystery", version: 2 } }, SETTINGS).join("\n"))
+      .not.toContain("thingAtRisk");
   });
 });
 

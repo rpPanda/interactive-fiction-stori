@@ -20,6 +20,7 @@ import {
   ACCUSES,
   ACT_FIELDS,
   ACT_MUST_NOT,
+  CRAFT_ACT_FIELDS,
   CRAFT_FROM,
   CRAFT_PLAN_RULES,
   LEGACY_ACT_FIELDS,
@@ -211,10 +212,12 @@ const SPINE_SYSTEM_WITH_TURNS = SPINE_SYSTEM
 const SPINE_SYSTEM_WITH_PEOPLE = SPINE_SYSTEM_WITH_TURNS
   .replace(LONG_CAST_WITH_SHEETS, `${LONG_CAST_WITH_SHEETS}\n${peopleRule(PACK.withheld)}`)
   .replace(ACT_MUST_NOT, `${ACT_MUST_NOT} ${PEOPLE_ACT_RULE}`);
-const SPINE_SYSTEM_WITH_CRAFT = SPINE_SYSTEM_WITH_PEOPLE.replace(
-  "\n\nWrite the reasoning first, briefly, then the spine.",
-  `\n${CRAFT_PLAN_RULES}\n\nWrite the reasoning first, briefly, then the spine.`,
-);
+const SPINE_SYSTEM_WITH_CRAFT = SPINE_SYSTEM_WITH_PEOPLE
+  .replace(ACT_FIELDS, CRAFT_ACT_FIELDS)
+  .replace(
+    "\n\nWrite the reasoning first, briefly, then the spine.",
+    `\n${CRAFT_PLAN_RULES}\n\nWrite the reasoning first, briefly, then the spine.`,
+  );
 
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
 const askedFor = (length: LongLength, packVersion?: number) => {
@@ -459,7 +462,7 @@ const PART_SYSTEM_NEUTRAL = PART_SYSTEM_WITH_TURNS
   .replace(RULES.naming, NEUTRAL_RULES.naming)
   .replace('("p2-follow-ned")', '("p2-follow-wendel")')
   .replace(ACT_FIELDS, `${ACT_FIELDS} ${PEOPLE_ACT_RULE}`);
-const PART_SYSTEM_WITH_CRAFT = PART_SYSTEM_NEUTRAL.replace(ACT_FIELDS, `${ACT_FIELDS}\n${CRAFT_PLAN_RULES}`);
+const PART_SYSTEM_WITH_CRAFT = PART_SYSTEM_NEUTRAL.replace(ACT_FIELDS, `${CRAFT_ACT_FIELDS}\n${CRAFT_PLAN_RULES}`);
 
 /** Current part prompts. */
 export const peoplePartPrompt: typeof namedPartPrompt = { ...namedPartPrompt, version: 6, system: PART_SYSTEM_NEUTRAL };
@@ -467,13 +470,13 @@ export const peoplePartRepairPrompt: typeof namedPartRepairPrompt = { ...namedPa
 /** The craft long-part prompts require the same causal turns as the craft spine. */
 export const craftPeoplePartPrompt: typeof peoplePartPrompt = {
   ...peoplePartPrompt,
-  version: 7,
+  version: 8,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };
 export const craftPeoplePartRepairPrompt: typeof peoplePartRepairPrompt = {
   ...peoplePartRepairPrompt,
-  version: 7,
+  version: 8,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };

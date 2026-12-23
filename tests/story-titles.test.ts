@@ -7,6 +7,7 @@ import { ingestConfirmedBook } from "./rights-fixture";
 import type { Db } from "@/src/db";
 import { PROTAGONIST, freePlans, lengthToBegin, personalise, startFromTitle } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
+import { DIRECTOR_VERSION } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { plannerPrompt } from "@/src/story/planner";
 import { CANON_LINE } from "@/src/story/terms";
@@ -303,7 +304,7 @@ describe("titles", () => {
     expect(firstChapter.paragraphs).toEqual([`${viewpoint.name} opens the ledger.`]);
     expect(state.offered[1]?.map((choice) => choice.label)).toEqual(actions.map((action) => `${viewpoint.name} chooses ${action.label}`));
     // A reader who changed nothing of how it is told has no narration recorded: such a story is written as every story was before. A new story records the director that briefs it, that its chapters are read before release, and that they are written in scenes.
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: 3, outputCheck: true, scenes: 1 });
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: DIRECTOR_VERSION, outputCheck: true, scenes: 1 });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
     // Narration the reader changed is recorded, and so a story told so is written under the telling profile; a person alone is not narration.

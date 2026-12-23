@@ -7,6 +7,7 @@ import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { PROTAGONIST } from "@/src/story/pool";
 import { shelveStory } from "@/src/story/shelf";
+import { DIRECTOR_VERSION } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
@@ -94,7 +95,7 @@ describe("shelving a story already made", () => {
     expect(row.taken_at).toBeNull();
     expect(row.story_id).not.toBe(storyId);
     const template = await loadStory(db, row.story_id!);
-    expect(template.settings).toEqual({ ...SETTINGS, director: 3 });
+    expect(template.settings).toEqual({ ...SETTINGS, director: DIRECTOR_VERSION });
     expect(template.chapter).toBe(1);
     expect(template.offered[1].map((c) => c.action)).toEqual(["search-room", "follow-ned"]);
     const chapters = await db.selectFrom("story_chapter").select(["number", "branch", "paragraphs", "complete"]).where("story_id", "=", row.story_id!).orderBy("number").orderBy("branch").execute();

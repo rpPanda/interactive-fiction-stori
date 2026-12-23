@@ -28,6 +28,7 @@ import {
   CRAFT_ACT_FIELDS,
   CRAFT_COST_TOLD,
   CRAFT_PLAN_RULES,
+  CRAFT_SHORT_RULES,
   ALTERNATING_PARITY,
   audienceText,
   castingSection,
@@ -703,7 +704,7 @@ Rules the spine is checked against (a spine that breaks one is rejected):
 ${RULES.keys}
 ${RULES.castSheets}
 ${castRule(pack)}
-${peopleRule(pack.withheld)}${pack.version >= 3 ? `\n${CRAFT_PLAN_RULES}` : ""}
+${peopleRule(pack.withheld)}${pack.version >= 3 ? `\n${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}` : ""}
 ${genreRules(pack)}
 - parts: the request gives the number of chapters and parts. A part is a run of chapters with one purpose: title; from and to (the first part begins at chapter 1, each next part begins the chapter after the one before it ends, the last ends at the last chapter; every part has at least two chapters); purpose, what turns in it, as story; chapters, one entry for each chapter of the part, numbered from from to to; findsReveals.
 - chapters: ${actFieldsOf(pack)} Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} ${PEOPLE_ACT_RULE} Every route reads every chapter, so the chapter's turns hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, how people stand, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.

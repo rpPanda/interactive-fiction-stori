@@ -5,7 +5,7 @@ import type { Brief } from "@/src/story/brief";
 import { protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
-import { currentFacts, type StoryState } from "@/src/story/state";
+import { currentFacts, offeredAfter, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
 import { targetsFor } from "./cadence";
@@ -176,6 +176,7 @@ export function chapterContext(
     anchor,
     ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
+    offered: offeredAfter(plan, brief.chapter.number).map((a) => a.label),
     storySoFar,
     brief,
   };

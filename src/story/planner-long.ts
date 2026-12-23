@@ -23,6 +23,7 @@ import {
   CRAFT_ACT_FIELDS,
   CRAFT_COST_TOLD,
   CRAFT_PLAN_RULES,
+  CRAFT_SHORT_RULES,
   LEGACY_ACT_FIELDS,
   audienceText,
   borderlineFor,
@@ -220,7 +221,7 @@ const spineSystemWithPeople = (pack: GenrePack, additionalRules = "") => spineSy
   .replace(LONG_CAST_WITH_SHEETS, `${LONG_CAST_WITH_SHEETS}\n${peopleRule(pack.withheld)}`)
   .replace(ACT_MUST_NOT, `${ACT_MUST_NOT} ${PEOPLE_ACT_RULE}`);
 const SPINE_SYSTEM_WITH_PEOPLE = spineSystemWithPeople(PACK);
-const SPINE_SYSTEM_WITH_CRAFT = spineSystemWithPeople(CRAFT_PACK, CRAFT_PLAN_RULES)
+const SPINE_SYSTEM_WITH_CRAFT = spineSystemWithPeople(CRAFT_PACK, `${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}`)
   .replace(ACT_FIELDS, CRAFT_ACT_FIELDS);
 
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
@@ -436,7 +437,7 @@ const neutralPartSystem = (system: string) => system
   .replace('("p2-follow-ned")', '("p2-follow-wendel")')
   .replace(ACT_FIELDS, `${ACT_FIELDS} ${PEOPLE_ACT_RULE}`);
 const PART_SYSTEM_NEUTRAL = neutralPartSystem(PART_SYSTEM_WITH_TURNS);
-const PART_SYSTEM_WITH_CRAFT = neutralPartSystem(partSystemWithTurns(CRAFT_PACK, CRAFT_PLAN_RULES))
+const PART_SYSTEM_WITH_CRAFT = neutralPartSystem(partSystemWithTurns(CRAFT_PACK, `${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}`))
   .replace(ACT_FIELDS, CRAFT_ACT_FIELDS)
   .replace(RULES.costTold, CRAFT_COST_TOLD);
 

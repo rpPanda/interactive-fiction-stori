@@ -339,19 +339,19 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@193": "5361be176fbb5355",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
-    "story.plan.part.repair@9": "1ac4223a2e92eaf5",
-    "story.plan.part@9": "0ea41acbbd237546",
-    "story.plan.spine.repair@123272": "dac9f12a105122d5",
-    "story.plan.spine.repair@132088": "f8787761b36111a0",
-    "story.plan.spine.repair@137920": "fbcb42de416368c9",
-    "story.plan.spine.repair@155396": "661c24721e1a0191",
-    "story.plan.spine.repair@166620": "a97c2fc7a5f4f209",
-    "story.plan.spine.repair@397488": "6a0d41150e828c79",
-    "story.plan.spine.repair@42984": "b513f6baf0061e75",
-    "story.plan.spine.repair@92420": "990249f7defc6bc7",
-    "story.plan.spine@155": "46e8d3382cd73af2",
-    "story.plan.spine@156": "d00fbcc63f20a210",
-    "story.plan.spine@157": "5963501bf41d8581",
+    "story.plan.part.repair@9": "93e93bff85c350ad",
+    "story.plan.part@9": "eda8bd521c9f3ba9",
+    "story.plan.spine.repair@101568": "53db13a618d43a30",
+    "story.plan.spine.repair@155404": "a9ed521f75b5ec3a",
+    "story.plan.spine.repair@206640": "aae14b8fa2c353f8",
+    "story.plan.spine.repair@221616": "1eee25c06cbde671",
+    "story.plan.spine.repair@284348": "69bf9f18c04a9d3f",
+    "story.plan.spine.repair@288224": "710c86c41c58852d",
+    "story.plan.spine.repair@353976": "5e6ff32e601ddccd",
+    "story.plan.spine.repair@391484": "f5b2e23ca1f9d9c2",
+    "story.plan.spine@155": "36a07761816b1f24",
+    "story.plan.spine@156": "d809d85f532a70cf",
+    "story.plan.spine@157": "aee72f40d4096652",
   };
 
   /**

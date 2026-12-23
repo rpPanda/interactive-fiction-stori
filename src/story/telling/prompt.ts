@@ -54,6 +54,8 @@ export interface ChapterContext {
   sceneFormVersion?: number;
   /** What each other character on stage is shown to hold, from the story's record. */
   knowledge?: string[];
+  /** The plan's choices offered after this chapter, as the reader will see them: the writer and editor keep them out of the prose. */
+  offered?: string[];
   storySoFar: string;
   /** Facts the story has established, recalled for this chapter. They win over the story so far where the two differ. */
   memory?: string[];
@@ -384,6 +386,12 @@ const sheetOf = (c: ChapterContext) => (c.voice.telling ? voiceSheetTelling(c) :
 const briefOf = (c: ChapterContext, includeWriterDetails = false) =>
   c.voice.telling ? briefTextTelling(c, true, includeWriterDetails) : briefText(c.brief, includeWriterDetails);
 
+/** The choices the reader is shown after the chapter, for a craft chapter: never presented or restated in its prose. */
+function offeredOf(c: ChapterContext): string {
+  if (!c.offered?.length) return "";
+  return `\n\n<offered_choices>\n${data(c.offered.join("\n"))}\n</offered_choices>\n\nThe reader is shown these choices after this chapter. Do not present, list or restate them in the narration or speech, even where a plan beat or the brief asks for the sources or courses. A character acts on one through what they do, and the chapter stops on a moment.`;
+}
+
 function chapterInput(c: ChapterContext, brief: string = briefOf(c), includeWriterDetails = false): string {
   return `${sheetOf(c)}
 
@@ -426,20 +434,20 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
   // Existing briefs keep their original structure but take the shared writer rules at versions 12/13, or 22/23 with a
-  // through-line. New hero/cast details have distinct versions (28/29, 30/31, 48/49 with pronouns, or 63/64 for craft).
+  // through-line. New hero/cast details have distinct versions (28/29, 30/31, 48/49 with pronouns, or 65/66 for craft).
   const arc = Boolean(c.brief.protagonist);
   const details = hasWriterDetails(c);
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
   const craft = hasCraftArc(c);
   const baseVersion = (arc ? 22 : 12) + (c.voice.telling ? 1 : 0);
-  const version = craft ? 63 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const version = craft ? 65 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
     system: craft
       ? withCraftRules(c.voice.telling ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_ARC, c.genreId)
       : c.voice.telling ? (arc ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_TELLING) : arc ? WRITER_SYSTEM_ARC : WRITER_SYSTEM,
-    prompt: `${chapterInput(c, briefOf(c, true), true)}${planned}${begun}`,
+    prompt: `${chapterInput(c, briefOf(c, true), true)}${craft ? offeredOf(c) : ""}${planned}${begun}`,
   };
 }
 
@@ -601,7 +609,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 63–64, and their scene variants 67–68 (revised form) and 69–70 (legacy). Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
+ * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 65–66, and their scene variants 71–72 (revised form) and 73–74 (legacy). Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
  * ending, and use 42–43 and 46–47, or 50–51 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
  * retired). Stories with no recorded scene form and no stored hero pronouns use the current prompts (16/17 or 24/25); retired intermediate versions 18–21 are not used.
  */
@@ -617,7 +625,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (craft) version = (revised ? 67 : 69) + (telling ? 1 : 0);
+  if (craft) version = (revised ? 71 : 73) + (telling ? 1 : 0);
   else if (revised) version = pronouns ? 50 + (telling ? 1 : 0) : 32 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (pronouns) version = 52 + (telling ? 1 : 0);
   else if (arc) version = telling ? 25 : 24;
@@ -633,7 +641,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     id: "telling.chapter",
     version,
     system: craft ? withCraftRules(SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant], c.genreId) : SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant],
-    prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised)}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
+    prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised)}${craft ? offeredOf(c) : ""}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }
 

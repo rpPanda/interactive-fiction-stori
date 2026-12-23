@@ -375,7 +375,7 @@ const proofFound = (plan: StoryPlan, thread: Thread, found: string[]) => thread.
 
 const offeredIndexes = new WeakMap<StoryPlan, Map<number, Action[]>>();
 /** The actions the plan offers after a chapter, in plan order. */
-function offeredAfter(plan: StoryPlan, chapter: number): Action[] {
+export function offeredAfter(plan: StoryPlan, chapter: number): Action[] {
   let index = offeredIndexes.get(plan);
   if (!index) {
     index = new Map();

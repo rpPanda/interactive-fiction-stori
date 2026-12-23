@@ -1390,7 +1390,6 @@ function Book({
       const now = readEdition(ek);
       if (now?.storyId !== storyId) {
         if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
-        setChoicePending((pending) => (pending === storyId ? null : pending));
         return;
       }
       const choiceAccepted = result.story.chapters.find((part) => part.number === current.number)?.chosen?.id === id;
@@ -1408,7 +1407,6 @@ function Book({
       setLiveNote(null);
       refusedChoiceNote.current = null;
       if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
-      setChoicePending((pending) => (pending === storyId ? null : pending));
       reads.current.applied = ++reads.current.asked;
       holdLive(storyId, result.story);
       const made = result.story.chapters.flatMap((c) => (c.chosen ? [c.chosen.id] : []));
@@ -1421,6 +1419,7 @@ function Book({
       if (!applied && pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
       choosingLive.current = false;
       setPicked(null);
+      setChoicePending((pending) => (pending === storyId ? null : pending));
     }
   }
 

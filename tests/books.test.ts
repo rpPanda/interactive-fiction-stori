@@ -52,6 +52,18 @@ describe("sortBooks", () => {
   ];
   const shelf = sortBooks(records);
 
+  it("sortBooks carries each edition's length, and null when it has none", () => {
+    const books = sortBooks([
+      ["medium", opened("Medium", { length: "medium" })],
+      ["without-length", opened("Without length")],
+    ]).reading;
+
+    expect(books.map(({ slug, length }) => [slug, length])).toEqual([
+      ["medium", "medium"],
+      ["without-length", null],
+    ]);
+  });
+
   it("counts a record once it has a story, and keeps samples and asked-for titles out of the count", () => {
     expect(shelf.reading.map((b) => b.slug)).toEqual(["newer", "older", "a-case-of-your-own"]);
     expect(shelf.finished.map((b) => b.slug)).toEqual(["done"]);
@@ -83,7 +95,7 @@ describe("what a book says of its place", () => {
   it("keeps the place of a reader who has begun the chapter", () => {
     const story = { target: 3, chapters: [chapter(1, true)], ending: null };
     expect(placeLines(book, story, NOW)).toEqual({
-      where: "A short story. Chapter 1 of about 3.",
+      where: "Chapter 1 of about 3.",
       when: "Last read yesterday at 23:10. Your place is kept.",
     });
   });
@@ -91,7 +103,7 @@ describe("what a book says of its place", () => {
   it("uses the live story target without falling back to an older chapter count", () => {
     const novel = { ...book, edition: { ...book.edition, length: "novel" as const } };
     expect(placeLines(novel, { target: 12, chapters: [chapter(1, true)], ending: null }, NOW).where).toBe(
-      "A novel. Chapter 1 of about 12.",
+      "Chapter 1 of about 12.",
     );
   });
 
@@ -109,7 +121,7 @@ describe("what a book says of its place", () => {
   });
 
   it("falls back to what the record knows when the engine has no story", () => {
-    expect(placeLines(book, null, NOW)).toEqual({ where: "A short story.", when: "Last read yesterday at 23:10. Your place is kept." });
+    expect(placeLines(book, null, NOW)).toEqual({ where: null, when: "Last read yesterday at 23:10. Your place is kept." });
   });
 
   it("describes a finished book", () => {

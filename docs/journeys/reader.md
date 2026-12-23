@@ -14,7 +14,7 @@ Content in the mockups: titles, hooks, characters, first sentences, chapter titl
 
 ## The journey in short
 
-A reader with no world in mind opens Edition of One and finds three titles ready tonight: real stories the engine has already planned, each a cover with a hook and the world it is set in, and one sentence saying what this is. Below them are the worlds, each built from a book. A world's page shows what the place is like, a page set in its look, the people and places in it, and the titles ready there; "Ask for another" plans one for this reader alone. Turning a cover over shows the question, the people, how it is told, and the story's real first sentence. Under it, one line of defaults (a short story of about 20 minutes, close to the books, told through Agnes Pell's eyes) and "Open the book": the first page is two taps from the front page. "Make it yours first" leads to one page for changing length, how close to the books, mood, and the name it is printed for. The book opens into chapter one; the reader reads, chooses at each chapter's end, and if a chapter is not ready it is set before their eyes. They can leave at any time: Your books keeps every edition on this device, with its place. At the end the book is bound with no verdict or score. If the first chapter offered another choice, one italic road-not-taken line follows; then the reader can begin a new edition first, share it or save a private edition card. After a pause, the next title in the same world is offered when one is ready, followed by the reader's question and the quiet ways on.
+A reader with no world in mind opens Edition of One and finds three titles ready tonight: real stories the engine has already planned, each a cover with a hook and the world it is set in, and one sentence saying what this is. Below them are the worlds, each built from a book. A world's page shows what the place is like, a page set in its look, the people and places in it, and the titles ready there; "Ask for another" plans one for this reader alone. Turning a cover over shows the question, the people, how it is told, and the story's real first sentence. Under it, one line of defaults (a short story of about 20 minutes, close to the books, told through Agnes Pell's eyes) and "Open the book": the first page is two taps from the front page. "Make it yours first" leads to one page for changing length, how close to the books, mood, and the name it is printed for. The book opens into chapter one; the reader reads, chooses at each chapter's end, and if a chapter is not ready it is set before their eyes. They can leave at any time: Your books keeps every edition on this device, with its place. At the end the book is bound with no verdict or score. If the first chapter offered another choice, one italic road-not-taken line follows; then the reader can begin a new edition first, review who can read this edition or save a private edition card. The next title in the same world is offered first; if there is none, another title from tonight's shelf is offered when available. The reader's question and quiet ways on follow.
 
 ## As it is today
 
@@ -78,7 +78,7 @@ Ordered by how much they block the journey:
 
 **4. Your edition.** One page instead of today's three, on the title page's layout (the cover beside a title page being set), and every field already has a value:
 
-- the terms as one printed line with Change, which opens Length, How close to the books ("Close to Doyle's stories", "May depart from them", "Begins after they end") and Mood, as the existing printed option groups;
+- the terms as one printed line with Change, which opens Length, How close to the books ("Close to Doyle's stories", "May depart from them", "Begins after they end") and Tone, as the existing printed option groups;
 - How it is told, printed, not editable: it is the story's;
 - Printed for, the reader's own name, optional, and the edition number as a blank rule until the book opens.
 
@@ -86,7 +86,7 @@ Open the book prints the number on the cover and the page, then the existing ope
 
 **5 to 7. Reading, choosing, waiting.** The reading page as the reading-page session is making it. A choice after a chapter belongs to whichever character the story is with at that point, or to where the story goes. What this journey asks of the page is listed under "What the reading page must change".
 
-**8. The ending.** The bound edition keeps the ending in the story's own words, with Contents and the colophon "One copy, printed for …"; there is no verdict or score. If the first chapter offered another choice, one italic line follows: "A road not taken: “…”." The first action is "Begin a new edition", followed by the owner's "Share this edition" and a private edition card with only the title, imprint line, number, finish date and world name. After a pause, the next title in the series is offered when one is ready; then the sample-sharing link, "Would you read another?" for the owner, and the quiet ways on: tonight's titles and Your books.
+**8. The ending.** The bound edition keeps the ending in the story's own words, with Contents and the colophon "One copy, printed for …"; there is no verdict or score. If the first chapter offered another choice, one italic line follows: "A road not taken: “…”." The first action is "Begin a new edition", followed by the owner's "Review who can read this edition" link and a private edition card with only the title, imprint line, number, finish date and world name. The next title in the same world is offered first; if there is none, another title from tonight's shelf is offered when available. Then come the sample-sharing link, "Would you read another?" for the owner, and the quiet ways on: Browse tonight's titles, Your books and, for a real title, "Your world in <world>, as this story left it".
 
 **9. Your books.** `/books` holds every edition opened in this browser: a bookplate ("Printed for Ines Hart. Three editions since 2 December. One finished. Kept in this browser, on this device."); Reading now, each with cover, number, world, the character it follows, "Chapter 2 of about 3" and "Last read yesterday at 23:10. Your place is kept", or "Chapter three is ready for you"; then Finished, with the ending's line, "Read it again" and "Begin a new edition". A title asked for on a world page appears here while it is planned. Empty, it says what will appear and shows tonight's titles. No account is needed.
 
@@ -102,7 +102,7 @@ Each was sent to the lead as one line, and later changed where the owner steered
 4. How a story is told (whose eyes, by turns, a narrator, time jumps) is part of the story, shown on its back cover and Your edition, and not chosen or renamed by the reader. The owner's steer of 9 December replaced the first version, in which the reader renamed the protagonist.
 5. The back cover shows the real first sentence and drops losing and risk.
 6. A library at `/books`, on this device only.
-7. After the bound edition, the reader's new-edition action comes first, with the optional road-not-taken line above it and owner-only sharing and a private edition card beside it; after a pause comes the available next title, the owner's question and the quiet ways on.
+7. After the bound edition, the reader's new-edition action comes first, with the optional road-not-taken line above it and owner-only sharing and a private edition card beside it; the next title in the same world is offered first, then a title from tonight's shelf if needed, followed by the owner's question and quiet ways on.
 8. Demonstration states move to `/samples`.
 
 New words for the product, flagged rather than settled: **Your books** (the library) and **Your edition** (the page for changing the terms). PRODUCT.md's term list has neither.
@@ -112,9 +112,9 @@ New words for the product, flagged rather than settled: **Your books** (the libr
 One pass, Impeccable's critique method: Assessment A by an Opus reviewer on every page and state at both widths, Assessment B by the mechanical detector. A scored the set 23 of 36 on Nielsen's heuristics and judged it specific to this product ("reads as a small press, not a game"), with copy as its weakest part. Applied:
 
 - **One fact everywhere.** Captions say "From about 20 minutes", matching the back cover; one edition number per book across pages; the returning reader's book is not also a fresh title on the same shelf.
-- **No engine words.** "Canon" became "How close to the books", "Told tense" became "and tense", "Tone" became "Mood", "Rated 12+" became "For 12 and over", "titles ready" became "stories ready".
+- **No engine words.** "Canon" became "How close to the books", "Told tense" became "and tense", "Mood" became "Tone", "Rated 12+" became "For 12 and over", "titles ready" became "stories ready".
 - **One threshold, not two.** The back cover opens the book on defaults; Your edition is optional.
-- **The ending ends in a next book, not a menu.** Six onward options became one featured title and two links, after a pause.
+- **The ending ends in a next book, not a menu.** Six onward options became one featured title and quiet links.
 - **Rules, not boxes.** The dashed "Ask for another" box became a ruled slot; the page proof lost its shadow (it is not a book); one ink button per page in Your books; the chapter squares, which read as a progress bar, were dropped.
 - **A missing state.** "Ask for another" taking longer.
 - **From the detector:** placeholder text raised to 4.5:1 on greyboard; ink-2 text on a yellow cover (a class clash) fixed; the library's page heading is now a real heading; a skipped heading level on the world page removed.
@@ -132,7 +132,7 @@ Not applied: the detector's off-scale type sizes (they are the system's own size
 
 For the reading-page session, in its files (`app/t/[slug]/read/*`):
 
-- **After the bound edition,** show a first-choice road not taken when the offered choices support it, then put "Begin a new edition" first, followed by owner-only sharing and the private edition card. After the pause, show the available next title, the owner's "Would you read another?" question and the quiet links to tonight's titles and Your books. The ending remains story text, with no verdict or score.
+- **After the bound edition,** show a first-choice road not taken when the offered choices support it, then put "Begin a new edition" first, followed by owner-only sharing and the private edition card. Show the next title in the same world first, then another title from tonight's shelf if needed; always keep the owner's "Would you read another?" question and the quiet links to tonight's titles and Your books, plus the real title's world page. The ending remains story text, with no verdict or score.
 - **Arrival from the back cover or Your edition** instead of the title page.
 - **No developer panel.** "Other states of this page, as samples" and "Sample prose, synthetic" stay only on `/samples` routes.
 - **The way out** in the running head reads "Your books" once the reader has more than one book.

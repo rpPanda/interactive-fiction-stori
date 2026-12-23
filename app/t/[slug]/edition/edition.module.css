@@ -55,6 +55,11 @@
   margin-top: 2.5rem;
 }
 
+/* The sheet narrows to the screen; its option rows wrap rather than widen the page. */
+.sheet {
+  min-width: 0;
+}
+
 /* Who is in it: each of the world's best-known people on a ruled line, with how present they are to be. */
 .people {
   min-width: 0;
@@ -238,7 +243,7 @@
 
 @media (max-width: 760px) {
   .page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }
 

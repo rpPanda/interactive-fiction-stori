@@ -15,7 +15,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
 import { askForTitle } from "@/src/story/ask";
-import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { appendInTransaction } from "@/src/world/log";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
@@ -226,11 +226,11 @@ describe("titles", () => {
   it("gives every title in a stable nightly order, spread over the ready worlds", async () => {
     const a = await worldWith("Night A", true);
     const b = await worldWith("Night B", true);
-    const old = new Date("2026-03-01T00:00:00Z");
+    const old = new Date("2099-02-01T00:00:00Z");
     for (const [w, n] of [[a, 4], [b, 4]] as const) for (let i = 0; i < n; i++) await shelve(w, shelved(`Night ${w.slice(0, 4)} ${i}`), old);
-    const now = new Date("2027-03-01T22:30:00Z");
+    const now = new Date("2099-03-01T22:30:00Z");
     const first = await tonightsTitles(db, now);
-    const again = await tonightsTitles(db, new Date("2027-03-01T03:00:00Z"));
+    const again = await tonightsTitles(db, new Date("2099-03-01T03:00:00Z"));
     expect(first.filter((t) => t.world.id === a || t.world.id === b)).toHaveLength(8);
     expect(again.map((t) => t.slug)).toEqual(first.map((t) => t.slug));
     expect(new Set(first.map((t) => t.world.id)).size).toBeGreaterThan(1);
@@ -238,11 +238,11 @@ describe("titles", () => {
     expect(nightOf(new Date("2026-06-30T23:30:00Z")).date).toBe("2026-07-01");
     expect(nightOf(new Date("2026-06-30T23:30:00Z")).startsAt.toISOString()).toBe("2026-06-30T23:00:00.000Z");
     // Before anything was listed there is nothing to show, not a set that changes as titles arrive.
-    expect(await tonightsTitles(db, new Date("2026-01-05T22:00:00Z"))).toEqual([]);
+    expect(await tonightsTitles(db, new Date("2000-01-05T22:00:00Z"))).toEqual([]);
     // Titles added during the night follow the existing picks.
-    for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2027-03-01T12:00:00Z"));
+    for (let i = 0; i < 6; i++) await shelve(a, shelved(`Added tonight ${i}`), new Date("2099-03-01T12:00:00Z"));
     expect((await tonightsTitles(db, now)).map((t) => t.slug).slice(0, first.length)).toEqual(first.map((t) => t.slug));
-    const tomorrow = await tonightsTitles(db, new Date("2027-03-02T12:00:00Z"));
+    const tomorrow = await tonightsTitles(db, new Date("2099-03-02T12:00:00Z"));
     expect(tomorrow.length).toBeGreaterThanOrEqual(first.length + 6);
   });
 
@@ -252,9 +252,29 @@ describe("titles", () => {
     const slugs = ["First", "Second", "Third"].map((t, i) => titleSlug(t, ids[i]));
     expect((await nextTitle(db, worldId, slugs[0]))?.slug).toBe(slugs[1]);
     expect((await nextTitle(db, worldId, slugs[2]))?.slug).toBe(slugs[0]);
+    const now = new Date("2099-03-01T22:00:00Z");
+    expect((await nextEndingTitle(db, worldId, slugs[0], now))?.slug).toBe(slugs[1]);
+    expect((await nextEndingTitle(db, worldId, slugs[1], now))?.slug).toBe(slugs[2]);
+    expect((await nextEndingTitle(db, worldId, slugs[2], now))?.slug).toBe(slugs[0]);
     const alone = await worldWith("Alone", true);
     const only = await shelve(alone, shelved("Only"));
     expect(await nextTitle(db, alone, titleSlug("Only", only))).toBeNull();
+  });
+
+  it("offers another title from tonight's shelf when the current world has no other title", async () => {
+    const alone = await worldWith("Ending alone", true);
+    const other = await worldWith("Ending elsewhere", true);
+    const only = await shelve(alone, shelved("Only ending title"));
+    const fallback = await shelve(other, shelved("Another ending title"));
+    const currentSlug = titleSlug("Only ending title", only);
+    const now = new Date("2099-03-01T22:00:00Z");
+
+    const next = await nextEndingTitle(db, alone, currentSlug, now);
+    const tonight = await tonightsTitles(db, now);
+
+    expect(next?.slug).not.toBe(currentSlug);
+    expect(tonight.some((title) => title.slug === titleSlug("Another ending title", fallback))).toBe(true);
+    expect(tonight.some((title) => title.slug === next?.slug)).toBe(true);
   });
 
   it("begins a copy of a title: many readers, the title stays free, the same key gives the same story", async () => {

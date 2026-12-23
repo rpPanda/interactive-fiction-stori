@@ -517,6 +517,13 @@ export async function nextTitle(db: Db, worldId: string, exceptSlug: string): Pr
   return others[0] ?? null;
 }
 
+/** Prefer the next title in the same world; otherwise offer another title from tonight's shelf. */
+export async function nextEndingTitle(db: Db, worldId: string, exceptSlug: string, now: Date): Promise<Title | null> {
+  const sameWorld = await nextTitle(db, worldId, exceptSlug);
+  if (sameWorld) return sameWorld;
+  return (await tonightsTitles(db, now)).find((title) => title.slug !== exceptSlug) ?? null;
+}
+
 /** The ready world a slug names (the first to be ready, if two worlds slug alike), or null. */
 export async function worldBySlug(db: Db, slug: string): Promise<{ id: string; name: string; gate: WorldGate } | null> {
   const world = (await readySlugged(db)).find((w) => w.slug === slug);

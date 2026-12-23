@@ -140,7 +140,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                   </Link>
                 ) : null}
                 <Link href={`/sign-in?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
-                  Sign in
+                  Sign in to open the book
                 </Link>
               </>
             ) : (

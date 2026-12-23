@@ -75,7 +75,7 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
                   </OpenIntentLink>
                 ) : null}
                 <OpenIntentLink slug={slug} href={`/sign-in?next=${encodeURIComponent(opening)}`} className={open ? "textlink" : "button"}>
-                  Sign in
+                  Sign in to go on
                 </OpenIntentLink>
                 <Link href={backCover} className="textlink">
                   Back to the back cover

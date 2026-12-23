@@ -8,8 +8,8 @@ import { ShelfFilters } from "@/components/ShelfFilters";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { GENRES, LENGTHS } from "@/lib/catalogue";
-import { filterShelfTitles, shelfFilterState } from "@/lib/shelf-filter";
+import { GENRES } from "@/lib/catalogue";
+import { filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState } from "@/lib/shelf-filter";
 import { coverOf, FOR, lengthNote, planningTime, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
@@ -47,8 +47,6 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db), searchParams]);
   const filters = shelfFilterState(tonight, query);
   const matchingTonight = filterShelfTitles(tonight, filters);
-  const genreOptions = [...new Set(tonight.map((title) => title.genre))].map((genre) => ({ value: genre, label: GENRES[genre].label }));
-  const lengthOptions = [...new Set(tonight.map((title) => title.length))].map((length) => ({ value: length, label: LENGTHS[length].label }));
   const worldOptions = Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }));
   const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = matchingTonight.map((t) => {
@@ -72,8 +70,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
             filters={
               <ShelfFilters
                 filters={filters}
-                genres={genreOptions}
-                lengths={lengthOptions}
+                genres={genreFilterOptions}
+                lengths={lengthFilterOptions}
                 worlds={worldOptions}
                 resultCount={titles.length}
               />

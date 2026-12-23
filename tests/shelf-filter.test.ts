@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterShelfTitles, shelfFilterState, type ShelfFilterTitle } from "@/lib/shelf-filter";
+import { GENRES, LENGTHS } from "@/lib/catalogue";
+import { filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState, type ShelfFilterTitle } from "@/lib/shelf-filter";
 
 const titles: ShelfFilterTitle[] = [
   { title: "The Lamplighter’s Ledger", genre: "mystery", length: "short", world: { name: "Sherlock Holmes’s London", slug: "holmes-london" } },
@@ -24,6 +25,16 @@ describe("shelf filters", () => {
   it("gives no titles for a combination no title has", () => {
     const filters = shelfFilterState(titles, { genre: "romance", length: "short", world: "pride-prejudice" });
     expect(filterShelfTitles(titles, filters)).toEqual([]);
+  });
+
+  it("keeps valid genre and length options even when tonight has no matching titles", () => {
+    const currentTitles = [titles[0]];
+    expect(currentTitles.some((title) => title.genre === "adventure")).toBe(false);
+    expect(currentTitles.some((title) => title.length === "novel")).toBe(false);
+    expect(genreFilterOptions.map(({ value }) => value)).toEqual(Object.keys(GENRES));
+    expect(lengthFilterOptions.map(({ value }) => value)).toEqual(Object.keys(LENGTHS));
+    expect(genreFilterOptions.map(({ value }) => value)).toContain("adventure");
+    expect(lengthFilterOptions.map(({ value }) => value)).toContain("novel");
   });
 
   it("trims and caps the search query at 100 characters", () => {

@@ -16,6 +16,16 @@ export type ShelfFilterParams = Readonly<Record<string, string | string[] | unde
 
 const valueOf = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
 
+export const genreFilterOptions = (Object.keys(GENRES) as Genre[]).map((value) => ({
+  value,
+  label: GENRES[value].label,
+}));
+
+export const lengthFilterOptions = (Object.keys(LENGTHS) as Length[]).map((value) => ({
+  value,
+  label: LENGTHS[value].label,
+}));
+
 /** Read only the supported filter values, using worlds that are actually on this shelf. */
 export function shelfFilterState(titles: readonly ShelfFilterTitle[], params: ShelfFilterParams): ShelfFilterState {
   const q = valueOf(params.q).trim().slice(0, 100);

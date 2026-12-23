@@ -51,23 +51,45 @@ function bondLine(plan: StoryPlan, b: Bond): string {
   return `In the book, ${from} stands toward ${toward}: ${words}${b.moment ? ` (${b.moment})` : ""}. Let it show in how they speak and act toward each other, never stated as a rating.`;
 }
 
-/** The latest choice-driven standings for people on stage, distinct from the book's bonds. */
-function storyStandingLines(plan: StoryPlan, protagonist: string, present: string[], standings: StandingReading[]): string[] {
-  const castMember = (key: string) => plan.cast.find((c) => c.key === key) ?? plan.cast.find((c) => c.role === key);
-  const canonical = (key: string) => (key === PROTAGONIST_KEY ? key : (castMember(key)?.key ?? key));
-  const display = (key: string) => (key === PROTAGONIST_KEY ? protagonist : (castMember(key)?.name ?? key));
-  const current = new Map<string, { from: string; toward: string; word: string }>();
+const castMemberForStanding = (plan: StoryPlan, key: string) => plan.cast.find((c) => c.key === key) ?? plan.cast.find((c) => c.role === key);
+const standingPersonKey = (plan: StoryPlan, key: string) => (key === PROTAGONIST_KEY ? key : (castMemberForStanding(plan, key)?.key ?? key));
+const standingPersonName = (plan: StoryPlan, protagonist: string, key: string) =>
+  key === PROTAGONIST_KEY ? protagonist : (castMemberForStanding(plan, key)?.name ?? key);
+const standingSignature = ({ from, toward, axis }: Pick<StandingReading, "from" | "toward" | "axis">) => `${from}\0${toward}\0${axis}`;
+
+/** The latest choice-driven standings for people in the given passage, with role and protagonist keys resolved. */
+function currentStoryStandings(plan: StoryPlan, protagonist: string, present: string[], standings: StandingReading[]): StandingReading[] {
+  const current = new Map<string, StandingReading>();
   for (const standing of standings) {
-    const from = canonical(standing.from);
-    const toward = canonical(standing.toward);
-    current.set(`${from}\0${toward}\0${standing.axis}`, { from, toward, word: standing.word });
+    const normalized = { ...standing, from: standingPersonKey(plan, standing.from), toward: standingPersonKey(plan, standing.toward) };
+    current.set(standingSignature(normalized), normalized);
   }
   return [...current.values()]
-    .filter((standing) => present.includes(display(standing.from)) && present.includes(display(standing.toward)))
-    .map(
-      ({ from, toward, word }) =>
-        `In this story, show how ${display(from)} regards ${display(toward)}: ${word}. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.`,
-    );
+    .filter((standing) => present.includes(standingPersonName(plan, protagonist, standing.from)) && present.includes(standingPersonName(plan, protagonist, standing.toward)));
+}
+
+/** A choice-driven standing takes precedence over the book's account of the same pair and axis. */
+function bookBondLines(plan: StoryPlan, bonds: Bond[], standings: StandingReading[]): string[] {
+  const replaced = new Set(standings.map(standingSignature));
+  return bonds.flatMap((bond) => {
+    const from = standingPersonKey(plan, bond.from);
+    const toward = standingPersonKey(plan, bond.toward);
+    const remaining = bond.standings.filter((standing) => !replaced.has(standingSignature({ from, toward, axis: standing.axis })));
+    return remaining.length ? [bondLine(plan, { ...bond, standings: remaining })] : [];
+  });
+}
+
+function storyStandingLine(plan: StoryPlan, protagonist: string, standing: StandingReading, final: boolean): string {
+  const from = standingPersonName(plan, protagonist, standing.from);
+  const toward = standingPersonName(plan, protagonist, standing.toward);
+  const ending = final ? " and preserve it in the closing passage" : "";
+  return `In this story, show how ${from} regards ${toward}: ${standing.word}. Their current relationship reflects the reader's choices; let it show through action${ending}, never state it as a rating.`;
+}
+
+function endingStandingLine(plan: StoryPlan, protagonist: string, standing: StandingReading): string {
+  const from = standingPersonName(plan, protagonist, standing.from);
+  const toward = standingPersonName(plan, protagonist, standing.toward);
+  return `As the story closes, keep how ${from} regards ${toward}: ${standing.word}. Let that relationship shape where the story leaves them through what they do or say, never as a rating.`;
 }
 
 /** What a misreading looks like in a section's brief: the teller's error, carried and never corrected there, and never the answer. */
@@ -235,10 +257,11 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     : callbacks(earlier).map((a) =>
         a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
       );
+  const currentStandings = v4 ? currentStoryStandings(plan, protagonist, present, state.standings) : [];
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
   const bonds = scored ? scored.bonds : (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
-  should.push(...bonds.map((b) => bondLine(plan, b)));
-  if (v4) should.push(...storyStandingLines(plan, protagonist, present, state.standings));
+  should.push(...bookBondLines(plan, bonds, currentStandings));
+  if (v4) should.push(...currentStandings.map((standing) => storyStandingLine(plan, protagonist, standing, final)));
   const pace = v2 ? paceOf(plan, number, intentions) : null;
   if (pace) should.push(PACE_LINE[pace]);
   if (gap) {
@@ -252,6 +275,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     if (index < plan.parts!.length - 1 && number === part.to) should.push(`This chapter closes a part: land what it was for: ${part.purpose}`);
   }
   const mustNot = [...act.mustNot];
+  let closingPeople: string[] = [];
   if (final) {
     const end = reckoning(state);
     where.beats = act.beats.map((_, i) => must.length + i);
@@ -283,6 +307,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     const mentioned = (c: StoryPlan["cast"][number]) =>
       c.name.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !heroWords.has(w) && !/^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/.test(w) && word(w).test(told));
     const closing = names(plan, plan.cast.filter((c) => met.has(c.key) || mentioned(c)).map((c) => c.key));
+    closingPeople = [hero, ...closing];
     must.push(
       `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
     );
@@ -291,6 +316,11 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     must.push(...act.beats);
     // Until a thread resolves, the genre keeps its answer and what its reveals mean from the writer.
     for (const t of plan.threads) if (number < t.resolvesIn) mustNot.push(...pack.spoilers.filter((s) => s.thread === t.kind).flatMap((s) => s.mustNot));
+  }
+  if (v4 && final) {
+    const onStage = new Set(currentStandings.map(standingSignature));
+    const inClosing = currentStoryStandings(plan, protagonist, closingPeople, state.standings);
+    should.push(...inClosing.filter((standing) => !onStage.has(standingSignature(standing))).map((standing) => endingStandingLine(plan, protagonist, standing)));
   }
   should.push(...state.notes);
   // A misreading is corrected in the chapter the plan says: the account's error is shown for what it was, never the answer.

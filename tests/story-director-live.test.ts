@@ -138,6 +138,48 @@ describe("writing a chapter ahead under the version 2 director", () => {
   }
   const stored = async (storyId: string) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "gate", "lease_until"]).where("story_id", "=", storyId).where("number", "=", 2).where("branch", "=", "search-room").executeTakeFirstOrThrow();
 
+  it("replays a stored version 3 story under its original relationship brief", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Legacy director world" }).execute();
+    const first = PLAN.actions.find((action) => action.after === 1)!;
+    const plan = {
+      ...PLAN,
+      book: {
+        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust" as const, word: "trusts" }], moment: "They have worked together for years." }],
+        notes: [],
+      },
+      actions: PLAN.actions.map((action) =>
+        action.key === first.key
+          ? {
+              ...action,
+              present: ["hurd", "ned"],
+              effects: { ...action.effects, standings: [{ from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" }] },
+            }
+          : action,
+      ),
+    };
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings: { ...SETTINGS, director: 3 } }, "test");
+    await appendStoryOperations(
+      db,
+      storyId,
+      [{
+        kind: "choice.offer",
+        after: 1,
+        choices: ["search-room", "follow-ned"].map((action) => ({ action, label: `Do ${action}`, told: "Told.", title: "Next" })),
+      }],
+      "test",
+    );
+    await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: 1, action: first.key }], "test");
+
+    const replayed = await loadStory(db, storyId);
+    expect(replayed.settings?.director).toBe(3);
+    expect(replayed.standings).toEqual([{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }]);
+    expect(briefFor(replayed).should).toContain(
+      "In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.",
+    );
+    expect(briefFor(replayed).should.some((line) => line.startsWith("In this story"))).toBe(false);
+  });
+
   it("stores nothing while it checks, repairs the flagged paragraph once, and releases the repaired chapter", async () => {
     const storyId = await story(false);
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });

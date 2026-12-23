@@ -27,7 +27,7 @@ import { BONDS_PER_CHAPTER, CALLBACKS_PER_CHAPTER, chooseCallbacks, COLOUR_AFTER
 import { describePlan, describePlaythroughs, hitsText, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
 import { findContradictions } from "@/src/story/memory/record";
 import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
-import type { Action, EndingKind, StoryPlan } from "@/src/story/plan";
+import { genreOf, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
@@ -215,7 +215,7 @@ describe("the brief under the version 2 director", () => {
     const plan: StoryPlan = {
       ...medium,
       book: {
-        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust", word: "trusts" }], moment: "They have worked together for years." }],
+        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust", word: "trusts" }, { axis: "affection", word: "fond" }], moment: "They have worked together for years." }],
         notes: [],
       },
       actions: medium.actions.map((a) =>
@@ -234,12 +234,80 @@ describe("the brief under the version 2 director", () => {
     const currentShould = briefFor(current).should;
 
     expect(old.standings).toEqual([{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }]);
-    expect(oldShould).toContain("In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.");
-    expect(oldShould.some((line) => line.startsWith("In the story"))).toBe(false);
+    const bookLine = "In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts, fond (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.";
+    expect(oldShould).toContain(bookLine);
+    expect(oldShould.some((line) => line.startsWith("In this story"))).toBe(false);
     expect(currentShould).toContain("In this story, show how Mr. Josiah Hurd regards Ned Kettle: distrusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.");
-    expect(currentShould).toContain(oldShould.find((line) => line.startsWith("In the book"))!);
-    expect(current.facts).toEqual({});
+    expect(currentShould).toContain("In the book, Mr. Josiah Hurd stands toward Ned Kettle: fond (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.");
+    expect(currentShould).not.toContain(bookLine);
     expect(currentShould.join("\n")).not.toMatch(/\b\d+\b|score|meter/i);
+  });
+
+  it("uses the latest story standing for a pair and axis, and omits an off-stage pair", () => {
+    const onStagePlan = {
+      ...medium,
+      acts: medium.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: ["hurd", "ned"] } : chapter)),
+    };
+    const state = {
+      ...start(onStagePlan, CURRENT),
+      standings: [
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "trusts" },
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" },
+      ],
+    };
+    const storyLines = (s: StoryState) => briefFor(s).should.filter((line) => line.startsWith("In this story"));
+    expect(storyLines(state)).toEqual([
+      "In this story, show how Mr. Josiah Hurd regards Ned Kettle: distrusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.",
+    ]);
+
+    const offStagePlan = {
+      ...onStagePlan,
+      acts: onStagePlan.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: [] } : chapter)),
+    };
+    expect(storyLines({ ...state, plan: offStagePlan })).toEqual([]);
+  });
+
+  it("resolves a genre role key to the cast member's name", () => {
+    const member = medium.cast.find((person) => person.key !== "hurd" && person.key !== "ned")!;
+    const role = genreOf(medium).roles.find((candidate) => !medium.cast.some((person) => person.key === candidate.key))?.key;
+    if (!role) throw new Error("the genre has no role key outside the plan's cast keys");
+    const plan = {
+      ...medium,
+      cast: medium.cast.map((person) => (person.key === member.key ? { ...person, role } : person)),
+      acts: medium.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: [member.key, "hurd"] } : chapter)),
+    };
+    const state = {
+      ...start(plan, CURRENT),
+      standings: [{ from: role, toward: "hurd", axis: "trust" as const, word: "trusts" }],
+    };
+    const line = briefFor(state).should.find((item) => item.startsWith("In this story"));
+
+    expect(line).toContain(`${member.name} regards Mr. Josiah Hurd`);
+    expect(line).not.toContain(role);
+  });
+
+  it("carries a relationship into the closing passage when its pair is no longer on stage", () => {
+    const plan = {
+      ...medium,
+      actions: medium.actions.map((action) => ({ ...action, present: [] })),
+      acts: medium.acts.map((chapter, index) => (index === medium.acts.length - 1 ? { ...chapter, present: ["roylott", "hurd"] } : chapter)),
+    };
+    const final = route(plan, CURRENT).at(-1)!;
+    const ending = {
+      ...final,
+      standings: [
+        { from: "hurd", toward: "roylott", axis: "trust" as const, word: "trusts" },
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" },
+      ],
+    };
+    const should = briefFor(ending).should;
+
+    expect(should).toContain(
+      "As the story closes, keep how Mr. Josiah Hurd regards Ned Kettle: distrusts. Let that relationship shape where the story leaves them through what they do or say, never as a rating.",
+    );
+    expect(should.find((line) => line.startsWith("In this story"))).toBe(
+      "In this story, show how Mr. Josiah Hurd regards Dr. Grimesby Roylott: trusts. Their current relationship reflects the reader's choices; let it show through action and preserve it in the closing passage, never state it as a rating.",
+    );
   });
 
   it("renders a choice-driven protagonist standing with the personalized name, not the rule key", () => {

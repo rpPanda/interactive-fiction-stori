@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
-import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, findContradictions, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
+import { acceptFact, acceptFinding, acceptNarrowFinding, CALLS_PER_JOB, checkClaimsPrompt, checkPrompt, findContradictions, MEMORY_CALLS, MEMORY_CALLS_PER_CHAPTER, RECORDER_EFFORT, recorderChoice } from "@/src/story/memory/record";
 import { evidenceLine, factLine, prioritizeRecall, recall as recallFacts, recallCandidates, requiredFactIds } from "@/src/story/memory/recall";
 import { headlessRun, TEMPERAMENTS } from "@/src/story/bots";
 import { codeGrade } from "@/src/story/grade";
@@ -475,6 +475,16 @@ describe("past partial events recalled with a different outcome", () => {
     },
     {
       fact: fact("f3", {
+        subject: "Agnes and Arthur",
+        text: "At Tuesday's practice, Arthur was called away before he could play the final verse, and the practice ended.",
+        kind: "event",
+        quote: "At Tuesday's practice, Arthur was called away before he could play the final verse, and the practice ended.",
+      }),
+      chapter: "Years later, Agnes remembered Tuesday's practice. Arthur was still playing through the final verse when she was called away.",
+      quote: "Arthur was still playing through the final verse when she was called away.",
+    },
+    {
+      fact: fact("f4", {
         subject: "the choir",
         text: "At the spring fête, the choir sang the closing hymn.",
         kind: "event",
@@ -485,7 +495,7 @@ describe("past partial events recalled with a different outcome", () => {
     },
   ];
 
-  it("flags two retellings that complete an earlier event, but not a new occasion", async () => {
+  it("passes completed, ongoing, and separate retellings with the settled-event rule", async () => {
     structuredCall.mockImplementation(async (_context, prompt, input) => {
       const chapter = (input as { chapter: string }).chapter;
       const scenario = cases.find((candidate) => candidate.chapter === chapter);
@@ -516,11 +526,19 @@ describe("past partial events recalled with a different outcome", () => {
         const rendered = promptModule.render(input);
         expect(promptModule.system).toContain("event told differently");
         expect(promptModule.system).toContain("For a settled event (not an account a character merely claims)");
+        expect(promptModule.system).toContain("or as still being underway");
         expect(promptModule.system).toContain("Memory framing does not make the same attempt a new occasion");
+        expect(promptModule.system).toContain("a genuinely separate occurrence is not a contradiction");
         expect(rendered).toContain(scenario.fact.quote);
         expect(rendered).toContain(scenario.chapter);
       }
     }
+  });
+
+  it("keeps the general and claims check texts on distinct prompt versions", () => {
+    expect(checkPrompt.id).toBe(checkClaimsPrompt.id);
+    expect(checkPrompt.version).toBe(8);
+    expect(checkClaimsPrompt.version).toBe(9);
   });
 });
 

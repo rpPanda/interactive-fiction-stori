@@ -9,7 +9,7 @@ import { briefFor } from "@/src/story/director";
 import { StoryPlan } from "@/src/story/plan";
 import { withLegacyBeats } from "@/src/story/plan-parts";
 import { fromV2, toV2 } from "@/src/story/plan-v2";
-import { CRAFT_PLAN_RULES, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { CRAFT_ACT_FIELDS, CRAFT_PLAN_RULES, planningProblems, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { genericLongForm, genericPrompts, planFrom, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
 import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
@@ -26,6 +26,8 @@ const HERO = {
   ...LEGACY_HERO,
   externalWant: "To find who altered the account before the hearing.",
   personalWant: "To be trusted without having to beg for it.",
+  thingAtRisk: "Her position at Farrant and Royce.",
+  whyItMatters: "Keeping it is the only way to pay her brother's fees and stay independent.",
   contradiction: "She asks for help, then hides the evidence that could make her need it.",
   vulnerability: "Her brother's fees depend on her keeping the post.",
 };
@@ -36,6 +38,8 @@ const people = <T extends object>(cast: T[]) => cast.map((c, i) => ({ ...c, spee
 type HeroAnswer = typeof LEGACY_HERO & {
   externalWant?: string;
   personalWant?: string;
+  thingAtRisk?: string;
+  whyItMatters?: string;
   contradiction?: string;
   vulnerability?: string;
 };
@@ -67,6 +71,10 @@ describe("the hero and cast of a new plan", () => {
     expect(StoryPlan.parse(made).hero).toEqual(LEGACY_HERO);
   });
 
+  it("still reads a stored plan whose hero predates the specific-stakes fields", () => {
+    expect(StoryPlan.parse({ ...PLAN, hero: LEGACY_HERO }).hero).toEqual(LEGACY_HERO);
+  });
+
   it("reads the craft hero and turns from a mystery answer, and shows them again to its repair", () => {
     const pack = getPack("genre", "mystery", 3)!;
     const { plan: planPrompt, repair } = shortPlannersOf(pack);
@@ -76,7 +84,7 @@ describe("the hero and cast of a new plan", () => {
     expect(stored.hero).toEqual(HERO);
     expect(stored.cast.map((c) => [c.speech, c.agenda])).toEqual(stored.cast.map((_, i) => [i ? undefined : "Short, dry sentences.", "To keep the house's good name."]));
     const shown = repair.render({ ...canonPlannerInput("", ["culprit"]), previous: stored, problems: ["Try again."] });
-    for (const text of [HERO.standing, HERO.externalWant, HERO.personalWant, HERO.fear, HERO.contradiction, HERO.vulnerability]) {
+    for (const text of [HERO.standing, HERO.externalWant, HERO.personalWant, HERO.fear, HERO.thingAtRisk, HERO.whyItMatters, HERO.contradiction, HERO.vulnerability]) {
       expect(shown).toContain(text);
     }
     for (const text of ["Short, dry sentences.", "To keep the house's good name."]) expect(shown).toContain(text);
@@ -133,7 +141,7 @@ describe("the hero and cast of a new plan", () => {
       previous: made,
       problems: ["Try again."],
     });
-    for (const text of [HERO.externalWant, HERO.personalWant, HERO.fear, HERO.contradiction, HERO.vulnerability]) {
+    for (const text of [HERO.externalWant, HERO.personalWant, HERO.fear, HERO.thingAtRisk, HERO.whyItMatters, HERO.contradiction, HERO.vulnerability]) {
       expect(repair).toContain(text);
     }
   });
@@ -147,9 +155,16 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(138);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(152);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_ACT_FIELDS);
+
+    const noSpecificStakes = { ...plan, genre: { id: "mystery", version: 3 }, hero: LEGACY_HERO };
+    expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete thingAtRisk");
+    expect(planningProblems({ ...noSpecificStakes, genre: { id: "mystery", version: 2 } }, SETTINGS).join("\n"))
+      .not.toContain("thingAtRisk");
   });
 });
 
@@ -174,6 +189,10 @@ describe("a story whose settings still hold the placeholder", () => {
     expect(brief.protagonist).toMatchObject({ name: own.name, ...HERO });
     expect(Brief.parse(brief).protagonist).toMatchObject({ name: own.name, ...HERO });
     expect(brief.present).toContain(own.name);
+    const legacyBrief = briefFor({ ...state, plan: { ...state.plan!, hero: LEGACY_HERO } });
+    expect(Brief.parse(legacyBrief).protagonist).toMatchObject(LEGACY_HERO);
+    expect(legacyBrief.protagonist).not.toHaveProperty("thingAtRisk");
+    expect(legacyBrief.protagonist).not.toHaveProperty("whyItMatters");
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);

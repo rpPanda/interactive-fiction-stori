@@ -49,6 +49,8 @@ export const Brief = z.object({
       externalWant: z.string().min(1).optional(),
       personalWant: z.string().min(1).optional(),
       fear: z.string().min(1).optional(),
+      thingAtRisk: z.string().min(1).optional(),
+      whyItMatters: z.string().min(1).optional(),
       contradiction: z.string().min(1).optional(),
       vulnerability: z.string().min(1).optional(),
     })

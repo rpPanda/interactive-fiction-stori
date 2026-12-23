@@ -110,10 +110,12 @@ describe("the mystery planner that may write sections", () => {
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
     const current = shortPlannersOf(getPack("genre", "mystery")!);
-    expect([current.plan.version, current.tellings.version]).toEqual([124, 135]);
+    expect([current.plan.version, current.tellings.version]).toEqual([152, 163]);
     expect(current.tellings.system).toContain("use no more sections than turns");
     expect(current.tellings.system).toContain("assign a distinct turn beat index");
-    expect(current.tellings.schema.safeParse({ reasoning: "ok", plan: MYSTERY_ANSWER_V2, tellings: MYSTERY_TELLINGS }).success).toBe(true);
+    const released = shortPlannersOf(getPack("genre", "mystery", 2)!);
+    expect(released.tellings.schema.safeParse({ reasoning: "ok", plan: MYSTERY_ANSWER_V2, tellings: MYSTERY_TELLINGS }).success).toBe(true);
+    expect(current.tellings.schema.safeParse({ reasoning: "ok", plan: MYSTERY_ANSWER_V2, tellings: MYSTERY_TELLINGS }).success).toBe(false);
     // The reader's cast choices make a version of each: 10 for the planner, 21 for the one that asks for tellings; a casting decided beforehand, 15 and 22.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
     expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 21]);
@@ -176,6 +178,24 @@ describe("the mystery planner that may write sections", () => {
     };
     expect(typedTurnProblems(oneTurnPerChapter, { ...SETTINGS, scenes: 1, director: 3 }).join("\n")).toContain(
       "chapter 1 has 1 turns for a 4000-word target; use at least 6 to keep turns within about 700 words",
+    );
+  });
+
+  it("rejects a craft turn that repeats its event instead of stating the situation change", () => {
+    const made = fromV2({ ...MYSTERY_ANSWER_V2, acts: MYSTERY_ANSWER_V2.acts.map(withLegacyBeats), length: "short", canon: "keep" });
+    const repeated = {
+      ...made,
+      genre: { ...made.genre, version: 3 },
+      acts: made.acts.map((act, index) => index === 0
+        ? {
+            ...act,
+            turns: act.turns!.map((turn, turnIndex) => turnIndex === 0 ? { ...turn, situationChange: turn.event } : turn),
+          }
+        : act),
+    };
+
+    expect(typedTurnProblems(repeated, SETTINGS)).toContain(
+      "chapter 1, turn 1: situationChange must say how the event changes things, not repeat it",
     );
   });
 
@@ -336,10 +356,25 @@ describe("the generic planner that may write sections", () => {
     const plan = plannedFrom(pack, ROMANCE_SHORT);
     const dense = {
       ...plan,
+      hero: {
+        pronouns: "she/her",
+        standing: "Harriet is the eldest daughter at Purvis Lodge, learning to make a life of her own.",
+        externalWant: "To learn whether Elizabeth means to become a closer friend.",
+        personalWant: "To be understood without having to explain every feeling.",
+        fear: "Being left with a life chosen by her family.",
+        thingAtRisk: "Her chance to make a life beyond Purvis Lodge.",
+        whyItMatters: "She wants to be valued for who she is, not only for her place in the family.",
+        contradiction: "She wants to be understood but decides what others mean before hearing them out.",
+        vulnerability: "She has little freedom to make a choice without her family's approval.",
+      },
       acts: plan.acts.map((act) => {
         const target = briefFor({ ...emptyStory(), plan: ROMANCE_SHORT, settings: ROMANCE_SETTINGS, chapter: act.number }).targetWords;
         const needed = Math.ceil(target / 700);
-        const turns = [...act.turns];
+        const turns = act.turns.map((turn) => ({
+          ...turn,
+          attempt: "Harriet asks what the changed account means for the next visit.",
+          problemCreated: "The question makes the clerk warn Mrs. Fenwick.",
+        }));
         while (turns.length < needed) {
           const index = turns.length + 1;
           turns.push({
@@ -347,6 +382,8 @@ describe("the generic planner that may write sections", () => {
             situationChange: `Her available choices narrow in chapter ${act.number}, turn ${index}.`,
             viewpointWant: "She wants a clear answer before the next visit.",
             obstacle: "Those present offer no direct explanation.",
+            attempt: "She asks what the changed account means for the next visit.",
+            problemCreated: "The question makes the clerk warn Mrs. Fenwick.",
             characterSubtext: [],
           });
         }

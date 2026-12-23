@@ -54,6 +54,7 @@ vi.mock("next/headers", async (original) => ({
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 // No model is reached: the planner and every check read a scripted answer.
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn() }));
 const coverLeaks = vi.hoisted(() => vi.fn());
 vi.mock("@/src/story/leaks", async (original) => ({ ...(await original<typeof import("@/src/story/leaks")>()), coverLeaks }));

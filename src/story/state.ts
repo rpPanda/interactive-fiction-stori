@@ -47,9 +47,9 @@ export const DIRECTOR_VERSION = 4;
 export const directorOf = (settings: Pick<Settings, "director"> | null | undefined) => settings?.director ?? 1;
 
 /**
- * The form a new story's chapters take. 1: a chapter is three or four scenes at the upper end of a novel's chapter, each written in
- * its own call and set apart by a scene break (src/story/scenes.ts). A story records it at its start; one begun before it has none,
- * is briefed, written and graded as a chapter of one piece, and replays byte for byte.
+ * The optional scene-by-scene chapter form. 1: a chapter is split into scenes at the upper end of a novel's chapter, each written
+ * in its own call and set apart by a scene break (src/story/scenes.ts). New stories default to one whole-chapter call when this is
+ * absent; a story records its form at the start, so later writes and retries keep it.
  */
 export const SCENES_VERSION = 1;
 
@@ -83,7 +83,7 @@ export const Settings = z.object({
   director: z.number().int().positive().optional(),
   /** Set on a story begun with the author's controls: its chapters are read before release (checks/output.ts), held to the world's rating, the minors rule and what the plan keeps for the end, and its writer is given the world's lore rules (telling/context.ts). Absent on every story begun before, which is read, and written, as it was. */
   outputCheck: z.literal(true).optional(),
-  /** The chapter form the story is told in (SCENES_VERSION); absent on every story begun before it, whose chapters are one piece. */
+  /** Opts this story into the versioned scene-by-scene form; absent means one whole-chapter call. */
   scenes: z.number().int().positive().optional(),
 });
 export type Settings = z.infer<typeof Settings>;

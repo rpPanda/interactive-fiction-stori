@@ -17,6 +17,7 @@ vi.mock("@/src/llm/providers", async (original) => ({
   ...(await original<typeof import("@/src/llm/providers")>()),
   roleChoice: () => models.primary,
   siteFallback: () => models.fallback,
+  siteProseFallback: () => models.fallback,
 }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 

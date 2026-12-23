@@ -82,12 +82,15 @@ How to treat the brief:
 
 How to write:
 - Write in the voice sheet's voice, person and tense, staying with the focal character's perceptions: never enter another character's head, and never report what only another character could know. Keep to the period: no modern idiom, objects or attitudes.
+- Track physical continuity on the page: what each person holds, which hand holds it, their clothing and where they are. Change those details only through an action the reader sees. No character or narrator knows anything they have not witnessed, been told or reasonably inferred.
+- Name people as the narrator would in this moment. Do not turn relationship labels from a character sheet into the narrator's default names for them.
 - Open inside the scene, with someone doing or saying something. Do not open with the hour, the date or the weather as a stamp ("At nine o'clock on Monday morning…"); a first chapter may orient the reader first, briefly, but still starts from a person.
 - Keep no long stretch of narration without a line of talk. The prose anchor, where there is one, shows the book's cadence (sentence and paragraph length, how much is speech): match it, never its events, people or phrasing.
 - Prefer the specific to the general: one exact detail does more than three adjectives. Let the reader infer feeling from action, speech and the body; do not name the emotion and then show it too.
-- Vary sentence and paragraph length. Dialogue should sound like these particular people, each in their own register.
+- Vary sentence and paragraph length and the shape of comparisons; watch especially for repeated "as if" and "as though". Dialogue should sound like these particular people, each in their own register: some speak plainly, and not every speaker hides behind hints.
+- Do not invent a delay or errand just to move someone out of a room. Let an exit follow from a real want, need or event.
 - Avoid the stock phrases of machine-written fiction ("a testament to", "the weight of", "a shiver ran down", "the silence stretched", "barely above a whisper", "something shifted", "in that moment", "it was not X, it was Y"). Readers recognise them, and the book loses their trust.
-- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.
+- Aim near the midpoint of the brief's word range, or at its stated target when there is no range. The top is a ceiling, not a mark to pass: a chapter a fifth over it is too long. Reach the target through purposeful turns, full dialogue and scene-specific action; do not repeat beats or pad with unrelated business.
 
 Output only the chapter's prose: paragraphs separated by a blank line. No title, heading, chapter number, markdown, notes or commentary.`;
 
@@ -419,15 +422,14 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const begun = written.length
     ? `\n\n<already_written>\n${data(written.join("\n\n"))}\n</already_written>\n\nThe chapter is already begun and the reader has seen what is above. Continue from exactly where it stops, to the end of the chapter, without repeating or changing anything already written. Output only the new paragraphs.`
     : "\n\nWrite the chapter.";
-  // Existing briefs keep their original text and versions (11/12, or 21/22 with a through-line). When new hero or cast
-  // notes are present, their rendered details use distinct versions (27/28, or 29/30 with a through-line; 47/48 where the
-  // hero has pronouns, which bind speech as well as narration).
+  // Existing briefs keep their original structure but take the shared writer rules at versions 12/13, or 22/23 with a
+  // through-line. New hero/cast details have distinct versions (28/29, 30/31, 48/49 with pronouns, or 59/60 for craft).
   const arc = Boolean(c.brief.protagonist);
   const details = hasWriterDetails(c);
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
   const craft = hasCraftArc(c);
-  const baseVersion = (arc ? 21 : 11) + (c.voice.telling ? 1 : 0);
-  const version = craft ? 57 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 47 : 29) : 27) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const baseVersion = (arc ? 22 : 12) + (c.voice.telling ? 1 : 0);
+  const version = craft ? 59 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
@@ -474,15 +476,12 @@ const sceneSystem = (base: string, telling: boolean, arc: boolean, revised: bool
   if (revised) {
     out += "\n\n- A question, accusation or offer gets a response or a visible refusal or silence. If it remains open, make that clear and carry it forward; answer it in the next scene that can resolve it.";
   }
-  const padding = revised
-    ? "A scene with few beats reaches its length by playing each turn out in full on the page (the talk, the action, the detail of the place), never by summary and never by padding with what does not happen."
-    : "Do not pad to reach the bottom.";
   out = replaced(
     out,
-    "- Write to the length the brief gives. The top of its range is a ceiling, not a mark to pass: a chapter a fifth over it is too long, so plan the scenes to fit and leave out a minor beat rather than run over. Do not pad to reach the bottom.",
+    "- Aim near the midpoint of the brief's word range, or at its stated target when there is no range. The top is a ceiling, not a mark to pass: a chapter a fifth over it is too long. Reach the target through purposeful turns, full dialogue and scene-specific action; do not repeat beats or pad with unrelated business.",
     arc
-      ? "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. " + padding + " Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last."
-      : "- Write to the length the scene brief gives, and no less than its bottom: a scene short of that is not kept and is written again. The top of its range is a ceiling, not a mark to pass: a scene a fifth over it is too long, so leave out a minor beat rather than run over. A scene with few beats reaches its length by playing each one out in full on the page (the talk, the action, the detail of the place), never by summary and never by padding with what does not happen. Keep to what the scenes already written have established: the same people, places and facts, and the same voice from the first line to the last.",
+      ? "- Aim near the midpoint of the scene brief's word range. A scene short of its bottom is not kept and is written again; the top is a ceiling, and a scene a fifth over it is too long. Reach the target through purposeful turns, full dialogue and scene-specific action, never repeated beats or unrelated business. Keep what the scenes already written established: the same people, places and facts, and the same voice."
+      : "- Aim near the midpoint of the scene brief's word range. A scene short of its bottom is not kept and is written again; the top is a ceiling, and a scene a fifth over it is too long. A scene with few beats reaches its target by playing them out fully through talk, action and specific detail, never by summary, repeated beats or unrelated business. Keep what the scenes already written established: the same people, places and facts, and the same voice.",
   );
   const ending = revised ? "once its turns and must items have landed and it has reached its length, and stops" : "once its turns and must items have landed, and stops";
   out = replaced(
@@ -599,9 +598,9 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Legacy scene prompts that carry stored hero pronouns use 51–52. Craft chapter prompts use 57–58, beyond their scene variants 53–56. Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
- * ending, and use 41–42 and 45–46, or 49–50 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
- * retired). Stories with no recorded scene form and no stored hero pronouns keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
+ * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 59–60, beyond their scene variants 54–57. Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
+ * ending, and use 42–43 and 46–47, or 50–51 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
+ * retired). Stories with no recorded scene form and no stored hero pronouns use the current prompts (16/17 or 24/25); retired intermediate versions 18–21 are not used.
  */
 export function scenePrompt(c: ChapterContext, number: number, before: string[][], partial: string[] = [], short?: number): PromptText {
   const scene = c.brief.scenes![number - 1];
@@ -615,11 +614,11 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (craft) version = (revised ? 53 : 55) + (telling ? 1 : 0);
-  else if (revised) version = pronouns ? 49 + (telling ? 1 : 0) : 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
-  else if (pronouns) version = 51 + (telling ? 1 : 0);
-  else if (arc) version = telling ? 24 : 23;
-  else version = telling ? 16 : 15;
+  if (craft) version = (revised ? 54 : 56) + (telling ? 1 : 0);
+  else if (revised) version = pronouns ? 50 + (telling ? 1 : 0) : 32 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  else if (pronouns) version = 52 + (telling ? 1 : 0);
+  else if (arc) version = telling ? 25 : 24;
+  else version = telling ? 17 : 16;
   const earlier = before.length
     ? `\n\n<chapter_so_far>\n${before.map((paragraphs, i) => `<scene number="${i + 1}">\n${data(plainChapter(paragraphs).text)}\n</scene>`).join("\n")}\n</chapter_so_far>`
     : "";

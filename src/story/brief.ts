@@ -75,7 +75,7 @@ export const Brief = z.object({
   sections: z.array(BriefSection).min(1).optional(),
   /** With sections: what each must item is (the action's outcome, a beat, a reveal, anything else), in the order of `must`, so each can be checked against its section's teller. */
   items: z.array(ItemRef).optional(),
-  /** The chapter as scenes, in order, for a story begun with the chapter form of SCENES_VERSION: written one scene at a time. Absent on every chapter written as one piece. */
+  /** The chapter split into scenes for a story begun with the scene-by-scene form of SCENES_VERSION. Absent when written as one piece. */
   scenes: z.array(SceneBrief).min(2).optional(),
 });
 export type Brief = z.infer<typeof Brief>;

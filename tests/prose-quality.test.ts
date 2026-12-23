@@ -11,7 +11,7 @@ import { cadenceOf, cadenceText, parseCadence, pickAnchor, targetsFor, type Book
 import { chapterContext, whoKnowsWhat } from "@/src/story/telling/context";
 import { acceptRewrite } from "@/src/story/telling/polish";
 import { openingType, proseStats, proseWarnings, type ProseTargets } from "@/src/story/telling/prose-stats";
-import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
+import { rewritePrompt, rewriteTellingPrompt, scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
 import { findClosingSummary } from "@/src/story/telling/stock-phrases";
 import { ANCHOR_PASSAGES_MAX, PASSAGES_MAX } from "@/src/world/operations";
 import { apply, emptyWorld, OperationRejected } from "@/src/world/reducer";
@@ -187,13 +187,13 @@ function sentFor(state: StoryState, brief: Brief) {
   };
 }
 
-/** The same hashes, captured before a plan could name a deadline (at 7489128): a brief with none still sends these. The scene writer's two were captured again when its length became the least a scene may be (versions 15 and 16; 13 and 14 before). */
+/** The same brief and grader inputs still go out when a plan has no deadline; the writer pins track the current craft rules. */
 const BEFORE_DEADLINE = {
   brief: "241d350733508d79",
-  writer: ["telling.chapter", 11, "032b58c296cca063", "f256f83f3352b107"],
-  writerTelling: ["telling.chapter", 12, "4fc81d4c9f6c72f9", "bc25b470dbfdb2fc"],
-  scene: ["telling.chapter", 15, "5b5c7f8c191244f6", "06491d125d86a02f"],
-  sceneTelling: ["telling.chapter", 16, "d52a0cdce66a73e3", "e31d254006a5658d"],
+  writer: ["telling.chapter", 12, "5f28f1541579c765", "f256f83f3352b107"],
+  writerTelling: ["telling.chapter", 13, "50f13d787006642f", "bc25b470dbfdb2fc"],
+  scene: ["telling.chapter", 16, "28973fc3b49e890c", "06491d125d86a02f"],
+  sceneTelling: ["telling.chapter", 17, "b954204d371ba7f9", "e31d254006a5658d"],
   grade: ["bedc75ac444e3031", "528da8908a37523b", "95c3d6bff81b1f24", "95c3d6bff81b1f24"],
   gradeSections: "92edd2b8d01ee28b",
 };
@@ -241,5 +241,54 @@ describe("what the writer and the strict grader are told", () => {
     expect(strict.system).toContain("Head-hopping fails the chapter");
     expect(strict.render({ brief: briefFor(state), text: "Text.", focus: "Hester Dunn" })).toContain("Focal character: ");
     expect(strict.version).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("the craft writer and scene prompts of a genre version 3 story", () => {
+  const state = replayStory([{ id: randomUUID(), seq: 1, actor: "t", body: { kind: "story.start", plan: PLAN, settings: SETTINGS } as StoryOperationBody }]);
+  const brief: Brief = {
+    ...briefFor(state),
+    protagonist: {
+      name: "Hester Dunn",
+      stakes: "A household's living.",
+      throughline: { want: "To learn who altered the account.", personalStake: "Her post.", opposition: "The partner.", change: "She goes over his head." },
+      turns: [{ event: "The ledger is found.", situationChange: "She holds the proof.", viewpointWant: "To keep it.", obstacle: "The clerk.", characterSubtext: [] }],
+      externalWant: "To find who altered the account before the hearing.",
+      personalWant: "To be trusted without having to beg for it.",
+      fear: "Being turned away with nowhere to go.",
+      contradiction: "She asks for help, then hides the evidence.",
+      vulnerability: "Her brother's fees depend on her keeping the post.",
+    },
+  };
+  const craft = (genreId: string) => ({ ...chapterContext(state, brief, bare, [], "", false), genreId, genreVersion: 3 });
+
+  it("keeps the repetition rule in the writer's and the scene writer's instructions", () => {
+    const scene = scenePrompt({ ...craft("mystery"), brief: { ...brief, scenes: SCENES } }, 2, [["Morgan asked for the record."]], []);
+
+    for (const system of [writerPrompt(craft("mystery")).system, scene.system]) {
+      expect(system).toContain("A recurring line, object or subject returns only if its meaning changes.");
+      expect(system).toContain("Do not describe different people with the same sentence template.");
+    }
+    expect(scene.prompt).toContain("Do not repeat it unless the recurrence changes its meaning");
+  });
+
+  it("gives each genre its own voice example and never the other genre's", () => {
+    const mystery = writerPrompt(craft("mystery")).system;
+    const romance = writerPrompt(craft("romance")).system;
+
+    expect(mystery).toContain("Original mystery voice example");
+    expect(mystery).toContain("The letter lay under the ash.");
+    expect(mystery).not.toContain("He moved the chair closer.");
+    expect(romance).toContain("Original romance voice example");
+    expect(romance).toContain("He moved the chair closer.");
+    expect(romance).not.toContain("The letter lay under the ash.");
+  });
+
+  it("keeps the sentence-level polish rule in both paragraph rewrite prompts", () => {
+    for (const { system } of [rewritePrompt, rewriteTellingPrompt]) {
+      expect(system).toContain(
+        "Change only the sentences that hold a listed phrase: every other sentence stays exactly as written, character for character, or the rewrite is refused.",
+      );
+    }
   });
 });

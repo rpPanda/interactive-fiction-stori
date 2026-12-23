@@ -21,6 +21,9 @@ export interface ModelSpec {
 
 const KEY_ENV = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" } as const;
 const ROLES: Role[] = ["strong", "prose", "small"];
+/** A bot scope holds one provider key, so its default remains the existing all-OpenAI set. */
+const BOT_MODELS: Record<Role, string> = { strong: siteModelFor("strong"), prose: "gpt-6-luna", small: siteModelFor("small") };
+const BOT_EFFORTS: Record<Role, string> = { strong: SITE_EFFORTS.strong, prose: "xhigh", small: SITE_EFFORTS.small };
 
 /** A run's cap, with what has been spent under it so far. */
 export class BotBudget extends RunBudget {
@@ -42,19 +45,17 @@ export class BotBudget extends RunBudget {
 }
 
 /**
- * The key scope every bot call runs in: one model for every role when `model` is given, else the models the site runs
- * each role on, on OpenAI. A role on the model the site runs it on also runs at the effort the site's keys send for it
- * (SITE_EFFORTS: xhigh for prose and small, high for strong), so cost and latency are what readers get; a role on another
- * model keeps the effort each call site asks for. Embeddings (story memory) use the OpenAI key either way. The key is read
- * here and goes no further than the scope.
+ * The key scope every bot call runs in: one model for every role when `model` is given, else the bot runner's all-OpenAI
+ * defaults. A role on its default model runs at its bot effort; a role on another model keeps the effort each call site
+ * asks for. Embeddings (story memory) use the OpenAI key either way. The key is read here and goes no further than the scope.
  */
 export function botScope(model: ModelSpec | null, env: Record<string, string | undefined> = process.env, owner = BOT_OWNER): KeyScope {
   const provider = model?.provider ?? "openai";
   const apiKey = env[KEY_ENV[provider]];
   if (!apiKey) throw new Error(`no key for ${provider}: set ${KEY_ENV[provider]}`);
-  const models = Object.fromEntries(ROLES.map((role) => [role, model?.model ?? siteModelFor(role)])) as Record<Role, string>;
-  const efforts = Object.fromEntries(ROLES.filter((role) => provider === "openai" && models[role] === siteModelFor(role)).map((role) => [role, SITE_EFFORTS[role]]));
+  const models = Object.fromEntries(ROLES.map((role) => [role, model?.model ?? BOT_MODELS[role]])) as Record<Role, string>;
+  const efforts = Object.fromEntries(ROLES.filter((role) => provider === "openai" && models[role] === BOT_MODELS[role]).map((role) => [role, BOT_EFFORTS[role]]));
   return { owner, provider, apiKey, models, ...(Object.keys(efforts).length ? { efforts } : {}) };
 }
 
-export const modelLabel = (model: ModelSpec | null) => (model ? `${model.provider}/${model.model}` : `openai/site defaults (${ROLES.map((r) => `${r} ${siteModelFor(r)} ${SITE_EFFORTS[r]}`).join(", ")})`);
+export const modelLabel = (model: ModelSpec | null) => (model ? `${model.provider}/${model.model}` : `openai/bot defaults (${ROLES.map((r) => `${r} ${BOT_MODELS[r]} ${BOT_EFFORTS[r]}`).join(", ")})`);

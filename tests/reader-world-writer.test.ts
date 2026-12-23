@@ -20,7 +20,7 @@ import { shortBrief } from "./short-brief";
 import { buildWorld } from "./world-fixture";
 
 const models = vi.hoisted(() => ({ primary: null as unknown }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn(async () => ({ ok: false, error: "none scripted", callId: "c", attemptIds: [] })) }));
 

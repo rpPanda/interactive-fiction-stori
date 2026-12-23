@@ -18,7 +18,7 @@ import { StoryPlanV3, type Action, type StoryPlan, type Thread } from "@/src/sto
 import { Blurb, BookMaterial, CastMember, MAX_CHAPTERS, Part, PlotTurn, ProtagonistThroughline, Signature, Stakes, Telling, key, line, lines } from "@/src/story/plan-parts";
 import type { Rule } from "@/src/story/rules";
 import { CANONS, DEFAULT_TONE, LENGTHS } from "@/src/story/terms";
-import { SCENES_VERSION, type Settings } from "@/src/story/state";
+import type { Settings } from "@/src/story/state";
 import { fillPlan } from "@/src/story/planner-fill";
 
 /** A chapter as HEAD stored it: its beats, and no turns (HEAD's src/story/plan-parts.ts, Act). */
@@ -187,7 +187,6 @@ const newStorySettings = (telling: Telling): Settings => ({
   protagonist: { name: telling.viewpoints[0].name, about: telling.viewpoints[0].about },
   tone: DEFAULT_TONE,
   person: telling.person,
-  scenes: SCENES_VERSION,
 });
 
 /** The verdict of a plan with the plan-filling step's fields: its conversion, then a fill where it has no hero yet. A refused fill keeps the plan as converted, and says why. */

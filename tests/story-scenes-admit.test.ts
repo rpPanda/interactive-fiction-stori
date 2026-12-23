@@ -10,9 +10,10 @@ import { OFFER_MAX } from "@/src/story/state";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
-// The site has a fallback provider (Anthropic's default model) and no limit set in the environment, which leaves the day's limit at its default.
+// The site's Anthropic prose model has a distinct OpenAI Luna fallback; no limit is set, so the day's limit is the default.
 vi.hoisted(() => {
   process.env.ANTHROPIC_API_KEY = "test-fallback-key";
+  process.env.OPENAI_API_KEY = "test-fallback-key";
   delete process.env.STORY_DAILY_USD;
   delete process.env.STORY_MONTHLY_USD;
 });

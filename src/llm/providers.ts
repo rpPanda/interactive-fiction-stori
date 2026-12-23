@@ -90,14 +90,15 @@ export function namedChoice(provider: "openai" | "anthropic", model: string, rea
   const defaults = Object.values(DEFAULTS).find((d) => d.name === provider)!;
   const apiKey = process.env[defaults.keyEnv];
   if (!apiKey) throw new Error(`No key for ${provider}: set ${defaults.keyEnv}`);
-  const config: ProviderConfig = {
-    name: provider,
-    baseURL: defaults.baseURL,
-    apiKey,
-    models: { strong: model, small: model },
-    reasoningEffort: { strong: reasoningEffort, small: reasoningEffort },
-  };
-  return toChoice(config, "strong");
+  const transport = pinnedModel(provider, model)?.transport ?? "openai-compatible";
+  const languageModel =
+    transport === "anthropic"
+      ? createAnthropic({ baseURL: defaults.baseURL, apiKey })(model)
+      : createOpenAICompatible({ name: provider, baseURL: defaults.baseURL, apiKey, supportsStructuredOutputs: true, includeUsage: true }).chatModel(model);
+  const choice: ModelChoice = { provider, model, reasoningEffort, transport, keyOwner: null, languageModel };
+  return provider === "openai" && transport === "openai-compatible"
+    ? { ...choice, withTools: () => onResponses(choice, defaults.baseURL, apiKey) }
+    : choice;
 }
 
 /** The model a reader's scope names for a role, sent on the scope provider's own transport with the reader's key. */
@@ -123,9 +124,10 @@ function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | 
  * the director, and the director (the planners and the act-break showrunner, the strong role) on gpt-6.1-terra. The prose
  * is not the director's job, so a key chapter's too is the prose role's.
  */
-const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6-luna", small: "gpt-6-luna" };
-/** The reasoning effort the site's keys send for each role, whatever effort a call site asks for: xhigh on luna, high on the director. */
-export const SITE_EFFORTS: Record<Role, string> = { strong: "high", prose: "xhigh", small: "xhigh" };
+const SITE_PROVIDERS: Record<Role, "openai" | "anthropic"> = { strong: "openai", prose: "anthropic", small: "openai" };
+const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "claude-haiku-5-5", small: "gpt-6-luna" };
+/** The reasoning setting the site's keys send for each role, regardless of a call site's requested effort. */
+export const SITE_EFFORTS: Record<Role, string> = { strong: "high", prose: "medium", small: "xhigh" };
 
 /** The model the site's keys run a role on, by name: for a reservation made before any key is read. A reader's own key may name another, and pays for itself. */
 export const siteModelFor = (role: Role): string => SITE_MODELS[role];
@@ -136,7 +138,7 @@ export const siteModelFor = (role: Role): string => SITE_MODELS[role];
  */
 export function roleChoice(role: Role, reasoningEffort: string | null): ModelChoice {
   const scope = currentKeyScope();
-  return scope ? scopedChoice(scope, scope.models[role], scope.efforts?.[role] ?? reasoningEffort) : namedChoice("openai", SITE_MODELS[role], SITE_EFFORTS[role]);
+  return scope ? scopedChoice(scope, scope.models[role], scope.efforts?.[role] ?? reasoningEffort) : namedChoice(SITE_PROVIDERS[role], SITE_MODELS[role], SITE_EFFORTS[role]);
 }
 
 /**
@@ -145,7 +147,7 @@ export function roleChoice(role: Role, reasoningEffort: string | null): ModelCho
  */
 export function roleChoiceAt(role: Role, reasoningEffort: string): ModelChoice {
   const scope = currentKeyScope();
-  return scope ? scopedChoice(scope, scope.models[role], reasoningEffort) : namedChoice("openai", SITE_MODELS[role], reasoningEffort);
+  return scope ? scopedChoice(scope, scope.models[role], reasoningEffort) : namedChoice(SITE_PROVIDERS[role], SITE_MODELS[role], reasoningEffort);
 }
 
 /** OpenAI's small embedding model, for ranking story memories by relevance. */
@@ -171,6 +173,36 @@ export function siteFallback(tier: Tier): ModelChoice | null {
   if (currentKeyScope()) return null;
   const fallback = readProvider("LLM_FALLBACK");
   return fallback ? toChoice(fallback, tier) : null;
+}
+
+/**
+ * The prose role is Anthropic Haiku. If the configured fallback is that same model, use the site's Luna route instead:
+ * a fallback must be a distinct provider/model, not a second attempt at the primary.
+ */
+export function siteProseFallback(): ModelChoice | null {
+  if (currentKeyScope()) return null;
+  const fallback = readProvider("LLM_FALLBACK");
+  if (!fallback) return null;
+  if (fallback.name === SITE_PROVIDERS.prose && fallback.models.strong === SITE_MODELS.prose) {
+    return process.env.OPENAI_API_KEY ? namedChoice(SITE_PROVIDERS.small, SITE_MODELS.small, SITE_EFFORTS.small) : null;
+  }
+  return toChoice(fallback, "strong");
+}
+
+/** The model the prose fallback will use, matching siteProseFallback without needing to construct a provider client. */
+export function siteProseFallbackModelFor(): string | null {
+  const fallback = readProvider("LLM_FALLBACK");
+  if (!fallback) return null;
+  if (fallback.name === SITE_PROVIDERS.prose && fallback.models.strong === SITE_MODELS.prose) {
+    return process.env.OPENAI_API_KEY ? SITE_MODELS.small : null;
+  }
+  return fallback.models.strong;
+}
+
+/** The configured fallback for a site choice, with the prose route kept distinct from its primary. */
+export function siteFallbackFor(primary: ModelChoice, tier: Tier): ModelChoice | null {
+  if (currentKeyScope()) return null;
+  return primary.provider === SITE_PROVIDERS.prose && primary.model === SITE_MODELS.prose ? siteProseFallback() : siteFallback(tier);
 }
 
 /** The primary model for a tier, then the fallback if one is configured. A reader's key in scope replaces both. */

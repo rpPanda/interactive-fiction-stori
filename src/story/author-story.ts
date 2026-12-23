@@ -22,7 +22,7 @@ import { StoryPlan } from "./plan";
 import { createStoryIn } from "./store";
 import { allowedGenres } from "./genres";
 import { DEFAULT_TONE, TONES, type Tone } from "./terms";
-import { SCENES_VERSION, type Settings } from "./state";
+import type { Settings } from "./state";
 import { plateForAuthorCandidate } from "@/src/plates";
 
 export const AUTHOR_PREMISE_MAX = 300;
@@ -269,7 +269,6 @@ async function templateStoryOf(db: Db, claim: Claim): Promise<string | null> {
       ...(plan.castPolicy ? { cast: plan.castPolicy } : {}),
       ...(plan.seat ? { seat: plan.seat } : {}),
       outputCheck: true,
-      scenes: SCENES_VERSION,
     };
     const storyId = await createStoryIn(trx, current.world_id, { kind: "story.start", plan, settings }, "shelf", current.world_seq);
     await trx.updateTable("author_story").set({ story_id: storyId, updated_at: sql`now()` }).where("id", "=", claim.id).where("claim_token", "=", claim.token).execute();

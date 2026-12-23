@@ -41,8 +41,12 @@ vi.mock("@/src/story/telling/write", async (original) => ({
   }),
 }));
 
-// Choosing a model needs a key, and no key is set here.
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+// Model selection and model calls are stubbed: this test needs no provider key and makes no provider request.
+vi.mock("@/src/llm/providers", async (original) => ({
+  ...(await original<typeof import("@/src/llm/providers")>()),
+  namedChoice: () => ({}),
+  roleChoice: () => ({}),
+}));
 
 const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
 const actor = "author:test";

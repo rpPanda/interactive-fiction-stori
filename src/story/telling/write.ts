@@ -15,14 +15,16 @@
 // chapter's stored prefix are never checked.
 //
 // A chapter written ahead in a story the version 2 director briefs is held back whole until it has been checked against
-// the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
-// nothing of it has been seen, and nothing is stored until the repair has had its one go. A held chapter is marked (story_chapter.gate)
+// the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease), given one developmental review and
+// possible revision (developmental.ts, except chapter 1), then passed through the output check (checks/output.ts): the
+// reader has not reached it, so nothing of it has been seen, and nothing is stored until the gate is complete. A held chapter is marked (story_chapter.gate)
 // before its first word is written, and stays held until the gate releases it: a draft that fails part way is discarded, not stored, a
 // chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked.
 // A chapter with paragraphs already stored is never moved to held, which would clear what a reader may have read: it is resumed live.
 // Only an explicit retry (service.ts retryFailed) clears a chapter's error, so a writer that finds one leaves the chapter alone. A chapter written ahead in a story
 // begun with the output check is held the same way, and goes through the one release gate: the whole-chapter continuity edit,
-// the contradiction check and its repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
+// the contradiction check and its repair, developmental review and possible revision, then the output check (checks/output.ts)
+// with its own repair or a hold. A chapter the reader is waiting on streams
 // as ever and is left to the memory step; an attempt cut off stores nothing of what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
 //
@@ -37,7 +39,7 @@ import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
 import { safeMessage } from "@/src/llm/redact";
 import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
-import { roleChoice, siteFallback } from "@/src/llm/providers";
+import { roleChoice, siteProseFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { wordsIn } from "@/src/story/chapter-size";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
@@ -49,6 +51,7 @@ import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { developmentalSendBack } from "./developmental";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { editChapter, floorOf, WORD_FLOOR } from "./edit";
 import { polishChapter } from "./polish";
@@ -308,7 +311,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       }
       if (!held) return;
     }
-    const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
+    const fallback = primary.keyOwner == null ? siteProseFallback() : null;
     const attempts = options.noRetry ? 1 : fallback ? ATTEMPTS + 1 : ATTEMPTS;
     const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
     // The paragraph each scene begins at, for a chapter in scenes: code's own, kept beside the text and never read back from it.
@@ -317,9 +320,9 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
       // whole-chapter continuity edit, the contradiction check and at most one repair against the ledger (the director's),
-      // then the output check against the
-      // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
-      // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
+      // the held-only developmental review and one revision, then the output check against the world's rating, the minors rule
+      // and what the story keeps for its end, with one repair of the flagged paragraphs and a second reading (checks/output.ts),
+      // else the chapter is held with its reason; then the one fenced write releases it.
       if (holding) {
         const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
         written = edited.paragraphs;
@@ -328,6 +331,15 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
         if (repairing) {
           const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
           written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;
+          if (!held) return;
+        }
+        if (k.number > 1) {
+          const developmental = await developmentalSendBack(db, ctx, `${unit}/developmental`, written, {
+            signal: abort.signal,
+            ...(starts ? { sceneStarts: starts } : {}),
+          });
+          written = developmental.paragraphs;
+          if (developmental.sceneStarts) starts = developmental.sceneStarts;
           if (!held) return;
         }
         const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });

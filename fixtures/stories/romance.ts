@@ -1,5 +1,6 @@
-// Romance fixtures. ROMANCE_SHORT is a plan the live romance@2 planner made for the short-wry golden case (a
-// Pride and Prejudice world, 10 December 2026), checked by hand and frozen. ROMANCE_MEDIUM is the older hand-written
+// Romance fixtures. ROMANCE_SHORT is the plan the live romance@2 planner made for the short-wry golden case (a
+// Pride and Prejudice world, 10 December 2026), checked by hand and completed with romance@3's required hero and turn fields.
+// ROMANCE_MEDIUM is the older hand-written
 // medium plan, still in version 1's counts: it is deferred until a version 2 medium plan is generated, and the tests
 // that read it are skipped until then.
 import type { CastingMaterial } from "@/src/story/casting";
@@ -24,8 +25,8 @@ const mk = (a: Omit<StoryPlan["actions"][number], "requires" | "present" | "plac
 
 const standing = (from: string, toward: string, axis: "trust" | "affection", word: string) => ({ from, toward, axis, word }) as const;
 
-/** The live romance@2 planner's short plan (four chapters, golden case short-wry), checked by hand, stamped romance@3 because the planning and ending mechanics are unchanged. Its tests read its routes, not a list of them here. */
-export const ROMANCE_SHORT: StoryPlan = {
+/** The live romance@2 planner's short plan (four chapters, golden case short-wry), before romance@3's required hero and turn fields. */
+const ROMANCE_SHORT_BASE: StoryPlan = {
   "genre": {
     "id": "romance",
     "version": 3
@@ -691,6 +692,29 @@ export const ROMANCE_SHORT: StoryPlan = {
   },
   "length": "short",
   "canon": "keep"
+};
+
+export const ROMANCE_SHORT: StoryPlan = {
+  ...ROMANCE_SHORT_BASE,
+  hero: {
+    pronouns: "she/her",
+    standing: "At twenty-three, Harriet is the eldest of five at Purvis Lodge and moves in Meryton's neighbourhood.",
+    externalWant: "To learn whether Elizabeth wants her company before she commits herself.",
+    personalWant: "To be met as a person, not treated as a convenient match.",
+    fear: "Being turned away with nowhere to go.",
+    thingAtRisk: "Her standing with Elizabeth and her place at Purvis Lodge.",
+    whyItMatters: "Her brother's fees depend on her wages.",
+    contradiction: "She decides what people mean before they finish, then avoids asking what she most needs to know.",
+    vulnerability: "Her family's finances depend on her keeping her place at Purvis Lodge.",
+  },
+  acts: ROMANCE_SHORT_BASE.acts.map((act) => ({
+    ...act,
+    turns: act.turns?.map((turn) => ({
+      ...turn,
+      attempt: turn.attempt ?? turn.event,
+      problemCreated: turn.problemCreated ?? `${turn.obstacle} remains unresolved.`,
+    })),
+  })),
 };
 
 const chapters: { place: string; time: string; present: string[]; beats: string[] }[] = [

@@ -12,6 +12,7 @@ import { endsStory } from "@/src/story/telling/write";
 import { acceptedOffer, currentFacts, MEMORY_SCHEMA_VERSION, replayStory, schemaVersionOf, StoryOperationRejected, takeAction, type Fact, type StoryOperation, type StoryOperationBody } from "@/src/story/state";
 
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn() }));
 
 const structuredCall = vi.mocked(callStructured);

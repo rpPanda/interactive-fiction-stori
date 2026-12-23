@@ -19,7 +19,7 @@ vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
   callStructured: vi.fn(async () => ({ ok: true, output: { reasoning: "ok", facts: model.facts, retire: model.retire, verdicts: model.verdicts }, callId: "c", costUsd: null, attemptIds: [] })),
 }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}), roleChoiceAt: () => ({}) }));
 vi.mock("@/src/story/memory/recall", async (original) => ({
   ...(await original<typeof import("@/src/story/memory/recall")>()),
   recall: vi.fn(async (_db: unknown, _id: string, state: { facts: Record<string, Fact & { chapter: number; retiredIn: number | null }> }) => Object.values(state.facts).filter((f) => f.retiredIn === null).map((f) => ({ ...f, score: 1 }))),

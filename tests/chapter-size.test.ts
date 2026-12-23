@@ -97,8 +97,8 @@ describe("a chapter of the reference length or less, as every story begun before
 describe("the reservation of a chapter", () => {
   const usd = (model: string, input: number, output: number) => requestCeilingUsd(model, input, output)!;
 
-  it("prices a luna prose chapter far below a Terra one, and the checks by the small model, whatever the chapter's length", () => {
-    expect(siteModelFor("prose")).toBe("gpt-6-luna");
+  it("prices a Haiku prose chapter far below a Terra one, and the checks by the small model, whatever the chapter's length", () => {
+    expect(siteModelFor("prose")).toBe("claude-haiku-5-5");
     expect(siteModelFor("strong")).toBe("gpt-6.1-terra");
     const luna = usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
     const terra = usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
@@ -108,7 +108,7 @@ describe("the reservation of a chapter", () => {
     const caps = checkCaps(LONGEST_CHAPTER_WORDS);
     expect(RESERVE_PARTS.reading).toBeGreaterThanOrEqual(2 * usd(siteModelFor("small"), caps.input, caps.reading));
     expect(RESERVE_PARTS.reading).toBeGreaterThan(2 * usd(siteModelFor("small"), CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
-    // A title's first chapter and a writer run reserve what their calls can cost, the writer's attempts at luna.
+    // A title's first chapter and a writer run reserve what their calls can cost, the writer's attempts at Haiku.
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
     expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.write).toBeGreaterThanOrEqual(COST.ahead);

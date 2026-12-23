@@ -34,7 +34,7 @@ vi.mock("@/src/llm/spend", async (original) => {
   return { ...real, reserveSiteSpend: vi.fn(async (...args: Parameters<typeof real.reserveSiteSpend>) => (spend.reserved.push(args[1]), real.reserveSiteSpend(...args))) };
 });
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}), roleChoice: () => ({}) }));
 vi.mock("@/src/story/telling/write", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/write")>()),
   writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {

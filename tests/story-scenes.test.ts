@@ -36,7 +36,7 @@ const models = vi.hoisted(() => {
   process.env.STORY_OUTPUT_CHECK_MS = "150";
   return { primary: null as unknown };
 });
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({
   ...(await original<typeof import("@/src/story/memory/repair")>()),
@@ -149,7 +149,7 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(prompts.at(-1)).toContain("its last paragraph lands the hook and stops");
     expect(prompts.at(-1)).not.toContain("does not land the hook");
     // The writer's own page for a story not in scenes still asks for the one piece.
-    expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(11);
+    expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(12);
   });
 
   it("makes a tighter chapter of fewer scenes, and a longer one of more", () => {
@@ -239,10 +239,10 @@ describe("a story begun before scenes is what it always was", () => {
   it("is told apart from scenes in the prompts' versions: 31 for the plain sheet and 32 for the telling profile", () => {
     const brief = briefFor(at(["follow-ned"]));
     const plain = chapterContext(at(["follow-ned"]), brief, world, [], "so far", false);
-    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 31 });
+    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 32 });
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
-    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 32 });
+    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 33 });
     expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
   });
 });
@@ -273,7 +273,7 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const context = chapterContext(at(["follow-ned"]), arcBrief, world, [], "so far", false);
     const writer = writerPrompt(context);
     const scene = scenePrompt(context, 2, [], []);
-    expect(writer.version).toBe(21);
+    expect(writer.version).toBe(22);
     expect(writer.prompt).toContain("Story stakes: Her position is at risk.");
     expect(writer.prompt).toContain("What changes: She asks for help.");
     expect(writer.prompt).toContain(`Name: ${base.present[0]}\nWant: Keep her post.`);
@@ -282,8 +282,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(writer.prompt).not.toContain("Warden Hale");
     expect(writer.prompt).not.toContain("Protect the off-stage account 3.");
     expect(writer.system).toContain("Each turn must change the protagonist's concrete situation");
-    expect(scene.version).toBe(41);
-    expect(scene.system).toContain("A scene with few beats reaches its length by playing each turn out in full on the page");
+    expect(scene.version).toBe(42);
+    expect(scene.system).toContain("Reach the target through purposeful turns, full dialogue and scene-specific action");
     expect(scene.system).not.toContain("Do not pad to reach the bottom");
     expect(scene.prompt).toContain("Turn 3.");
     expect(scene.prompt).not.toContain("Turn 1.");
@@ -294,8 +294,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(scene.prompt).not.toContain("Protect the off-stage account 3.");
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const toldContext = chapterContext(at(["follow-ned"], narrated), arcBrief, world, [], "so far", false);
-    expect(writerPrompt(toldContext).version).toBe(22);
-    expect(scenePrompt(toldContext, 2, [], []).version).toBe(42);
+    expect(writerPrompt(toldContext).version).toBe(23);
+    expect(scenePrompt(toldContext, 2, [], []).version).toBe(43);
   });
 
   const twoTurnContext = () => {
@@ -361,8 +361,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(later.prompt).toContain("Fear: Their position may be lost.");
     expect(later.prompt).toContain("Speech: Speaks cautiously.");
     expect(later.prompt).toContain("Agenda: Wants the record kept private.");
-    expect(writerPrompt(context).version).toBe(47);
-    expect(later.version).toBe(49);
+    expect(writerPrompt(context).version).toBe(48);
+    expect(later.version).toBe(50);
   });
 
   it("keeps stored pronouns in legacy scene prompts without reusing the old prompt versions", () => {
@@ -380,8 +380,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const told = chapterContext(at(["follow-ned"], narrated), context.brief, world, [], "so far", false);
     const telling = scenePrompt({ ...told, sceneFormVersion: undefined }, 1, [], []);
 
-    expect(plain.version).toBe(51);
-    expect(telling.version).toBe(52);
+    expect(plain.version).toBe(52);
+    expect(telling.version).toBe(53);
     for (const prompt of [plain, telling]) {
       expect(prompt.prompt).toContain("Pronouns: they/them. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.");
     }
@@ -396,7 +396,7 @@ describe("what a chapter in scenes reserves", () => {
     expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThan(RESERVE_PARTS.chapterWrite);
     expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.writeScenes).toBeGreaterThan(COST.aheadScenes);
-    expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.reading);
+    expect(COST.firstScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.reading);
     // A story begun before scenes reserves what it did.
     expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.write).toBeLessThan(COST.writeScenes);

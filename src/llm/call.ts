@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { BUILD_MAX_OUTPUT_TOKENS, currentBudget } from "./budget";
 import { admitCall, isUnbilled, recordCall, tokenBound } from "./meter";
-import { modelsFor, siteFallback, type ModelChoice, type Tier } from "./providers";
+import { modelsFor, siteFallbackFor, type ModelChoice, type Tier } from "./providers";
 import { redactSecrets } from "./redact";
 import { currentKeyScope } from "./scope";
 import { STORY_STAGES } from "./spend";
@@ -86,7 +86,7 @@ export async function callStructured<I, O>(
   input: I,
 ): Promise<CallResult<O>> {
   const { primary, fallback } = ctx.choice
-    ? { primary: ctx.choice, fallback: ctx.choice.keyOwner == null && STORY_STAGES.includes(ctx.stage) ? siteFallback(ctx.tier) : null }
+    ? { primary: ctx.choice, fallback: ctx.choice.keyOwner == null && STORY_STAGES.includes(ctx.stage) ? siteFallbackFor(ctx.choice, ctx.tier) : null }
     : modelsFor(ctx.tier);
   const attempts: { choice: ModelChoice; fallbackUsed: boolean }[] = ctx.noRetry
     ? [{ choice: primary, fallbackUsed: false }]

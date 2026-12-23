@@ -79,7 +79,7 @@ interface EditorInput {
 
 export const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
   id: "telling.chapter.editor",
-  version: 2,
+  version: 3,
   schemaName: "chapter_edit",
   schema: EditorOutput,
   system: `You are the last editor of a complete chapter before it is released. Read the whole chapter once, in order, and work in this priority:
@@ -87,7 +87,8 @@ export const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
 2. Motive: do the protagonist and each significant person act from a legible aim? If someone acts against a warning, is there a believable reason rather than plot convenience?
 3. Repetition: does anything already revealed, felt, argued, joked or answered recur without changing meaning? Do descriptions of different people reuse the same sentence shape?
 4. Continuity: check physical cause and effect (including whether an object could leave that trace in the time available), facts stated twice that disagree (day, plan or arrangement), speech referring to a conversation that has not happened, clear pronoun antecedents, and the source world's class and customs.
-5. Lines: only after the earlier checks, note a concrete line-level fault. Do not polish for polish's sake or flatten distinct voices, diction, or deliberate awkwardness.
+5. Point of view and naming: no one handles an object, wears clothing, or occupies a position that the page has not established; no one knows what they have not witnessed, been told or reasonably inferred. Check that people are named as the narrator would name them, not by a relationship label copied from a character sheet.
+6. Lines: only after the earlier checks, note a concrete line-level fault. Vary comparisons, especially repeated "as if" or "as though"; dialogue need not veil every intention; do not polish for polish's sake or flatten distinct voices, diction, or deliberate awkwardness.
 
 Find only concrete faults that damage the reader's understanding or the story's continuity:
 - a scene join that repeats the room or people, or leaves the transition unclear;
@@ -97,6 +98,10 @@ Find only concrete faults that damage the reader's understanding or the story's 
 - the same image, line or sentence template repeated without a change in meaning;
 - a contradiction, or an account that changes and no one notices;
 - an important object's count or place changing without an on-page reason;
+- a hand, garment, held object or person's position changing without an on-page action;
+- a narrator reporting knowledge they could not have, or using a relationship label the narrator would not use;
+- repeated comparison patterns, speakers who all speak in veiled hints, or an invented delay used to move someone out of a room;
+- an ending that fades into detached atmosphere instead of landing the hook, action or speech;
 - a character's name or pronouns drifting;
 - physical cause and effect that cannot work as written, or a character referring to a conversation that has not yet happened;
 - behaviour that contradicts the source world's class or customs;

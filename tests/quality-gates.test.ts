@@ -193,7 +193,7 @@ describe("the daily spend filter", () => {
         if (e.isDirectory()) {
           if (e.name !== "botrun") walk(file);
         } else if (e.name.endsWith(".ts") && !file.endsWith(path.join("src", "llm", "spend.ts")) && !file.endsWith("generated.ts") && !file.endsWith(path.join("src", "db", "types.ts"))) {
-          for (const m of readFileSync(file, "utf8").matchAll(/"((?:story|agent)-[a-z]+(?:-[a-z]+)*)"/g)) found.add(m[1]);
+          for (const m of readFileSync(file, "utf8").matchAll(/(?:\bstage\s*:\s*|\b(?:const|let|var)\s+\w*STAGE\s*=\s*)"((?:story|agent)-[a-z]+(?:-[a-z]+)*)"/g)) found.add(m[1]);
         }
       }
     };

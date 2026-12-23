@@ -303,8 +303,8 @@ describe("titles", () => {
     const firstChapter = await db.selectFrom("story_chapter").select("paragraphs").where("story_id", "=", (one as { storyId: string }).storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
     expect(firstChapter.paragraphs).toEqual([`${viewpoint.name} opens the ledger.`]);
     expect(state.offered[1]?.map((choice) => choice.label)).toEqual(actions.map((action) => `${viewpoint.name} chooses ${action.label}`));
-    // A reader who changed nothing of how it is told has no narration recorded: such a story is written as every story was before. A new story records the director that briefs it, that its chapters are read before release, and that they are written in scenes.
-    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: DIRECTOR_VERSION, outputCheck: true, scenes: 1 });
+    // A reader who changed nothing of how it is told has no narration recorded. New stories keep the release checks and default to one whole-chapter call.
+    expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: DIRECTOR_VERSION, outputCheck: true });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
     expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
     // Narration the reader changed is recorded, and so a story told so is written under the telling profile; a person alone is not narration.

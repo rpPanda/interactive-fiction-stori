@@ -16,7 +16,7 @@ import { buildWorld } from "./world-fixture";
 import { answering, answeringAfter, chapters, choiceOf, chronicle, facts, HERO, playStory, plan } from "./reader-world-fixture";
 
 // No fallback provider: a failing model is the only model there is.
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), siteFallback: () => null }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), siteFallback: () => null, siteProseFallback: () => null }));
 
 const empty = { reasoning: "", facts: [], events: [], bonds: [], knowledge: [], statuses: [] };
 /** A provider that never answers, and gives up when it is told to stop, as one reached over the network does. */

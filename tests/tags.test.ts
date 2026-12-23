@@ -222,8 +222,8 @@ describe("story tags", () => {
     }
     expect(checkTags({ ...valid, protagonist: ["Teen"] }, "everyone")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"] }, "teens")).not.toBeNull();
-    expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Slow burn"] }, "teens")).toBeNull();
-    expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Forced proximity"] }, "teens")).toBeNull();
+    expect(checkTags({ ...valid, protagonist: ["Teen"], kind: ["Slow burn"] }, "teens")).toBeNull();
+    expect(checkTags({ ...valid, protagonist: ["Teen"], kind: ["Forced proximity"] }, "teens")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Enemies to lovers"] }, "teens")).toBeNull();
     expect(checkTags({ ...valid, protagonist: ["Teen"], tropes: ["Found family"] }, "teens")).not.toBeNull();
   });

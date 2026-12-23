@@ -217,7 +217,9 @@ export function checkTags(tags: unknown, rating: Rating): StoryTags | null {
 
   if (
     selected.protagonist.includes("Teen") &&
-    selected.tropes.some((trope) => ["Slow burn", "Forced proximity", "Enemies to lovers"].includes(trope))
+    (selected.kind.includes("Slow burn") ||
+      selected.kind.includes("Forced proximity") ||
+      selected.tropes.includes("Enemies to lovers"))
   ) {
     return null;
   }

@@ -164,7 +164,7 @@ export function describeOperation(
     case "world.controls.set":
       return "Set the world's defaults and limits";
     case "title.desk.set":
-      return body.desk?.status === "unlisted" ? "Took a title off the shelf" : body.desk?.status === "approved" ? "Approved a title" : body.desk?.copy ? "Changed the back-cover words of a title" : "Cleared what was decided of a title";
+      return body.desk?.status === "unlisted" ? "Took a title off the shelf" : body.desk?.status === "approved" ? "Approved a title" : body.desk?.copy ? "Changed the back-cover words of a title" : body.desk?.tags ? "Changed the tags and notices of a title" : "Cleared what was decided of a title";
     case "entity.persona":
       return body.wearerId ? `Made ${name(body.personaId)} a persona worn by ${name(body.wearerId)}` : `${name(body.personaId)} is no longer a persona`;
     case "batch":

@@ -26,7 +26,7 @@ export async function deskOf(db: Db, worldId: string): Promise<Record<string, Ti
   for (const row of rows) {
     const { planId, desk: entry } = row.payload as { planId: string; desk: unknown };
     const parsed = TitleDesk.nullable().safeParse(entry);
-    if (parsed.success && parsed.data && (parsed.data.status || parsed.data.copy)) desk[planId] = parsed.data;
+    if (parsed.success && parsed.data && (parsed.data.status || parsed.data.copy || parsed.data.tags)) desk[planId] = parsed.data;
     else delete desk[planId];
   }
   return desk;

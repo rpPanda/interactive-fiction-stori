@@ -7,7 +7,7 @@ import { z } from "zod";
 import { authorizeWorld, type Need } from "@/src/auth/access";
 import { payerFor } from "@/src/keys/run";
 import { whoBuilds } from "@/src/keys/reader";
-import { settleFlag, setTitleCopy, setTitleStatus, shelveOwn, type DeskResult } from "@/src/story/desk";
+import { settleFlag, setTitleCopy, setTitleStatus, setTitleTags, shelveOwn, type DeskResult } from "@/src/story/desk";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { TitleDesk } from "@/src/world/operations";
@@ -55,6 +55,22 @@ export async function changeBackCover(_: DeskForm, form: FormData): Promise<Desk
     const parsed = TitleDesk.shape.copy.unwrap().safeParse({ blurb: form.get("blurb"), stakes: form.get("stakes") });
     if (!parsed.success) return { ok: false, error: "Give the back cover a paragraph of up to 1,200 letters and a line of stakes of up to 400." };
     return setTitleCopy(viewerDb(), worldId, planId, parsed.data, ACTOR, `desk/${worldId}/${planId}`);
+  });
+}
+
+/** The author's descriptive tags and content notices for a title, or "restore" for the plan's set. */
+export async function changeTags(_: DeskForm, form: FormData): Promise<DeskForm> {
+  return authorizedRun(form, "edit", async (worldId) => {
+    const { planId } = ids.parse({ worldId, planId: form.get("planId") });
+    if (form.get("restore")) return setTitleTags(viewerDb(), worldId, planId, null, ACTOR);
+    const raw = z.string().max(4096).parse(form.get("tags"));
+    let tags: unknown;
+    try {
+      tags = JSON.parse(raw);
+    } catch {
+      return { ok: false, error: "Choose tags from the available lists." };
+    }
+    return setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
   });
 }
 

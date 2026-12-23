@@ -5,6 +5,8 @@ import type { Db } from "@/src/db";
 import { deskOf } from "@/src/world/controls-read";
 import { applyEdits } from "@/src/world/edits";
 import type { TitleDesk } from "@/src/world/operations";
+import { readiness } from "@/src/world/ready";
+import { checkTags } from "./tags";
 import { publicTextProblems } from "./headless";
 import { coverLeaks } from "./leaks";
 import { dismissFlag, flagStory } from "./checks/flags";
@@ -34,8 +36,8 @@ async function save(db: Db, worldId: string, planId: string, desk: TitleDesk | n
 /** Approves a title, takes it off the shelf ("unlisted"), or (null) puts it back as the world's own setting has it. A title's back-cover words are kept. */
 export async function setTitleStatus(db: Db, worldId: string, planId: string, status: "approved" | "unlisted" | null, actor: string): Promise<DeskResult> {
   if (!(await pooled(db, worldId, planId))) return { ok: false, error: NOT_HERE };
-  const { copy } = (await deskOf(db, worldId))[planId] ?? {};
-  return save(db, worldId, planId, copy || status ? { ...(status ? { status } : {}), ...(copy ? { copy } : {}) } : null, actor);
+  const { copy, tags } = (await deskOf(db, worldId))[planId] ?? {};
+  return save(db, worldId, planId, copy || tags || status ? { ...(status ? { status } : {}), ...(copy ? { copy } : {}), ...(tags ? { tags } : {}) } : null, actor);
 }
 
 /**
@@ -60,7 +62,23 @@ export async function setTitleCopy(db: Db, worldId: string, planId: string, copy
     if (unread) return { ok: false, error: "The words could not be checked just now, so they were not kept. Try again in a moment." };
     if (checked.problems.length) return { ok: false, error: `Those words give the story away: ${checked.problems[0].replace(/^the cast sheets, action wording or cover give the solution away/, "the cover gives the solution away")}`.slice(0, 400) };
   }
-  const desk = entry?.status || copy ? { ...(entry?.status ? { status: entry.status } : {}), ...(copy ? { copy } : {}) } : null;
+  const desk = entry?.status || entry?.tags || copy ? { ...(entry?.status ? { status: entry.status } : {}), ...(copy ? { copy } : {}), ...(entry?.tags ? { tags: entry.tags } : {}) } : null;
+  return save(db, worldId, planId, desk, actor);
+}
+
+/** Sets or clears the author's descriptive tags and content notices for one title. */
+export async function setTitleTags(db: Db, worldId: string, planId: string, tags: unknown | null, actor: string): Promise<DeskResult> {
+  if (!(await pooled(db, worldId, planId))) return { ok: false, error: NOT_HERE };
+  let checked: ReturnType<typeof checkTags> = null;
+  if (tags !== null) {
+    const rating = (await readiness(db, worldId)).rating;
+    if (rating) checked = checkTags(tags, rating);
+    if (!checked) return { ok: false, error: "Those tags do not fit this world's rating and tag rules." };
+  }
+  const entry = (await deskOf(db, worldId))[planId];
+  const desk = entry?.status || entry?.copy || checked
+    ? { ...(entry?.status ? { status: entry.status } : {}), ...(entry?.copy ? { copy: entry.copy } : {}), ...(checked ? { tags: checked } : {}) }
+    : null;
   return save(db, worldId, planId, desk, actor);
 }
 

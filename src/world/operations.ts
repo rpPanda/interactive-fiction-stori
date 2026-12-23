@@ -3,6 +3,7 @@ import { KitSchema, LockSchema, LookOrKit } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
 import { CastSettings } from "@/src/story/cast-policy";
 import { CANONS, TONES, type Canon } from "@/src/story/terms";
+import { StoryTagsSchema } from "@/src/story/tags";
 
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
@@ -369,10 +370,11 @@ export const WorldControls = z.object({
 });
 export type WorldControls = z.infer<typeof WorldControls>;
 
-/** What the author decided about one title on the shelf (Engine H5): approved to be listed, or taken off the list, with back-cover copy in the author's own words. */
+/** What the author decided about one title on the shelf (Engine H5): its listing, back-cover copy, and descriptive tags and notices. */
 export const TitleDesk = z.object({
   status: z.enum(["approved", "unlisted"]).optional(),
   copy: z.object({ blurb: z.string().trim().min(1).max(1200), stakes: z.string().trim().min(1).max(400) }).optional(),
+  tags: z.lazy(() => StoryTagsSchema).optional(),
 });
 export type TitleDesk = z.infer<typeof TitleDesk>;
 

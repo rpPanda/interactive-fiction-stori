@@ -589,7 +589,7 @@ function applyWithFloor(state: WorldState, op: Operation, saveFloor: boolean): W
     }
     case "title.desk.set": {
       const { planId, desk } = body;
-      const kept = desk && (desk.status || desk.copy) ? desk : undefined;
+      const kept = desk && (desk.status || desk.copy || desk.tags) ? desk : undefined;
       if (kept?.copy) checkText(kept.copy.blurb, kept.copy.stakes);
       if (same(state.desk?.[planId], kept)) throw new OperationRejected("nothing changed");
       const after = next({});

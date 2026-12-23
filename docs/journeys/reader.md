@@ -78,7 +78,7 @@ Ordered by how much they block the journey:
 
 **4. Your edition.** One page instead of today's three, on the title page's layout (the cover beside a title page being set), and every field already has a value:
 
-- the terms as one printed line with Change, which opens Length, How close to the books ("Close to Doyle's stories", "May depart from them", "Begins after they end") and Mood, as the existing printed option groups;
+- the terms as one printed line with Change, which opens Length, How close to the books ("Close to Doyle's stories", "May depart from them", "Begins after they end") and Tone, as the existing printed option groups;
 - How it is told, printed, not editable: it is the story's;
 - Printed for, the reader's own name, optional, and the edition number as a blank rule until the book opens.
 

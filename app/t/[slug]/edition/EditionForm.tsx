@@ -193,7 +193,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
             )}
             <Options
               name="tone"
-              legend="Mood"
+              legend="Tone"
               options={TONES.map((m) => ({ value: m, label: toneLabel(m) }))}
               defaultValue={tone}
             />

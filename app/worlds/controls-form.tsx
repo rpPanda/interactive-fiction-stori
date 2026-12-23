@@ -79,7 +79,7 @@ export function ControlsForm({ worldId, current, genres, authors, looks, people,
         <legend>Where a story begins</legend>
         <div className={a.pairs}>
           <label className={a.field}>
-            <span>Mood, when a reader chooses none</span>
+            <span>Tone, when a reader chooses none</span>
             <select name="tone" className={a.input} defaultValue={current.tone ?? ""}>
               <option value="">Tense, as we have it</option>
               {TONES.map((t) => (

@@ -235,17 +235,17 @@
     }
   ],
   "pacing": {
-    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
-    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } },
-    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 3500, "max": 4500 }, "scenes": { "min": 3, "max": 4 } }
+    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } },
+    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } },
+    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": [], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } }
   },
   "telling": {
     "tellings": ["close", "alternating", "narrator", "time-jumps"],
     "switches": ["teller:cast", "teller:third-party", "teller:chronicler", "teller:frame", "form:diary", "form:letter", "form:case-notes", "form:testimony", "form:document", "author:any"],
-    "maxSections": 4,
+    "maxSections": 3,
     "minSectionWords": 300
   },
-  "wordRanges": { "chapter": [1200, 1600], "final": [1400, 1800] },
+  "wordRanges": { "chapter": [1800, 2200], "final": [1800, 2200] },
   "cadence": { "dialogue": [30, 60], "sentenceMean": [9, 22], "noDialogueCap": 400 },
   "writerNotes": [
     "Mystery: what keeps the reader turning the page is suspicion and the wish to reason it out. The reader should get a little ahead of the protagonist, be allowed to be wrong for a while, and feel the pull of the next fact.",
@@ -255,7 +255,11 @@
     "When someone's account changes, someone on the page notices, or the prose plants the change on purpose so the reader can catch it. No account changes silently.",
     "Each suspect wants something of their own and hides something for a reason of their own. Their answers differ in what they hide, not only in how they are worded.",
     "A clue is placed in plain sight among other details, given no more weight than they are, and never explained when it is planted. Fair play stays: everything the reader needs to reason to the answer is on the page.",
-    "Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally."
+    "Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally.",
+    "A loss must threaten something the reader feels; show why it cannot simply be redone.",
+    "Keep times and durations consistent; track people and objects where the previous scene left them until an on-page move or return.",
+    "Keep source-world names, titles, forms of address and relationships exact.",
+    "Make voices distinct enough that dialogue cannot swap speakers. Vary images and sentence shapes: avoid repeated motifs, images, comparison patterns and neat antitheses. Stop at the landed point, without restating it."
   ],
   "editorNotes": [
     "Circular explanation: a clue or a fact is explained in one passage and explained again in the next, so the reader is told what the page already showed.",

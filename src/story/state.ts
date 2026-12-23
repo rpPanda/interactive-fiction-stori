@@ -10,7 +10,7 @@ import { Act, Action, consequence, genreOf, isProof, lastChoice, outcomeOrder, S
 import { actBodyProblems, ActRun, awaitsAct, endLedger, openGate, Opening, spineActProblems, startLedger, withAct, type Ledger } from "./plan-acts";
 import { evaluate, latestStanding, readsOfAll, standingRefs, type Rule, type RuleContext, type StandingReading, type StandingRef, type ThreadReading } from "./rules";
 import { applyEffects, resolve, type Effects } from "./stages";
-import { CANONS, LENGTHS, PRINTED_FOR_MAX } from "./terms";
+import { CANONS, LENGTHS, PRINTED_FOR_MAX, ProtagonistPronounPreference } from "./terms";
 
 /**
  * 3: stories under the genre-neutral core (plan version 3: threads, generic effects, a genre pack). 2: stories under the
@@ -57,7 +57,11 @@ export const ABOUT_MAX = 400;
 
 /** Story settings from the reader (plan/story-creator.md, "Story settings"). S1 asks only these. */
 export const Settings = z.object({
-  protagonist: z.object({ name: z.string().trim().min(1).max(80), about: z.string().trim().max(ABOUT_MAX) }),
+  protagonist: z.object({
+    name: z.string().trim().min(1).max(80),
+    about: z.string().trim().max(ABOUT_MAX),
+    pronouns: ProtagonistPronounPreference.optional(),
+  }),
   tone: z.string().trim().min(1).max(60),
   person: z.enum(["second", "third"]),
   /** How close to the book the story keeps; absent on stories begun before it was asked, which read as "keep". */

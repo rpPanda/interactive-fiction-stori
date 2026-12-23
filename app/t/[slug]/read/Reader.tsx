@@ -864,7 +864,15 @@ function Book({
       pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt, confirmed: false };
     }
     // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
-    const terms = { slug: t.slug, beginKey, tone: edition.tone ?? t.defaultTone, canon: unbegunCanon(edition.canon), narration: edition.narration, printedFor: edition.name };
+    const terms = {
+      slug: t.slug,
+      beginKey,
+      tone: edition.tone ?? t.defaultTone,
+      canon: unbegunCanon(edition.canon),
+      narration: edition.narration,
+      protagonistPronouns: edition.protagonistPronouns,
+      printedFor: edition.name,
+    };
     const attempt = async () => {
       const result: BeginResult = await beginLiveStory(terms, readingEligible).catch(() => ({ error: "The story could not be begun. Try again in a moment." }));
       if (gone) return;

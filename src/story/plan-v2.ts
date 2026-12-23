@@ -5,7 +5,7 @@
 // whodunit thread of plan v3. New mystery answers use PlannedStoryV2WithTurns and derive the legacy beats before fromV2.
 // toV2 is the way back, for showing a planner the plan it made. Stored version-2 logs are read through fromV2 and never rewritten.
 import { z } from "zod";
-import { Act, Blurb, CastMember, LegacyPlannedHero, Part, PlannedHero, PlannedPerson, PlannerAct, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial, withoutNullPeople } from "./plan-parts";
+import { Act, Blurb, CastMember, LegacyPlannedHero, Part, PlannedHero, PlannedHeroCraft, PlannedPerson, PlannerAct, PlannerActCraft, PlannedTelling, Signature, Stakes, Telling, key, line, BookMaterial, withoutNullPeople } from "./plan-parts";
 import type { Rule } from "./rules";
 import type { Action, Hero, StoryPlan, Thread } from "./plan";
 import { CANONS, LENGTHS } from "./terms";
@@ -125,6 +125,13 @@ export const PlannedStoryV2WithPeople = PlannedStoryV2WithTurns.extend({
 /** The former people answer, retained for plans requested with its original prompt version. */
 export const PlannedStoryV2WithPeopleLegacy = PlannedStoryV2WithTurns.extend({
   hero: LegacyPlannedHero,
+  cast: z.array(PlannedPerson).min(2).max(8),
+});
+
+/** The unreleased fiction-craft answer keeps its added protagonist arc fields in the stored plan. */
+export const PlannedStoryV2WithPeopleCraft = PlannedStoryV2.omit({ acts: true, parts: true }).extend({
+  acts: z.array(PlannerActCraft).min(3).max(24),
+  hero: PlannedHeroCraft,
   cast: z.array(PlannedPerson).min(2).max(8),
 });
 

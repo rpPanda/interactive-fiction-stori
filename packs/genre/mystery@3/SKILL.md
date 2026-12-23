@@ -110,3 +110,11 @@ Each suspect wants something of their own and hides something for a reason of th
 A clue is placed in plain sight among other details, given no more weight than they are, and never explained when it is planted. Fair play stays: everything the reader needs to reason to the answer is on the page.
 
 Suspicion should fall on more than one person. Questions the brief keeps open stay open. The consequences of earlier choices show in how people act and what has changed, never as a tally.
+
+A loss must threaten something the reader feels; show why it cannot simply be redone.
+
+Keep times and durations consistent; track people and objects where the previous scene left them until an on-page move or return.
+
+Keep source-world names, titles, forms of address and relationships exact.
+
+Make voices distinct enough that dialogue cannot swap speakers. Vary images and sentence shapes: avoid repeated motifs, images, comparison patterns and neat antitheses. Stop at the landed point, without restating it.

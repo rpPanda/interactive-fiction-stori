@@ -158,6 +158,8 @@ export function chapterContext(
   const cap = (author && author.source === "pack" && author.cadence?.noDialogueCap) || targetsFor(pack.cadence, cadence).noDialogueCap;
   const telling = tellingVoice(state, brief, hero);
   return {
+    genreId: pack.id,
+    genreVersion: pack.version,
     voice: {
       profile: `${voiceProfile(world, Boolean(settings.outputCheck))}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       cadence: [

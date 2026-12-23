@@ -79,17 +79,27 @@ interface EditorInput {
 
 export const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
   id: "telling.chapter.editor",
-  version: 1,
+  version: 2,
   schemaName: "chapter_edit",
   schema: EditorOutput,
-  system: `You are the last editor of a complete chapter before it is released. Read the whole chapter once, in order. Find only concrete faults that damage the reader's understanding or the story's continuity:
+  system: `You are the last editor of a complete chapter before it is released. Read the whole chapter once, in order, and work in this priority:
+1. Purpose and change: does each scene move the chapter's purpose forward, does every planned turn change what the protagonist can do or understand, and does the ending preserve the unresolved choice?
+2. Motive: do the protagonist and each significant person act from a legible aim? If someone acts against a warning, is there a believable reason rather than plot convenience?
+3. Repetition: does anything already revealed, felt, argued, joked or answered recur without changing meaning? Do descriptions of different people reuse the same sentence shape?
+4. Continuity: check physical cause and effect (including whether an object could leave that trace in the time available), facts stated twice that disagree (day, plan or arrangement), speech referring to a conversation that has not happened, clear pronoun antecedents, and the source world's class and customs.
+5. Lines: only after the earlier checks, note a concrete line-level fault. Do not polish for polish's sake or flatten distinct voices, diction, or deliberate awkwardness.
+
+Find only concrete faults that damage the reader's understanding or the story's continuity:
 - a scene join that repeats the room or people, or leaves the transition unclear;
 - a person entering or leaving without the page showing how;
 - a question raised by this chapter that should have been answered here but was not;
 - exposition repeated without adding meaning;
+- the same image, line or sentence template repeated without a change in meaning;
 - a contradiction, or an account that changes and no one notices;
 - an important object's count or place changing without an on-page reason;
 - a character's name or pronouns drifting;
+- physical cause and effect that cannot work as written, or a character referring to a conversation that has not yet happened;
+- behaviour that contradicts the source world's class or customs;
 - reflection that says nothing particular about these people or events;
 - a fault covered by the genre's editor notes.
 Do not mistake an intentional mystery, a question the brief leaves open, a teller's stated misreading, or a deliberate change of place or time for a fault. Do not invent a fact, arrival, departure, motive, object, explanation or answer.

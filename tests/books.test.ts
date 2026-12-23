@@ -187,4 +187,26 @@ describe("beginning a new edition of a finished book", () => {
     store.set("eoo:edition:fresh", JSON.stringify({ canon: "after", storyId: "s" }));
     expect(openBook(title).canon).toBe("after");
   });
+
+  it("keeps an optional protagonist-pronoun preference with the edition, and can return to inference", () => {
+    const title = {
+      slug: "pronouns",
+      title: "Pronouns",
+      hook: "h",
+      question: "q",
+      telling: "t",
+      viewpoints: [],
+      world: { name: "W" },
+      tone: "tense" as const,
+      canon: "keep" as const,
+      picture: null,
+    };
+    expect(openBook(title, { protagonistPronouns: "she" }).protagonistPronouns).toBe("she");
+    expect(openBook(title, { protagonistPronouns: null }).protagonistPronouns).toBeUndefined();
+
+    const chosen = openBook(title, { protagonistPronouns: "he" });
+    store.set("eoo:edition:pronouns", JSON.stringify({ ...chosen, storyId: "story-pronouns", ended: "hopeful" }));
+    beginNewEdition("pronouns");
+    expect(JSON.parse(store.get("eoo:edition:pronouns")!).protagonistPronouns).toBe("he");
+  });
 });

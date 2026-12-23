@@ -98,10 +98,18 @@ Write each ending as story in two or three sentences with no conditions or rules
 
 For the writer:
 
-Romance, told as a novel. What keeps the reader turning the page is wanting, risk, and the gap between what is felt and what can be said: let that gap show in what is said and what is held back.
+Romance turns on wanting, risk and the gap between feeling and speech; show it in what people say and withhold.
 
-The story's opening shows who the protagonist is, what they want and fear, and what this meeting could cost or change for them. The disturbing event comes early in that opening, not in its last lines.
+Show early who the protagonist is, wants and fears, what the meeting could cost or change, and the disturbing event.
 
-Each scene moves how the two stand toward each other: closer, warier, or wrong about something. Banter costs or reveals something: people stumble, dodge and interrupt rather than trade even epigrams. Interior lines are concrete, never general wisdom.
+Each scene shifts the pair's standing: closer, warier or mistaken. Let banter cost or reveal; keep turns uneven, voices distinct and thought concrete.
 
-The family and community around them want things and press on them. Let each of them want something of their own besides the other. Warmth and trust show in what people do, never as a tally; a moment of understanding is placed in plain sight and never explained when planted; the rival and the obstacle have reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak and what has changed. Keep it tender: nothing explicit.
+Give family and community their own wants; let them press the couple. Show warmth and trust in action; leave planted understanding unexplained; give rival and obstacle motives. Keep questions open, show choices in changed conduct, and keep it tender, non-explicit.
+
+A loss must threaten something the reader feels; show why it cannot simply be redone.
+
+Keep times and durations consistent; track people and objects where the previous scene left them until an on-page move or return.
+
+Keep source-world names, titles, forms of address and relationships exact.
+
+Make voices distinct enough that dialogue cannot swap speakers. Vary images and sentence shapes: avoid repeated motifs, images, comparison patterns and neat antitheses. Stop at the landed point, without restating it.

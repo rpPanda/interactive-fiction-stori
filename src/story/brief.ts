@@ -46,7 +46,11 @@ export const Brief = z.object({
       /** The protagonist as a person, where the plan says it (planner-fill.ts). */
       pronouns: z.string().min(1).optional(),
       standing: z.string().min(1).optional(),
+      externalWant: z.string().min(1).optional(),
+      personalWant: z.string().min(1).optional(),
       fear: z.string().min(1).optional(),
+      contradiction: z.string().min(1).optional(),
+      vulnerability: z.string().min(1).optional(),
     })
     .optional(),
   must: z.array(z.string()).min(1),

@@ -34,6 +34,9 @@ export interface TellingVoice {
 }
 
 export interface ChapterContext {
+  /** The plan's genre pack, so a craft prompt can show only its matching original voice example. */
+  genreId?: string;
+  genreVersion?: number;
   /**
    * Voice sheet: the world's voice, the genre notes, the tone and the narration. Stable for a story. `telling` is set for
    * a story begun under the telling profile, and gives it the writer's prompt of version 12; without it (every story begun
@@ -141,6 +144,23 @@ function withArcRules(system: string): string {
 
 const WRITER_SYSTEM_ARC = withArcRules(WRITER_SYSTEM);
 const WRITER_SYSTEM_ARC_TELLING = withArcRules(WRITER_SYSTEM_TELLING);
+const CRAFT_WRITER_RULES = `Fiction-craft guidance:
+- In chapter 1, establish early who the protagonist is, how they came to be here, what they want now, and why a deadline or possible loss matters to them. Let the reader infer the rest from choices and behaviour; never recite the protagonist's profile as a list.
+- Land chapter 1 on the unresolved choice created by the protagonist's hesitation. Make the cost of either direction legible in the scene, but do not choose for the reader or explain which way is right.
+- Keep each turn causal: want, obstacle, attempt, change, then the new problem. Give every significant person present an aim of their own, carried in what they do, say or avoid.
+- If someone goes against a warning, show a believable reason in their goals, constraints or knowledge; do not make them implausibly careless to force the plot.
+- Respect physical cause and effect, including what a particular object could leave behind in the time available. Keep days, plans and arrangements consistent, and do not let anyone refer to a conversation that has not happened.
+- Keep pronouns and their referents clear, and honour the source world's class, customs and household life. The household is doing its own work around the central action, not standing as scenery.
+- Do not describe different people with the same sentence template. Keep their voices distinct; never flatten them into one smooth narrator.
+- A recurring line, object or subject returns only if its meaning changes. Do not repeat or explain what the scene has already revealed, felt, argued, joked or answered; trust the reader. Let each scene's ending arise from its own change rather than a repeated cliffhanger shape.`;
+const CRAFT_VOICE_EXAMPLES: Record<string, string> = {
+  mystery: "The letter lay under the ash. Its fold was still clean.",
+  romance: "He moved the chair closer. She left a space between their cups.",
+};
+const withCraftRules = (system: string, genreId?: string) => {
+  const example = genreId ? CRAFT_VOICE_EXAMPLES[genreId] : undefined;
+  return `${system}\n\n${CRAFT_WRITER_RULES}${example ? `\n\nOriginal ${genreId} voice example (illustrative only; do not reuse its wording): “${example}”` : ""}`;
+};
 
 const PLANNER_SYSTEM = `You plan one chapter of a novel before it is written. A separate writer will write the prose from your plan, so make the plan useful to a writer: concrete, ordered, and short.
 
@@ -265,6 +285,8 @@ function turnText(turn: PlotTurn, protagonistName?: string, present?: readonly s
   const lines = [`${data(turn.event)} Changes the protagonist's situation: ${data(turn.situationChange)}`];
   if (turn.viewpointWant) lines.push(`   Viewpoint's immediate want: ${data(turn.viewpointWant)}`);
   if (turn.obstacle) lines.push(`   Obstacle: ${data(turn.obstacle)}`);
+  if (turn.attempt) lines.push(`   What they try: ${data(turn.attempt)}`);
+  if (turn.problemCreated) lines.push(`   New problem this creates: ${data(turn.problemCreated)}`);
   const subtext = turn.characterSubtext?.flatMap((item) => {
     const character = item.character === "{{protagonist}}" ? protagonistName : item.character;
     return present && (!character || !present.includes(character)) ? [] : [`${data(character ?? item.character)}: ${data(item.wantOrSuspicion)}`];
@@ -275,9 +297,20 @@ function turnText(turn: PlotTurn, protagonistName?: string, present?: readonly s
 
 const hasWriterDetails = (c: ChapterContext) => {
   const protagonist = c.brief.protagonist;
-  return Boolean(protagonist?.pronouns || protagonist?.standing || protagonist?.fear) ||
+  return Boolean(
+    protagonist?.pronouns ||
+      protagonist?.standing ||
+      protagonist?.externalWant ||
+      protagonist?.personalWant ||
+      protagonist?.fear ||
+      protagonist?.contradiction ||
+      protagonist?.vulnerability,
+  ) ||
     c.characters.some((character) => character.speech || character.agenda);
 };
+
+const hasCraftArc = (context: ChapterContext) =>
+  (context.genreVersion ?? 0) >= 3 && Boolean(context.brief.protagonist?.externalWant);
 
 function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = false, includePronouns = includeWriterDetails): string {
   const protagonist = b.protagonist;
@@ -286,10 +319,11 @@ function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = fa
   const turnSection = chapterTurns.length
     ? `\n\nTurns, in order:\n${chapterTurns.map((turn, i) => `${i + 1}. ${turnText(turn, protagonist.name, [protagonist.name, ...b.present])}`).join("\n")}`
     : "";
+  const craftArc = includeWriterDetails && Boolean(protagonist.externalWant);
   return `<protagonist_throughline>
-Name: ${data(protagonist.name)}${includePronouns && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}
+Name: ${data(protagonist.name)}${includePronouns && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}${craftArc ? `\nExternal want: ${data(protagonist.externalWant!)}\nPersonal want: ${data(protagonist.personalWant!)}\nFear: ${data(protagonist.fear!)}\nContradiction: ${data(protagonist.contradiction!)}\nVulnerability: ${data(protagonist.vulnerability!)}` : ""}
 Want: ${data(protagonist.throughline.want)}
-Personal stake: ${data(protagonist.throughline.personalStake)}${includeWriterDetails && protagonist.fear ? `\nFear: ${data(protagonist.fear)}` : ""}
+Personal stake: ${data(protagonist.throughline.personalStake)}${includeWriterDetails && !craftArc && protagonist.fear ? `\nFear: ${data(protagonist.fear)}` : ""}
 Opposition: ${data(protagonist.throughline.opposition)}
 What changes: ${data(protagonist.throughline.change)}
 Story stakes: ${data(protagonist.stakes)}${turnSection}
@@ -391,12 +425,15 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const arc = Boolean(c.brief.protagonist);
   const details = hasWriterDetails(c);
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
+  const craft = hasCraftArc(c);
   const baseVersion = (arc ? 21 : 11) + (c.voice.telling ? 1 : 0);
-  const version = details ? (arc ? (pronouns ? 47 : 29) : 27) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const version = craft ? 57 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 47 : 29) : 27) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
-    system: c.voice.telling ? (arc ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_TELLING) : arc ? WRITER_SYSTEM_ARC : WRITER_SYSTEM,
+    system: craft
+      ? withCraftRules(c.voice.telling ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_ARC, c.genreId)
+      : c.voice.telling ? (arc ? WRITER_SYSTEM_ARC_TELLING : WRITER_SYSTEM_TELLING) : arc ? WRITER_SYSTEM_ARC : WRITER_SYSTEM,
     prompt: `${chapterInput(c, briefOf(c, true), true)}${planned}${begun}`,
   };
 }
@@ -552,7 +589,7 @@ function sceneText(c: ChapterContext, scene: SceneBrief, revised: boolean): stri
   return `<scene number="${scene.number}" of="${of}">
 ${where}${section}
 ${presence}
-Lands must items: ${scene.must.length ? numbers(scene.must) : emptyMust}
+${scene.number > 1 && hasCraftArc(c) ? "The earlier scene prose above also fixes what has been revealed, felt, argued, joked and answered. Do not repeat it unless the recurrence changes its meaning; if it does not change, leave it behind.\n" : ""}Lands must items: ${scene.must.length ? numbers(scene.must) : emptyMust}
 ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) => `- ${turnText(turn, c.brief.protagonist?.name, scene.present)}`).join("\n")}\n` : ""}${scene.should.length ? `Should items it may use: ${numbers(scene.should)}.\n` : ""}${scene.may.length ? `May items it may use: ${numbers(scene.may)}.\n` : ""}Length: ${scene.wordRange.min} to ${scene.wordRange.max} words.
 </scene>`;
 }
@@ -562,7 +599,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Legacy scene prompts that carry stored hero pronouns use 51–52. Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
+ * Legacy scene prompts that carry stored hero pronouns use 51–52. Craft chapter prompts use 57–58, beyond their scene variants 53–56. Scene-form version 1 uses versions 31–32 without new hero or cast notes and 35–36 with them. Its arc forms were revised for length and
  * ending, and use 41–42 and 45–46, or 49–50 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
  * retired). Stories with no recorded scene form and no stored hero pronouns keep their prior prompts (15/16 or 23/24); work-in-progress versions 17–20 are not used.
  */
@@ -573,11 +610,13 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   const revised = c.sceneFormVersion !== undefined;
   const details = revised && hasWriterDetails(c);
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
+  const craft = hasCraftArc(c);
   let variant: ScenePromptVariant;
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (revised) version = pronouns ? 49 + (telling ? 1 : 0) : 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
+  if (craft) version = (revised ? 53 : 55) + (telling ? 1 : 0);
+  else if (revised) version = pronouns ? 49 + (telling ? 1 : 0) : 31 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (pronouns) version = 51 + (telling ? 1 : 0);
   else if (arc) version = telling ? 24 : 23;
   else version = telling ? 16 : 15;
@@ -591,7 +630,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   return {
     id: "telling.chapter",
     version,
-    system: SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant],
+    system: craft ? withCraftRules(SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant], c.genreId) : SCENE_SYSTEMS[revised ? "revised" : "legacy"][variant],
     prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised)}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }

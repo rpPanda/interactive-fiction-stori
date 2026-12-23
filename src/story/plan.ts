@@ -73,11 +73,15 @@ export const CastMember = CastMemberBase.extend({
   agenda: line.optional(),
 });
 
-/** The protagonist as a person: pronouns, who they are here and why they are present, and what they fear. Absent on plans made before the plan-filling step. */
+/** The protagonist as a person. Added arc details are absent on plans made before the fiction-craft planner. */
 export const Hero = z.object({
   pronouns: z.string().trim().min(1).max(40).optional(),
   standing: line.optional(),
+  externalWant: line.optional(),
+  personalWant: line.optional(),
   fear: line.optional(),
+  contradiction: line.optional(),
+  vulnerability: line.optional(),
 });
 export type Hero = z.infer<typeof Hero>;
 

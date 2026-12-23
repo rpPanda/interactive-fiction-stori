@@ -27,7 +27,7 @@ import { createStory, loadStory } from "@/src/story/store";
 import { chapterContext } from "@/src/story/telling/context";
 import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
 import { raisedOutputCap } from "@/src/llm/raise";
-import { CHAPTER_INPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
+import { CHAPTER_INPUT_CAP, MAX_EFFORT_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
 import { setParagraphs } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
@@ -46,12 +46,35 @@ vi.mock("@/src/story/memory/repair", async (original) => ({
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 
 const mystery = getPack("genre", "mystery", 1)!;
-const romance = getPack("genre", "romance")!;
+const romance = getPack("genre", "romance", 2)!;
+const mysteryV3 = getPack("genre", "mystery", 3)!;
+const romanceV3 = getPack("genre", "romance", 3)!;
 const SCENES: Settings = { ...SETTINGS, scenes: 1 };
 const at = (keys: string[] = [], settings: Settings = SCENES): StoryState => keys.reduce<StoryState>((s, k) => takeAction(s, k), { ...emptyStory(), plan: PLAN, settings });
 const world = { id: "w", name: "Holmes", rating: null, profile: [{ field: "period", text: "Victorian" }], voice: [], characters: [], places: [] } as never;
 
 describe("the pack's pacing", () => {
+  it("sets both v3 genres to 1,800–2,200 words and two populated scenes at the midpoint", () => {
+    const range = { min: 1800, max: 2200 };
+    for (const pack of [mysteryV3, romanceV3]) {
+      for (const length of ["short", "medium", "novel"] as const) {
+        expect(chapterWords(pack, length)).toEqual(range);
+        expect(pack.pacing[length].scenes).toEqual({ min: 2, max: 3 });
+      }
+      expect(pack.telling.maxSections).toBe(3);
+      expect(pack.wordRanges.chapter).toEqual([1800, 2200]);
+      expect(pack.wordRanges.final).toEqual([1800, 2200]);
+    }
+
+    const source = briefFor(at(["follow-ned"]));
+    const brief = { ...source, targetWords: 2000, wordRange: range };
+    const scenes = splitScenes(brief, mysteryV3, "short");
+    expect(scenes).toHaveLength(2);
+    expect(scenes.every((scene) => scene.turns?.length || scene.must.length)).toBe(true);
+    expect(scenes.reduce((total, scene) => total + scene.wordRange.min, 0)).toBe(range.min);
+    expect(scenes.reduce((total, scene) => total + scene.wordRange.max, 0)).toBe(range.max);
+  });
+
   it("sets a chapter at the upper end of a novel's, and a number of scenes", () => {
     expect(chapterWords(mystery, "short")).toEqual({ min: 3500, max: 4500 });
     expect(chapterWords(romance, "novel")).toEqual({ min: 4000, max: 5000 });
@@ -440,7 +463,11 @@ const scenesWriter = () =>
     doStream: async (options) => {
       const i = calls.prompts.length;
       calls.prompts.push(JSON.stringify(options.prompt));
-      calls.caps.push((options.providerOptions as { openai?: { max_completion_tokens?: number } } | undefined)?.openai?.max_completion_tokens ?? 0);
+      calls.caps.push(
+        options.maxOutputTokens ??
+          (options.providerOptions as { openai?: { max_completion_tokens?: number } } | undefined)?.openai?.max_completion_tokens ??
+          0,
+      );
       calls.stored.push((await calls.read?.()) ?? []);
       const { text, ends } = calls.script[Math.min(i, calls.script.length - 1)];
       return {
@@ -533,6 +560,25 @@ describe("a live chapter, read as it is written", () => {
     // A ~1,400-word scene (about 2,000 tokens) and the reasoning of luna at xhigh fit the cap: twice the most it spent at high on a chapter.
     expect(SCENE_OUTPUT_CAP).toBeGreaterThanOrEqual(2_000 + 2 * 9_200);
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
+  });
+
+  it("gives a max-effort writer more room for adaptive thinking before its raised retry", async () => {
+    calls.script = [{ text: `${ONE[0]}\n\n${ONE[1].slice(0, 12)}`, ends: "length" }, ...scripted([[ONE[1]], TWO, THREE])];
+    const storyId = await planned({});
+    models.primary = { ...choice(scenesWriter()), provider: "anthropic", model: "claude-haiku-5-5", reasoningEffort: "max", transport: "anthropic" };
+    await write(storyId);
+    expect(calls.caps).toEqual([MAX_EFFORT_OUTPUT_CAP, raisedOutputCap(MAX_EFFORT_OUTPUT_CAP), MAX_EFFORT_OUTPUT_CAP, MAX_EFFORT_OUTPUT_CAP]);
+    expect(raisedOutputCap(MAX_EFFORT_OUTPUT_CAP)).toBe(64_000);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CHAPTER });
+  });
+
+  it("leaves a failed max-effort call for diagnosis when retries are disabled", async () => {
+    calls.script = [{ text: "A short beginning.", ends: "error" }, ...scripted([TWO, THREE])];
+    const storyId = await planned({});
+    models.primary = { ...choice(scenesWriter()), provider: "anthropic", model: "claude-haiku-5-5", reasoningEffort: "max", transport: "anthropic" };
+    await writeChapter(db, { storyId, number: 1, branch: "" }, { noRetry: true });
+    expect(calls.prompts).toHaveLength(1);
+    expect(await chapter(storyId)).toMatchObject({ complete: false, error: "overloaded", paragraphs: [] });
   });
 
   it("goes on from the scene that failed, and the scenes before it stand", async () => {

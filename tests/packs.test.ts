@@ -167,6 +167,23 @@ describe("mystery@3 carries the notes the writer and the whole-chapter editor re
     expect(pack.editorNotes.length).toBeGreaterThan(0);
     expect(pack.skill).toMatch(/\n## Characters\n/);
   });
+
+  it("keeps the shared one-call prose constraints in both current genres, not released packs", () => {
+    const notes = [
+      "A loss must threaten something the reader feels; show why it cannot simply be redone.",
+      "Keep times and durations consistent; track people and objects where the previous scene left them until an on-page move or return.",
+      "Keep source-world names, titles, forms of address and relationships exact.",
+      "Make voices distinct enough that dialogue cannot swap speakers. Vary images and sentence shapes: avoid repeated motifs, images, comparison patterns and neat antitheses. Stop at the landed point, without restating it.",
+    ];
+    for (const id of ["mystery", "romance"]) {
+      const current = getPack("genre", id, 3)!;
+      const released = getPack("genre", id, 2)!;
+      for (const note of notes) {
+        expect(current.writerNotes, `${id}@3`).toContain(note);
+        expect(released.writerNotes, `${id}@2`).not.toContain(note);
+      }
+    }
+  });
 });
 
 describe("romance", () => {

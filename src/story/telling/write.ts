@@ -75,6 +75,8 @@ export const ATTEMPTS = 2;
  * most (telling.chapter in model_call), and the site runs it at xhigh now, so 16k, and a call cut off by it is asked again at the raised cap.
  */
 export const CHAPTER_OUTPUT_CAP = 16_000;
+/** Max-effort calls need more room for adaptive thinking before their prose; a cut-off attempt can still rise to 64k. */
+export const MAX_EFFORT_OUTPUT_CAP = 48_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
 /**
@@ -86,6 +88,8 @@ export const CHAPTER_INPUT_CAP = 80_000;
 export const SCENE_OUTPUT_CAP = 24_000;
 /** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
 export const SCENE_INPUT_CAP = 100_000;
+const outputCapFor = (reasoningEffort: string | null, regularCap: number) =>
+  reasoningEffort === "max" ? MAX_EFFORT_OUTPUT_CAP : regularCap;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
 
@@ -200,11 +204,11 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
 /**
  * Writes a chapter that has been planned (its row and brief exist) once every chapter before it is written.
  * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
- * continuing from what the first stored. On the site's key, when both fail and a fallback provider is set, a third
- * attempt on it continues the same way, from the stored paragraphs with the same brief and context; a reader's own key
- * pays for its own provider only and has none. Then the row keeps the error and is let go.
+ * continuing from what the first stored, unless the caller opts out with `noRetry`. On the site's key, when both fail
+ * and a fallback provider is set, a third attempt on it continues the same way; a reader's own key pays for its own
+ * provider only and has none. Then the row keeps the error and is let go.
  */
-export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
+export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean } = {}): Promise<void> {
   const state = await loadStory(db, k.storyId);
   const soFar = await storySoFar(db, k.storyId, state.chosen, k.number, inScenes(state.settings) ? VERBATIM_IN_SCENES : VERBATIM);
   if (soFar === null) return;
@@ -304,7 +308,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       if (!held) return;
     }
     const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
-    const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
+    const attempts = options.noRetry ? 1 : fallback ? ATTEMPTS + 1 : ATTEMPTS;
     const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
     // The paragraph each scene begins at, for a chapter in scenes: code's own, kept beside the text and never read back from it.
     let starts: number[] | undefined;
@@ -348,9 +352,10 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     // writer adds after them and changes none, and where a scene begins is read from `starts`, never from the text, whose marks and headings are the model's.
     if (brief.scenes) {
       const scenes = brief.scenes;
+      const sceneOutputCap = outputCapFor(primary.reasoningEffort, SCENE_OUTPUT_CAP);
       let failures = 0;
       // The cap of the scene being written: the scene cap, and once raised the one retry a cut-off scene is given (a scene after it starts again at the scene cap).
-      let sceneCap = SCENE_OUTPUT_CAP;
+      let sceneCap = sceneOutputCap;
       // The words the last attempt at this scene ran to, when it stopped short of its floor: the next attempt is told them, and begins again.
       let shortWords: number | undefined;
       // The scenes with text in `written`, and of those the whole ones: for a live chapter what its stored paragraphs hold, for a held one what this run has written.
@@ -388,7 +393,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         if (result.error) {
           error = result.error;
           failures++;
-          if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
+          if (wasCutOff(result.error)) sceneCap = raisedOutputCap(sceneOutputCap);
           // A scene that stopped short of its floor is written again from its start, told the words it ran to.
           const ran = wordsIn(result.text);
           shortWords = !result.cutOff && ran > 0 && ran < owed ? wordsOf(partial) + ran : undefined;
@@ -419,7 +424,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         }
         kept = { written, ledger };
         whole++;
-        sceneCap = SCENE_OUTPUT_CAP;
+        sceneCap = sceneOutputCap;
         shortWords = undefined;
       }
       if (!held) return;
@@ -436,7 +441,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       return;
     }
     // The cap of the next attempt: the chapter cap, and after one cut off by it the raised cap, for the attempts that follow.
-    let cap = CHAPTER_OUTPUT_CAP;
+    const chapterOutputCap = outputCapFor(primary.reasoningEffort, CHAPTER_OUTPUT_CAP);
+    let cap = chapterOutputCap;
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
       const onFallback = attempt > ATTEMPTS;
       const prefix = written;
@@ -457,7 +463,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       if (!held) return;
       if (result.error) {
         error = result.error;
-        if (wasCutOff(result.error)) cap = raisedOutputCap(CHAPTER_OUTPUT_CAP);
+        if (wasCutOff(result.error)) cap = raisedOutputCap(chapterOutputCap);
         // A held chapter's draft is discarded and written again from its start. A cut-off chapter carries what it wrote, in memory, into the
         // next attempt, which goes on from it; any other ending begins again from what is stored.
         if (holding) {

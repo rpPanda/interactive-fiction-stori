@@ -296,7 +296,18 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
     ...(v3 && plan.stakes && act.throughline && act.turns?.length
-      ? { protagonist: { name: protagonist, stakes: plan.stakes, throughline: act.throughline, turns: act.turns, ...plan.hero } }
+      ? {
+          protagonist: {
+            name: protagonist,
+            stakes: plan.stakes,
+            throughline: act.throughline,
+            turns: act.turns,
+            ...plan.hero,
+            ...(settings.protagonist.pronouns
+              ? { pronouns: settings.protagonist.pronouns === "he" ? "he/him" : "she/her" }
+              : {}),
+          },
+        }
       : {}),
     must,
     should,

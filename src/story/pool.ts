@@ -422,7 +422,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const pin = (await publishedPin(trx, row.world_id)) ?? row.world_seq;
     const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id });
     const settings: Settings = {
-      protagonist: { name: viewpoint.name, about: protagonistAbout },
+      protagonist: {
+        name: viewpoint.name,
+        about: protagonistAbout,
+        ...(terms.protagonistPronouns ? { pronouns: terms.protagonistPronouns } : {}),
+      },
       tone,
       ...(mood ? { mood } : {}),
       person: told.person,

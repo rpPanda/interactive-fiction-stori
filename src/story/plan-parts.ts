@@ -26,12 +26,18 @@ export const PlotTurn = z.object({
   situationChange: line,
   viewpointWant: line,
   obstacle: line,
+  /** What the viewpoint tries because of the obstacle; absent on plans made before causal turns. */
+  attempt: line.optional(),
+  /** The new difficulty or choice created by the attempt; absent on plans made before causal turns. */
+  problemCreated: line.optional(),
   characterSubtext: z.array(z.object({
     character: z.string().trim().min(1).max(80),
     wantOrSuspicion: line,
   })),
 });
 export type PlotTurn = z.infer<typeof PlotTurn>;
+const LegacyPlotTurn = PlotTurn.omit({ attempt: true, problemCreated: true });
+const CraftPlotTurn = PlotTurn.extend({ attempt: line, problemCreated: line });
 
 export const CastMember = z.object({
   key,
@@ -67,6 +73,20 @@ export const LegacyPlannedHero = z
     pronouns: z.string().trim().min(1).max(40).describe("he/him, she/her or they/them, as the book or the telling implies"),
     standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
     fear: line.describe("What they are most afraid of in this story, concretely"),
+  })
+  .nullable()
+  .default(null);
+
+/** The stronger protagonist contract used only by the unreleased fiction-craft packs. */
+export const PlannedHeroCraft = z
+  .object({
+    pronouns: InferredPronouns,
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    externalWant: line.describe("What they concretely want to achieve in this story"),
+    personalWant: line.describe("What they privately want from the people or life involved"),
+    fear: line.describe("What they are most afraid of losing or facing in this story"),
+    contradiction: line.describe("A specific gap between what they want or claim and how fear makes them act"),
+    vulnerability: line.describe("A concrete exposure or need that can make their choices costly"),
   })
   .nullable()
   .default(null);
@@ -121,9 +141,15 @@ export const Act = z.object({
 /** What new planners return: turns are canonical; the engine's legacy beats are derived from their events. */
 export const PlannerAct = Act.omit({ beats: true, throughline: true, turns: true }).extend({
   throughline: ProtagonistThroughline,
-  turns: z.array(PlotTurn).min(1),
+  turns: z.array(LegacyPlotTurn).min(1),
 });
 export type PlannerAct = z.infer<typeof PlannerAct>;
+
+/** The unreleased fiction-craft planner writes a causal attempt and resulting problem for each turn. */
+export const PlannerActCraft = Act.omit({ beats: true, throughline: true, turns: true }).extend({
+  throughline: ProtagonistThroughline,
+  turns: z.array(CraftPlotTurn).min(1),
+});
 
 /** Keeps the engine's chapter shape, deriving beats from turns when a new answer omits them. */
 export const withLegacyBeats = (act: PlannerAct | z.infer<typeof Act>): z.infer<typeof Act> => ({

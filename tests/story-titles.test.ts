@@ -408,6 +408,10 @@ describe("titles", () => {
     if (!plain.ok) throw new Error("begin failed");
     expect((await storyView(db, plain.storyId))?.printedFor).toBeNull();
     expect((await loadStory(db, plain.storyId)).settings).toMatchObject({ canon: "keep" });
+
+    const preferred = await begin(slug, { protagonistPronouns: "she" }, randomUUID());
+    if (!preferred.ok) throw new Error("begin with pronoun preference failed");
+    expect((await loadStory(db, preferred.storyId)).settings?.protagonist.pronouns).toBe("she");
   });
 
   it("makes no story, and accepts no ask, for a world taken off the shelf after the caller looked", async () => {

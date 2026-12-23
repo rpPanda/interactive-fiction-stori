@@ -247,9 +247,9 @@
     }
   ],
   "pacing": {
-    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 4000, "max": 5000 }, "scenes": { "min": 3, "max": 4 } },
-    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": ["part-open"], "chapterWords": { "min": 4000, "max": 5000 }, "scenes": { "min": 3, "max": 4 } },
-    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": ["part-open"], "chapterWords": { "min": 4000, "max": 5000 }, "scenes": { "min": 3, "max": 4 } }
+    "short": { "key": ["first", "last-choice", "last"], "tighten": [], "rest": [], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } },
+    "medium": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": ["part-open"], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } },
+    "novel": { "key": ["first", "last-choice", "last"], "tighten": ["part-close"], "rest": ["part-open"], "chapterWords": { "min": 1800, "max": 2200 }, "scenes": { "min": 2, "max": 3 } }
   },
   "telling": {
     "tellings": ["close", "alternating", "narrator", "time-jumps"],
@@ -257,13 +257,17 @@
     "maxSections": 3,
     "minSectionWords": 400
   },
-  "wordRanges": { "chapter": [1300, 1700], "final": [1500, 1900] },
+  "wordRanges": { "chapter": [1800, 2200], "final": [1800, 2200] },
   "cadence": { "dialogue": [35, 65], "sentenceMean": [10, 24], "noDialogueCap": 450 },
   "writerNotes": [
-    "Romance, told as a novel. What keeps the reader turning the page is wanting, risk, and the gap between what is felt and what can be said: let that gap show in what is said and what is held back.",
-    "The story's opening shows who the protagonist is, what they want and fear, and what this meeting could cost or change for them. The disturbing event comes early in that opening, not in its last lines.",
-    "Each scene moves how the two stand toward each other: closer, warier, or wrong about something. Banter costs or reveals something: people stumble, dodge and interrupt rather than trade even epigrams. Interior lines are concrete, never general wisdom.",
-    "The family and community around them want things and press on them. Let each of them want something of their own besides the other. Warmth and trust show in what people do, never as a tally; a moment of understanding is placed in plain sight and never explained when planted; the rival and the obstacle have reasons, not hurdles. Questions the brief keeps open stay open. The consequences of earlier choices show in how people speak and what has changed. Keep it tender: nothing explicit."
+    "Romance turns on wanting, risk and the gap between feeling and speech; show it in what people say and withhold.",
+    "Show early who the protagonist is, wants and fears, what the meeting could cost or change, and the disturbing event.",
+    "Each scene shifts the pair's standing: closer, warier or mistaken. Let banter cost or reveal; keep turns uneven, voices distinct and thought concrete.",
+    "Give family and community their own wants; let them press the couple. Show warmth and trust in action; leave planted understanding unexplained; give rival and obstacle motives. Keep questions open, show choices in changed conduct, and keep it tender, non-explicit.",
+    "A loss must threaten something the reader feels; show why it cannot simply be redone.",
+    "Keep times and durations consistent; track people and objects where the previous scene left them until an on-page move or return.",
+    "Keep source-world names, titles, forms of address and relationships exact.",
+    "Make voices distinct enough that dialogue cannot swap speakers. Vary images and sentence shapes: avoid repeated motifs, images, comparison patterns and neat antitheses. Stop at the landed point, without restating it."
   ],
   "editorNotes": [
     "The lead is unnamed, or has no want the chapter shows: the reader cannot tell whose eyes they are in or what the protagonist risks.",

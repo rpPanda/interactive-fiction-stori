@@ -20,6 +20,8 @@ import {
   ACCUSES,
   ACT_FIELDS,
   ACT_MUST_NOT,
+  CRAFT_FROM,
+  CRAFT_PLAN_RULES,
   LEGACY_ACT_FIELDS,
   audienceText,
   BORDERLINE,
@@ -53,7 +55,7 @@ import { canonPlannerInput, SLOT } from "./prompt-canon";
 import { derivedPrompt, type Variants } from "./prompt-version";
 import { DIRECTOR_VERSION, type Settings } from "./state";
 import { LENGTH_CHAPTERS, type Length } from "./terms";
-import { PlannedHero, PlannedPerson, PlannerAct, withLegacyBeats } from "./plan-parts";
+import { PlannedHero, PlannedHeroCraft, PlannedPerson, PlannerAct, PlannerActCraft, withLegacyBeats } from "./plan-parts";
 import { asData } from "./untrusted";
 import type { WorldMaterial } from "./world";
 
@@ -99,8 +101,17 @@ const SpinePartWithTurns = Part.extend({
   chapters: z.array(PlannerAct).min(2).max(8),
   findsClues: z.array(Clue.shape.key),
 });
+const SpinePartWithCraft = Part.extend({
+  chapters: z.array(PlannerActCraft).min(2).max(8),
+  findsClues: z.array(Clue.shape.key),
+});
 const SpineWithTurns = PlannedStoryV2WithTurns.omit({ acts: true, actions: true }).extend({
   parts: z.array(SpinePartWithTurns).min(2).max(6),
+});
+const SpineWithCraft = SpineWithTurns.extend({
+  parts: z.array(SpinePartWithCraft).min(2).max(6),
+  hero: PlannedHeroCraft,
+  cast: z.array(PlannedPerson).min(2).max(8),
 });
 type TurnSpine = z.infer<typeof SpineWithTurns>;
 export type SpineWithTurns = TurnSpine;
@@ -113,9 +124,18 @@ const SpineOutputWithPeople = z.object({
   reasoning: SpineOutput.shape.reasoning,
   spine: SpineWithTurns.extend({ hero: PlannedHero, cast: z.array(PlannedPerson).min(2).max(8) }),
 });
+const SpineOutputWithCraft = z.object({
+  reasoning: SpineOutput.shape.reasoning,
+  spine: SpineWithCraft,
+});
 const PartOutputWithTurnsSchema = z.object({
   reasoning: PartOutput.shape.reasoning,
   chapters: z.array(PlannerAct).min(2).max(8),
+  actions: z.array(Action).min(2).max(24),
+});
+const PartOutputWithCraftSchema = z.object({
+  reasoning: PartOutput.shape.reasoning,
+  chapters: z.array(PlannerActCraft).min(2).max(8),
   actions: z.array(Action).min(2).max(24),
 });
 export type PartOutputWithTurns = z.infer<typeof PartOutputWithTurnsSchema>;
@@ -191,6 +211,10 @@ const SPINE_SYSTEM_WITH_TURNS = SPINE_SYSTEM
 const SPINE_SYSTEM_WITH_PEOPLE = SPINE_SYSTEM_WITH_TURNS
   .replace(LONG_CAST_WITH_SHEETS, `${LONG_CAST_WITH_SHEETS}\n${peopleRule(PACK.withheld)}`)
   .replace(ACT_MUST_NOT, `${ACT_MUST_NOT} ${PEOPLE_ACT_RULE}`);
+const SPINE_SYSTEM_WITH_CRAFT = SPINE_SYSTEM_WITH_PEOPLE.replace(
+  "\n\nWrite the reasoning first, briefly, then the spine.",
+  `\n${CRAFT_PLAN_RULES}\n\nWrite the reasoning first, briefly, then the spine.`,
+);
 
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
 const askedFor = (length: LongLength, packVersion?: number) => {
@@ -230,6 +254,13 @@ export const peopleSpinePrompt: PromptModule<SpineInput, z.infer<typeof SpineOut
   system: `${SPINE_SYSTEM_WITH_PEOPLE}\n\n${PROTAGONIST_RULE}`,
   schema: SpineOutputWithPeople,
 };
+/** The unreleased fiction-craft mystery spine, with the same he/she contract as other current planners. */
+export const craftPeopleSpinePrompt: typeof peopleSpinePrompt = {
+  ...peopleSpinePrompt,
+  version: CRAFT_FROM,
+  system: `${SPINE_SYSTEM_WITH_CRAFT}\n\n${PROTAGONIST_RULE}`,
+  schema: SpineOutputWithCraft as z.ZodType<z.infer<typeof SpineOutputWithTurns>>,
+};
 
 const spineRepairFrame = (requested: string, previous: string, problems: string[]) => `${requested}
 
@@ -255,6 +286,20 @@ export const spineRepairPrompt = derivedPrompt(
     schemaName: "story_spine",
     schema: SpineOutputWithPeople as z.ZodType<z.infer<typeof SpineOutputWithTurns>>,
     render: (input: SpineInput & { previous: TurnSpine; problems: string[] }) => spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
+  },
+  (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
+);
+
+/** The craft repair uses the craft answer shape without changing released repair prompts. */
+export const craftSpineRepairPrompt = derivedPrompt(
+  {
+    id: "story.plan.spine.repair",
+    version: 0,
+    system: craftPeopleSpinePrompt.system,
+    schemaName: "story_spine",
+    schema: SpineOutputWithCraft as z.ZodType<z.infer<typeof SpineOutputWithTurns>>,
+    render: (input: SpineInput & { previous: TurnSpine; problems: string[] }) =>
+      spineRepairFrame(spineRender(input), asData(JSON.stringify(input.previous)), input.problems),
   },
   (v) => spineRepairFrame(spineRender({ ...canonPlannerInput(v, PACK.roles.map((r) => r.key)), length: "medium" }), SLOT, [SLOT]),
 );
@@ -414,10 +459,24 @@ const PART_SYSTEM_NEUTRAL = PART_SYSTEM_WITH_TURNS
   .replace(RULES.naming, NEUTRAL_RULES.naming)
   .replace('("p2-follow-ned")', '("p2-follow-wendel")')
   .replace(ACT_FIELDS, `${ACT_FIELDS} ${PEOPLE_ACT_RULE}`);
+const PART_SYSTEM_WITH_CRAFT = PART_SYSTEM_NEUTRAL.replace(ACT_FIELDS, `${ACT_FIELDS}\n${CRAFT_PLAN_RULES}`);
 
 /** Current part prompts. */
 export const peoplePartPrompt: typeof namedPartPrompt = { ...namedPartPrompt, version: 6, system: PART_SYSTEM_NEUTRAL };
 export const peoplePartRepairPrompt: typeof namedPartRepairPrompt = { ...namedPartRepairPrompt, version: 6, system: PART_SYSTEM_NEUTRAL };
+/** The craft long-part prompts require the same causal turns as the craft spine. */
+export const craftPeoplePartPrompt: typeof peoplePartPrompt = {
+  ...peoplePartPrompt,
+  version: 7,
+  system: PART_SYSTEM_WITH_CRAFT,
+  schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
+};
+export const craftPeoplePartRepairPrompt: typeof peoplePartRepairPrompt = {
+  ...peoplePartRepairPrompt,
+  version: 7,
+  system: PART_SYSTEM_WITH_CRAFT,
+  schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
+};
 
 /**
  * What a planning call of a longer story may write, reasoning included. PLAN_OUTPUT_CAP was set for a short plan (three chapters
@@ -764,11 +823,12 @@ const mysteryForms = new Map<number, LongForm<TurnSpine, PartOutputWithTurns>>()
 export function mysteryForm(pack: GenrePack): LongForm<TurnSpine, PartOutputWithTurns> {
   let form = mysteryForms.get(pack.version);
   if (!form) {
+    const craft = pack.version >= 3;
     form = {
-      spinePrompt: peopleSpinePrompt,
-      spineRepairPrompt,
-      partPrompt: peoplePartPrompt,
-      partRepairPrompt: peoplePartRepairPrompt,
+      spinePrompt: craft ? craftPeopleSpinePrompt : peopleSpinePrompt,
+      spineRepairPrompt: craft ? craftSpineRepairPrompt : spineRepairPrompt,
+      partPrompt: craft ? craftPeoplePartPrompt : peoplePartPrompt,
+      partRepairPrompt: craft ? craftPeoplePartRepairPrompt : peoplePartRepairPrompt,
       spineProblems: (spine, length) => spineProblems(spine, length, pack),
       skeleton: (spine, casting, settings, length) => skeleton(spine, casting, settings, length, pack),
       assemble: (spine, outputs, casting, settings, length) => assembleLong(spine, outputs, casting, settings, length, pack),

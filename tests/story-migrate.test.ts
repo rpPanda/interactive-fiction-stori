@@ -94,6 +94,12 @@ describe("the plan-filling step", () => {
     const filled = applyFill(stored, answer(stored));
     const brief = briefFor({ ...emptyStory(), plan: filled, settings: { ...SETTINGS, director: DIRECTOR_VERSION } });
     expect(brief.protagonist?.pronouns).toBe("they/them");
+    const preferred = briefFor({
+      ...emptyStory(),
+      plan: filled,
+      settings: { ...SETTINGS, protagonist: { ...SETTINGS.protagonist, pronouns: "he" }, director: DIRECTOR_VERSION },
+    });
+    expect(preferred.protagonist?.pronouns).toBe("he/him");
   });
 
   it("keeps a chapter's own throughline, a turn that is its own, and a cast member's speech, and writes only the stand-ins", () => {

@@ -52,7 +52,7 @@ async function Worlds() {
   if (!worlds.length) return null;
   return (
     <p className={styles.worlds}>
-      Your worlds:{" "}
+      Worlds you’ve read in:{" "}
       {worlds.map((w, i) => (
         <span key={w.slug}>
           {i ? ", " : ""}

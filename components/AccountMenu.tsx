@@ -103,7 +103,7 @@ function Menu() {
           {mayAuthor(role) ? (
             <li>
               <Link href="/worlds" onClick={() => setOpen(false)}>
-                Your worlds
+                Worlds you build
               </Link>
             </li>
           ) : null}

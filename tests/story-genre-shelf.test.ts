@@ -115,6 +115,42 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(planner.calls).toHaveLength(2);
   });
 
+  it("writes the first chapter of a slot before planning the next slot", async () => {
+    const { refillPool } = await import("@/src/story/service");
+    const { planStory } = await import("@/src/story/planner");
+    const shelf = await import("@/src/story/shelf");
+    const worldId = await world("Ordered refill world");
+    vi.mocked(planStory).mockClear();
+    const firstChapter = vi.spyOn(shelf, "writeFirstChapter").mockResolvedValue();
+
+    try {
+      await refillPool(worldId, 1, [MYSTERY, ROMANCE]);
+
+      const chapterGenres = await Promise.all(
+        firstChapter.mock.calls.map(async ([, planId]) => {
+          const row = await db.selectFrom("story_plan_pool").select("plan").where("id", "=", planId).executeTakeFirstOrThrow();
+          return StoryPlan.parse(row.plan).genre.id;
+        }),
+      );
+      const events = [
+        ...vi.mocked(planStory).mock.invocationCallOrder.map((order, index) => ({
+          order,
+          label: `plan ${planner.calls[index].genre ?? "mystery"}`,
+        })),
+        ...firstChapter.mock.invocationCallOrder.map((order, index) => ({
+          order,
+          label: `first chapter ${chapterGenres[index]}`,
+        })),
+      ]
+        .sort((a, b) => a.order - b.order)
+        .map((event) => event.label);
+
+      expect(events).toEqual(["plan mystery", "first chapter mystery", "plan romance", "first chapter romance"]);
+    } finally {
+      firstChapter.mockRestore();
+    }
+  });
+
   it("plans the default one only in the genres a world offers", async () => {
     const { refillPool } = await import("@/src/story/service");
     const worldId = await world("Romance only world");

@@ -46,9 +46,9 @@ const TABS: [AuthorTab, string, string][] = [
   ["questions", "Questions", "/questions"],
   ["people", "People", "/people"],
   ["places", "Places", "/places"],
-  ["story", "The story", "/story"],
+  ["story", "Story so far", "/story"],
   ["ready", "Ready for a story", "/ready"],
-  ["stories", "Stories", "/stories"],
+  ["stories", "Story requests", "/stories"],
   ["history", "History", "/history"],
 ];
 
@@ -93,7 +93,7 @@ export function Masthead({ world, books, note, current, heading, book, yourWorld
       ) : null}
       {yourWorlds ? (
         <Link href="/worlds" className={s.account}>
-          Your worlds
+          Worlds you build
         </Link>
       ) : null}
       {world ? (

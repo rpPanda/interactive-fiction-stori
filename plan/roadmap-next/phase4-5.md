@@ -29,7 +29,7 @@ The settled text does not decide these. Each card uses the default below. The ow
 
 | # | Default |
 |---|---|
-| D1 | A rename counts as content. `world.rename` and `world.rename.undo` are not added to `NOT_CONTENT` (`src/story/pool.ts:94`, `src/world/reader-world.ts:322`). Planning reads the world's name live (`src/story/world.ts:117-129`). So in a world with a published version, a title planned before a rename no longer fits, and is replaced at the next refill. Replacing it is paid work. The handoff counts such titles. |
+| D1 | **Owner decision:** renaming changes only the displayed world name. `world.rename` and `world.rename.undo` do not make prepared titles stop fitting, trigger paid replanning, or replace titles. A prepared story may keep the old world name. Keep this title-fit classification in one shared place. |
 | D2 | The listing predicate also requires the world to be not archived and to have at least one source. Both come from the existing signed-out gate (`src/publishing/visibility.ts:33`, `:36`). They narrow the listing. |
 | D3 | An unready world keeps its address. Today it releases its slug, because `readyWorlds` lists only ready worlds (`src/world/ready.ts:45-68`). |
 | D4 | Rename and its undo run inside the shared `edit` action (`app/worlds/actions.ts:353`; its `submit` is at `:362`), not in new server actions. Every Undo control already posts `intent=undo` there: `app/worlds/edit-form.tsx:68`, `app/worlds/last-edit.tsx:40`, `app/worlds/[worldId]/history/page.tsx:84`. |
@@ -82,7 +82,7 @@ Builder: Haiku. Reviewer: Luna. Depends on P4-00. Wave 0. Read-only; no owned fi
 - Archive: `scripts/archive-world.ts:15` sets `archived_at`. No app code does.
 - Refill: `refillPool` (`src/story/service.ts:441-446`) runs `fillShelf` for every slot (`:444`), then one trailing `writeAhead(worldId, slots)` (`:445`). `fillShelf` is `:448-461`; `writeAhead` is `:419-433`.
 - Copy that promises a time or names a state (the full inventory for P4-05): `app/w/[world]/Another.tsx:234`, `:340` and `:343`; `app/page.tsx:69`; `app/worlds/[worldId]/stories/page.tsx:43-44` and `:90`, which feeds `stories-forms.tsx:18`, `:24` and `:64`; `app/worlds/[worldId]/ready/page.tsx:498` and `:519` ("about 3 minutes", twice); `app/books/Books.tsx:170`, `:359` and `:374`; `app/t/[slug]/edition/terms.ts:25` and `:38`, shown at `EditionForm.tsx:297`; `app/samples/[slug]/title-page/TitlePage.tsx:159`; and `app/worlds/[worldId]/titles/page.tsx:39`. Each time phrase comes from `planningTime` (`lib/titles.ts:71`, `:87`).
-- `NOT_CONTENT` lists: `src/story/pool.ts:94` and `src/world/reader-world.ts:322`, both `[world.ready, world.unready, world.discovery.set, version.publish]`. The first is used at `pool.ts:109`, the second at `reader-world.ts:328`. A rename is in neither (D1).
+- Before P4-03, `src/story/pool.ts:94` and `src/world/reader-world.ts:325` each had a local `NOT_CONTENT` list of `[world.ready, world.unready, world.discovery.set, version.publish]`, used at `pool.ts:109` and `reader-world.ts:328`. D1 now requires one shared classification that also excludes `world.rename` and `world.rename.undo`, so prepared titles remain fitting.
 - Author states: `app/worlds/[worldId]/stories/page.tsx:40-46`.
 - Owner controls on an edition: `app/e/[id]/page.tsx:68` (`canManage`); the owner block from `:140`; the `canManage` control at `:151-158`.
 - Cost: `usdPerFinishMicros` (`src/story/cost-report.ts:438`) = `percentMicros(knownUsdMicros, readerObservedFinishes)`. Every start's spend is added (`:416`), finished or not. Finishes are counted at `:415`. The default is null (`:366`). `usd` prints null as "—" (`:471`), and the table row prints it at `:506`.
@@ -135,7 +135,8 @@ Builder: Luna. Reviewer: Haiku. Depends on P4-01. Wave 1. Skills: `impeccable`, 
 - `src/world/address.ts` (new, pure). Holds `slugWords` and `baseSlug`, moved from `src/story/titles.ts:74-85`, and `addressFor(name, id, taken)`, the collision rule. It imports nothing from `titles.ts` or `ready.ts`. The reason is an import cycle: `titles.ts` already imports `readyWorlds` from `ready.ts` (`titles.ts:11`), so `ready.ts` cannot import the rule from `titles.ts`.
 - `src/db/types.ts`: the `World` interface (`:545-557`) gains `address: string | null`, written by hand (see the generated-types rule).
 - `src/story/titles.ts`: `readySlugged` (`:149-157`) and its doc comment (`:144-148`), which describes the first-to-hold rule and must be rewritten; `worldSlug` (`:160-162`); the `ReadyWorld` type (`:139-142`), which gains `address` and whose `slug` becomes required, so the name-derived fallback at `:223` is removed. Two stand-ins for a world that is not ready are built at `:291` (`eligibleTitles`) and `:340` (`deskTitles`). Each takes the world's stored `address`, or `''` when it has none, and nothing may build a link from a stand-in: the builder stops and reports if one does. `titleSlug` (`:87`) imports `slugWords` from the new file. A new `assignAddresses(db)` is added.
-- `src/world/ready.ts`: `markReady` (`:85-88`), the first-ready path, whose readiness check (`:86`) moves inside the lock; and `readyWorlds` (`:45-68`), which selects `world.address` so `readySlugged` can see a missing address.
+- `src/world/ready.ts`: `markReady` (`:85-88`), the first-ready path, whose readiness check (`:86`) moves inside the lock; and `readyWorlds` (`:45-68`), which selects `world.address` so `readySlugged` can see a missing address. The backfill locks missing world rows and rereads names before assigning permanent addresses.
+- `src/story/pool.ts` and `src/world/reader-world.ts`: use the one shared `NOT_CONTENT` classification, including rename and rename undo per D1, so both shelf and reader-world checks preserve prepared titles.
 - `src/world/operations.ts`: two kinds added to `OperationBody` after `world.discovery.set` (`:533`), not to `SingleBody` (`:417-506`). `:514-518` states that outer-group kinds never sit in a batch or an undo, and the rename kinds must not either. The `name` schema (`:71-76`) is module-private, so export it for `world.rename`.
 - `src/world/describe.ts`: cases after `world.discovery.set` (`:162-163`).
 - `src/world/reducer.ts`: cases after `world.discovery.set` (`:575-576`), returning `next({})` as that case does.
@@ -145,7 +146,7 @@ Builder: Luna. Reviewer: Haiku. Depends on P4-01. Wave 1. Skills: `impeccable`, 
 - `app/worlds/ready-actions.ts`: only if a change is needed. None is expected.
 - Tests: `tests/story-titles.test.ts` and `tests/builder-material.test.ts`. `tests/world-page.test.ts` holds the reader page's copy tests and is not owned here.
 
-**Do not touch:** story text; planning (`src/story/world.ts` keeps reading the column); the `NOT_CONTENT` lists (D1); other migrations; `package.json`; `src/publishing/*`.
+**Do not touch:** story text or planning (`src/story/world.ts` may keep reading the current world name for new plans); other migrations; `package.json`; `src/publishing/*`. D1 overrides the original `NOT_CONTENT` instruction: keep one shared operation-kind classification, and ensure `world.rename` and `world.rename.undo` do not make prepared titles stop fitting.
 
 **Current behaviour.** See P4-01. The generic undo (`edits.ts:311-320`) puts back state changes. A rename changes no state, so the generic undo refuses it with "changed nothing". The shared edit path appends under the world row lock (`src/world/edits.ts:145`). `setDiscovery` (`src/world/ready.ts:140-155`) shows the pattern for an outer-group kind inside one transaction.
 
@@ -172,13 +173,13 @@ Builder: Luna. Reviewer: Haiku. Depends on P4-01. Wave 1. Skills: `impeccable`, 
 
 **Tests.** New cases in existing files:
 - `tests/story-titles.test.ts`: "backfill gives each ready world the address the rule gave it before, including a collision suffix" (two ready worlds with one name; expected values from the old rule); "a second backfill changes nothing"; "a world made ready after a backfill takes the suffix when its base is a stored address"; "the address does not change with the name"; "a world that becomes unready keeps its address when it is ready again".
-- `tests/builder-material.test.ts`, through the `intent` helper at `:318`: "renames a world and shows the new name at once"; "undo restores the logged name once; a second undo, or an undo after the name changed again, is refused"; "refuses an empty name, a name with no letter or digit, a taken-down world, and a non-editor"; "a log with no rename replays unchanged".
+- `tests/builder-material.test.ts`, through the `intent` helper at `:318`: "renames a world and shows the new name at once"; "undo restores the logged name once; a second undo, or an undo after the name changed again, is refused"; "refuses an empty name, a name with no letter or digit, a taken-down world, and a non-editor"; one focused regression that a prepared title still fits across a rename and its undo, without replacement or replanning. The existing `tests/world.test.ts:715` replay/projection test covers a log with no rename; do not duplicate it.
 
 Command: `env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY npm test -- tests/story-titles.test.ts tests/builder-material.test.ts`. Then `npm run typecheck` and `npx eslint` on the changed files.
 
 **Done check.** Tests pass. The handoff lists the fixture's addresses before and after the backfill. Browser evidence on a fixture world at 390×844 and 1280×800, keyboard-only: rename; the masthead and page show the new name; the URL is unchanged; Undo restores the name. No fixture means blocked.
 
-**Rollback.** Revert the code. The column and index stay dormant. Before any rename has happened, reverting changes no address. After a rename, a reverted build derives a different address from the new name, so links to that world change. The handoff says so before any rename is made on a deployed build.
+**Rollback.** Revert the code. The column and index stay dormant. Before any rename has happened, reverting changes no address. After a rename, a build that predates these operation kinds cannot replay that world's log; it would also derive a different address from the new name, changing links. Do not roll back to a build without `world.rename` and `world.rename.undo` support after a rename; use a forward fix or a rollback that retains those operation kinds. The handoff says so before any rename is made on a deployed build.
 
 **Stop:** a rename would need an undo mechanism beyond the two kinds; the lock order in step 2 cannot be kept; more than two failed attempts.
 
@@ -216,7 +217,7 @@ Builder: Haiku. Reviewer: Luna. Depends on P4-02 and P4-04. Wave 2. Skills: `imp
 
 **Owned files and sites:**
 Every site below loses its fixed time. Where it names a planning or writing state, it uses "Being prepared" (S9). Text is British, plain and brief.
-- `app/w/[world]/Another.tsx`: `:234` and `:343` (time sentences); `:340` (state line: "Your book is being prepared." or "Being prepared for you."). `:333`, `:335` and `:360` keep their meaning.
+- `app/w/[world]/Another.tsx`: `:234` and `:343` (time sentences); `:340` (state line: "Your book is being prepared." or "Being prepared for you."). Keep the slow-wait route to Your books and the ready copy; do not promise a "Try again" control on Books, where none exists.
 - `app/worlds/[worldId]/stories/page.tsx`: `stateWord` (`:43-44`: writing, and planning with work running, become "Being prepared"; planning with no work keeps "Waiting to be planned"), and the `time` argument at `:90`.
 - `app/worlds/[worldId]/stories/stories-forms.tsx`: the `time` prop (`:18`, `:24`) and its copy at `:64`.
 - `app/worlds/[worldId]/ready/page.tsx`: "about 3 minutes" at `:498` and `:519`.
@@ -226,7 +227,7 @@ Every site below loses its fixed time. Where it names a planning or writing stat
 - `app/t/[slug]/edition/terms.ts`: `planNote` (`:25`) and `castNote` (`:38`) lose "in {planningTime}". `EditionForm.tsx:297` shows them unchanged.
 - `app/samples/[slug]/title-page/TitlePage.tsx`: `:159` becomes "Your edition is being prepared." with no time.
 - `app/w/[world]/rules.ts`: the comment at `:6` only. Its thresholds (`:7-8`) stay.
-- Tests that assert the copy: `tests/world-page.test.ts` (`:27-36`), `tests/edition-terms.test.ts:39`, `tests/story-cast-pool.test.ts:181` and `tests/books.test.ts:18`, plus any other file that `rg -il "planned|being set|being written|quarter of an hour|a few minutes|about 3 minutes|a longer while|taking longer" tests` finds.
+- Tests that assert the copy: `tests/world-page.test.ts` (`:27-36`), `tests/edition-terms.test.ts:39`, `tests/story-cast-pool.test.ts:181`, `tests/books.test.ts:18`, and the Ready-page copy in `tests/world-versions.test.ts`; plus any other file that `rg -il "planned|being set|being written|quarter of an hour|a few minutes|about 3 minutes|a longer while|taking longer" tests` finds.
 - Not changed: the chapter-level wording of D7. `lib/catalogue.ts:350` is sample content, not a state label.
 
 **Do not touch:** `lib/titles.ts` (if `planningTime` has no caller afterwards, the handoff says so, and removing it is a separate cleanup); polling; planning and writing code; layout.
@@ -236,7 +237,7 @@ Every site below loses its fixed time. Where it names a planning or writing stat
 - `planning` with no work running keeps "Waiting to be planned", the queued state.
 - "Taking longer than usual." stays for the long wait. Its thresholds in `rules.ts` stay, and the comment at `:6` no longer says the threshold must agree with a promised wait.
 - Ready and failed copy stays.
-- No fixed time in any of these strings or sites. No minute count appears unless it is measured.
+- No fixed time or zero-wait promise in any of these strings or sites. No minute count appears unless it is measured.
 - Keep the visual design. No new component.
 
 **Steps.**
@@ -257,6 +258,18 @@ Builder: Haiku. Reviewer: Luna. Depends on P4-02 to P4-05. Wave 3. No code.
 **Required behaviour.** Run the browser matrix in `plan/roadmap/02-reader.md` (lines 60-72) for the pages changed in Phase 4, on local fixtures only: Phone 360×800 and 390×844; Laptop 1280×800 with keyboard and 200% zoom; signed-out and signed-in states; recovery (slow network, one dropped request). Report route, state, observed result, and any untested device.
 
 **Done check.** A table of pass, fail or blocked. A simulated viewport is not device evidence, and static rendering is not a screen-reader test. Say so.
+
+**Evidence attempt (2026-12-23):**
+
+| Route or state | Result | Evidence |
+|---|---|---|
+| `/sign-in`, signed out, 390×844 | Blocked | The isolated local server returned HTTP 200, but the browser snapshot had no text or elements; capture timed out after 20 seconds. |
+| P4-02 author labels and P4-03 world rename/address, signed-in author | Blocked | Not reached because the browser panel exposed no page DOM. |
+| P4-04 shelf and P4-05 preparation states | Blocked | Not reached in the browser. |
+| Phone 360×800; laptop 1280×800, keyboard and 200% zoom | Blocked | No browser-visible layout or keyboard evidence. Only the 390×844 viewport was selected; it is not device evidence. |
+| Different-reader access; slow network, dropped request, refresh and back/forward | Blocked | Not reached. |
+
+The server used a newly migrated scratch database with temporary fixture accounts; the server was stopped and the scratch database dropped. No browser-visible state or screenshot was verified.
 
 ---
 
@@ -437,7 +450,7 @@ Builder: Haiku. Reviewer: Luna. Depends on P5-02 to P5-04. Wave 3. No code.
 | Wave | Cards | Owned files (no overlap within a wave) |
 |---|---|---|
 | P4-0 | P4-00 gate, P4-01 | none |
-| P4-1 | P4-02, P4-03, P4-04 | P4-02: `room.tsx`, the story and stories page headings and titles, `AccountMenu.tsx`, `admin/page.tsx`, `books/page.tsx`. P4-03: migration, `src/world/address.ts` (new), `db/types.ts`, `titles.ts`, `ready.ts`, `operations.ts`, `describe.ts`, `reducer.ts`, `edits.ts`, `worlds/actions.ts`, `[worldId]/page.tsx`, and `ready-actions.ts` only if needed. P4-04: `service.ts`. |
+| P4-1 | P4-02, P4-03, P4-04 | P4-02: `room.tsx`, the story and stories page headings and titles, `AccountMenu.tsx`, `admin/page.tsx`, `books/page.tsx`. P4-03: migration, `src/world/address.ts` (new), `db/types.ts`, `titles.ts`, `ready.ts`, `operations.ts`, `describe.ts`, `reducer.ts`, `edits.ts`, `src/story/pool.ts`, `src/world/reader-world.ts`, `worlds/actions.ts`, `[worldId]/page.tsx`, and `ready-actions.ts` only if needed. P4-04: `service.ts`. |
 | P4-2 | P4-05 | `Another.tsx`, `stories/page.tsx`, `stories-forms.tsx`, `[worldId]/ready/page.tsx`, `[worldId]/titles/page.tsx`, `app/page.tsx`, `rules.ts`, `books/Books.tsx`, `t/[slug]/edition/terms.ts`, `samples/[slug]/title-page/TitlePage.tsx`. After P4-02, which edits `stories/page.tsx`. |
 | P4-3 | P4-06 | none |
 | P5-0 | P5-00 gate, P5-01 | none |
@@ -455,7 +468,7 @@ These follow from the settled decisions and the defaults. No card changes them.
 2. **Titles in an unoffered slot** wait for a refill of that slot (S8).
 3. **Backfill on read.** `readySlugged` writes addresses on the first read after deployment, when a ready world has none. The write runs under the advisory lock and is idempotent. The first read may come from the share-link route `app/s/[key]/route.ts:16`, which a signed-out visitor with the link can reach. A deploy-time script would avoid a write on a read path. The card keeps the lazy form because it needs no ordering step.
 4. **An unready world keeps its address (D3).** That changes today's behaviour, where it releases its slug.
-5. **A rename is content (D1).** In a world with a published version, titles planned before it are replaced at the next refill, as paid work. The handoff counts them.
+5. **A rename preserves prepared titles (owner's D1 decision).** `world.rename` and `world.rename.undo` do not make prepared titles stale or trigger paid replanning. A title may keep its prior world name; the handoff reports this as intentional.
 6. **Generation over-invalidates.** A change between public and unlisted also moves `guest_edition_generation` (`0042:10-16`). Listings then need a fresh opt-in, although eligibility has not changed.
 7. **Rollback after a rename** changes links to the renamed world (P4-03).
 8. **Archive** (`scripts/archive-world.ts:15`) is not a withdrawal under S5. The generation check hides the listings of an archived world; no clear is added there.

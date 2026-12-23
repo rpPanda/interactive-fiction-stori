@@ -19,6 +19,7 @@ import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./rec
 import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
+import { NOT_CONTENT } from "@/src/world/operations";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
 import { readIntentions } from "./intentions";
@@ -89,9 +90,6 @@ export async function freePlans(db: Db, worldId: string, slot?: ShelfSlot): Prom
   const fits = publicationCheck(db);
   return (await Promise.all(rows.map((r) => fits(r.world_id, r.world_seq)))).filter(Boolean).length;
 }
-
-/** Operations that change nothing a story reads of its world: the ready mark, search listing, and publishing itself. */
-const NOT_CONTENT = ["world.ready", "world.unready", "world.discovery.set", "version.publish"];
 
 /**
  * Whether a plan made against `seq` fits the version of its world that new stories read. A world with no published

@@ -20,7 +20,7 @@ import s from "../../viewer.module.css";
 import st from "./story.module.css";
 import { EventChoices, WhenField } from "./when";
 
-export const metadata: Metadata = { title: "The story" };
+export const metadata: Metadata = { title: "Story so far" };
 
 type Props = { params: Promise<{ worldId: string }>; searchParams: Promise<{ order?: string; edited?: string }> };
 
@@ -173,7 +173,7 @@ async function Story({ params, searchParams }: Props) {
       <main className={a.page}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div className={st.head}>
-          <h1 className={a.title}>The story</h1>
+          <h1 className={a.title}>Story so far</h1>
           <p className={a.lede}>
             What happens in your book, and what every story set in it starts from: the moments a reader’s own character can step in, the matters
             still open between people, and what stays true whatever a reader chooses. Correct anything that reads wrong; stories follow this page.

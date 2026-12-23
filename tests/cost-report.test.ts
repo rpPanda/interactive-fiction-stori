@@ -273,6 +273,28 @@ describe("cost report", () => {
     });
   });
 
+  it("prints a no-finished-short message instead of a figure when no short finishes", () => {
+    const calls = [call({ id: "short-start", unit: "story/short-open/1/start", costUsd: "0.040000" })];
+    const report = aggregateCostReport({
+      from,
+      to,
+      calls,
+      cohortCalls: calls,
+      stories: [{ storyId: "short-open", createdAt: at(2), actor: "reader", length: "short", targetChapters: 2 }],
+      milestones: [{ storyId: "short-open", kind: "started", createdAt: at(3) }],
+      milestoneTablePresent: true,
+      chapters: [],
+      choices: [],
+      poolLinks: [],
+    });
+    const lines = formatCostReport(report).split("\n");
+    const shortRow = lines.find((line) => line.startsWith("  short |"));
+
+    expect(shortRow?.split(" | ")[6]).toBe("no finished short in this window");
+    expect(lines.find((line) => line.startsWith("  medium |"))?.split(" | ")[6]).toBe("—");
+    expect(lines.find((line) => line.startsWith("  novel |"))?.split(" | ")[6]).toBe("—");
+  });
+
   it("reconciles with every start unobserved when the milestone table is absent", () => {
     const calls = [call({ id: "unobserved-first", unit: "story/unobserved/1/start", costUsd: "0.100000" })];
     const report = aggregateCostReport({

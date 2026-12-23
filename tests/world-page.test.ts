@@ -3,17 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Another, Developing } from "@/app/w/[world]/Another";
 import { askPhase, excerpt, SLOW_AFTER_MS, startAskOf } from "@/app/w/[world]/rules";
+import { stateWord } from "@/app/worlds/[worldId]/stories/page";
+import { STATE_WORD } from "@/app/worlds/[worldId]/titles/page";
 
 describe("the world page's ask slot", () => {
   const start = Date.parse("2026-12-09T20:00:00Z");
 
-  it("says a title is taking longer once it has run past the wait promised for its length, and only while it is planning", () => {
+  it("says a title is taking longer once it has run past its length's limit, and only while it is planning", () => {
     expect(askPhase("planning", start, start + 60_000)).toBe("planning");
     expect(askPhase("planning", start, start + SLOW_AFTER_MS + 1)).toBe("slow");
     expect(askPhase(undefined, start, start + SLOW_AFTER_MS + 1)).toBe("slow");
     expect(askPhase("ready", start, start + SLOW_AFTER_MS * 3)).toBe("ready");
     expect(askPhase("failed", start, start + 1000)).toBe("failed");
-    // A medium or novel story is promised more time before it is "taking longer".
+    // A medium or novel story has more time before it is "taking longer".
     expect(askPhase("planning", start, start + SLOW_AFTER_MS + 1, "medium")).toBe("planning");
     expect(askPhase("planning", start, start + 15 * 60_000 + 1, "medium")).toBe("slow");
     expect(askPhase("planning", start, start + 21 * 60_000, "novel")).toBe("slow");
@@ -22,18 +24,39 @@ describe("the world page's ask slot", () => {
     expect(startAskOf("<script>")).toBeNull();
   });
 
-  it("gives each length its own wait, in the same words before a story is asked for and after", () => {
+  it("words every length the same, before a story is asked for and after, and gives no time", () => {
+    const time = /minutes?|quarter|longer while|a few/;
     const before = renderToStaticMarkup(createElement(Another, { world: "holmes", worldName: "Holmes" }));
-    const note = before.indexOf("ready in a few minutes for a short story, in about a quarter of an hour for a medium one, and in a longer while for a novel.");
+    const note = before.indexOf("It is written for you.");
     expect(note).toBeGreaterThan(-1);
     expect(note).toBeLessThan(before.indexOf("Ask for a story"));
     expect(before).toContain('<a href="/books">Your books</a>');
+    expect(before).not.toMatch(time);
     const after = (length?: "medium" | "novel") =>
       renderToStaticMarkup(createElement(Developing, { ask: { key: "k", world: "holmes", at: Date.now(), length }, shouldPoll: false, onAsk: () => undefined, onReady: () => undefined, onError: () => undefined }));
-    expect(after()).toContain("Its first chapter is ready in a few minutes.");
-    expect(after()).not.toMatch(/quarter|fifteen/);
-    expect(after("medium")).toContain("Its first chapter is ready in about a quarter of an hour.");
-    expect(after("novel")).toContain("Its first chapter is ready in a longer while.");
+    expect(after()).toContain("Being prepared for you.");
+    expect(after("medium")).toContain("Being prepared for you.");
+    expect(after("novel")).toContain("Being prepared for you.");
+    expect(after()).not.toMatch(time);
+    const own = renderToStaticMarkup(
+      createElement(Developing, {
+        ask: { key: "own", world: "holmes", at: Date.now(), cast: { default: "leads-central", presence: {} } },
+        shouldPoll: false,
+        onAsk: () => undefined,
+        onReady: () => undefined,
+        onError: () => undefined,
+      }),
+    );
+    expect(own).toContain("Your book is being prepared.");
+  });
+});
+
+describe("author story preparation labels", () => {
+  it("uses one prepared state for planning and writing, while queued planning stays distinct", () => {
+    expect(stateWord({ published: false, state: "planning", working: true })).toBe("Being prepared");
+    expect(stateWord({ published: false, state: "writing", working: true })).toBe("Being prepared");
+    expect(stateWord({ published: false, state: "planning", working: false })).toBe("Waiting to be planned");
+    expect(STATE_WORD.writing).toBe("Being prepared");
   });
 });
 

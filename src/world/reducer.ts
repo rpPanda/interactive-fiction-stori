@@ -573,6 +573,8 @@ function applyWithFloor(state: WorldState, op: Operation, saveFloor: boolean): W
       return after;
     }
     case "world.discovery.set":
+    case "world.rename":
+    case "world.rename.undo":
       return next({});
     case "world.controls.set": {
       // What is left empty is left out, so a world's controls hash the same however the form said "nothing".

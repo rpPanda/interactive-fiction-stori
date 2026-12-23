@@ -435,14 +435,17 @@ export const writeAhead = async (worldId: string, slots?: ShelfSlot[]) => {
 /**
  * Tops a world's shelf up to its target in each slot (a genre the world offers, in each shelf length: titles listed or
  * about to be, not failed ones), one reserved plan at a time and at most twice the target in attempts for each, then
- * writes ahead the first chapters of what it made. `slots` narrows both the planning and the writing to some (plan-pool's
- * --genre); left out, a world's shelf is stocked in every genre it offers (genres.ts) and every pending opening is written.
+ * writes ahead the first chapters before moving to the next slot. `slots` narrows both planning and writing to some
+ * (plan-pool's --genre); left out, a world's shelf is stocked in every genre it offers (genres.ts) and every pending
+ * opening in those slots is written.
  */
 export const refillPool = async (worldId: string, target = POOL_TARGET, slots?: ShelfSlot[]) => {
   // Titles planned against another version than the one new stories read leave the shelf first, so they are replaced, not counted.
   await retireStaleTitles(storyDb(), worldId);
-  for (const slot of slots ?? (await shelfSlots(storyDb(), worldId))) await fillShelf(worldId, slot, target);
-  await writeAhead(worldId, slots);
+  for (const slot of slots ?? (await shelfSlots(storyDb(), worldId))) {
+    await fillShelf(worldId, slot, target);
+    await writeAhead(worldId, [slot]);
+  }
 };
 
 const fillShelf = (worldId: string, slot: ShelfSlot, target: number) =>

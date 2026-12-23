@@ -11,14 +11,13 @@ import { controlsFor } from "@/src/world/controls-read";
 import { viewerDb, UUID } from "@/src/viewer/queries";
 import { later } from "@/src/work";
 import { GENRES, knownGenre } from "@/lib/catalogue";
-import { planningTime } from "@/lib/titles";
 import { Masthead } from "../../room";
 import { RefreshWhileWorking } from "../../refresh-while";
 import a from "../../author.module.css";
 import { StoryAsk } from "./stories-forms";
 import s from "./stories.module.css";
 
-export const metadata: Metadata = { title: "Stories" };
+export const metadata: Metadata = { title: "Story requests" };
 
 type Props = { params: Promise<{ worldId: string }> };
 
@@ -37,11 +36,11 @@ export default function StoriesPage(props: Props) {
   );
 }
 
-function stateWord(row: AuthorStoryRow): string {
+export function stateWord(row: Pick<AuthorStoryRow, "published" | "state" | "working">): string {
   if (row.published) return "On the shelf";
   if (row.state === "ready") return "Written, not yet on the shelf";
-  if (row.state === "writing") return "Being written";
-  if (row.state === "planning") return row.working ? "Being planned" : "Waiting to be planned";
+  if (row.state === "writing") return "Being prepared";
+  if (row.state === "planning") return row.working ? "Being prepared" : "Waiting to be planned";
   return "Not made";
 }
 
@@ -77,7 +76,7 @@ async function Stories({ params }: Props) {
       <Masthead world={world} current="stories" />
       <main className={a.page}>
         <div className={s.head}>
-          <h1 className={a.title}>Stories</h1>
+          <h1 className={a.title}>Story requests</h1>
           <p className={a.lede}>
             A story planned from your premise, set in {world.name}. It stays yours alone until you put it on the shelf, and readers see nothing of it before then.
           </p>
@@ -87,7 +86,7 @@ async function Stories({ params }: Props) {
           <h2 className={a.heading} id="ask">
             Ask for a story
           </h2>
-          <StoryAsk worldId={worldId} genres={genreOptions} tones={toneOptions} time={planningTime("short")} />
+          <StoryAsk worldId={worldId} genres={genreOptions} tones={toneOptions} />
         </section>
 
         <section className={a.section} aria-labelledby="made">

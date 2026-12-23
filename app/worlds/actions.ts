@@ -26,7 +26,7 @@ import {
   undoBody,
   type Effect,
 } from "@/src/world/edits";
-import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, OperationBody, PASSAGES_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
+import { AXES, DESCRIPTION_MAX, ENTITY_KINDS, NAME_MAX, name as worldName, OperationBody, PASSAGES_MAX, PROFILE_FIELDS, QUOTE_MAX, Standing, TENSION_KINDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { interactionToken, OperationRejected, recordToken, replay, resolveEntity, snapshotToken, type WorldState } from "@/src/world/reducer";
 import { changesReviewedMaterial } from "@/src/world/material";
 import { MATERIAL_INTENTS, materialBody, materialRecord } from "./material-edits";
@@ -409,6 +409,22 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     const names = Object.fromEntries(Object.values(state.entities).map((e) => [e.id, e.name]));
     const devices = Object.fromEntries(Object.entries(state.devices).map(([k, d]) => [k, d.name]));
     const interactions = Object.fromEntries(Object.entries(state.interactions).map(([k, i]) => [k, `${names[i.fromId]} \u2192 ${names[i.towardId]}`]));
+    if (intent === "rename" && !form.has("entityId")) {
+      const parsed = worldName.safeParse(form.get("name"));
+      if (!parsed.success) throw new OperationRejected(`Use a name of 1 to ${NAME_MAX} characters with at least one letter or number.`);
+      const to = parsed.data;
+      const operation = await db.transaction().execute(async (trx) => {
+        const world = await trx.selectFrom("world").select(["name", "removed_at"]).where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+        if (world.removed_at) throw new OperationRejected("This world is taken down and cannot be renamed.");
+        if (world.name === to) throw new OperationRejected("That is already the world's name.");
+        const result = await applyEditsInTransaction(trx, worldId, [{ kind: "world.rename", from: world.name, to }], "builder:form");
+        if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
+        await trx.updateTable("world").set({ name: to }).where("id", "=", worldId).execute();
+        return result.applied[0];
+      });
+      refresh();
+      return { ok: true, message: describeOperation(operation.body, names), undoSeq: operation.seq };
+    }
     if (intent === "look.set") {
       // The house's own worlds (the catalogue's) keep their look to the superadmin, whoever owns the row.
       const kitAllowed = await authorizeKitWorld(worldId, "edit");
@@ -525,6 +541,26 @@ async function submit(form: FormData): Promise<EditResult | { goTo: string }> {
     }
     const confirmed = PREVIEWED[intent] ? confirmedBody(intent, form) : null;
     const body = intent === "undo" ? await undoBody(db, worldId, z.coerce.number().int().parse(form.get("seq"))) : (confirmed ?? bodyFor(intent, form, state));
+    if (body.kind === "world.rename.undo") {
+      const operation = await db.transaction().execute(async (trx) => {
+        const world = await trx.selectFrom("world").select("name").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
+        const ops = await loadOperations(trx, worldId);
+        const target = ops.find((op) => op.seq === body.seq);
+        if (!target || target.body.kind !== "world.rename" || target.layer !== "curator") {
+          throw new OperationRejected("That world rename is no longer available to undo.");
+        }
+        if (ops.some((op) => op.body.kind === "world.rename.undo" && op.body.seq === body.seq)) {
+          throw new OperationRejected("That world rename has already been undone.");
+        }
+        if (world.name !== target.body.to) throw new OperationRejected("The world's name has changed since that rename.");
+        const result = await applyEditsInTransaction(trx, worldId, [body], "builder:form");
+        if (result.rejected.length) throw new OperationRejected(result.rejected[0].reason);
+        await trx.updateTable("world").set({ name: target.body.from }).where("id", "=", worldId).execute();
+        return result.applied[0];
+      });
+      refresh();
+      return { ok: true, message: describeOperation(operation.body, names), undoSeq: null };
+    }
     // What changes a world's look, kit or brief (the brief form, or an undo of one of those) is held to the same house rule.
     if (changesLookOrBrief(body) || changesReviewedMaterial(body)) {
       const kitAllowed = await authorizeKitWorld(worldId, "edit");

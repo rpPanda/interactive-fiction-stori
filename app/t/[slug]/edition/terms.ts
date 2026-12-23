@@ -1,6 +1,6 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
 import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
-import { chapterRange, closeTo, lengthKind, lengthLine, planningTime } from "@/lib/titles";
+import { chapterRange, closeTo, lengthKind, lengthLine } from "@/lib/titles";
 import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { CANONS, DEFAULT_GENRE, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
 
@@ -22,7 +22,7 @@ export function isLength(value: string): value is Length {
 }
 
 /** A length other than the title's is planned for this reader, on the world's page: the note that says so. */
-export const planNote = (length: Length) => `${lengthKind(length)} is planned for you alone, in ${planningTime(length)}, and then waits on your shelf.`;
+export const planNote = (length: Length) => `${lengthKind(length)} is planned for you alone, and then waits on your shelf.`;
 
 /** The button that asks for it. */
 export const askLabel = (length: Length) => `Ask for ${lengthKind(length).toLowerCase()}`;
@@ -35,7 +35,7 @@ export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSet
   `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}${kind.genre && kind.genre !== DEFAULT_GENRE ? `&genre=${encodeURIComponent(kind.genre)}` : ""}${kind.narration && Object.keys(kind.narration).length ? `&narration=${encodeURIComponent(JSON.stringify(kind.narration))}` : ""}`;
 
 /** A cast or way in other than the title's own is planned for this reader alone, on the world's page: the note that says so. */
-export const castNote = (length: Length) => `This cast and way in are set for you alone, in ${planningTime(length)}, and then wait on your shelf.`;
+export const castNote = () => "This cast and way in are set for you alone, and then wait on your shelf.";
 
 export function isPresence(value: string): value is Presence {
   return (PRESENCES as readonly string[]).includes(value);

@@ -4,10 +4,12 @@ import { Suspense } from "react";
 import { Colophon } from "@/components/Colophon";
 import { Landing } from "@/components/Landing";
 import { Masthead } from "@/components/Masthead";
+import { ShelfFilters } from "@/components/ShelfFilters";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
-import { GENRES } from "@/lib/catalogue";
+import { GENRES, LENGTHS } from "@/lib/catalogue";
+import { filterShelfTitles, shelfFilterState } from "@/lib/shelf-filter";
 import { coverOf, FOR, lengthNote, planningTime, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
@@ -21,10 +23,12 @@ import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
 
-export default function TonightsTitles() {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+export default function TonightsTitles({ searchParams = Promise.resolve({}) }: { searchParams?: Promise<SearchParams> }) {
   return (
     <Suspense fallback={<Masthead account={false} />}>
-      <Tonight />
+      <Tonight searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -35,14 +39,19 @@ export default function TonightsTitles() {
  * session is read here); everyone else, and every visitor when reading is open, gets tonight's shelf. The shelf and the
  * worlds are read per request: the titles change with the night and with what has been made.
  */
-async function Tonight() {
+async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await connection();
   if (siteSigninRequired() && !(await getSessionUser())) return <Landing {...await landingData(storyDb(), new Date())} />;
   const now = new Date();
   const db = storyDb();
-  const [tonight, worlds] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);
+  const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db), searchParams]);
+  const filters = shelfFilterState(tonight, query);
+  const matchingTonight = filterShelfTitles(tonight, filters);
+  const genreOptions = [...new Set(tonight.map((title) => title.genre))].map((genre) => ({ value: genre, label: GENRES[genre].label }));
+  const lengthOptions = [...new Set(tonight.map((title) => title.length))].map((length) => ({ value: length, label: LENGTHS[length].label }));
+  const worldOptions = Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }));
   const plates = await platesFor(db, tonight);
-  const titles: ShelfTitle[] = tonight.map((t) => {
+  const titles: ShelfTitle[] = matchingTonight.map((t) => {
     const card = cardOf(t, plates[t.slug]);
     return { ...coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length, card.chapters) };
   });
@@ -54,8 +63,22 @@ async function Tonight() {
         <span>{NIGHT.format(new Date(`${nightOf(now).date}T12:00:00Z`))}</span>
       </Masthead>
       <main>
-        {titles.length ? (
-          <Shelf titles={titles} label="Tonight’s titles" inProgress="browser" welcome={<Welcome />} />
+        {tonight.length ? (
+          <Shelf
+            titles={titles}
+            label="Tonight’s titles"
+            inProgress="browser"
+            welcome={<Welcome />}
+            filters={
+              <ShelfFilters
+                filters={filters}
+                genres={genreOptions}
+                lengths={lengthOptions}
+                worlds={worldOptions}
+                resultCount={titles.length}
+              />
+            }
+          />
         ) : (
           <p className={styles.none}>No stories are ready tonight. Come back soon.</p>
         )}

@@ -36,6 +36,7 @@ type Props = {
   inProgress?: InProgress | "browser" | null; // "browser": the book this browser was last reading
   label: string;
   welcome?: ReactNode; // a line above the covers; the page decides whom it is for
+  filters?: ReactNode; // optional controls above the covers
 };
 
 const TITLE_STEP = 450;
@@ -85,7 +86,7 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, welcome }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters }: Props) {
   const mine = useInProgress(inProgress);
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
@@ -94,6 +95,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
   return (
     <section className={styles.shelf} aria-label={label}>
       {welcome}
+      {filters}
       {emerge ? (
         <p className={styles.status} role="status">
           {statusLine(stages)}

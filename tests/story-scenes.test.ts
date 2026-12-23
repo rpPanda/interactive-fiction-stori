@@ -27,7 +27,7 @@ import { createStory, loadStory } from "@/src/story/store";
 import { chapterContext } from "@/src/story/telling/context";
 import { scenePrompt, writerPrompt } from "@/src/story/telling/prompt";
 import { raisedOutputCap } from "@/src/llm/raise";
-import { CHAPTER_INPUT_CAP, MAX_EFFORT_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
+import { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, MAX_EFFORT_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP, writeChapter } from "@/src/story/telling/write";
 import { setParagraphs } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
@@ -548,6 +548,21 @@ describe("a live chapter, read as it is written", () => {
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: CHAPTER });
     // Nothing of a live chapter waits on a gate.
     expect(checks()).toHaveLength(0);
+  });
+
+  it("opts a scene-planned chapter into one whole-chapter call and the whole-chapter release path", async () => {
+    const storyId = await planned({ outputCheck: true }, 2);
+    const row = await db.selectFrom("story_chapter").select("brief").where("story_id", "=", storyId).where("number", "=", 2).executeTakeFirstOrThrow();
+    expect(Brief.parse(row.brief).scenes).toHaveLength(3);
+
+    await writeChapter(db, { storyId, number: 2, branch: NEXT }, { wholeChapter: true });
+
+    expect(calls.prompts).toHaveLength(1);
+    expect(calls.prompts[0]).not.toContain("Write scene");
+    expect(calls.caps).toEqual([CHAPTER_OUTPUT_CAP]);
+    expect(calls.stored).toEqual([[]]);
+    expect(checks()).toHaveLength(1);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: ONE });
   });
 
   it("asks a scene the reasoning cut off once more at the raised cap, and the next scene at the scene cap again", async () => {

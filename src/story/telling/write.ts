@@ -206,9 +206,10 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
  * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
  * continuing from what the first stored, unless the caller opts out with `noRetry`. On the site's key, when both fail
  * and a fallback provider is set, a third attempt on it continues the same way; a reader's own key pays for its own
- * provider only and has none. Then the row keeps the error and is let go.
+ * provider only and has none. A scene-planned chapter can opt into the existing whole-chapter path with `wholeChapter: true`;
+ * scene-by-scene remains the default. When attempts fail, the row keeps the error and is let go.
  */
-export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean } = {}): Promise<void> {
+export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean; wholeChapter?: true } = {}): Promise<void> {
   const state = await loadStory(db, k.storyId);
   const soFar = await storySoFar(db, k.storyId, state.chosen, k.number, inScenes(state.settings) ? VERBATIM_IN_SCENES : VERBATIM);
   if (soFar === null) return;
@@ -350,7 +351,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
 
     // A chapter in scenes: each scene is a call of its own, from the first scene not yet written. Every paragraph stored is kept: a resumed
     // writer adds after them and changes none, and where a scene begins is read from `starts`, never from the text, whose marks and headings are the model's.
-    if (brief.scenes) {
+    if (brief.scenes && !options.wholeChapter) {
       const scenes = brief.scenes;
       const sceneOutputCap = outputCapFor(primary.reasoningEffort, SCENE_OUTPUT_CAP);
       let failures = 0;

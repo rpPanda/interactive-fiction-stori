@@ -206,6 +206,29 @@ describe("the whole-chapter editor", () => {
     expect(input.offered).toEqual(["Ask the depot", "Ask the Vicar"]);
   });
 
+  it("corrects a figure in a must paragraph only where the must quote survives", async () => {
+    const paragraphs = [
+      "Forty sheets had been sent, and nine were short on the shelf.",
+      "The lead keeps the sealed note, and counts forty-eight bundles on the sheet.",
+      "The ward would go without its sheets.",
+      "A door opens, and the lead steps toward it.",
+    ];
+    const correction = (text: string) =>
+      response({
+        faults: [{ paragraph: 2, kind: "figures", why: "The bundles on the sheet do not match the count on the shelf." }],
+        mustEvidence: evidence(2, "The lead keeps the sealed note"),
+        edits: [{ action: "replace", paragraph: 2, text }],
+      });
+
+    scripted.output = correction("The lead keeps the sealed note, and counts six bundles on the shelf against forty-eight on the sheet.");
+    const kept = await editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, []);
+    expect(kept.paragraphs[1]).toBe("The lead keeps the sealed note, and counts six bundles on the shelf against forty-eight on the sheet.");
+
+    scripted.output = correction("The lead counts six bundles on the shelf against forty-eight on the sheet.");
+    const dropped = await editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, []);
+    expect(dropped.paragraphs).toEqual(paragraphs);
+  });
+
   it("keeps the original when the structured call fails", async () => {
     scripted.fail = true;
     const paragraphs = ["The lead keeps the sealed note.", "A door opens."];

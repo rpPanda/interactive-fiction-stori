@@ -23,7 +23,7 @@ export function TakeDownForm({ id, worldName }: { id: string; worldName: string 
       <p id={explain} className={a.hint}>
         This closes every story in “{worldName}” to readers, not only the one reported. Each story is kept, and the world comes back from Taken down.
       </p>
-      <button type="submit" className={s.quiet} disabled={pending}>
+      <button type="submit" className={a.button} disabled={pending}>
         Take down the whole world
       </button>
       {state && "error" in state ? (

@@ -8,6 +8,9 @@ import { blindScenes, latestRun } from "./runs";
 
 export const metadata: Metadata = { title: "Prose bench" };
 
+// The check runs before anything is sent, so anyone but the superadmin gets a real 404, and not even the masthead.
+export const instant = false;
+
 /** The house mark, drawn as in brand/. */
 function HouseMark() {
   return (
@@ -17,7 +20,10 @@ function HouseMark() {
   );
 }
 
-export default function BenchPage() {
+export default async function BenchPage() {
+  await connection();
+  // The bench reads the owner's run files and names the writers behind each chapter: the owner's alone.
+  await requireSuperadmin();
   return (
     <div className={s.room}>
       <header className={s.masthead}>
@@ -26,7 +32,7 @@ export default function BenchPage() {
           Prose bench
         </span>
       </header>
-      <Suspense fallback={<main className={s.page} aria-busy="true" />}>
+      <Suspense fallback={<main id="main" className={s.page} aria-busy="true" />}>
         <LatestRun />
       </Suspense>
     </div>
@@ -34,13 +40,10 @@ export default function BenchPage() {
 }
 
 async function LatestRun() {
-  await connection();
-  // The bench reads the owner's run files and names the writers behind each chapter: the owner's alone.
-  await requireSuperadmin();
   const run = await latestRun();
   if (!run) {
     return (
-      <main className={s.page}>
+      <main id="main" className={s.page}>
         <h1 className={s.title}>No bench run yet</h1>
         <p className={s.lede}>
           Run <code>npm run bench</code> to write every test scene with every candidate writer. The result is saved under{" "}

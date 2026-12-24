@@ -39,7 +39,7 @@ export default function AdminPage() {
   return (
     <>
       <Masthead house={{ href: "/admin", label: "Authors" }} />
-      <Suspense fallback={<main className={a.page} aria-busy="true" />}>
+      <Suspense fallback={<main id="main" className={a.page} aria-busy="true" />}>
         <Admin />
       </Suspense>
     </>
@@ -62,7 +62,7 @@ async function Admin() {
   ] as const;
 
   return (
-    <main className={a.page}>
+    <main id="main" className={a.page}>
       <div>
         <h1 className={a.title}>Authors and invitations</h1>
         <p className={a.lede}>
@@ -126,14 +126,14 @@ async function Admin() {
             <tbody>
               {invites.map((invite) => (
                 <tr key={invite.id}>
-                  <td className={s.address}>{invite.email}</td>
-                  <td>
+                  <td className={s.address} data-label="Address">{invite.email}</td>
+                  <td data-label="State">
                     <span className={s.status} data-status={invite.status}>
                       {STATUS_WORDS[invite.status]}
                     </span>
                   </td>
-                  <td>{day.format(invite.created_at)}</td>
-                  <td>
+                  <td data-label="Sent">{day.format(invite.created_at)}</td>
+                  <td data-label="Until">
                     {invite.status === "used" && invite.used_at
                       ? `Used ${day.format(invite.used_at)}`
                       : invite.status === "revoked" && invite.revoked_at
@@ -181,11 +181,11 @@ async function Admin() {
             <tbody>
               {authors.map((author) => (
                 <tr key={author.id}>
-                  <td className={s.address}>
+                  <td className={s.address} data-label="Author">
                     <b>{author.name}</b>{" "}
                     <span className={a.meta}>{author.email}</span>
                   </td>
-                  <td>
+                  <td data-label="Builds on">
                     {author.site_keys ? "The site’s keys" : "Their own key"}
                   </td>
                   <td>

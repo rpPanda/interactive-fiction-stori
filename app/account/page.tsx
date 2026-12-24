@@ -35,7 +35,7 @@ async function Account({ searchParams }: { searchParams: Promise<{ verification?
           </p>
           <p className={styles.fine}>
             <Link href="/settings" className="textlink">
-              Your own key
+              Settings
             </Link>
           </p>
         </>

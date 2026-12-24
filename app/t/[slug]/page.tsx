@@ -67,7 +67,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
       <Masthead band={bandStyle(cover)} aside={<YourBooksLink />}>
         <span>The back cover</span>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <div className={styles.spread}>
           <div className={styles.front} id="front-cover">
             <Cover title={cover} heading="p" priority sizes="(max-width: 760px) 64vw, 28vw" />

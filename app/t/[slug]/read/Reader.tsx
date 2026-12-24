@@ -1943,7 +1943,7 @@ function Book({
       data-journal={journalOpen || undefined}
     >
       <header className={styles.running}>
-        <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
+        <Link href={manyBooks ? "/books" : samples ? "/samples/front" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}
         </Link>
         <p className={styles.runningTitle}>

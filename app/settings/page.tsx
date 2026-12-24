@@ -43,7 +43,7 @@ export default function SettingsPage() {
       >
         <strong>Your own key</strong>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <Suspense fallback={null}>
           <Settings />
         </Suspense>

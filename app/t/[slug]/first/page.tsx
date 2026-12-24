@@ -56,7 +56,7 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
       <Masthead aside={<YourBooksLink />}>
         <span>Chapter one</span>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <article className={styles.chapter} aria-label={`${title.title}, chapter one`}>
           <h1 className={styles.title}>{title.title}</h1>
           <p className={styles.number}>Chapter one</p>

@@ -22,7 +22,7 @@ export function FrontMatter({
         <span className={styles.runningTitle}>{title.title}</span>
         <span>{section}</span>
       </Masthead>
-      <main className={wide ? styles.wide : styles.column} style={bandStyle(title)}>
+      <main id="main" className={wide ? styles.wide : styles.column} style={bandStyle(title)}>
         {children}
       </main>
     </>

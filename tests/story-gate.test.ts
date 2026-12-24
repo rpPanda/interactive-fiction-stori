@@ -147,6 +147,20 @@ describe("the consistency gate of a chapter after the first", () => {
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], SPOKEN_REPAIRED] });
   });
 
+  it("repairs the later of two clashing passages of one paragraph, whichever way round the check gave them", async () => {
+    const both = "The lamp was out when Hester came in. She sat a while. “I saw,” said Hester, “by the light of the lamp.”";
+    models.primary = choice(writer([CHAPTER[0], both].join("\n\n")));
+    const { storyId } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [{ findings: [{ kind: "object_and_holder", quote: "The lamp was out when Hester came in.", earlier: "I saw by the light of the lamp", explanation: "" }] }];
+    answers.check = [verdict()];
+
+    await writeChapter(db, { storyId, number: 2, branch: "" });
+
+    expect(vi.mocked(callStructured).mock.calls.find((c) => (c[1] as { id: string }).id === "story.memory.repair")?.[2]).toMatchObject({
+      flagged: [{ index: 1, findings: [{ fact: "The lamp was out when Hester came in.", quote: "I saw by the light of the lamp" }] }],
+    });
+  });
+
   it("does not check a first chapter: it streams live, with no consistency check, no edit and no hold", async () => {
     const { storyId } = await planned({ outputCheck: true }, 1);
     answers.check = [verdict()];

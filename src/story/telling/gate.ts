@@ -12,7 +12,7 @@ import type { Brief } from "@/src/story/brief";
 import { inputCapFor, LONGEST_CHAPTER_WORDS } from "@/src/story/chapter-size";
 import type { StoryPlan } from "@/src/story/plan";
 import type { Settings, StoryState } from "@/src/story/state";
-import { proseForExactMatch, quoteIn, words } from "@/src/story/text-match";
+import { proseForExactMatch, quoteIn, words, wordsBefore } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 
 /** In bytes, for a route of the reference length (chapter-size.ts); the route's bytes beyond it are added to the cap. */
@@ -142,9 +142,9 @@ const kindLabel = (kind: string) => kind.replace(/_/g, " ");
 
 /**
  * The findings that stand, or null when the check could not be made (one call, not tried again: it is logged, and the chapter is
- * released as written). Nothing here throws, a budget halt included. A finding stands when its quote is in the chapter, its earlier words are in what the writer is sent
- * (the chapter, the earlier chapters, the fixed facts), and the two are not the same words. One whose earlier words are only in an
- * untaken outcome is logged, not repaired.
+ * released as written). Nothing here throws, a budget halt included. A finding stands when its quote is in the chapter, its earlier
+ * words are in what the writer is sent (the chapter, the earlier chapters, the fixed facts), and the two are not the same words. One
+ * whose earlier words are only in an untaken outcome is logged, not repaired.
  */
 export async function consistencyCheck(db: Db, route: Route, paragraphs: string[], unit: string, signal?: AbortSignal): Promise<EarlierFinding[] | null> {
   const deadline = AbortSignal.timeout(CONSISTENCY_MS);
@@ -167,8 +167,9 @@ export async function consistencyCheck(db: Db, route: Route, paragraphs: string[
       let earlier = plain(f.earlier);
       const at = firstIn(chapter, quote);
       if (at < 0) continue;
-      // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must come from an earlier paragraph.
-      if (firstIn(chapter, earlier) > at) [quote, earlier] = [earlier, quote];
+      // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must stand first.
+      const before = firstIn(chapter, earlier);
+      if (before > at || (before === at && wordsBefore(chapter[at], earlier) > wordsBefore(chapter[at], quote))) [quote, earlier] = [earlier, quote];
       if (sameWords(quote, earlier)) continue;
       if (quoteIn(shown, earlier).length) found.push({ kind: "earlier", quote, earlier, explanation: `A ${kindLabel(f.kind)} clash with the story so far.` });
       else if (quoteIn(hidden, earlier).length) console.error(`${unit}: a ${kindLabel(f.kind)} clash with an outcome the reader did not take is logged, not repaired`);

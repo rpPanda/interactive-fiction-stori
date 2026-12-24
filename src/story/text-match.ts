@@ -10,16 +10,26 @@ export const words = (text: string) => text.toLowerCase().replace(/[‘’]/g, "
 const TAG_WORDS = 12;
 const QUOTE_WORDS = 4;
 
-/** Whether a paragraph has every word of a quote, in the quote's order and close together. */
-export function inOrder(quote: string, paragraph: string): boolean {
+/** The word a paragraph has a quote from: every word of the quote stands from there on, in its order and close together. -1 when it does not. */
+function inOrderFrom(quote: string, paragraph: string): number {
   const wanted = words(quote);
   const there = words(paragraph);
-  if (wanted.length < QUOTE_WORDS) return false;
-  return there.some((_, start) => {
+  if (wanted.length < QUOTE_WORDS) return -1;
+  return there.findIndex((word, start) => {
+    if (word !== wanted[0]) return false;
     let at = 0;
     for (let i = start; i < there.length && i < start + wanted.length + TAG_WORDS && at < wanted.length; i++) if (there[i] === wanted[at]) at++;
     return at === wanted.length;
   });
+}
+
+/** Whether a paragraph has every word of a quote, in the quote's order and close together. */
+export const inOrder = (quote: string, paragraph: string): boolean => inOrderFrom(quote, paragraph) >= 0;
+
+/** How many words of a text stand before a quote that is in it (quoteIn): which of two quotes of one paragraph comes first. */
+export function wordsBefore(text: string, quote: string): number {
+  const exact = proseForExactMatch(text).indexOf(proseForExactMatch(quote));
+  return exact >= 0 ? words(proseForExactMatch(text).slice(0, exact)).length : inOrderFrom(quote, text);
 }
 
 /** The indexes of the texts a quote is in: those it is word for word in, or else those with every word of it in order (inOrder), since a model may leave out a speaker's tag. */

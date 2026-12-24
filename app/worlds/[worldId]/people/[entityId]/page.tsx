@@ -26,7 +26,7 @@ export default function PersonPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={p.page} />
+          <main id="main" className={p.page} />
         </>
       }
     >
@@ -74,7 +74,7 @@ async function Person({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="people" />
       {editing ? <AskBar worldId={worldId} entity={{ id: entityId, name: entity.name }} author /> : null}
-      <main className={p.page}>
+      <main id="main" className={p.page}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div className={p.head}>
           <p className={p.crumb}>

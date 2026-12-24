@@ -21,7 +21,7 @@ export default function PeoplePage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={p.page} />
+          <main id="main" className={p.page} />
         </>
       }
     >
@@ -46,21 +46,21 @@ async function People({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="people" />
-      <main className={p.page}>
+      <main id="main" className={p.page}>
         <div>
           <h1 className={p.title}>People</h1>
           <p className={p.lede}>
             {people.length
               ? `These ${people.length} are the people stories meet most. Open one, read their page as a stranger would, and say “This is them” when it’s right. You’ve checked ${checked} of ${people.length}; the rest are used as we read them.`
-              : "No one has a page yet: the build writes a page for the people named most, and none has been written for this world."}
+              : "No one has a page yet: reading your book writes a page for the people named most, and none has been written for this world."}
           </p>
           {!editingEnabled() ? <p className={p.meta}>Editing is switched off on this server, so nothing here can be changed.</p> : null}
         </div>
 
         {people.length ? (
-          <section className={p.section} aria-labelledby="main">
+          <section className={p.section} aria-labelledby="people-main">
             <div className={p.indexHead}>
-              <h2 id="main" className={p.heading}>
+              <h2 id="people-main" className={p.heading}>
                 The people stories meet most
               </h2>
               <p className={p.meta}>Most named first. A tick marks a page you’ve checked.</p>
@@ -73,7 +73,7 @@ async function People({ params }: Props) {
                     {m.checked ? <Tick label="Checked" /> : null}
                   </Link>
                   <p>{m.description}</p>
-                  <span>named {m.mentions} times</span>
+                  <span>named {m.mentions} {m.mentions === 1 ? "time" : "times"}</span>
                 </li>
               ))}
             </ul>

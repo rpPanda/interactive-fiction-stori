@@ -20,7 +20,7 @@ export default function QualityPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -46,7 +46,7 @@ async function Quality({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="quality" />
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>Quality</h1>
           <p className={s.lede}>

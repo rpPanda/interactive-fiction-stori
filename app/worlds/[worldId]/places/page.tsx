@@ -22,7 +22,7 @@ export default function PlacesPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={p.page} />
+          <main id="main" className={p.page} />
         </>
       }
     >
@@ -49,7 +49,7 @@ async function Places({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="places" />
-      <main className={p.page}>
+      <main id="main" className={p.page}>
         <div>
           <h1 className={p.title}>Places</h1>
           <p className={p.lede}>

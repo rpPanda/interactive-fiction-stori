@@ -41,7 +41,7 @@ export default function ReadyPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -232,7 +232,7 @@ async function Ready({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world} current="ready" note={ready.readyAt ? "Ready for a story" : "Not ready for a story yet"} />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div className={a.intro}>
           <h1 className={a.title}>Ready for a story</h1>

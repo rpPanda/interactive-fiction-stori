@@ -19,6 +19,7 @@ import a from "../../author.module.css";
 import s from "../../viewer.module.css";
 import st from "./story.module.css";
 import { EventChoices, WhenField } from "./when";
+import { cut } from "../../wording";
 
 export const metadata: Metadata = { title: "Story so far" };
 
@@ -30,7 +31,7 @@ export default function StoryPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -90,7 +91,7 @@ async function Story({ params, searchParams }: Props) {
   const firstUnplaced = events.find((e) => e.told === "recalled" && !e.placed)?.id;
   const summaryOf = new Map(events.map((e) => [e.id, e.summary]));
   const choices = storyGroups(events).flatMap((g) =>
-    g.events.map((e) => ({ id: e.id, label: `${e.summary.slice(0, SUMMARY_IN_MENU)} (${g.column === null ? "before the book begins" : title(g.column)})` })),
+    g.events.map((e) => ({ id: e.id, label: `${cut(e.summary, SUMMARY_IN_MENU)} (${g.column === null ? "before the book begins" : title(g.column)})` })),
   );
 
   const part = new Map(columns.map((c, i) => [c.address, i]));
@@ -124,7 +125,7 @@ async function Story({ params, searchParams }: Props) {
         {passageLabel(e.passages[0], unit, false)}
       </Link>
     ) : null;
-    const happened = e.placed ? `happened ${e.after ? `after \u201c${(summaryOf.get(e.after) ?? "another event").slice(0, 70)}\u201d` : "before the book begins"}` : "not yet placed in the story";
+    const happened = e.placed ? `happened ${e.after ? `after \u201c${cut(summaryOf.get(e.after) ?? "another event", 70)}\u201d` : "before the book begins"}` : "not yet placed in the story";
     const note =
       e.told !== "recalled" ? null : byBook ? `told after the fact; ${happened}` : e.placed ? "told later in the book" : "told later in the book; not yet placed";
     const lead = [e.place?.name, note].filter(Boolean).join(" \u00b7 ");
@@ -170,7 +171,7 @@ async function Story({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world} current="story" />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div className={st.head}>
           <h1 className={a.title}>Story so far</h1>

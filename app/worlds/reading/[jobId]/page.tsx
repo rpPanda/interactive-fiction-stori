@@ -25,7 +25,7 @@ export default function ReadingPage(props: Props) {
       fallback={
         <>
           <Masthead yourWorlds />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -89,7 +89,7 @@ async function Reading({ params }: Props) {
   return (
     <>
       <Masthead book={{ title, status: STATUS_WORDS[view.status] }} yourWorlds />
-      <main className={`${a.page} ${a.reading}`}>
+      <main id="main" className={`${a.page} ${a.reading}`}>
         {working ? <RefreshWhileWorking forMs={POLL_MS} /> : null}
         {!spend.ok && spend.reason === "needs_key" && !ended ? <p className={a.meta}>{NEEDS_KEY} Reading is on hold until you do.</p> : null}
         <div className={a.intro}>
@@ -101,7 +101,7 @@ async function Reading({ params }: Props) {
           </p>
         </div>
 
-        <p className={a.nowLine} aria-live="polite">
+        <p className={a.nowLine}>
           {ended ? (
             <>
               <span>
@@ -120,6 +120,9 @@ async function Reading({ params }: Props) {
               </span>
             </>
           )}
+        </p>
+        <p className="visually-hidden" aria-live="polite">
+          {states.find((x) => x.kind === "now")?.step.doing}
         </p>
 
         {view.message || view.status === "paused" || view.status === "failed" || view.status === "stopped" ? (

@@ -31,7 +31,7 @@ export default function ProfilePage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -192,7 +192,7 @@ async function Profile({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="profile" />
       {editing ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Profile</h1>
@@ -203,7 +203,7 @@ async function Profile({ params, searchParams }: Props) {
         </div>
         {empty ? (
           <p className={s.lede}>
-            Not drafted yet. Run <code>npm run profile -- --world {worldId}</code> to draft it from the book{editing ? ", or write each line here" : ""}.
+            Not drafted yet.{editing ? " Write each line here." : ""}
           </p>
         ) : null}
 
@@ -353,7 +353,7 @@ async function Profile({ params, searchParams }: Props) {
             </ol>
           ) : (
             <p className={s.meta}>
-              None yet. Run <code>npm run frame -- --world {worldId}</code> to draft them from the book{editing ? ", or add one here" : ""}.
+              None yet.{editing ? " Add one here." : ""}
             </p>
           )}
           {editing ? (

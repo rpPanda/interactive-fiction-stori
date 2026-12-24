@@ -14,7 +14,7 @@ export default function BringInPage() {
       fallback={
         <>
           <Masthead yourWorlds />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -30,7 +30,7 @@ async function BringIn() {
   return (
     <>
       <Masthead yourWorlds />
-      <main className={`${a.page} ${a.narrow}`}>
+      <main id="main" className={`${a.page} ${a.narrow}`}>
         <div className={a.intro}>
           <h1 className={a.title}>Bring in your book</h1>
           <p className={a.lede}>Choose the file, tell us whose it is, and we’ll show you how we’ve divided it into chapters. Nothing is read or spent until you’ve checked that.</p>

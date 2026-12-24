@@ -25,7 +25,7 @@ export default function StoryPreviewPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -47,7 +47,7 @@ async function Preview({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="stories" />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         <div className={s.head}>
           <p>
             <Link href={`/worlds/${worldId}/stories`} className={a.link}>

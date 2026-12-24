@@ -30,7 +30,7 @@ export default function OverviewPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page}>
+          <main id="main" className={a.page}>
             <ChartSkeleton />
           </main>
         </>
@@ -88,7 +88,7 @@ async function Overview({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="overview" note={ready.readyAt ? "Ready for a story" : "Not ready for a story yet"} />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         <div className={a.top}>
           <div className={a.intro}>
             {editing ? (

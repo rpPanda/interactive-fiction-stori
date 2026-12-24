@@ -27,7 +27,7 @@ export default function StoriesPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -74,7 +74,7 @@ async function Stories({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="stories" />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         <div className={s.head}>
           <h1 className={a.title}>Story requests</h1>
           <p className={a.lede}>

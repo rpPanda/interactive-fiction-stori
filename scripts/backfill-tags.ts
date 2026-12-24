@@ -6,7 +6,7 @@ import { confirmsDatabaseTarget, databaseTarget } from "@/src/db/target";
 import type { Json } from "@/src/db/types";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { requestCeilingUsd } from "@/src/llm/prices";
-import { roleChoice, siteModelFor } from "@/src/llm/providers";
+import { roleChoiceAt, siteModelFor } from "@/src/llm/providers";
 import { limitFromEnv, reserveSiteSpend, siteStorySpendLimits } from "@/src/llm/spend";
 import { readiness } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
@@ -116,7 +116,7 @@ async function writeTagsIfMissing(db: Db, id: string, tags: StoryTags): Promise<
 export async function runTagBackfill(db: Db, requested: { maxTitles: number; maxUsd: number }) {
   const { maxTitles, maxUsd } = checkedRunLimits(requested.maxTitles, requested.maxUsd);
   const rows = await missingPlans(db);
-  const choice = roleChoice("small", "medium");
+  const choice = roleChoiceAt("small", "low");
   if (choice.model !== SITE_MODEL) throw new Error("The selected small-tier model differs from the priced site model; no title was sent.");
 
   const ratings = new Map<string, Promise<Rating | null>>();

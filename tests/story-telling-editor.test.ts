@@ -46,7 +46,7 @@ const context = (chapterBrief: Brief = brief): ChapterContext => ({
 
 const mustId = mustItemsOf(brief)[0].id;
 const carries = (quote: string) => [{ item: mustId, quote }];
-const response = (over: object = {}) => ({ faults: [{ paragraph: 1, kind: "scene-join", why: "The transition repeats the room." }], edits: [], ...over });
+const response = (over: object = {}) => ({ faults: [{ paragraph: 1, kind: "scene-join", why: "The transition repeats the room." }], carriers: [], edits: [], ...over });
 
 afterEach(() => {
   scripted.output = null;
@@ -85,12 +85,15 @@ describe("the whole-chapter editor", () => {
     expect(
       prompt.schema.safeParse({
         faults: [],
+        carriers: [],
         edits: [{ action: "replace", paragraph: 2, text: "The lead keeps the sealed note.", carries: carries("The lead keeps the sealed note.") }],
       }).success,
     ).toBe(true);
+    expect(prompt.schema.safeParse({ faults: [], carriers: [{ item: "not-a-brief-item", paragraphs: [99] }], edits: [] }).success).toBe(true);
     expect(
       prompt.schema.safeParse({
         faults: [],
+        carriers: [],
         edits: [{ action: "delete", paragraph: 2, carries: [{ item: brief.must[0], quote: "The lead keeps the sealed note." }] }],
       }).success,
     ).toBe(false);
@@ -157,6 +160,32 @@ describe("the whole-chapter editor", () => {
       paragraphs,
       status: "rejected",
       reason: expect.stringContaining("must item"),
+    });
+  });
+
+  it("keeps a paragraph the editor lists in paraphrase, unless the edit names its item and keeps the quote", async () => {
+    const paragraphs = ["The lead has the sealed letter tucked inside a glove.", "A door opens, and the lead waits beside the desk."];
+    scripted.output = response({
+      faults: [{ paragraph: 1, kind: "scene-join", why: "The opening needs a clearer lead-in." }],
+      carriers: [{ item: mustId, paragraphs: [1] }],
+      edits: [{ action: "replace", paragraph: 1, text: "The lead waits with the letter tucked inside a glove, unread.", carries: [] }],
+    });
+
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({
+      paragraphs,
+      status: "rejected",
+      reason: expect.stringContaining("without naming it"),
+    });
+
+    scripted.output = response({
+      faults: [{ paragraph: 1, kind: "scene-join", why: "The opening needs a clearer lead-in." }],
+      carriers: [{ item: mustId, paragraphs: [1] }],
+      edits: [{ action: "replace", paragraph: 1, text: "The lead waits with the sealed letter tucked inside a glove, unread.", carries: carries("the sealed letter tucked inside a glove") }],
+    });
+
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({
+      paragraphs: ["The lead waits with the sealed letter tucked inside a glove, unread.", paragraphs[1]],
+      status: "edited",
     });
   });
 

@@ -33,6 +33,7 @@ describe("world audit", () => {
         { kind: "sheet.set", entityId: id.harrow, field: "speech", text: "Clipped and formal.", passages: [para(2, 3)] },
         { kind: "sheet.set", entityId: id.lantern, field: "summary", text: "An inn on the harbour steps.", passages: [para(1, 1)] },
         { kind: "world.profile.set", field: "summary", text: "A quiet harbour town where the lamps are kept", passages: [] },
+        { kind: "world.profile.set", field: "socialOrder", text: "harbour town", passages: [] },
         { kind: "world.voice.set", aspect: "rhythm", text: "Short sentences that turn at the end", passages: [para(1, 1)] },
         { kind: "world.voice.set", aspect: "diction", text: "Plain nouns and few adjectives", passages: [para(2, 3)] },
         { kind: "world.voice.set", aspect: "anchor", text: cadenceText({ dialogue: 40, sentenceMean: 14, noDialogueCap: 300 }), passages: [para(1, 1), para(1, 2)] },
@@ -58,6 +59,8 @@ describe("world audit", () => {
     const reaches = Object.fromEntries(audit.profile.map((p) => [p.line, p.reaches]));
     expect(reaches["A harbour town in the 1890s"]).toBe(true);
     expect(reaches["A quiet harbour town where the lamps are kept"]).toBe(false);
+    // Inside a sent line, but not sent as a line of its own.
+    expect(reaches["harbour town"]).toBe(false);
     expect(reaches["Past, close on one person"]).toBe(false);
     expect(reaches["Nobody answers a knock after dark"]).toBe(true);
     expect(renderReport(audit).split("\n")).toContain(

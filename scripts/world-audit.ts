@@ -101,14 +101,15 @@ export async function auditWorld(db: Db, worldId: string): Promise<Audit> {
     ? { addresses: material.anchor.passages, found: anchorTexts.length, words: anchorTexts.reduce((n, t) => n + wordsOf(t).length, 0), opening: anchorTexts.length ? openingOf(anchorTexts[0]) : "" }
     : null;
 
-  // The voice sheet the writer is given, for a story begun with settings.outputCheck, where the lore rules are.
-  const voiceText = voiceProfile(material, true);
+  // The voice sheet the writer is given, for a story begun with settings.outputCheck, where the lore rules are. A line reaches the
+  // writer only as a whole bullet of it, so a line that is part of a longer bullet does not.
+  const sent = new Set(voiceProfile(material, true).split("\n"));
   const profile = [
-    ...material.profile.filter((p) => (PROFILE_FIELDS as readonly string[]).includes(p.field)).map((p) => ({ line: p.text, from: `profile: ${p.field}` })),
-    ...material.voice.map((v) => ({ line: v.text, from: (VOICE_ASPECTS as readonly string[]).includes(v.field) ? `voice: ${v.field}` : `device: ${v.field}` })),
-    ...(material.rules ?? []).map((line) => ({ line, from: "lore rule" })),
-    ...(material.rating ? [{ line: AUDIENCE[material.rating].models, from: "rating" }] : []),
-  ].map((l) => ({ ...l, reaches: voiceText.includes(l.line) }));
+    ...material.profile.filter((p) => (PROFILE_FIELDS as readonly string[]).includes(p.field)).map((p) => ({ line: p.text, from: `profile: ${p.field}`, bullet: `- ${p.text}` })),
+    ...material.voice.map((v) => ({ line: v.text, from: (VOICE_ASPECTS as readonly string[]).includes(v.field) ? `voice: ${v.field}` : `device: ${v.field}`, bullet: `- ${v.text}` })),
+    ...(material.rules ?? []).map((line) => ({ line, from: "lore rule", bullet: `- How this world works: ${line}` })),
+    ...(material.rating ? [{ line: AUDIENCE[material.rating].models, from: "rating", bullet: `- ${AUDIENCE[material.rating].models}` }] : []),
+  ].map(({ bullet, ...l }) => ({ ...l, reaches: sent.has(bullet) }));
 
   return { world: { id: worldId, name: material.name }, published: await publishedPin(db, worldId), counts, mostNamed, speech, share, voice, anchor, profile };
 }
@@ -144,6 +145,8 @@ export function renderReport(a: Audit): string {
     "",
     `**${share}**`,
     "",
+    "This share does not show who is speaking: reading the quoted paragraphs is needed to tell the character's own words from anyone else's.",
+    "",
     "## What the share can and cannot show",
     "",
     "- It can show whether a speech line rests on paragraphs that contain dialogue. A line whose cited paragraphs are narration only describes a voice the writer has no quoted words to check against.",
@@ -178,7 +181,7 @@ export function renderReport(a: Audit): string {
     "",
     "## Profile and voice lines",
     "",
-    "A line reaches the writer when it is in the voice sheet the chapter writer is given (`voiceProfile`). The story creator is given the whole world material, so a line that stops short of the writer may still reach the planner.",
+    "A line reaches the writer only when the voice sheet the chapter writer is given carries it as its own bullet (`voiceProfile`). The story creator is given the whole world material, so a line that stops short of the writer may still reach the planner.",
     "",
     "| Line | From | Reaches the writer |",
     "|---|---|---|",

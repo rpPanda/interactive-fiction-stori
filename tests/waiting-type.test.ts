@@ -7,12 +7,15 @@ import { WaitingType } from "@/app/t/[slug]/read/WaitingType";
 
 const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "waiting-type.module.css"), "utf8");
 const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+const component = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "WaitingType.tsx"), "utf8");
 
 describe("the typesetter's wait", () => {
   it("keeps the fidget optional and offers a clear handover when words arrive", () => {
     const waiting = renderToStaticMarkup(createElement(WaitingType, { ready: false }));
-    expect(waiting).toContain('aria-label="Turn letter A"');
-    expect(waiting).toContain("Tap a letter to turn the type.");
+    expect(waiting).toContain('aria-label="Chapter waiting scene"');
+    expect(waiting).toContain('alt="A fogbound London street, printed in blue-black and grey-green."');
+    expect(waiting).toContain("Wipe the window");
+    expect(waiting).toContain("Drag a finger or pointer across the glass.");
     expect(waiting).not.toContain("Return to the chapter");
 
     const ready = renderToStaticMarkup(createElement(WaitingType, { ready: true, onContinue: () => {} }));
@@ -22,9 +25,9 @@ describe("the typesetter's wait", () => {
   });
 
   it("stops decorative motion for reduced motion and preserves system colours", () => {
-    const reduced = css.split("@media (prefers-reduced-motion: reduce)")[1]?.split("@media (forced-colors: active)")[0];
     const forced = css.split("@media (forced-colors: active)")[1];
-    expect(reduced).toMatch(/\.letter\s*\{\s*animation:\s*none;/);
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(component).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
     expect(forced).toContain("CanvasText");
   });
 
@@ -32,5 +35,7 @@ describe("the typesetter's wait", () => {
     expect(reader).toContain("ready={shown > 0}");
     expect(reader).toContain('onContinue={() => document.getElementById("reading-anchor")?.focus({ preventScroll: true })}');
     expect(reader).not.toContain("className={styles.prose} tabIndex={-1}");
+    expect(component).toContain("onPointerMove={moveWipe}");
+    expect(component).toContain("Wipe the window");
   });
 });

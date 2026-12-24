@@ -1594,10 +1594,14 @@ function Book({
   }
 
   /** `scene`: a new scene begins at this paragraph, which the kit marks (a plate already marks one). */
+  let lastSeenScene: { src: string; alt: string; unoptimized?: boolean; placeName: string } | null = null;
   function renderBeat(b: Paragraph, ch: ChapterView, scene = false) {
     const placeId = b.place ?? b.plate;
     const place = plateAt(placeId, ch, true);
     const plate = place?.plate;
+    if (place && plate && !failedPlates.has(plate.src)) {
+      lastSeenScene = { src: plate.src, alt: plate.alt, ...("unoptimized" in plate ? { unoptimized: plate.unoptimized } : {}), placeName: place.name };
+    }
     if (placeId) seenPlaces.add(placeId);
     return (
       <div key={b.id} id={`beat-${b.id}`} className={styles.beat} data-new={fresh.includes(b) || undefined}>
@@ -1918,6 +1922,9 @@ function Book({
             key={ch.number}
             waiting={!allSet}
             ready={shown > 0}
+            genre={t.genre}
+            storyTitle={t.title}
+            sceneImage={lastSeenScene ?? (t.picture ? { ...t.picture, placeName: "" } : null)}
             onContinue={() => document.getElementById("reading-anchor")?.focus({ preventScroll: true })}
           />
         ) : null}

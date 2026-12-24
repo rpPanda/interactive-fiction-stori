@@ -342,7 +342,7 @@ export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: 
   return (
     <div>
       <Cover title={blankFor(ask.genre)} stage="blank" live heading="p" />
-      <WaitingType kind="planning" ready={false} />
+      <WaitingType kind="planning" ready={false} genre={knownGenre(ask.genre)} storyTitle="A story of your own" />
       <p className={styles.status} role="status">
         {phase === "slow" ? (
           <>

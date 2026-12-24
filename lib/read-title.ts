@@ -10,6 +10,8 @@ export type ReadTitle = {
   title: string;
   genre: Genre;
   thread?: Genre;
+  /** The story's already-published cover art; used as a non-spoiling wait-scene fallback. */
+  picture?: { src: string; alt: string; unoptimized?: boolean } | null;
   /** A synthetic title's world, for its place plates and look drafts; null for every other. */
   world: WorldId | null;
   /** The people the reader may know of, by name, with their part. */
@@ -40,6 +42,7 @@ export function sampleReadTitle(t: Title): ReadTitle {
     title: t.title,
     genre: t.genre,
     thread: t.thread,
+    picture: t.cover.src ? { src: t.cover.src, alt: t.cover.alt, unoptimized: t.cover.unoptimized } : null,
     world: t.world,
     cast: t.cast,
     chapterOne: t.opening.chapterTitle,
@@ -57,6 +60,7 @@ export function liveReadTitle(t: TitleCard): ReadTitle {
     slug: t.slug,
     title: t.title,
     genre: t.genre,
+    picture: t.picture,
     world: null,
     cast: t.cast,
     chapterOne: null,
@@ -76,6 +80,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
     slug,
     title: e.title,
     genre: knownGenre(e.genre),
+    picture: null,
     world: null,
     cast: [],
     chapterOne: null,

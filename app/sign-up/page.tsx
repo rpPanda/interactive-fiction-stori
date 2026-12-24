@@ -32,7 +32,6 @@ async function SignUp({ searchParams }: Props) {
       <Stage
         running="Sign up"
         heading="Sign-up is closed."
-        band="adventure"
         lede={<p className={styles.lede}>Email hello@ifstori.website to ask for an account.</p>}
       >
         <Link href={signIn} className={`button ${styles.submit}`}>
@@ -47,7 +46,6 @@ async function SignUp({ searchParams }: Props) {
     <Stage
       running="Sign up"
       heading="A card of your own."
-      band="adventure"
       lede={
         <>
           <p className={styles.lede}>

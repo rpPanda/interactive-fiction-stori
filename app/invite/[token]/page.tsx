@@ -32,7 +32,7 @@ function Page({ heading, children, lede }: { heading: string; lede: ReactNode; c
     <Stage running="Invitation" heading={heading} band="adventure" kind="Author’s card" lede={<p className={styles.lede}>{lede}</p>}>
       {children ?? (
         <Link href="/" className={`button ${styles.submit}`}>
-          Go to the books
+          Go to tonight’s titles
         </Link>
       )}
     </Stage>

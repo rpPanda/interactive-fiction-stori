@@ -1,4 +1,4 @@
-// A chapter written ahead in a version 2 story is held through continuity, contradiction, developmental and output checks;
+// A chapter written ahead in a version 2 story is held through continuity, consistency, contradiction and output checks;
 // a chapter the reader is waiting on is stored only once whole, then left to the memory step (src/story/telling/write.ts).
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";

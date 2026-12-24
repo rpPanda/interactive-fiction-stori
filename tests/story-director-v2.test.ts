@@ -516,9 +516,8 @@ describe("live repair before a chapter written ahead is released", () => {
     expect(await repairChapter(db, state(), chapter, [{ ...finding, quote: "Hester kept the letter" }, finding], "u")).toBeNull();
   });
 
-  it("checks every chapter the reader has not reached, the first included, and any chapter of a story begun with the output check", () => {
+  it("checks every chapter the reader has not reached, and any chapter of a story begun with the output check", () => {
     const ahead = { ...route(medium)[1], facts: state().facts };
-    expect(checksBeforeRelease(start(medium, V2), 1)).toBe(true);
     expect(checksBeforeRelease(ahead, 3)).toBe(true);
     expect(checksBeforeRelease(ahead, 2)).toBe(false);
     expect(checksBeforeRelease({ ...ahead, settings: SETTINGS }, 3)).toBe(false);

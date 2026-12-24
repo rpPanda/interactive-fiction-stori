@@ -7,7 +7,6 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
-import type { Settings } from "@/src/story/state";
 import { createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
@@ -66,11 +65,11 @@ beforeEach(() => {
   models.fallback = null;
 });
 
-/** A story with its first chapter planned, ready to be written. A version 2 chapter is held until whole (write.ts), so a live stream needs a version 1 story. */
-async function planned(settings: Settings = SETTINGS) {
+/** A story with its first chapter planned, ready to be written. */
+async function planned() {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Fallback world" }).execute();
-  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings }, "test");
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
   await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(await loadStory(db, storyId)))), title: "One" }).execute();
   return storyId;
 }
@@ -88,7 +87,7 @@ describe("a chapter that cannot be written on the writer's own model", () => {
     const fallback = streaming([{ text: "Mr. Farrant opened the door.\n\nHe said nothing at all.", ends: "stop" }]);
     models.primary = choice(primary, "openai", "gpt-6.1-terra");
     models.fallback = choice(fallback, "anthropic", "claude-haiku-5-5");
-    const storyId = await planned({ ...SETTINGS, director: 1 });
+    const storyId = await planned();
 
     await writeChapter(db, { storyId, number: 1, branch: "" });
 
@@ -126,7 +125,7 @@ describe("a chapter that cannot be written on the writer's own model", () => {
       { text: "Three was a long walk up the stair to the landing.\n\nFour came after, and the door stayed shut.", ends: "stop" },
     ]);
     models.primary = choice(primary, "openai", "gpt-6.1-terra");
-    const storyId = await planned({ ...SETTINGS, director: 1 });
+    const storyId = await planned();
     await writeChapter(db, { storyId, number: 1, branch: "" });
     expect(await chapter(storyId)).toMatchObject({ complete: true, paragraphs: ["One.", "Three was a long walk up the stair to the landing.", "Four came after, and the door stayed shut."] });
     expect(fallback.doStreamCalls).toHaveLength(0);

@@ -104,12 +104,11 @@ const withRepairDeadline = (signal?: AbortSignal) => (signal ? AbortSignal.any([
 /**
  * Whether a chapter is checked before it is released (plan/book-engine/e-director-and-longer-books.md, E7): in a story the version 2
  * director briefs, and for a chapter the reader has not reached, or any chapter of a story begun with the output check
- * (settings.outputCheck), which is held whole until it is released. The first chapter is always checked: a new story's state has
- * chapter 1 as its current one, so the test below would not reach it. Sections and named tellers are checked too; what a check may
+ * (settings.outputCheck), which is held whole until it is released. Sections and named tellers are checked too; what a check may
  * repair is narrower (repairChapter never rewrites a marked paragraph).
  */
 export const checksBeforeRelease = (state: StoryState, number: number) =>
-  directorOf(state.settings) >= 2 && (number === 1 || number > state.chapter || Boolean(state.settings?.outputCheck));
+  directorOf(state.settings) >= 2 && (number > state.chapter || Boolean(state.settings?.outputCheck));
 
 /** What a chapter is released as, and what the check found in it. */
 export interface Released {
@@ -121,16 +120,16 @@ export interface Released {
 }
 
 /**
- * The last step before a chapter is released: the ledger's contradiction check and the consistency check (gate.ts) run on it together,
- * and what they find is repaired in one attempt (repairChapter), never a second. A check that could not be made is logged. A chapter
- * that is clean, whose checks could not be made, or whose repair changed nothing or failed, is released as written; its findings come
- * back so that the caller knows them (the memory step checks the chapter the reader reads and records its own findings once it is
- * reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
+ * The last step before a chapter is released: the ledger's contradiction check and, when there is a route (a chapter after the first),
+ * the consistency check (gate.ts) run on it together, and what they find is repaired in one attempt (repairChapter), never a second. A check
+ * that could not be made is logged. A chapter that is clean, whose checks could not be made, or whose repair changed nothing or failed, is
+ * released as written; its findings come back so that the caller knows them (the memory step checks the chapter the reader reads and records
+ * its own findings once it is reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
  */
-export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route, unit: string, signal?: AbortSignal): Promise<Released> {
+export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route | null, unit: string, signal?: AbortSignal): Promise<Released> {
   const [ledger, earlier] = await Promise.all([
     findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, withRepairDeadline(signal)).catch(() => null),
-    consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal),
+    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal) : null,
   ]);
   if (ledger === null) console.error(`ledger check of ${unit} could not be made: the chapter is released as written`);
   const findings = ledger === null && earlier === null ? null : [...(ledger ?? []), ...(earlier ?? [])];

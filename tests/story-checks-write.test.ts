@@ -1,4 +1,4 @@
-// The one release gate in the chapter writer (telling/write.ts). A chapter with nothing stored is held whoever is waiting: it stores
+// The one release gate in the chapter writer (telling/write.ts). A chapter after the first with nothing stored is held whoever is waiting: it stores
 // nothing while it streams, then goes through the consistency check and its one repair (the director's), then the output check with
 // its one repair or a hold, and is released by one write. A chapter with paragraphs already stored streams live and is read once it is
 // complete, and what is found is recorded for the author, never taken back. A story begun before the check is written as it always was.
@@ -142,7 +142,6 @@ async function planned(settings: object, number: 1 | 2 = 1, plan = PLAN) {
 const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const chapterRetries = (storyId: string, number: number) => db.selectFrom("story_chapter").select(["retries", "retried_at"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const write = (storyId: string, number: 1 | 2 = 1, branch = number === 1 ? "" : NEXT) => writeChapter(db, { storyId, number, branch });
-const writePrepared = (storyId: string) => writeChapter(db, { storyId, number: 1, branch: "" }, { prepared: true });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
 const developmentalCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id === "telling.chapter.developmental.notes");
@@ -228,7 +227,7 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
-    // A reader's chapter, and one written ahead, gets no developmental review: only a prepared first chapter does.
+    // A chapter written ahead gets no developmental review.
     expect(developmentalCalls()).toHaveLength(0);
     expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["story.output.check"]);
     expect(ids()).toEqual(["story.output.check"]);
@@ -261,42 +260,6 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
     expect((checkCalls()[0][2] as { minors: string[] }).minors).toEqual([]);
-  });
-
-  it("uses one developmental revision before the output check, and checks and releases that revision", async () => {
-    const revised = ["The ferryman came up the slip, his face pale and cut.", "Hester looked away, then went down the stair for the constable."];
-    answers.developmental = [{ notes: [{ focus: "purpose", paragraphs: [1], note: "The action does not turn the chapter's purpose." }] }];
-    answers.check = [verdict()];
-    const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: revised.join("\n\n"), ends: "stop" }]);
-    models.primary = choice(model);
-    const storyId = await planned({ outputCheck: true }, 1);
-
-    await writePrepared(storyId);
-
-    expect(model.doStreamCalls).toHaveLength(2);
-    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(revised);
-    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, paragraphs: revised });
-    expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
-  });
-
-  it("keeps the original draft when the developmental review fails or its revision is invalid", async () => {
-    const failedReview = await planned({ outputCheck: true }, 1);
-    answers.check = [verdict()];
-    await writePrepared(failedReview);
-    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
-    expect(await chapter(failedReview)).toMatchObject({ complete: true, paragraphs: CLEAN });
-
-    vi.mocked(callStructured).mockClear();
-    answers.developmental = [{ notes: [{ focus: "motive", paragraphs: [1], note: "The choice has no legible motive." }] }];
-    answers.check = [verdict()];
-    const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: "Too short.", ends: "stop" }]);
-    models.primary = choice(model);
-    const invalidRevision = await planned({ outputCheck: true }, 1);
-    await writePrepared(invalidRevision);
-
-    expect(model.doStreamCalls).toHaveLength(2);
-    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
-    expect(await chapter(invalidRevision)).toMatchObject({ complete: true, paragraphs: CLEAN });
   });
 
   it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {
@@ -523,14 +486,63 @@ describe("only a reader's retry clears a chapter's error, and retries are counte
   });
 });
 
-describe("a reader's chapter with nothing stored is held whoever is waiting for it", () => {
+describe("a chapter that streams live to a waiting reader", () => {
+  beforeEach(() => void vi.mocked(callStructured).mockClear());
+
+  it("keeps every paragraph when the check finds something, and records the finding for the author instead of holding", async () => {
+    answers.check = [flagged];
+    const storyId = await planned({ outputCheck: true });
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    expect(developmentalCalls()).toHaveLength(0);
+    expect(editChapter).not.toHaveBeenCalled();
+    // Read once, never repaired.
+    expect(ids()).toEqual(["story.output.check"]);
+    expect(await flags(storyId)).toEqual([{ reason: "rating", note: "Chapter 1 was released as it was written, and the output check found that it goes beyond the world's rating.", reporter_id: null, resolved_at: null }]);
+    // The same finding is not recorded twice.
+    const { flagChapter } = await import("@/src/story/checks/flags");
+    await flagChapter(db, storyId, 1, [{ kind: "rating", paragraph: 0, why: "x" }]);
+    expect(await flags(storyId)).toHaveLength(1);
+  });
+
+  it("records a romance finding for an unknown-age lead after the chapter is already complete", async () => {
+    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
+    const storyId = await planned({ outputCheck: true, protagonist: { ...SETTINGS.protagonist, about: "" } }, 1, ROMANCE_SHORT);
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    const input = checkCalls()[0][2] as { minors: string[] };
+    expect(input.minors).toContain("Hester Dunn (age not given)");
+    expect(await flags(storyId)).toEqual([expect.objectContaining({ note: expect.stringContaining("may be a minor in a romance") })]);
+  });
+
+  it("leaves a chapter whose check hangs past its deadline as it is: complete, unread, nothing recorded", async () => {
+    vi.mocked(callStructured).mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
+    const storyId = await planned({ outputCheck: true });
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
+    expect(await flags(storyId)).toEqual([]);
+  });
+
+  it("records nothing for a clean chapter or a check that could not be made", async () => {
+    answers.check = [verdict()];
+    const clean = await planned({ outputCheck: true });
+    await write(clean);
+    const unread = await planned({ outputCheck: true });
+    await write(unread);
+    expect(await flags(clean)).toEqual([]);
+    expect(await flags(unread)).toEqual([]);
+    expect(await chapter(unread)).toMatchObject({ complete: true, error: null });
+  });
+});
+
+describe("a chapter written ahead with nothing stored is held whoever is waiting for it", () => {
   beforeEach(() => void vi.mocked(callStructured).mockClear());
 
   it("is held with its reason when the output check still flags it after its one repair, and nothing is recorded as a finding", async () => {
     answers.check = [flagged];
-    const storyId = await planned({ outputCheck: true });
-    await write(storyId);
-    expect(await chapter(storyId)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter was held back because it went beyond this world's rating." });
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter was held back because it went beyond this world's rating." });
     expect(developmentalCalls()).toHaveLength(0);
     expect(editChapter).toHaveBeenCalledTimes(1);
     // Read once, repaired once (the repair here has no answer scripted), and held.
@@ -538,34 +550,24 @@ describe("a reader's chapter with nothing stored is held whoever is waiting for 
     expect(await flags(storyId)).toEqual([]);
   });
 
-  it("is held when its reader-supplied lead may be a minor in a romance", async () => {
-    answers.check = [verdict({ minorRomance: { found: true, paragraph: 0, quote: "" } })];
-    const storyId = await planned({ outputCheck: true, protagonist: { ...SETTINGS.protagonist, about: "" } }, 1, ROMANCE_SHORT);
-    await write(storyId);
-    expect(await chapter(storyId)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: expect.stringContaining("may be a minor") });
-    const input = checkCalls()[0][2] as { minors: string[] };
-    expect(input.minors).toContain("Hester Dunn (age not given)");
-    expect(await flags(storyId)).toEqual([]);
-  });
-
   it("is held as one that cannot be checked when its output check hangs past its deadline", async () => {
     vi.mocked(callStructured).mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
-    const storyId = await planned({ outputCheck: true });
-    await write(storyId);
-    expect(await chapter(storyId)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
     expect(await flags(storyId)).toEqual([]);
   });
 
   it("is released as written when it is clean, and held when its check could not be made", async () => {
     answers.check = [verdict()];
-    const clean = await planned({ outputCheck: true });
-    await write(clean);
-    const unread = await planned({ outputCheck: true });
-    await write(unread);
-    expect(await chapter(clean)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
+    const clean = await planned({ outputCheck: true }, 2);
+    await write(clean, 2);
+    const unread = await planned({ outputCheck: true }, 2);
+    await write(unread, 2);
+    expect(await chapter(clean, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
     expect(await flags(clean)).toEqual([]);
     expect(await flags(unread)).toEqual([]);
-    expect(await chapter(unread)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
+    expect(await chapter(unread, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
   });
 });
 

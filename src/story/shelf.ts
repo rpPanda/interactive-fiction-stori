@@ -137,7 +137,7 @@ export async function writeFirstChapter(db: Db, planId: string): Promise<void> {
   const storyId = await templateStory(db, planId);
   if (!storyId) return;
   await prepare(db, storyId);
-  await writeChapter(db, { storyId, number: 1, branch: "" }, { prepared: true });
+  await writeChapter(db, { storyId, number: 1, branch: "" });
   // The choices are worded from the chapter's text, so they follow it; this also plans the chapters behind them.
   await prepare(db, storyId);
 }

@@ -250,8 +250,8 @@ describe("what the checks add to a reservation", () => {
     expect(usd("gpt-6.1-terra", 0, 100_000)).toBeCloseTo(0.5, 10);
   });
 
-  it("reserves a first chapter's whole gate, its consistency check at the first chapter's caps, and the developmental reading and revision of a held chapter", async () => {
-    const { COST, RESERVE_PARTS, LIVE_RESERVE } = await reservesWith(null, true);
+  it("reserves one developmental reading and one possible revision for held chapters, never for a live first chapter", async () => {
+    const { COST, RESERVE_PARTS } = await reservesWith(null, true);
     const { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP } = await import("@/src/story/telling/developmental");
     const { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } = await import("@/src/story/telling/polish");
     const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
@@ -265,11 +265,8 @@ describe("what the checks add to a reservation", () => {
     expect(RESERVE_PARTS.writerFallback).toBeCloseTo(usd("gpt-6-luna", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)), 10);
     expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
     expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
-    const polish = usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
-    const gate = RESERVE_PARTS.editor + RESERVE_PARTS.developmental + RESERVE_PARTS.outputCheck + LIVE_RESERVE.liveFirst;
-    expect(LIVE_RESERVE.liveFirst).toBeLessThan(LIVE_RESERVE.live);
-    expect(COST.first).toBeCloseTo(RESERVE_PARTS.chapterWrite + polish + gate + COST.prepare, 10);
-    expect(COST.firstScenes).toBeCloseTo(RESERVE_PARTS.sceneChapterWrite + scenePolish + gate + COST.prepare, 10);
+    expect(COST.first).toBeCloseTo(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.reading + COST.prepare, 10);
+    expect(COST.firstScenes).toBeCloseTo(RESERVE_PARTS.sceneChapterWrite + scenePolish + RESERVE_PARTS.reading + COST.prepare, 10);
   });
 
   it("prices each attempt by its route: a configured fallback provider whose model costs more raises every reservation to cover it", async () => {

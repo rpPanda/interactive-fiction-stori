@@ -14,20 +14,19 @@
 // A scene, or a whole chapter, is polished (polish.ts) once it is complete, before it is stored. The paragraphs of a resumed
 // chapter's stored prefix are never checked.
 //
-// A chapter with nothing stored is held back whole, whoever is waiting for it, when its story was begun with the output check
+// A chapter after the first with nothing stored is held back whole, whoever is waiting for it, when its story was begun with the output check
 // (settings.outputCheck) or, in a story the version 2 director briefs, when the reader has not reached it: nothing of it is stored
 // while it streams, and it is marked held
 // (story_chapter.gate) before its first word is written. It stays held until the gate releases it, in this order: the
-// whole-chapter continuity edit, the developmental review and one revision (a prepared first chapter only, shelf.ts), the
-// consistency check (the ledger's and gate.ts's, with at most one repair: memory/repair.ts), then the output check (checks/output.ts)
-// with its own repair or a hold. A draft that fails part way is
+// whole-chapter continuity edit, the consistency check (the ledger's and gate.ts's, with at most one repair: memory/repair.ts; gate.ts
+// for a chapter after the first), then the output check (checks/output.ts) with its own repair or a hold. A draft that fails part way is
 // discarded, not stored; a chapter the gate held back, and one the reader has since reached, are written again through the
 // gate, and none of them is ever released unchecked. A consistency check that cannot be made releases the chapter as written
 // and is logged; the output check still applies to it. A chapter with paragraphs already stored is never moved
 // to held, which would clear what a reader may have read: it is resumed live. Only an explicit retry (service.ts retryFailed)
 // clears a chapter's error, so a writer that finds one leaves the chapter alone. An attempt cut off stores nothing of what it
 // wrote. A live chapter is read for the output check once it is complete, and what is found is recorded for the author, never
-// taken back.
+// taken back. The first chapter streams live, as it always did, unless it was already held.
 //
 // A chapter of a story begun with the scene form (src/story/scenes.ts, brief.scenes) is written one scene at a time, each scene
 // its own streamed call that is given the chapter's brief, the scenes before it and its own scene brief; code sets the scene break
@@ -52,7 +51,6 @@ import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { checksBeforeRelease, repairBeforeRelease } from "@/src/story/memory/repair";
-import { developmentalSendBack } from "./developmental";
 import { untakenOutcomes, type Route } from "./gate";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { editChapter, floorOf, WORD_FLOOR } from "./edit";
@@ -204,10 +202,9 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
  * continuing from what the first stored, unless the caller opts out with `noRetry`. On the site's key, when both fail
  * and a fallback provider is set, a third attempt on it continues the same way; a reader's own key pays for its own
  * provider only and has none. A scene-planned chapter can opt into the existing whole-chapter path with `wholeChapter: true`;
- * scene-by-scene remains the default. A prepared first chapter (`prepared: true`, shelf.ts) also gets the developmental review.
- * When attempts fail, the row keeps the error and is let go.
+ * scene-by-scene remains the default. When attempts fail, the row keeps the error and is let go.
  */
-export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean; wholeChapter?: true; prepared?: true } = {}): Promise<void> {
+export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean; wholeChapter?: true } = {}): Promise<void> {
   const state = await loadStory(db, k.storyId);
   const soFar = await storySoFar(db, k.storyId, state.chosen, k.number, inScenes(state.settings) ? VERBATIM_IN_SCENES : VERBATIM);
   if (soFar === null) return;
@@ -288,11 +285,11 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
     // A chapter that was ever held stays held: its retries, even one the reader waits on, go through the gate again (the column `gate`, not `error`, says so).
     const wasHeld = current.gate === "held";
     const stored = (current.paragraphs as string[]).length > 0;
-    const prepared = Boolean(options.prepared);
     const checking = checksBeforeRelease(wasHeld ? { ...state, chapter: Math.min(state.chapter, k.number - 1) } : state, k.number);
-    // A chapter with nothing stored is held whoever is waiting for it: the reader has not seen any of it, so it can still be checked or kept back.
+    // A chapter after the first with nothing stored is held whoever is waiting for it: the reader has not seen any of it, so it can still be checked or kept back.
+    // The first chapter streams live unless it was already held.
     // A chapter with paragraphs stored and no hold on it is a live chapter, whatever this writer saw of the story: its prefix may have been read, and is resumed.
-    let holding = wasHeld || (!stored && (checking || Boolean(state.settings?.outputCheck)));
+    let holding = wasHeld || (!stored && k.number > 1 && (checking || Boolean(state.settings?.outputCheck)));
     if (holding) {
       if (wasHeld) {
         // Held chapters store nothing; a draft that somehow remains is discarded.
@@ -315,10 +312,9 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
     /** What follows a chapter's text, however it was written: the gate for a held chapter, the one fenced write, the output check of a live one. */
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
-      // whole-chapter continuity edit, the developmental review and one revision (a prepared first chapter only), the
-      // consistency check (the ledger's and gate.ts's) with at most one repair, then the output check against the world's rating,
-      // the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and a second reading
-      // (checks/output.ts), else the chapter is held with its reason. Then the one fenced write releases it.
+      // whole-chapter continuity edit, the consistency check (the ledger's and gate.ts's) with at most one repair, then the output
+      // check against the world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged
+      // paragraphs and a second reading (checks/output.ts), else the chapter is held with its reason. Then the one fenced write releases it.
       if (holding) {
         const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
         if (!held) return;
@@ -327,19 +323,10 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
         if (edited.status === "rejected") {
           console.error(`editor reply rejected for chapter ${k.number} of ${k.storyId}: ${edited.reason ?? "no valid edit response"}`);
         }
-        if (prepared) {
-          const developmental = await developmentalSendBack(db, ctx, `${unit}/developmental`, written, {
-            signal: abort.signal,
-            ...(starts ? { sceneStarts: starts } : {}),
-          });
-          written = developmental.paragraphs;
-          if (developmental.sceneStarts) starts = developmental.sceneStarts;
-          if (!held) return;
-        }
-        // Both checks read the chapter together, each under its own limit (repair.ts, gate.ts).
+        // The ledger's check and the consistency check read the chapter together, each under its own limit (repair.ts, gate.ts). The first
+        // chapter has no consistency check: it has no route.
         if (checking) {
-          const earlier = k.number > 1 ? ((await storySoFar(db, k.storyId, state.chosen, k.number, k.number)) ?? "") : "";
-          const route: Route = { number: k.number, brief, plan: state.plan!, protagonist: state.settings!.protagonist, earlier, untaken: untakenOutcomes(state, k) };
+          const route: Route | null = k.number > 1 ? { number: k.number, brief, plan: state.plan!, protagonist: state.settings!.protagonist, earlier: (await storySoFar(db, k.storyId, state.chosen, k.number, k.number)) ?? "", untaken: untakenOutcomes(state, k) } : null;
           const checked = await repairBeforeRelease(db, k.storyId, state, written, route, `${unit}/live`, abort.signal);
           if (!held) return;
           written = checked.paragraphs;

@@ -51,7 +51,7 @@ import { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
 import { FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES } from "./checks/invariants";
 import { CHOICES_CAPS_AT_MOST } from "./telling/choices";
-import { CONSISTENCY_CAPS, consistencyCaps } from "./telling/gate";
+import { CONSISTENCY_CAPS } from "./telling/gate";
 import { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
@@ -186,17 +186,12 @@ export const RESERVE_PARTS = {
   world: WORLD_USD,
 };
 /**
- * A chapter is checked before it is released (repairBeforeRelease, gate.ts): the ledger's contradiction checks and the consistency
- * check, and the one repair, every attempt by its route, and the ledger check's embedding requests. The consistency check is one call
- * (gate.ts sets noRetry) and reads the chapter and the ones before it on its route: it is held at its largest for a chapter after the
- * first, and at one chapter's for the first.
+ * A chapter after the first is checked before it is released (repairBeforeRelease, gate.ts): the ledger's contradiction checks and the
+ * consistency check, and the one repair, every attempt by its route, and the ledger check's embedding requests. The consistency check is
+ * one call (gate.ts sets noRetry) and reads the chapter and the ones before it on its route, at its largest.
  */
-const consistencyUsd = (caps: { maxInputTokens: number; maxOutputTokens: number }) => primaryUsd("small", caps.maxInputTokens, caps.maxOutputTokens);
-const liveUsd = (consistency: number) => (CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + 2 * EMBED_MAX_USD + consistency + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens);
-const CONSISTENCY_USD = consistencyUsd(CONSISTENCY_CAPS);
-const CONSISTENCY_FIRST_USD = consistencyUsd(consistencyCaps(1));
-const LIVE_USD = liveUsd(CONSISTENCY_USD);
-const LIVE_FIRST_USD = liveUsd(CONSISTENCY_FIRST_USD);
+const CONSISTENCY_USD = primaryUsd("small", CONSISTENCY_CAPS.maxInputTokens, CONSISTENCY_CAPS.maxOutputTokens);
+const LIVE_USD = (CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + 2 * EMBED_MAX_USD + CONSISTENCY_USD + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens);
 /** A chapter's one polish call at both caps, one attempt, on the prose role's model. */
 const POLISH_USD = primaryUsd("prose", POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
 /** A chapter in scenes is polished as each scene ends: at most one call a scene, on the prose role's model. */
@@ -207,31 +202,28 @@ const PREPARE_USD = 2 * (primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens
  * One chapter as a writer run writes it: its writer's attempts at their caps, a polish, the held-only developmental review and revision,
  * the output check with its repair, and the contradiction checks and repair of the live gate. The chapter the reader is on is reserved as
  * one of these (CURRENT_USD adds the preparation and the memory); a chapter behind a choice is reserved once the reader has chosen it.
- * `live` is the reservation of its live checks: LIVE_USD, or LIVE_FIRST_USD for the first chapter.
  */
-const AHEAD_USD = (writing: number, polishing: number, live: number) => writing + polishing + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + live;
+const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LIVE_USD;
 /** The current chapter of a run: a chapter of the same kind (it may be one held and written again through the gate), and the preparation and the memory of what was read. */
-const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing, LIVE_USD) + PREPARE_USD + MEMORY_USD;
+const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing) + PREPARE_USD + MEMORY_USD;
 export const COST = {
   /** What a writer run reserves to write the chapter the reader is on, and to remember what they have read. */
   write: CURRENT_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story begun with the scene form (writeReserve): a call for every scene (and the retries), and a polish for each. */
   writeScenes: CURRENT_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** One chapter behind a choice, of a story whose chapters are of one piece. No run reserves it now: the chapter is written once the reader has chosen it. The cost checks still read it. */
-  ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD, LIVE_USD),
+  ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story in scenes. */
-  aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD, LIVE_USD),
+  aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests, each held as PLAN_REQUEST_USD gives it, and their spoiler checks on Luna at their caps. */
   plan: 2 * PLAN_REQUEST_USD + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
-  /** A title's first whole chapter and the offer after it: the writer's attempts, and the gate it is held through (edit, developmental review, checks and repair with the first chapter's consistency check, output check), and preparation. */
-  first: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD, LIVE_FIRST_USD) + PREPARE_USD,
+  /** A title's first whole chapter and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
+  first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
   /** The same first chapter and offer for a title explicitly started in scene-by-scene form. */
-  firstScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD, LIVE_FIRST_USD) + PREPARE_USD,
+  firstScenes: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
-/** The live checks of one chapter a writer run reserves (LIVE_USD), and of the first chapter (LIVE_FIRST_USD), with their consistency checks. */
-export const LIVE_RESERVE = { consistency: CONSISTENCY_USD, consistencyFirst: CONSISTENCY_FIRST_USD, live: LIVE_USD, liveFirst: LIVE_FIRST_USD };
 
 /**
  * What planning an act at a break may cost at its caps, reserved from the story's payer before the run starts: the agent's own cap (its sub-agents' calls

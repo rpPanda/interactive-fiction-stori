@@ -1,6 +1,7 @@
-// The consistency gate of the chapter writer (telling/write.ts, telling/gate.ts): a reader's chapter with nothing stored is checked
+// The consistency gate of the chapter writer (telling/write.ts, telling/gate.ts): a chapter after the first, with nothing stored, is checked
 // against the story's earlier chapters and fixed facts before any paragraph is stored, a finding is repaired once, and a finding
-// whose quote is not in the text is dropped. The model's stream and every structured answer are scripted.
+// whose quote is not in the text is dropped. The first chapter is not checked: it streams live. The model's stream and every structured
+// answer are scripted.
 import { randomUUID } from "node:crypto";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,17 +49,17 @@ const REPAIRED = "Hester went up the stair for the constable.";
 const none = { found: false, paragraph: 0, quote: "" };
 const verdict = () => ({ reasoning: "Read it.", rating: none, minorRomance: none, secret: none });
 
-const answers = vi.hoisted(() => ({ consistency: [] as unknown[], check: [] as unknown[], repair: [] as unknown[], developmental: [] as unknown[] }));
+const answers = vi.hoisted(() => ({ consistency: [] as unknown[], check: [] as unknown[], repair: [] as unknown[] }));
 const QUEUES: Record<string, keyof typeof answers> = {
   "story.gate.consistency": "consistency",
   "story.output.check": "check",
   "story.memory.repair": "repair",
-  "telling.chapter.developmental.notes": "developmental",
 };
 let db: Db;
 let drop: () => Promise<void>;
 let storedAtCheck: unknown[] = [];
 let storyIdAtCheck = "";
+let numberAtCheck = 2;
 
 beforeAll(async () => {
   ({ db, drop } = await createTestDb());
@@ -70,73 +71,73 @@ beforeEach(() => {
   answers.consistency = [];
   answers.check = [];
   answers.repair = [];
-  answers.developmental = [];
   storedAtCheck = [];
   models.primary = choice(writer(CHAPTER.join("\n\n")));
   vi.mocked(editChapter).mockClear();
   vi.mocked(callStructured).mockReset();
   vi.mocked(callStructured).mockImplementation((async (_ctx: unknown, prompt: { id: string }) => {
-    if (prompt.id === "story.gate.consistency" || prompt.id === "story.output.check") storedAtCheck.push((await chapter(storyIdAtCheck)).paragraphs);
+    if (prompt.id === "story.gate.consistency" || prompt.id === "story.output.check") storedAtCheck.push((await chapter(storyIdAtCheck, numberAtCheck)).paragraphs);
     const queue = answers[QUEUES[prompt.id]];
     const next = queue?.shift();
     return next ? { ok: true, output: next, callId: "c", costUsd: 0, attemptIds: ["c"] } : { ok: false, error: "no answer scripted", callId: "c", attemptIds: [] };
   }) as never);
 });
 
-/** A story with its first chapter planned and ready to be written, and the place its brief gives. */
-async function planned(settings: object) {
+/** A story with its first chapter planned, or for the second, the first chapter written and the second planned ahead of its reader. */
+async function planned(settings: object, number: 1 | 2) {
   const worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Gate world" }).execute();
   const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...settings } }, "test");
   const brief = shortBrief(briefFor(await loadStory(db, storyId)));
-  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(brief), title: "One" }).execute();
+  if (number === 1) {
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(brief), title: "One" }).execute();
+  } else {
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(brief), title: "One", paragraphs: JSON.stringify(["The first chapter, already read."]), complete: true }).execute();
+    await db.insertInto("story_chapter").values({ story_id: storyId, number: 2, branch: "", brief: JSON.stringify(brief), title: "Two" }).execute();
+  }
   storyIdAtCheck = storyId;
+  numberAtCheck = number;
   return { storyId, place: brief.setting.place };
 }
-const chapter = (storyId: string) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "gate"]).where("story_id", "=", storyId).where("number", "=", 1).executeTakeFirstOrThrow();
+const chapter = (storyId: string, number: number) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const ids = () => vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id);
 /** The finding a check makes of the second paragraph: its quote is in the chapter, and the earlier words are the fixed place. */
 const planted = (place: string) => ({ findings: [{ kind: "person_and_place", quote: CHAPTER[1], earlier: place, explanation: "She is not on the stair at that hour." }] });
 
-describe("the consistency gate of a reader's chapter", () => {
+describe("the consistency gate of a chapter after the first", () => {
   it("repairs a planted contradiction before any paragraph is stored, and releases the repaired chapter", async () => {
-    const { storyId, place } = await planned({ outputCheck: true });
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
     answers.consistency = [planted(place)];
     answers.repair = [{ reasoning: "Moved her.", paragraphs: [{ index: 1, text: REPAIRED }] }];
     answers.check = [verdict()];
 
-    await writeChapter(db, { storyId, number: 1, branch: "" });
+    await writeChapter(db, { storyId, number: 2, branch: "" });
 
     // Read by the consistency check before the repair and by the output check after it: nothing is stored at either.
     expect(storedAtCheck).toEqual([[], []]);
-    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], REPAIRED] });
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], REPAIRED] });
     expect(ids()).toEqual(["story.gate.consistency", "story.memory.repair", "story.output.check"]);
   });
 
   it("drops a finding whose quote is not in the text, so no repair is made", async () => {
-    const { storyId, place } = await planned({ outputCheck: true });
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
     answers.consistency = [{ findings: [{ kind: "names_and_roles", quote: "A line the chapter never says.", earlier: place, explanation: "Made up." }] }];
+    answers.check = [verdict()];
+
+    await writeChapter(db, { storyId, number: 2, branch: "" });
+
+    expect(ids()).not.toContain("story.memory.repair");
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+  });
+
+  it("does not check a first chapter: it streams live, with no consistency check, no edit and no hold", async () => {
+    const { storyId } = await planned({ outputCheck: true }, 1);
     answers.check = [verdict()];
 
     await writeChapter(db, { storyId, number: 1, branch: "" });
 
-    expect(ids()).not.toContain("story.memory.repair");
-    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
-  });
-
-  it("runs the developmental review for a prepared first chapter, and not for a reader's chapter", async () => {
-    const prepared = await planned({ outputCheck: true });
-    answers.developmental = [{ notes: [] }];
-    answers.check = [verdict()];
-    await writeChapter(db, { storyId: prepared.storyId, number: 1, branch: "" }, { prepared: true });
-    expect(ids()).toContain("telling.chapter.developmental.notes");
-    expect(ids().indexOf("telling.chapter.developmental.notes")).toBeLessThan(ids().indexOf("story.gate.consistency"));
-
-    vi.mocked(callStructured).mockClear();
-    const reader = await planned({ outputCheck: true });
-    answers.check = [verdict()];
-    await writeChapter(db, { storyId: reader.storyId, number: 1, branch: "" });
-    expect(ids()).not.toContain("telling.chapter.developmental.notes");
-    expect(await chapter(reader.storyId)).toMatchObject({ complete: true, gate: "released" });
+    expect(ids()).not.toContain("story.gate.consistency");
+    expect(editChapter).not.toHaveBeenCalled();
+    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: CHAPTER });
   });
 });

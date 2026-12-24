@@ -80,13 +80,8 @@
 }
 
 .turn {
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--greyboard-deep);
-  font-weight: 600;
-}
-
-.turn span {
-  color: var(--ink-2);
+  font-size: 1.125rem;
+  font-style: italic;
 }
 
 .ending {

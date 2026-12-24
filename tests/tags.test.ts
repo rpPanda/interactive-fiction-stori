@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN } from "@/fixtures/stories/settlement";
-import { DEFAULT_DATABASE_URL, type Db } from "@/src/db";
+import type { Db } from "@/src/db";
 import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
 import { getPack } from "@/src/packs";
 import { StoryPlan } from "@/src/story/plan";
@@ -300,7 +300,6 @@ describe("tag backfill", () => {
   };
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = DEFAULT_DATABASE_URL;
     const testDb = await createTestDb();
     db = testDb.db;
     drop = testDb.drop;

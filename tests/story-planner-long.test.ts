@@ -292,6 +292,44 @@ describe("planning a long story", () => {
     if (result.ok) expect(checkPlan(result.plan)).toEqual([]);
   });
 
+  it("gives a part the spoiler check flags after the repair round one more, and only one", async () => {
+    // The first round has a label problem, so the briefs are first read for spoilers after the repair.
+    const flagging = (times: number, chapters: number[]) => {
+      const calls: Record<string, number> = {};
+      const answer = answers(calls);
+      let flagged = 0;
+      model.answer = (id: string, given: unknown) => {
+        const read = (given as { briefs?: Brief[] }).briefs ?? [];
+        if (id !== "story.plan.leaks.long" || !read.length || flagged >= times) return answer(id, given);
+        flagged++;
+        return { ...leaksAnswer(given), briefs: read.map((b, index) => ({ index, reasoning: "it clears him", leaks: chapters.includes(b.chapter.number), quote: "q" })) };
+      };
+      model.calls = [];
+    };
+
+    flagging(1, [5]);
+    expect((await planLongStory({} as Db, input, "u", deps())).ok).toBe(true);
+    expect(counts()).toMatchObject({ "story.plan.part": 4, "story.plan.part.repair": 2 });
+
+    flagging(2, [5]);
+    const twice = await planLongStory({} as Db, input, "u", deps());
+    expect(twice.ok).toBe(false);
+    expect(counts()).toMatchObject({ "story.plan.part.repair": 2 });
+    if (!twice.ok) expect(twice.problems.join("\n")).toContain("the brief for chapter 5 gives the solution away");
+
+    // A check that could not be made is not a spoiler: no part is planned again for it.
+    flagging(0, []);
+    const whole = model.answer;
+    model.answer = (id: string, given: unknown) => (id === "story.plan.leaks.long" && (given as { briefs: Brief[] }).briefs.length ? null : whole(id, given));
+    expect((await planLongStory({} as Db, input, "u", deps())).ok).toBe(false);
+    expect(counts()).toMatchObject({ "story.plan.part.repair": 1 });
+
+    // A plan that leaks in more parts than the reservation covers is refused.
+    flagging(1, [2, 5, 7]);
+    expect((await planLongStory({} as Db, input, "u", deps())).ok).toBe(false);
+    expect(counts()).toMatchObject({ "story.plan.part.repair": 1 });
+  });
+
   it("rejects an unnamed protagonist before planning parts even with custom route checks", async () => {
     model.answer = (id) => id === "story.plan.spine"
       ? { reasoning: "ok", spine: { ...spine, telling: { ...spine.telling, viewpoints: [{ name: "{{protagonist}}", about: "A visitor." }] } } }
@@ -367,13 +405,14 @@ describe("planning a long story", () => {
     const leak = (LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6;
     expect(planCost("short")).toBeCloseTo(2 * call + 4 * leak, 6);
     // The spine and every part (three acts of a medium story, five of a novel), twice (the repair round), each at the cap of its
-    // length (a part of the most chapters over the fewest parts); a call cut off in each round asked again at the raised cap; and the
-    // spoiler batches, two attempts in each round: the medium's 19 briefs take 2 batches, the novel's 37 take 4.
+    // length (a part of the most chapters over the fewest parts); a call cut off in each round asked again at the raised cap; the
+    // spoiler batches, two attempts in each round: the medium's 19 briefs take 2 batches, the novel's 37 take 4; and the two parts and
+    // the batches of the round a spoiler found after the repair is given.
     const asked = (cap: number) => (PLAN_INPUT_CAP * 1 + cap * 5) / 1e6;
     const medium = { spine: spineOutputCap("medium"), part: partOutputCap(Math.ceil(8 / 2)) };
     const novel = { spine: spineOutputCap("novel"), part: partOutputCap(Math.ceil(14 / 4)) };
-    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak + 2 * 2 * leak, 6);
-    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak + 2 * 2 * leak, 6);
+    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * asked(medium.part) + 3 * 2 * 2 * leak + 2 * 2 * leak, 6);
+    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * asked(novel.part) + 3 * 2 * 4 * leak + 2 * 2 * leak, 6);
     // Within what the site's default daily limit ($5) can admit, as a plan always was.
     expect(planCost("novel")).toBeLessThan(5);
   });

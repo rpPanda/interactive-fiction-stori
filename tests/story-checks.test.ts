@@ -191,8 +191,8 @@ describe("what the checks add to a reservation", () => {
     const { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } = await import("@/src/story/leaks");
     const leak = usd(luna, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP);
 
-    expect(COST.plan).toBeCloseTo(2 * RESERVE_PARTS.planRequest + 6 * leak, 10);
-    expect(ACT_USD).toBeCloseTo(ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * RESERVE_PARTS.planRequest + 6 * leak, 10);
+    expect(COST.plan).toBeCloseTo(2 * RESERVE_PARTS.planRequest + 8 * leak, 10);
+    expect(ACT_USD).toBeCloseTo(ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * RESERVE_PARTS.planRequest + 8 * leak, 10);
   });
 
   it("covers the worst case: every attempt of the fixed-facts check, and every reading and the repair of every chapter in hand, at the dearer writer", async () => {

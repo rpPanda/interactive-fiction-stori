@@ -8,7 +8,7 @@ import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "./brief";
 import { allRoutes, exploreStates } from "./headless";
 import type { GenrePack } from "@/src/packs/schema";
-import { genreOf, kindOf, type StoryPlan } from "./plan";
+import { genreOf, kindOf, lastChoice, type StoryPlan } from "./plan";
 import type { Settings } from "./state";
 import { CANON_BRIEF, SLOT } from "./prompt-canon";
 import { derivedVersion } from "./prompt-version";
@@ -37,7 +37,7 @@ interface LeakInput {
   /** What the writer is sent of each character in every chapter, besides the brief. */
   sheets: { name: string; part: string; sheet: string }[];
   /** What the reader is shown of each action before choosing it. */
-  actions: { label: string }[];
+  actions: { label: string; last?: boolean }[];
   /** What the reader is shown before the first page: the front and back cover. */
   cover: { title: string; hook: string; question: string; stakes: string | null; blurb: string | null; viewpoints: string[] };
 }
@@ -62,7 +62,7 @@ Examples (each brief's chapter number matters):
 - Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey (who took it) wears grey: leaks, it singles him out.
 - Chapter 1: "A stranger in a dark cloak stands in the lane, watching the shop door", and the brief says nothing of what he has to do with the theft: no leak, it shows a person and tells the reader nothing of who did it, why or how.
 
-The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too. At the last choice, each suspect may have a label that names, accuses or confronts them; that is not a leak by itself. A label leaks when it says or implies who really did it, why or how: "Mara accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question, and say who is in trouble and who threatens them, but must not answer it or point at the culprit. Give one verdict on all the sheets, the action wording and the cover together.
+The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Mara accuses the clerk of stealing it to pay his debts" gives it away by its motive. A label marked "last choice" may name, accuse or confront a suspect, the one who did it included: the reader is always offered another person to name as well, so that alone is no leak. It leaks when it adds why or how, or says that the accusation is true. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question, and say who is in trouble and who threatens them, but must not answer it or point at the culprit. Give one verdict on all the sheets, the action wording and the cover together.
 
 For every brief, reason first (in one or two sentences: which of the tests above it meets, if any), then decide. Quote the words that give it away.`;
 
@@ -80,7 +80,7 @@ ${sheets.map((c) => `${asData(c.name)} (${asData(c.part)}): ${asData(c.sheet)}`)
 </cast_sheets>
 
 <actions>
-${[...new Set(actions.map((a) => a.label))].map((label) => `- ${asData(label)}`).join("\n")}
+${[...new Set(actions.map((a) => `- ${asData(a.label)}${a.last ? " (last choice)" : ""}`))].join("\n")}
 </actions>
 
 <cover>
@@ -262,9 +262,9 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const results = await Promise.all((batches.length ? batches : [[]]).map((batch) => check(db, plan, batch, unit, signal)));
   const isSheets = (p: string) => p.startsWith(SHEETS_PROBLEM);
   // Every batch is sent the same sheets, actions and cover, so the majority of their verdicts on them holds and is reported once; a
-  // tie is settled by one more reading of that text alone. A verdict on a brief, and a check that failed, always stands.
+  // tie is settled by one more reading of that text alone. A verdict on a brief always stands, and where a check failed so does every flag.
   const flags = results.flatMap((r) => r.problems.filter(isSheets));
-  const clears = results.filter((r) => !r.failed).length - flags.length;
+  const clears = results.some((r) => r.failed) ? 0 : results.length - flags.length;
   const problems = results.flatMap((r) => r.problems.filter((p) => !isSheets(p)));
   const callIds = results.flatMap((r) => r.callIds);
   if (flags.length && flags.length === clears) {
@@ -300,7 +300,7 @@ function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
     solution: solutionOf(plan),
     briefs,
     sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
-    actions: plan.actions.map(({ label }) => ({ label })),
+    actions: plan.actions.map(({ label, after }) => ({ label, last: after === lastChoice(plan) })),
     cover: { title: plan.title, hook: plan.hook, question: plan.question, stakes: plan.stakes, blurb: plan.blurb, viewpoints: (plan.telling?.viewpoints ?? []).map((v) => `${v.name}: ${v.about}`) },
   };
 }

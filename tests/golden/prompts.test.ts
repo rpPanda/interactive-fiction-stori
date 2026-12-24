@@ -78,24 +78,24 @@ const expected: Record<string, unknown[]> = {
   "leaks": [
     "9977cd7833396279",
     12,
-    "b153ee9c22f774bb",
+    "4359cf557f61bf6a",
     "1d19016505d76629"
   ],
   "leaksLong": [
     "8299a637bb48bd7e",
     6,
-    "60e35293978f8b40"
+    "c50ae35e110ccf45"
   ],
   "leaksTelling": [
     "9977cd7833396279",
     13,
-    "9295e65d5c1eb908",
+    "7174cefb54cc75ce",
     "1d19016505d76629"
   ],
   "leaksLongTelling": [
     "8299a637bb48bd7e",
     7,
-    "6e70b43f9109784b"
+    "1b1f6e576d669597"
   ],
   "choices": [
     "f0ee4bca9378c6c4",

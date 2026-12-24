@@ -233,7 +233,7 @@ describe("a story whose settings still hold the placeholder", () => {
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);
-    expect(prompt.version).toBe(81);
+    expect(prompt.version).toBe(90);
     expect(prompt.system).not.toContain("Never list the courses or deeds open to the protagonist");
     expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
     expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
@@ -241,8 +241,7 @@ describe("a story whose settings still hold the placeholder", () => {
     expect(prompt.prompt).toContain("Personal want: To be trusted without having to beg for it.");
     expect(prompt.prompt).toContain("What they try: She asks for the ledger before it is locked away.");
     expect(prompt.prompt).toContain("New problem this creates: The request makes the clerk report her to the partner.");
-    expect(prompt.system).toContain("Original mystery voice example");
-    expect(prompt.system).not.toContain("Original romance voice example");
+    expect(prompt.system).toContain("You are a novelist writing one chapter of a novel for one reader.");
   });
 
   it("removes legacy quoted sample dialogue from stored character sheets before the writer sees them", () => {

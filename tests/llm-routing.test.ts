@@ -86,7 +86,7 @@ describe("with no reader key in scope", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", SITE_KEY);
     for (const [role, provider, model, effort, transport] of [
       ["strong", "openai", "gpt-6.1-terra", "high", "openai-compatible"],
-      ["prose", "anthropic", "claude-haiku-5-5", "medium", "anthropic"],
+      ["prose", "openai", "gpt-6.1-terra", "high", "openai-compatible"],
       ["small", "openai", "gpt-6-luna", "xhigh", "openai-compatible"],
     ] as const) {
       for (const asked of ["low", "high", null]) {
@@ -105,26 +105,38 @@ describe("with no reader key in scope", () => {
     expect(row).toMatchObject({ provider: "openai", model: "gpt-6.1-terra", key_owner: null, site: null });
   });
 
-  it("sends site prose on Anthropic Messages with medium effort and the native output cap", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", SITE_KEY);
+  it("sends site prose to Terra with high effort and the OpenAI output cap", async () => {
     const choice = roleChoice("prose", "high");
-    expect(choice).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", reasoningEffort: "medium", transport: "anthropic", keyOwner: null });
-    expect(providerOptionsFor(choice)).toEqual({ anthropic: { effort: "medium", thinking: { type: "adaptive" } } });
+    expect(choice).toMatchObject({ provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "high", transport: "openai-compatible", keyOwner: null });
+    expect(providerOptionsFor(choice)).toEqual({ openai: { reasoningEffort: "high" } });
 
     const seen = stubNetwork();
     const result = await callStructured({ db, stage: "story-polish", tier: "small", choice, noRetry: true, maxOutputTokens: 700 }, prompt, { n: 1 });
     expect(result.ok).toBe(true);
-    expect(seen[0].url).toBe("https://api.anthropic.com/v1/messages");
-    expect(seen[0].headers["x-api-key"]).toBe(SITE_KEY);
-    expect(seen[0].body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 700, thinking: { type: "adaptive" } });
-    expect(JSON.stringify(seen[0].body)).toContain('"effort":"medium"');
-    expect(await lastRow()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", key_owner: null });
+    expect(seen[0].url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(seen[0].headers.authorization).toBe(`Bearer ${SITE_KEY}`);
+    expect(seen[0].body).toMatchObject({ model: "gpt-6.1-terra", max_completion_tokens: 700, reasoning_effort: "high" });
+    expect(await lastRow()).toMatchObject({ provider: "openai", model: "gpt-6.1-terra", key_owner: null });
   });
 
-  it("keeps the prose fallback distinct when the configured Anthropic fallback is the primary Haiku model", () => {
+  it("keeps an Anthropic-only reader key working for prose", async () => {
+    vi.stubEnv("OPENAI_API_KEY", undefined);
     vi.stubEnv("ANTHROPIC_API_KEY", SITE_KEY);
-    expect(siteProseFallbackModelFor()).toBe("gpt-6-luna");
-    expect(siteProseFallback()).toMatchObject({ provider: "openai", model: "gpt-6-luna", transport: "openai-compatible" });
+    const seen = stubNetwork();
+    const result = await withKeyScope(scope("anthropic", { prose: "claude-haiku-5-5" }), () =>
+      callStructured({ db, stage: "story-chapter", tier: "strong", choice: roleChoice("prose", "high"), noRetry: true, maxOutputTokens: 700 }, prompt, { n: 1 }),
+    );
+    expect(result.ok).toBe(true);
+    expect(seen[0].url).toBe("https://api.anthropic.com/v1/messages");
+    expect(seen[0].headers["x-api-key"]).toBe(READER_KEY);
+    expect(seen[0].body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 700 });
+    expect(await lastRow()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", key_owner: "reader-1" });
+  });
+
+  it("uses the configured Haiku fallback because it is distinct from Terra prose", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", SITE_KEY);
+    expect(siteProseFallbackModelFor()).toBe("claude-haiku-5-5");
+    expect(siteProseFallback()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", transport: "openai-compatible" });
   });
 
   it("modelsFor is the configured provider, effort per tier, and the fallback when one is set", async () => {
@@ -171,26 +183,26 @@ describe("the fallback provider", () => {
     expect(seen.map((r) => new URL(r.url).host)).toEqual(["api.openai.com", "api.openai.com"]);
   });
 
-  it("streamed site prose falls back to distinct Luna after two failed Haiku attempts, while a reader's key has no fallback", async () => {
+  it("streamed site prose falls back to Haiku after two failed Terra attempts, while a reader's key has no fallback", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-site-000000000");
     const chunk = (delta: object, finish: string | null, extra: object = {}) =>
       `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
     const stream = [chunk({ role: "assistant", content: "Once." }, null), chunk({}, "stop", { usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } }), "data: [DONE]\n\n"].join("");
-    const haikuDown = (url: string) =>
-      url.startsWith("https://api.anthropic.com")
+    const terraDown = (url: string) =>
+      url.startsWith("https://api.openai.com")
         ? new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "overloaded" } }), { status: 503, headers: { "content-type": "application/json" } })
         : new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
     const promptText = { id: "test.prose", version: 1, system: "Write.", prompt: "A page." };
-    const seen = stubNetwork(haikuDown);
+    const seen = stubNetwork(terraDown);
     const done = await streamProse(db, roleChoice("prose", "high"), promptText, { stage: "story-chapter", unit: "u", maxOutputTokens: 1_000 });
     expect(done).toMatchObject({ error: null, text: "Once.", attempts: 3 });
     expect(seen.map((r) => r.url)).toEqual([
-      "https://api.anthropic.com/v1/messages",
-      "https://api.anthropic.com/v1/messages",
       "https://api.openai.com/v1/chat/completions",
+      "https://api.openai.com/v1/chat/completions",
+      "https://api.anthropic.com/v1/chat/completions",
     ]);
-    expect(seen[2].body).toMatchObject({ model: "gpt-6-luna", reasoning_effort: "xhigh", max_completion_tokens: 1_000 });
-    expect(await lastRow()).toMatchObject({ provider: "openai", model: "gpt-6-luna", fallback_used: true, attempt: 3 });
+    expect(seen[2].body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 1_000 });
+    expect(await lastRow()).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", fallback_used: true, attempt: 3 });
 
     const readerSeen = stubNetwork(down);
     const reader = await withKeyScope(scope("openai"), () => streamProse(db, roleChoice("prose", "high"), promptText, { stage: "story-chapter", unit: "u", maxOutputTokens: 1_000 }));

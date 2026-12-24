@@ -1,0 +1,237 @@
+.wait {
+  --wait-ink: #18212e;
+  --wait-paper: #dde1d6;
+  margin: 1.25rem 0 0;
+  padding: 1.1rem 0 1.25rem;
+  border-top: 1px solid var(--hair);
+  color: var(--ink);
+}
+
+.wait[data-genre="romance"] {
+  --wait-ink: #1c1316;
+  --wait-paper: #e9d3cc;
+}
+
+.wait[data-genre="adventure"] {
+  --wait-ink: #2337c6;
+  --wait-paper: #d3d5d0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.caption,
+.storyTitle,
+.place,
+.hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.storyTitle {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.place {
+  width: 100%;
+  font-size: 0.8125rem;
+}
+
+.scene {
+  position: relative;
+  isolation: isolate;
+  height: clamp(22rem, 64svh, 36rem);
+  overflow: hidden;
+  background: var(--wait-paper);
+  border-block: 1px solid var(--wait-ink);
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: blur(7px) saturate(0.62) brightness(1.08);
+}
+
+.fog {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sceneRule {
+  position: absolute;
+  inset: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--wait-paper) 68%, transparent);
+  pointer-events: none;
+}
+
+.paneLabel {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.25rem 0.5rem;
+  background: color-mix(in srgb, var(--wait-paper) 84%, transparent);
+  color: var(--wait-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 1.5rem;
+  padding-top: 0.55rem;
+}
+
+.candleEffect,
+.candleLayer,
+.candleRegions {
+  position: absolute;
+  inset: 0;
+}
+
+.candleLayer {
+  pointer-events: none;
+}
+
+.candleRegions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.candleRegion {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 3.5rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wait .candleRegion:focus-visible {
+  outline: none;
+}
+
+.wait .candleRegion:focus-visible > svg {
+  outline: 3px solid var(--wait-ink);
+  outline-offset: 0.2rem;
+  border-radius: 0.25rem;
+}
+
+.candleRegion:disabled {
+  cursor: default;
+}
+
+.candleFlame {
+  transform-origin: 24px 36px;
+  animation: candleFlicker 1.5s ease-in-out infinite;
+}
+
+@keyframes candleFlicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(0);
+  }
+
+  35% {
+    transform: scale(0.94, 1.08) rotate(-2deg);
+  }
+
+  70% {
+    transform: scale(1.04, 0.95) rotate(2deg);
+  }
+}
+
+.wipe,
+.return {
+  min-height: 2.75rem;
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wipe:hover,
+.return:hover {
+  border-bottom-width: 3px;
+}
+
+.wipe:disabled {
+  opacity: 0.6;
+}
+
+.wipe:focus-visible,
+.return:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.hint {
+  flex-basis: 100%;
+  text-align: center;
+}
+
+@media (min-width: 701px) {
+  .scene {
+    height: min(64svh, 38rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sceneRule,
+  .paneLabel,
+  .candleFlame {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .wait,
+  .scene,
+  .sceneRule,
+  .candleRegion,
+  .wipe,
+  .return {
+    border-color: CanvasText;
+  }
+
+  .wait .candleRegion:focus-visible > svg {
+    outline-color: CanvasText;
+  }
+
+  .caption,
+  .storyTitle,
+  .place,
+  .hint,
+  .wipe,
+  .return {
+    color: CanvasText;
+  }
+}

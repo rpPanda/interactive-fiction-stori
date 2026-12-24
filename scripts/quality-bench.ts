@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -37,6 +37,16 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+async function refuseExistingTarget(target: string): Promise<void> {
+  try {
+    await lstat(target);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return;
+    throw error;
+  }
+  throw new Error(`refusing to overwrite existing story file: ${target}`);
+}
+
 async function worldByIdOrName(db: Awaited<ReturnType<typeof createDb>>, input: string) {
   if (UUID.test(input)) {
     const byId = await db.selectFrom("world").select(["id", "name"]).where("id", "=", input).where("archived_at", "is", null).executeTakeFirst();
@@ -65,6 +75,7 @@ async function plan(args: string[]) {
   if (!/^[a-z0-9_-]+$/i.test(id)) throw new Error("--id may contain only letters, numbers, _ or -");
   const length = values.length as Length;
   const outputPath = values.out ?? path.join(qualityRoot, "stories", `${id}.json`);
+  await refuseExistingTarget(outputPath);
   const budget = new BotBudget(maxUsd);
   const stopTelemetry = startTelemetry("edition-of-one-quality-bench-plan");
   const db = createDb();
@@ -100,52 +111,57 @@ async function plan(args: string[]) {
           await failRequest(db, request.id, problems);
         }
         if (result?.ok) {
-          const requestRow = await db
-            .selectFrom("story_plan_pool")
-            .select(["plan", "world_seq"])
-            .where("id", "=", request.id)
-            .executeTakeFirst();
-          const stored = StoryPlanSchema.safeParse(requestRow?.plan);
-          if (!requestRow || !stored.success) {
-            problems = ["the planned story could not be read from its request row"];
-          } else {
-            const viewpoint = protagonistOf(stored.data);
-            const personalised = viewpoint ? personalise(stored.data, viewpoint.name) : null;
-            if (!viewpoint || !personalised) {
-              problems = ["the planned story has no usable protagonist viewpoint"];
+          try {
+            const requestRow = await db
+              .selectFrom("story_plan_pool")
+              .select(["plan", "world_seq"])
+              .where("id", "=", request.id)
+              .executeTakeFirst();
+            const stored = StoryPlanSchema.safeParse(requestRow?.plan);
+            if (!requestRow || !stored.success) {
+              problems = ["the planned story could not be read from its request row"];
             } else {
-              const controls = await controlsAt(db, world.id, requestRow.world_seq);
-              const canon = canonToBegin(stored.data.canon, defaultCanon(controls));
-              const storyLength = lengthToBegin(stored.data.length, length);
-              const told = narrationToBegin(stored.data, narrationFor(stored.data, stored.data.narrationAsked, authorsAllowed(controls.authors)));
-              if (!canon || !allowedCanons(controls).includes(canon) || !storyLength || !told) {
-                problems = ["the planned story cannot begin on the world's default terms"];
+              planData = stored.data;
+              const viewpoint = protagonistOf(stored.data);
+              const personalised = viewpoint ? personalise(stored.data, viewpoint.name) : null;
+              if (!viewpoint || !personalised) {
+                problems = ["the planned story has no usable protagonist viewpoint"];
               } else {
-                const storyPlan = withLeadAbout(personalised, viewpoint.about);
-                const tone = controls.tone ?? DEFAULT_TONE;
-                const pin = (await publishedPin(db, world.id)) ?? requestRow.world_seq;
-                const mood = await moodFor(db, world.id, pin, { tone, genre: stored.data.genre.id });
-                const candidateSettings: StorySettings = {
-                  protagonist: { name: viewpoint.name, about: viewpoint.about },
-                  tone,
-                  ...(mood ? { mood } : {}),
-                  person: told.person,
-                  ...(told.narration ? { narration: told.narration } : {}),
-                  canon,
-                  length: storyLength,
-                  ...(storyPlan.castPolicy ? { cast: storyPlan.castPolicy } : {}),
-                  ...(storyPlan.seat ? { seat: storyPlan.seat } : {}),
-                  outputCheck: true,
-                };
-                const startProblems = validatePlan(storyPlan, candidateSettings);
-                if (startProblems.length) {
-                  problems = startProblems;
+                const controls = await controlsAt(db, world.id, requestRow.world_seq);
+                const canon = canonToBegin(stored.data.canon, defaultCanon(controls));
+                const storyLength = lengthToBegin(stored.data.length, length);
+                const told = narrationToBegin(stored.data, narrationFor(stored.data, stored.data.narrationAsked, authorsAllowed(controls.authors)));
+                if (!canon || !allowedCanons(controls).includes(canon) || !storyLength || !told) {
+                  problems = ["the planned story cannot begin on the world's default terms"];
                 } else {
+                  const storyPlan = withLeadAbout(personalised, viewpoint.about);
                   planData = storyPlan;
-                  settings = Settings.parse(candidateSettings);
+                  const tone = controls.tone ?? DEFAULT_TONE;
+                  const pin = (await publishedPin(db, world.id)) ?? requestRow.world_seq;
+                  const mood = await moodFor(db, world.id, pin, { tone, genre: stored.data.genre.id });
+                  const candidateSettings: StorySettings = {
+                    protagonist: { name: viewpoint.name, about: viewpoint.about },
+                    tone,
+                    ...(mood ? { mood } : {}),
+                    person: told.person,
+                    ...(told.narration ? { narration: told.narration } : {}),
+                    canon,
+                    length: storyLength,
+                    ...(storyPlan.castPolicy ? { cast: storyPlan.castPolicy } : {}),
+                    ...(storyPlan.seat ? { seat: storyPlan.seat } : {}),
+                    outputCheck: true,
+                  };
+                  const startProblems = validatePlan(storyPlan, candidateSettings);
+                  if (startProblems.length) {
+                    problems = startProblems;
+                  } else {
+                    settings = Settings.parse(candidateSettings);
+                  }
                 }
               }
             }
+          } catch (error) {
+            problems = [messageOf(error)];
           }
         }
       }
@@ -154,14 +170,15 @@ async function plan(args: string[]) {
     const benchStory: BenchStoryFile = {
       id,
       world: world.id,
-      plan: problems.length ? null : planData,
+      plan: planData,
       settings: problems.length ? null : settings,
       route: [],
+      planningCostUsd: budget.spentUsd,
       ...(problems.length ? { problems } : {}),
     };
     await mkdir(path.dirname(outputPath), { recursive: true });
     await writeFile(outputPath, `${JSON.stringify(benchStory, null, 2)}\n`, { flag: "wx" });
-    if (benchStory.plan) {
+    if (benchStory.plan && benchStory.settings && !problems.length) {
       if (benchStory.plan.acts.length > 4) console.log(describePlan(benchStory.plan, benchStory.settings!));
       else for (const route of allRoutes(benchStory.plan, benchStory.settings!).routes) console.log(`  ${route.actions.join(" → ").padEnd(50)} ${route.ending}`);
       console.log(`saved ${outputPath}`);
@@ -184,6 +201,7 @@ async function run(args: string[]) {
     options: {
       "max-usd": { type: "string" },
       chapters: { type: "string" },
+      parallel: { type: "string", default: "3" },
       story: { type: "string" },
       out: { type: "string" },
     },
@@ -193,12 +211,15 @@ async function run(args: string[]) {
   const storyFiles = values.story ? [values.story] : positionals;
   if (!storyFiles.length) throw new Error("run needs a story file path (or paths)");
   const chapters = values.chapters ? wholeNumber("chapters", values.chapters) : undefined;
+  const parallel = wholeNumber("parallel", values.parallel);
+  const resolvedPaths = storyFiles.map((filePath) => path.resolve(filePath));
+  if (new Set(resolvedPaths).size !== resolvedPaths.length) throw new Error("run contains duplicate resolved story paths");
   const runId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
   const outputDirectory = values.out ?? path.join(qualityRoot, "runs", runId);
   const stopTelemetry = startTelemetry("edition-of-one-quality-bench-run");
   const db = createDb();
   try {
-    const { stories, spentUsd } = await runBenchStories(db, storyFiles, { maxUsd, outputDirectory, ...(chapters ? { chapters } : {}) });
+    const { stories, spentUsd } = await runBenchStories(db, resolvedPaths, { maxUsd, outputDirectory, parallel, ...(chapters ? { chapters } : {}) });
     for (const record of stories) {
       console.log(`${record.storyId}: ${record.chaptersFinished} chapters, ${record.words} words, $${record.costUsd.toFixed(3)}${record.failure ? `, failed: ${record.failure}` : ""}`);
     }

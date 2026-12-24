@@ -1,13 +1,15 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
 import { renderPage, type ShownStory } from "@/eval/story-quality/format";
 import type { Db } from "@/src/db";
 import { BotBudget } from "@/src/botrun/spend";
 import { withBudget } from "@/src/llm/budget";
-import { keepWriting, makeChoice, startStory } from "@/src/story/play";
+import { keepWriting, makeChoice, prepare } from "@/src/story/play";
 import { StoryPlan as StoryPlanSchema, type StoryPlan } from "@/src/story/plan";
 import { Settings as SettingsSchema, type Settings } from "@/src/story/state";
+import { createStory } from "@/src/story/store";
 import { storyView, type ReaderStory } from "@/src/story/view";
 
 /** A plan ready for playback, or a refused plan kept with the reasons it could not be made. */
@@ -17,6 +19,7 @@ export interface BenchStoryFile {
   plan: StoryPlan | null;
   settings: Settings | null;
   route: string[];
+  planningCostUsd?: number;
   problems?: string[];
 }
 
@@ -41,7 +44,10 @@ export interface BenchRunOptions {
   maxUsd: number;
   outputDirectory: string;
   chapters?: number;
+  parallel?: number;
 }
+
+const STORY_ID = /^[a-z0-9_-]+$/i;
 
 function messageOf(error: unknown): string {
   if (error instanceof AggregateError) {
@@ -54,23 +60,27 @@ function messageOf(error: unknown): string {
 function parseStoryFile(value: unknown): BenchStoryFile {
   if (!value || typeof value !== "object") throw new Error("story file must contain an object");
   const raw = value as Record<string, unknown>;
-  if (typeof raw.id !== "string" || !/^[a-z0-9_-]+$/i.test(raw.id)) throw new Error("story id must contain only letters, numbers, _ or -");
+  if (typeof raw.id !== "string" || !STORY_ID.test(raw.id)) throw new Error("story id must contain only letters, numbers, _ or -");
   if (typeof raw.world !== "string" || !raw.world) throw new Error("story file needs a world id");
   const plan = raw.plan === null ? null : StoryPlanSchema.safeParse(raw.plan);
   if (plan !== null && !plan.success) throw new Error("story file has an invalid plan");
   const settings = raw.settings === null ? null : SettingsSchema.safeParse(raw.settings);
   if (settings !== null && !settings.success) throw new Error(`invalid story settings: ${settings.error.issues.map((issue) => issue.message).join("; ")}`);
-  if (plan !== null && settings === null) throw new Error("a planned story needs settings");
-  if (!Array.isArray(raw.route) || !raw.route.every((action) => typeof action === "string")) throw new Error("story route must be a list of action ids");
   if (raw.problems !== undefined && (!Array.isArray(raw.problems) || !raw.problems.every((problem) => typeof problem === "string"))) {
     throw new Error("story plan problems must be a list of strings");
   }
+  if (raw.planningCostUsd !== undefined && (typeof raw.planningCostUsd !== "number" || !Number.isFinite(raw.planningCostUsd) || raw.planningCostUsd < 0)) {
+    throw new Error("story planning cost must be a non-negative number");
+  }
+  if (plan !== null && settings === null && !(Array.isArray(raw.problems) && raw.problems.length > 0)) throw new Error("a planned story needs settings");
+  if (!Array.isArray(raw.route) || !raw.route.every((action) => typeof action === "string")) throw new Error("story route must be a list of action ids");
   return {
     id: raw.id,
     world: raw.world,
     plan: plan === null ? null : plan.data,
     settings: settings === null ? null : settings.data,
     route: [...raw.route] as string[],
+    ...(raw.planningCostUsd !== undefined ? { planningCostUsd: raw.planningCostUsd as number } : {}),
     ...(raw.problems ? { problems: raw.problems as string[] } : {}),
   };
 }
@@ -151,10 +161,11 @@ async function playStory(
   db: Db,
   sourcePath: string,
   story: BenchStoryFile,
+  sourceValue: Record<string, unknown>,
   options: BenchRunOptions,
   budgetStopped: () => { reason: "cap" | "stopped"; message: string } | null,
 ): Promise<{ storyId: string | null; view: ReaderStory | null; seconds: number[]; failure: string | null }> {
-  if (!story.plan || !story.settings) {
+  if (story.problems?.length || !story.plan || !story.settings) {
     return {
       storyId: null,
       view: null,
@@ -173,7 +184,8 @@ async function playStory(
       return { storyId, view, seconds, failure: stoppedBeforeStart.message };
     }
     let chapterStarted = await databaseClock(db);
-    storyId = await startStory(db, story.world, story.plan, story.settings);
+    storyId = await createStory(db, story.world, { kind: "story.start", plan: story.plan, settings: story.settings }, "reader");
+    await prepare(db, storyId);
     let routeIndex = 0;
     for (;;) {
       const haltBeforeWrite = budgetStopped();
@@ -193,9 +205,11 @@ async function playStory(
         failure = haltAfterLookup.message;
         break;
       }
+      let writingError: unknown;
       try {
         await keepWriting(db, storyId);
-      } catch {
+      } catch (error) {
+        writingError = error;
         // The passive route view below distinguishes a failed chosen chapter from speculative sibling failures.
       }
 
@@ -243,7 +257,9 @@ async function playStory(
         break;
       }
       if (view.failed || !chapter.complete) {
-        failure = (await failedChapterReason(db, storyId, story.route).catch(() => null)) ?? `chapter ${chapter.number} did not complete`;
+        failure =
+          (await failedChapterReason(db, storyId, story.route).catch(() => null)) ??
+          (writingError ? messageOf(writingError) : `chapter ${chapter.number} did not complete`);
         break;
       }
       // keepWriting can reject because an unchosen branch failed. The chapter the reader is on is complete and usable,
@@ -270,8 +286,9 @@ async function playStory(
       }
       if (savedAction === undefined) {
         story.route.push(choice.id);
+        sourceValue.route = story.route;
         try {
-          await writeFile(sourcePath, `${JSON.stringify(story, null, 2)}\n`);
+          await saveStoryFile(sourcePath, sourceValue);
         } catch (error) {
           failure = `could not save the story route: ${messageOf(error)}`;
           break;
@@ -290,24 +307,68 @@ function fileId(filePath: string): string {
   return path.parse(filePath).name || "unknown-story";
 }
 
+async function saveStoryFile(filePath: string, sourceValue: Record<string, unknown>): Promise<void> {
+  const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporaryPath, `${JSON.stringify(sourceValue, null, 2)}\n`, { flag: "wx" });
+    await rename(temporaryPath, filePath);
+  } catch (error) {
+    await unlink(temporaryPath).catch(() => undefined);
+    throw error;
+  }
+}
+
 /**
  * Runs every bench story concurrently under one shared budget. Each completed record is serialized in input-file order
  * after a single queued write, so a failure or cap halt leaves all finished and halted stories in run.json.
  */
 export async function runBenchStories(db: Db, storyFiles: string[], options: BenchRunOptions): Promise<BenchRunOutput> {
+  const parallel = options.parallel ?? 3;
+  if (!Number.isInteger(parallel) || parallel < 1) throw new Error("--parallel is a positive whole number");
+  const resolvedPaths = storyFiles.map((filePath) => path.resolve(filePath));
+  if (new Set(resolvedPaths).size !== resolvedPaths.length) throw new Error("run contains duplicate resolved story paths");
+
+  const inputs = await Promise.all(
+    resolvedPaths.map(async (sourcePath) => {
+      let sourceValue: Record<string, unknown> | null = null;
+      let id = fileId(sourcePath);
+      let declaredId: string | null = null;
+      let world: string | null = null;
+      try {
+        const value: unknown = JSON.parse(await readFile(sourcePath, "utf8"));
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          sourceValue = value as Record<string, unknown>;
+          if (typeof sourceValue.id === "string" && STORY_ID.test(sourceValue.id)) {
+            id = sourceValue.id;
+            declaredId = sourceValue.id;
+          }
+          if (typeof sourceValue.world === "string") world = sourceValue.world;
+        }
+        const story = parseStoryFile(value);
+        return { sourcePath, sourceValue, story, id: story.id, declaredId: story.id, world: story.world, failure: null };
+      } catch (error) {
+        return { sourcePath, sourceValue, story: null, id, declaredId, world, failure: messageOf(error) };
+      }
+    }),
+  );
+  const idPaths = new Map<string, string>();
+  for (const input of inputs) {
+    if (!input.declaredId) continue;
+    const previousPath = idPaths.get(input.declaredId);
+    if (previousPath) throw new Error(`run contains duplicate story id "${input.declaredId}" in ${previousPath} and ${input.sourcePath}`);
+    idPaths.set(input.declaredId, input.sourcePath);
+  }
+
   const budget = new BotBudget(options.maxUsd);
   const runPath = path.join(options.outputDirectory, "run.json");
   await mkdir(options.outputDirectory, { recursive: true });
   await writeFile(runPath, "[]\n", { flag: "wx" });
 
   const records: (BenchRunStory | undefined)[] = Array.from({ length: storyFiles.length });
-  let nextToWrite = 0;
   let writes = Promise.resolve();
   const persist = (index: number, record: BenchRunStory) => {
     records[index] = record;
-    while (records[nextToWrite]) nextToWrite += 1;
-    if (nextToWrite === 0) return writes;
-    const output = `${JSON.stringify(records.slice(0, nextToWrite), null, 2)}\n`;
+    const output = `${JSON.stringify(records.filter((item): item is BenchRunStory => item !== undefined), null, 2)}\n`;
     const next = writes.then(
       () => writeFile(runPath, output),
       () => writeFile(runPath, output),
@@ -316,62 +377,61 @@ export async function runBenchStories(db: Db, storyFiles: string[], options: Ben
     return next;
   };
 
-  await withBudget(budget, async () => {
-    await Promise.all(storyFiles.map(async (sourcePath, index) => {
-      let story: BenchStoryFile | null = null;
-      let failure: string | null = null;
-      let world: string | null = null;
+  const processInput = async (input: (typeof inputs)[number], index: number) => {
+    const { story, world } = input;
+    let { failure } = input;
+    const { sourcePath, sourceValue, id } = input;
+    let view: ReaderStory | null = null;
+    let seconds: number[] = [];
+    let runtimeStoryId: string | null = null;
+    if (story && !failure) {
       try {
-        const value: unknown = JSON.parse(await readFile(sourcePath, "utf8"));
-        if (value && typeof value === "object" && typeof (value as Record<string, unknown>).world === "string") {
-          world = (value as Record<string, string>).world;
-        }
-        story = parseStoryFile(value);
-        world = story.world;
+        if (!sourceValue) throw new Error("story file does not contain an object");
+        const result = await playStory(db, sourcePath, story, sourceValue, options, () => budget.stopped);
+        ({ storyId: runtimeStoryId, view, seconds, failure } = result);
       } catch (error) {
         failure = messageOf(error);
       }
+    }
 
-      const id = story?.id ?? fileId(sourcePath);
-      let view: ReaderStory | null = null;
-      let seconds: number[] = [];
-      let runtimeStoryId: string | null = null;
-      if (story && !failure) {
-        try {
-          const result = await playStory(db, sourcePath, story, options, () => budget.stopped);
-          ({ storyId: runtimeStoryId, view, seconds, failure } = result);
-        } catch (error) {
-          failure = messageOf(error);
-        }
+    let costUsd = 0;
+    if (runtimeStoryId) {
+      try {
+        costUsd = await storyCost(db, runtimeStoryId);
+      } catch (error) {
+        failure ??= `could not read story cost: ${messageOf(error)}`;
       }
+    }
+    if (story) {
+      try {
+        await writeFile(path.join(options.outputDirectory, `${story.id}.md`), renderPage("A", shownStory(view)), { flag: "wx" });
+      } catch (error) {
+        failure ??= `could not write the story file: ${messageOf(error)}`;
+      }
+    }
 
-      let costUsd = 0;
-      if (runtimeStoryId) {
-        try {
-          costUsd = await storyCost(db, runtimeStoryId);
-        } catch (error) {
-          failure ??= `could not read story cost: ${messageOf(error)}`;
-        }
-      }
-      if (story) {
-        try {
-          await writeFile(path.join(options.outputDirectory, `${story.id}.md`), renderPage("A", shownStory(view)), { flag: "wx" });
-        } catch (error) {
-          failure ??= `could not write the story file: ${messageOf(error)}`;
-        }
-      }
+    await persist(index, {
+      storyId: id,
+      dbStoryId: runtimeStoryId,
+      world,
+      chaptersFinished: view?.chapters.filter((chapter) => chapter.complete).length ?? 0,
+      words: wordsIn(view),
+      costUsd,
+      seconds,
+      failure,
+    });
+  };
 
-      await persist(index, {
-        storyId: id,
-        dbStoryId: runtimeStoryId,
-        world,
-        chaptersFinished: view?.chapters.filter((chapter) => chapter.complete).length ?? 0,
-        words: wordsIn(view),
-        costUsd,
-        seconds,
-        failure,
-      });
-    }));
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < inputs.length) {
+      const index = nextIndex++;
+      await processInput(inputs[index], index);
+    }
+  };
+  await withBudget(budget, async () => {
+    const workers = Array.from({ length: Math.min(parallel, inputs.length) }, () => worker());
+    await Promise.all(workers);
   });
   await writes;
   return {

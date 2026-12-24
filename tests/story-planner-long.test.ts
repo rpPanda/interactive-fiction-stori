@@ -5,7 +5,7 @@ import { tokenBound } from "@/src/llm/call";
 import type { Brief } from "@/src/story/brief";
 import type { CastingMaterial } from "@/src/story/casting";
 import { batchBriefs, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP, leakLongPrompt, modelLeaks } from "@/src/story/leaks";
-import { checkPlan, type StoryPlan } from "@/src/story/plan";
+import { checkPlan, lastChoice, type StoryPlan } from "@/src/story/plan";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
 import { PACK, PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "@/src/story/planner";
 import {
@@ -271,6 +271,8 @@ describe("the spoiler check over batches", () => {
 
   it("marks the labels of the last choice, which may name a suspect", async () => {
     const plan = assembleLong(makeSpine(), outputs(makeSpine()), casting, settings, "medium");
+    const twice = plan.actions.find((a) => a.label === "Hester looks into matter 1a")!;
+    plan.actions.push({ ...twice, key: "again-last", after: lastChoice(plan) });
     let text = "";
     model.answer = (_id, given) => {
       text = leakLongPrompt.render(given as never);
@@ -278,7 +280,8 @@ describe("the spoiler check over batches", () => {
     };
     await modelLeaks({} as Db, plan, settings, "u", () => largeBriefs(1));
     expect(text).toContain("- Hester names Mr. Hurd to Mr. Farrant (last choice)");
-    expect(text).toContain("- Hester looks into matter 1a\n");
+    // One also offered earlier is not marked.
+    expect(text.match(/- Hester looks into matter 1a.*/g)).toEqual(["- Hester looks into matter 1a"]);
   });
 
   it.each([false, true])("uses the public-text check to decide a tie (leaks: %s)", async (tieLeaks) => {

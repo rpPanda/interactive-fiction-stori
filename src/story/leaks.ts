@@ -199,7 +199,7 @@ const CANON_LEAK_INPUT: LeakInput = {
   solution: [{ label: "‹label›", text: SLOT }],
   briefs: [CANON_BRIEF],
   sheets: [{ name: "‹person 1›", part: SLOT, sheet: SLOT }],
-  actions: [{ label: SLOT }],
+  actions: [{ label: SLOT }, { label: SLOT, last: true }],
   cover: { title: SLOT, hook: SLOT, question: SLOT, stakes: SLOT, blurb: SLOT, viewpoints: [SLOT] },
 };
 const LONG_NOTE_OF_GENRE = `\n\nThis story is longer than three chapters (each brief says how many). Chapter 1 still must not single out the answer. In the chapters between, what is found may come one piece at a time; a brief leaks only when it draws the conclusion, as the examples show. The chapter before the last may point firmly, as above.`;
@@ -296,11 +296,13 @@ function solutionOf(plan: StoryPlan): LeakInput["solution"] {
 }
 
 function leakInput(plan: StoryPlan, briefs: Brief[]): LeakInput {
+  // A label the reader may also meet earlier is judged as an early one, wherever it is offered.
+  const early = new Set(plan.actions.filter((a) => a.after !== lastChoice(plan)).map((a) => a.label));
   return {
     solution: solutionOf(plan),
     briefs,
     sheets: plan.cast.map(({ name, part, sheet }) => ({ name, part, sheet })),
-    actions: plan.actions.map(({ label, after }) => ({ label, last: after === lastChoice(plan) })),
+    actions: plan.actions.map(({ label, after }) => ({ label, last: after === lastChoice(plan) && !early.has(label) })),
     cover: { title: plan.title, hook: plan.hook, question: plan.question, stakes: plan.stakes, blurb: plan.blurb, viewpoints: (plan.telling?.viewpoints ?? []).map((v) => `${v.name}: ${v.about}`) },
   };
 }

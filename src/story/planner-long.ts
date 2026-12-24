@@ -521,7 +521,10 @@ const LUNA = { input: 0.1, output: 0.5 };
 const BRIEF_BYTES = 3_000;
 const LEAK_FIXED_BYTES = 30_000;
 
-/** The most a plan can cost in dollars at its caps, for the reservation made before it starts: a short plan's two requests, or a longer plan's spine, parts and repair round, and the spoiler batches. */
+/** The most parts planned again for a spoiler found only after the repair round; a plan that gives itself away in more is refused. */
+const SPOILER_PARTS = 2;
+
+/** The most a plan can cost in dollars at its caps, for the reservation made before it starts: a short plan's two requests, or a longer plan's spine, parts, repair round and spoiler round, and the spoiler batches. */
 export function planCost(length: Length): number {
   const request = (outputCap: number) => (PLAN_INPUT_CAP * TERRA.input + outputCap * TERRA.output) / 1e6;
   const leak = (LEAK_INPUT_CAP * LUNA.input + LEAK_OUTPUT_CAP * LUNA.output) / 1e6;
@@ -530,13 +533,13 @@ export function planCost(length: Length): number {
   const briefs = 1 + 3 * (LENGTH_CHAPTERS[length].max - 2);
   const batches = Math.ceil((briefs * BRIEF_BYTES) / (LEAK_INPUT_CAP - LEAK_FIXED_BYTES));
   // The spine and every part in the first round, and the same again in the repair round, each at the cap its length gives it (a part
-  // of the length the most chapters make with the fewest parts); and in each round one call cut off and asked again at the raised cap.
+  // of the length the most chapters make with the fewest parts); and in each of those rounds one call cut off and asked again at the raised cap.
   const spine = spineOutputCap(length);
   const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
-  const calls = 2 * request(spine) + 2 * PART_COUNT[length].max * request(part);
+  const calls = 2 * request(spine) + (2 * PART_COUNT[length].max + SPOILER_PARTS) * request(part);
   const asksAgain = 2 * request(raisedOutputCap(Math.max(spine, part)));
   // Each check is a round, each batch two attempts; and the cover is checked alone before any part, before and after a spine re-ask, two attempts each.
-  return calls + asksAgain + 2 * 2 * batches * leak + 2 * 2 * leak;
+  return calls + asksAgain + 3 * 2 * batches * leak + 2 * 2 * leak;
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
@@ -977,7 +980,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const spans = form.spans(spine);
   /** The showrunner plans a part's first attempt; a part planned again, with problems listed, is the part planner's repair. */
   let agent = deps.showrunner;
-  const runPart = async (index: number, previous: O | null, problems: string[], planned: (O | null)[]): Promise<O | string> => {
+  const runPart = async (index: number, previous: O | null, problems: string[], planned: (O | null)[], call = callPlanning): Promise<O | string> => {
     const request = { spine, index, settings, world: given.world };
     if (agent && !previous) {
       const { planPartWithShowrunner } = await import("./showrunner");
@@ -989,7 +992,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       if (agentRun.outcome === "aborted") return agentRun.error ?? "aborted";
     }
     const cap = partOutputCap(spans[index].to - spans[index].from + 1);
-    const result = previous ? await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partRepairPrompt, { ...request, previous, problems }) : await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partPrompt, request);
+    const result = previous ? await call({ ...ctx, maxOutputTokens: cap }, form.partRepairPrompt, { ...request, previous, problems }) : await call({ ...ctx, maxOutputTokens: cap }, form.partPrompt, request);
     callIds.push(...result.attemptIds);
     return result.ok ? result.output : result.error;
   };
@@ -1025,7 +1028,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   };
   let by: "showrunner" | "planner" = "planner";
   let usedAgent = false;
-  const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>) => {
+  const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>, call = callPlanning) => {
     const outputs = [...previous];
     const errors = new Map<number, string[]>();
     const settle = (i: number, r: O | string) => {
@@ -1037,7 +1040,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       for (const i of indexes) settle(i, await runPart(i, null, [], outputs));
       agent = undefined;
     } else {
-      const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [], previous)));
+      const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [], previous, call)));
       indexes.forEach((i, k) => settle(i, done[k]));
     }
     return { outputs, errors };
@@ -1052,8 +1055,9 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       for (const [i, ps] of found.byPart) byPart.get(i)!.push(...ps);
     };
     // A part that did not answer has nothing to check; asking it again comes first.
-    if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart };
+    if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart, spoilers: false };
     const plan = form.assemble(spine, outputs, casting, settings, length);
+    let spoilers = false;
     outputs.forEach((o, i) => byPart.get(i)!.push(...form.partProblems(spine, i, o!)));
     const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, checkSettings), ...castSheetProblems(plan), ...castProblems(plan, casting, castRulesOf(given, form.pack)), ...form.castProblems(plan, casting)];
     merge(attributeProblems(whole, plan, spans, form.terms));
@@ -1061,8 +1065,10 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       const leaks = await modelLeaks(db, plan, checkSettings, unit, deps.briefsOf);
       callIds.push(...leaks.callIds);
       merge(attributeProblems(leaks.problems, plan, spans, form.terms));
+      // A check that could not be made is no finding for a part to act on.
+      spoilers = leaks.problems.length > 0 && !leaks.failed;
     }
-    return { plan, spine: spineFound, byPart };
+    return { plan, spine: spineFound, byPart, spoilers };
   };
   const everything = (r: { spine: string[]; byPart: Map<number, string[]> }) => [...r.spine, ...[...r.byPart.values()].flat()];
   const withProblems = (r: { byPart: Map<number, string[]> }) => [...r.byPart].filter(([, ps]) => ps.length).map(([i]) => i);
@@ -1076,7 +1082,14 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   if (seen.spine.length) return fail(everything(seen));
 
   const again = await planParts(withProblems(seen), round.outputs, seen.byPart);
+  const spoiledBefore = seen.spoilers;
   seen = await examine(again.outputs, again.errors);
+  // The briefs are read for spoilers only once nothing else is wrong, which may be after the repair: a spoiler first found then has had no repair yet.
+  if (seen.spoilers && !spoiledBefore && !seen.spine.length && withProblems(seen).length <= SPOILER_PARTS) {
+    // One call a part, not asked again if it is cut off: that is all planCost holds for this round.
+    const last = await planParts(withProblems(seen), again.outputs, seen.byPart, callStructured);
+    seen = await examine(last.outputs, last.errors);
+  }
   if (seen.plan && !everything(seen).length) return { ok: true, plan: seen.plan, callIds };
   return fail(everything(seen));
 }

@@ -223,6 +223,17 @@ const REPAIRED = "The ferryman came up the slip, pale and cut about the face, an
 describe("a chapter written ahead of its reader, in a story begun with the output check", () => {
   beforeEach(() => void vi.mocked(callStructured).mockClear());
 
+  it("tells the reading the clue its choice leads to, before the reader has made that choice", async () => {
+    answers.check = [verdict()];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    const found = PLAN.actions.find((action) => action.key === NEXT)!.effects.reveals;
+    expect(found.length).toBeGreaterThan(0);
+    const clues = PLAN.threads.flatMap((t) => t.reveals.filter((r) => found.includes(r.key)).map((r) => r.text));
+    expect((await loadStory(db, storyId)).reveals).toEqual([]);
+    expect(checkCalls()[0][2]).toMatchObject({ clues });
+  });
+
   it("stores nothing while it streams and is released as written when the reading is clean", async () => {
     answers.check = [verdict()];
     const storyId = await planned({ outputCheck: true }, 2);

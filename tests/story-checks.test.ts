@@ -8,7 +8,8 @@ import { requestCeilingUsd } from "@/src/llm/prices";
 import { siteModelFor } from "@/src/llm/providers";
 import { checkFixedFacts, FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES, planLines, relevantFacts, type FixedFact } from "@/src/story/checks/invariants";
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP, REPAIR_OUTPUT_CAP } from "@/src/story/checks/output";
-import { copiedRun, heldMessage, issuesOf, releaseChapter, releaseStoryChapter, type OutputVerdict } from "@/src/story/checks/output";
+import { asData } from "@/src/story/untrusted";
+import { copiedRun, heldMessage, issuesOf, outputCheckPrompt, releaseChapter, releaseStoryChapter, type OutputVerdict } from "@/src/story/checks/output";
 import { PLAN } from "@/fixtures/stories/settlement";
 import type { StoryPlan } from "@/src/story/plan";
 
@@ -89,7 +90,7 @@ describe("the output check", () => {
   const verdict = (over: Partial<OutputVerdict> = {}): OutputVerdict => ({ reasoning: "Read it.", rating: none, minorRomance: none, secret: none, ...over });
   const paragraphs = ["The ferryman came up the slip with his face open to the bone.", "Nell went down the stair for the constable.", "The lamp was low."];
   const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, age: "minor" as const } : c)) } as StoryPlan;
-  const input = { plan, rating: "everyone" as const, last: false, paragraphs, unit: "u" };
+  const input = { plan, rating: "everyone" as const, last: false, brief: { must: [], may: [] }, paragraphs, unit: "u" };
 
   it("lets a finding stand only with words that are in the chapter, but never waves the minors rule through", () => {
     const found = (quote: string, paragraph = 1) => ({ found: true, paragraph, quote });
@@ -100,6 +101,13 @@ describe("the output check", () => {
     expect(issuesOf(verdict({ secret: found("Nell went down the stair") }), ["Nell went down the *stair* for the constable."], ["hidden"])).toEqual([
       expect.objectContaining({ kind: "secret", paragraph: 0 }),
     ]);
+    // Speech quoted without what breaks it is still the chapter's; the same words in another order are not.
+    const said = ["The lamp was low.", "“He took the paper from the desk,” said Nell, “and he burned it in the grate.”"];
+    expect(issuesOf(verdict({ secret: found("He took the paper from the desk and he burned it in the grate.", 2) }), said, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
+    expect(issuesOf(verdict({ secret: found("He burned it in the grate and he took the paper from the desk.", 2) }), said, ["hidden"])).toEqual([]);
+    const short = ["“He did it,” said Nell, “for the debts.”", `He looked up. ${"The rain went on and on. ".repeat(4)}Nobody did it for the debts.`];
+    expect(issuesOf(verdict({ rating: found("He did it for the debts") }), short, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 0 })]);
+    expect(issuesOf(verdict({ secret: found("He did it for the debts", 2) }), short.slice(1), ["hidden"])).toEqual([]);
     // Words the chapter does not have are not a finding of rating or secret, but are one of the minors rule.
     expect(issuesOf(verdict({ rating: found("a gory scene") }), paragraphs, null)).toEqual([]);
     expect(issuesOf(verdict({ minorRomance: found("a gory scene") }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "minor", paragraph: null })]);
@@ -111,8 +119,21 @@ describe("the output check", () => {
   it("finds eight words copied from what the story keeps, whatever the model said; short texts are left to the model", () => {
     const secret = "the signed confession was sewn into the lining of the clerk's coat";
     expect(copiedRun([secret], "She saw that the signed confession was sewn into the lining of it.")).toBe("the signed confession was sewn into the lining");
+    // A chapter is typeset, a plan is not: the apostrophe is not a difference.
+    expect(copiedRun(["It was altered because Cole's hand was all over the entries."], "She knew it was altered because Cole’s hand was all over the entries.")).not.toBeNull();
+    expect(copiedRun(["He went to the shipping office and burned the ledger."], "‘He went to the shipping office and burned,’ Nell said.")).not.toBeNull();
     expect(copiedRun(["the clerk"], "The clerk came in.")).toBeNull();
     expect(issuesOf(verdict(), ["Fine.", "The signed confession was sewn into the lining of the clerk's coat, she saw."], [secret])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
+  });
+
+  it("is told the clues found by the chapter, and no other", async () => {
+    const [first, second, third] = plan.threads[0].reveals;
+    answer(verdict());
+    await releaseChapter(db, { ...input, brief: { must: [`Hester comes upon this: ${first.text}`], may: [`Hester may recall: ${second.text}`] } });
+    const sent = outputCheckPrompt.render(call.mock.calls[0][2] as never).split("<clues_found>")[1];
+    expect(sent).toContain(asData(first.text));
+    expect(sent).toContain(asData(second.text));
+    expect(sent).not.toContain(asData(third.text));
   });
 
   it("releases a clean chapter after one call, and writes nothing of its own", async () => {

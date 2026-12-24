@@ -246,7 +246,7 @@ const SHEETS_PROBLEM = "the cast sheets, action wording or cover give the soluti
  * Problems for every early brief the leak check flags, or the call's error. The briefs go in batches that each fit the
  * input cap with the same cover, sheets and actions, run at once; a batch that fails fails the check.
  */
-export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string, briefsOf: BriefsOf = planBriefs, signal?: AbortSignal): Promise<{ problems: string[]; callIds: string[] }> {
+export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, unit: string, briefsOf: BriefsOf = planBriefs, signal?: AbortSignal): Promise<{ problems: string[]; callIds: string[]; failed?: true }> {
   const seen = new Set<string>();
   const briefs = briefsOf(plan, settings).filter((b) => {
     if (b.chapter.number >= b.chapter.of) return false;
@@ -262,7 +262,7 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   // Every batch is sent the same sheets and cover, so their verdict is reported once.
   const problems = [...new Set(results.flatMap((r) => r.problems))];
   const sheets = problems.filter((p) => p.startsWith(SHEETS_PROBLEM));
-  return { problems: problems.filter((p) => !sheets.includes(p)).concat(sheets.slice(0, 1)), callIds: results.flatMap((r) => r.callIds) };
+  return { problems: problems.filter((p) => !sheets.includes(p)).concat(sheets.slice(0, 1)), callIds: results.flatMap((r) => r.callIds), ...(results.some((r) => r.failed) ? { failed: true as const } : {}) };
 }
 
 /** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */

@@ -8,7 +8,7 @@ import { askForTitle, waitingRequest } from "@/src/story/ask";
 import { DEFAULT_CAST, type CastSettings } from "@/src/story/cast-policy";
 import { castPickerOf } from "@/src/story/casting";
 import { castWithAgent } from "@/src/story/casting-agent";
-import { planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { personalise, planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { StoryPlan } from "@/src/story/plan";
 import { loadStory } from "@/src/story/store";
@@ -187,5 +187,19 @@ describe("the edition page's way to a custom book", () => {
       "The leading people at the centre. Sherlock Holmes featured. Dr. Watson in a cameo. Without Mrs. Hudson. Coming in as a new client at Baker Street.",
     );
     expect(castLine({ cast: { default: "leads-absent", presence: {} }, seat: "", picker })).toBe("Without the leading people.");
+  });
+});
+
+describe("a plan given its protagonist's name", () => {
+  it("keeps a line the name makes too long, cut at a word, and every other line whole", () => {
+    // The planner's lines are held to their limit with the placeholder in them, which may be shorter than the name.
+    const long = `${"word ".repeat(114)}then {{protagonist}} waits for news`.slice(0, 600);
+    const plan = StoryPlan.parse({ ...PLAN, endings: { ...PLAN.endings, dark: long, hopeful: "{{protagonist}} goes home." } });
+    const named = personalise(plan, "Miss Wilhelmina Featherstonehaugh");
+    expect(named?.endings.hopeful).toBe("Miss Wilhelmina Featherstonehaugh goes home.");
+    expect(named!.endings.dark.length).toBeLessThanOrEqual(600);
+    expect(named!.endings.dark).toMatch(/word then Miss/);
+    // A plan wrong in any other way is still refused.
+    expect(personalise({ ...plan, title: "" }, "Ann")).toBeNull();
   });
 });

@@ -3,6 +3,7 @@
 // confirms it. This reads a stored chapter and its brief into the text memory reads, and who is speaking where.
 import type { Brief } from "@/src/story/brief";
 import { isAccount } from "@/src/story/plan-telling";
+import { proseForExactMatch } from "@/src/story/text-match";
 import { parseMark, plainChapter, sectionIndexes } from "./typeset";
 
 /** A chapter's text as memory reads it, with who is speaking in each paragraph of it. */
@@ -78,7 +79,8 @@ export function toldIn(
 export function spanOf(chapter: string, quote: string, told: ChapterTold | null | undefined): { teller: string | null; sources: string[] } | undefined {
   if (!told) return { teller: null, sources: [] };
   if (!told.aligned) return undefined;
-  const hits = chapter.split(/\n\n+/).flatMap((p, i) => (p.includes(quote) ? [told.sectionOf[i]] : []));
+  const exact = proseForExactMatch(quote);
+  const hits = chapter.split(/\n\n+/).flatMap((p, i) => (proseForExactMatch(p).includes(exact) ? [told.sectionOf[i]] : []));
   return hits.length && new Set(hits).size === 1 ? { teller: told.tellers[hits[0]] ?? null, sources: told.sources[hits[0]] ?? [] } : undefined;
 }
 

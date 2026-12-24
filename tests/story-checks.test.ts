@@ -94,6 +94,12 @@ describe("the output check", () => {
   it("lets a finding stand only with words that are in the chapter, but never waves the minors rule through", () => {
     const found = (quote: string, paragraph = 1) => ({ found: true, paragraph, quote });
     expect(issuesOf(verdict({ rating: found("open to the bone") }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 0 })]);
+    expect(issuesOf(verdict({ rating: found("open to the bone") }), ["The ferryman came up the slip with his face *open to the bone*."], null)).toEqual([
+      expect.objectContaining({ kind: "rating", paragraph: 0 }),
+    ]);
+    expect(issuesOf(verdict({ secret: found("Nell went down the stair") }), ["Nell went down the *stair* for the constable."], ["hidden"])).toEqual([
+      expect.objectContaining({ kind: "secret", paragraph: 0 }),
+    ]);
     // Words the chapter does not have are not a finding of rating or secret, but are one of the minors rule.
     expect(issuesOf(verdict({ rating: found("a gory scene") }), paragraphs, null)).toEqual([]);
     expect(issuesOf(verdict({ minorRomance: found("a gory scene") }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "minor", paragraph: null })]);

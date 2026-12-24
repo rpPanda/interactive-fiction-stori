@@ -238,9 +238,9 @@ function requireQualityDatabase(url: string) {
 }
 
 async function main() {
-  const databaseUrl = lockToLocalDatabase();
+  const url = lockToLocalDatabase();
   const [command, ...args] = process.argv.slice(2);
-  if (command === "plan" || command === "run") requireQualityDatabase(databaseUrl);
+  if (command === "plan" || command === "run") requireQualityDatabase(url);
   if (command === "plan") return plan(args);
   if (command === "run") return run(args);
   throw new Error("usage: npx tsx scripts/quality-bench.ts plan|run [options]");

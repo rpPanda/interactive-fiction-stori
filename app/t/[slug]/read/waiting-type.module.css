@@ -1,0 +1,122 @@
+.typeArea {
+  margin: 1.5rem 0 0;
+  padding: 1rem 0 0.25rem;
+  border-top: 1px solid var(--hair);
+  color: var(--ink);
+}
+
+.caption,
+.hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.typeLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 24rem;
+  min-height: 5rem;
+  margin: 0.4rem auto 0.2rem;
+}
+
+.type {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  min-width: 2.75rem;
+  height: 4.25rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(2.5rem, 13vw, 4rem);
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.type:hover {
+  border-bottom-width: 4px;
+}
+
+.type:focus-visible,
+.return:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.letter {
+  display: block;
+  animation: set-and-drift 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite alternate;
+}
+
+.type:nth-child(2) .letter {
+  animation-delay: -1.2s;
+}
+
+.type:nth-child(3) .letter {
+  animation-delay: -2.4s;
+}
+
+.hint {
+  text-align: center;
+}
+
+.return {
+  display: block;
+  min-height: 2.75rem;
+  margin: 0.35rem auto 0;
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.return:hover {
+  border-bottom-width: 3px;
+}
+
+@keyframes set-and-drift {
+  0% {
+    opacity: 0.35;
+    transform: translateY(-0.35rem) rotate(-8deg);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    transform: translateY(-0.25rem) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .typeArea,
+  .type,
+  .return {
+    border-color: CanvasText;
+  }
+
+  .caption,
+  .hint,
+  .type,
+  .return {
+    color: CanvasText;
+  }
+}

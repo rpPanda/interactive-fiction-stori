@@ -53,6 +53,7 @@ import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
 import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartEnd, PartPage, SceneBreak, SectionRun } from "./KitParts";
+import { WaitingType } from "./WaitingType";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -1617,7 +1618,7 @@ function Book({
             <figcaption>{place.name}</figcaption>
           </figure>
         ) : null}
-        <p className={styles.prose} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
+        <p className={styles.prose} tabIndex={-1} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
           {(b.inline ?? [{ text: b.text }]).map((piece, pieceIndex) => {
             const content = nameRuns(fill(piece.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
               run.who ? (
@@ -1910,6 +1911,19 @@ function Book({
             <span className={styles.blankRule} aria-hidden="true" />
             {blockedWhy ? waitNote(paused(false)) : waitNote(NEXT_CHAPTER_TEXT)}
           </div>
+        ) : null}
+
+        {isCurrent && (isLive || sample === "slow" || sample === "turn") && !unavailable ? (
+          <WaitingType
+            key={ch.number}
+            waiting={!allSet}
+            ready={shown > 0}
+            onContinue={() => {
+              const choices = choosing ? document.getElementById("reading-choices") : null;
+              if (choices instanceof HTMLElement) choices.focus();
+              else firstProseNode?.focus();
+            }}
+          />
         ) : null}
       </section>
     );

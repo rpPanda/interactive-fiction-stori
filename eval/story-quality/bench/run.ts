@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
-import { renderPage, type ShownStory } from "@/eval/story-quality/format";
+import { renderPage, type RunRecord, type ShownStory } from "@/eval/story-quality/format";
 import type { Db } from "@/src/db";
 import { BotBudget } from "@/src/botrun/spend";
 import { withBudget } from "@/src/llm/budget";
@@ -23,17 +23,8 @@ export interface BenchStoryFile {
   problems?: string[];
 }
 
-/** One flat record in run.json. Seconds are ordered by chapter and measure start/choice to first visibility. */
-export interface BenchRunStory {
-  storyId: string;
-  dbStoryId: string | null;
-  world: string | null;
-  chaptersFinished: number;
-  words: number;
-  costUsd: number;
-  seconds: number[];
-  failure: string | null;
-}
+/** One flat record in run.json (eval/story-quality/format.ts). */
+export type BenchRunStory = RunRecord;
 
 export interface BenchRunOutput {
   stories: BenchRunStory[];

@@ -27,6 +27,8 @@ vi.mock("@/src/story/view", () => ({
 import { keepWriting, makeChoice, prepare } from "@/src/story/play";
 import { createStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
+import { readRun as readStatsRun } from "@/eval/story-quality/stats";
+import { readCountInputs, readRun as readMeasuredRun } from "@/scripts/quality-measure";
 import { runBenchStories } from "@/eval/story-quality/bench/run";
 
 const runCommand = promisify(execFile);
@@ -139,6 +141,17 @@ async function recordStoryCost(storyId: string, costUsd: string) {
 }
 
 describe("quality bench story runner", () => {
+  it("writes a run folder that the count and the stats read", async () => {
+    const { directory, sourcePath, storyId } = await setupStory(["follow-ned", "accuse-hurd"]);
+    const outputDirectory = path.join(directory, "run");
+    await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
+
+    const counted = await readCountInputs(await readMeasuredRun(outputDirectory));
+    expect(counted).toMatchObject([{ dbStoryId: storyId, chaptersFinished: 3, text: expect.stringContaining("Chapter 2 words.") }]);
+    const [stats] = await readStatsRun(outputDirectory);
+    expect(stats.page?.chapters.map((chapter) => chapter.paragraphs)).toEqual([["Chapter 1 words."], ["Chapter 2 words."], ["Chapter 3 words."]]);
+  });
+
   it("replays every stored route choice", async () => {
     const { directory, sourcePath, made } = await setupStory(["follow-ned", "accuse-hurd"]);
     const outputDirectory = path.join(directory, "run");

@@ -3,6 +3,7 @@ import { lstat, mkdir, open, readFile, unlink, writeFile } from "node:fs/promise
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { z } from "zod";
 import { makeBlindSet, type BlindIncludedFailure, type BlindSkip, type BlindStory } from "@/eval/story-quality/blind";
 import {
   continuityPrompt,
@@ -10,6 +11,7 @@ import {
   proseFromStoryMarkdown,
   runContinuityPasses,
 } from "@/eval/story-quality/continuity";
+import { RunRecord } from "@/eval/story-quality/format";
 import { requireCap } from "@/eval/runner/run";
 import { requireIndependent } from "@/eval/prose-quality/judge";
 import { createDb } from "@/src/db";
@@ -25,17 +27,6 @@ const USAGE = `Usage:
 
 Count writes a private JSON report. Blind writes private pages, key.json, scores.csv and how-to-score.md.
 Every --out path must stay under ${PRIVATE_ROOT}.`;
-
-interface RunRecord {
-  storyId: string;
-  dbStoryId: string | null;
-  world: string;
-  chaptersFinished: number;
-  words: number;
-  costUsd: number;
-  seconds: number;
-  failure: string | null;
-}
 
 interface RunFolder {
   folder: string;
@@ -91,54 +82,9 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-function storyIdOf(value: unknown): string {
-  const id = asRecord(value)?.storyId;
-  if (typeof id !== "string" || !id || id === "." || id === ".." || id.includes("/") || id.includes("\\") || id.includes("\0")) {
-    throw new Error("run.json has a story without a safe story id");
-  }
-  return id;
-}
-
-function runRecordOf(value: unknown): RunRecord {
-  const record = asRecord(value);
-  if (!record) throw new Error("run.json must contain flat per-story records");
-
-  const storyId = storyIdOf(record);
-  const dbStoryId = record.dbStoryId;
-  const chaptersFinished = record.chaptersFinished;
-  const words = record.words;
-  const costUsd = record.costUsd;
-  const seconds = record.seconds;
-  const failure = record.failure;
-  if (dbStoryId !== null && typeof dbStoryId !== "string") throw new Error(`${storyId}: run record has an invalid dbStoryId`);
-  if (typeof record.world !== "string") throw new Error(`${storyId}: run record has an invalid world`);
-  if (!Number.isSafeInteger(chaptersFinished) || Number(chaptersFinished) < 0) {
-    throw new Error(`${storyId}: run record has an invalid chaptersFinished`);
-  }
-  for (const [name, number] of [["words", words], ["costUsd", costUsd], ["seconds", seconds]] as const) {
-    if (typeof number !== "number" || !Number.isFinite(number) || number < 0) {
-      throw new Error(`${storyId}: run record has an invalid ${name}`);
-    }
-  }
-  if (failure !== null && typeof failure !== "string") throw new Error(`${storyId}: run record has an invalid failure`);
-
-  return {
-    storyId,
-    dbStoryId,
-    world: record.world,
-    chaptersFinished: Number(chaptersFinished),
-    words: words as number,
-    costUsd: costUsd as number,
-    seconds: seconds as number,
-    failure,
-  };
-}
-
-async function readRun(runFolder: string): Promise<RunFolder> {
+export async function readRun(runFolder: string): Promise<RunFolder> {
   const folder = path.resolve(runFolder);
-  const raw: unknown = JSON.parse(await readFile(path.join(folder, "run.json"), "utf8"));
-  if (!Array.isArray(raw)) throw new Error(`${folder}/run.json must be an array of per-story records`);
-  const records = raw.map(runRecordOf);
+  const records = z.array(RunRecord).parse(JSON.parse(await readFile(path.join(folder, "run.json"), "utf8")));
   if (new Set(records.map((record) => record.storyId)).size !== records.length) {
     throw new Error(`${folder}/run.json has duplicate story ids`);
   }
@@ -149,16 +95,15 @@ async function readStoryMarkdown(run: RunFolder, storyId: string): Promise<strin
   return readFile(path.join(run.folder, `${storyId}.md`), "utf8");
 }
 
-async function readCountInputs(run: RunFolder): Promise<CountInput[]> {
-  return Promise.all(
-    run.records.map(async (record) => {
-      const text = proseFromStoryMarkdown(await readStoryMarkdown(run, record.storyId));
-      if (!text.trim()) {
-        throw new Error(`refusing to count ${run.run}: story ${record.storyId} has no prose`);
-      }
-      return { ...record, text };
-    }),
-  );
+export async function readCountInputs(run: RunFolder): Promise<CountInput[]> {
+  const inputs: CountInput[] = [];
+  for (const record of run.records) {
+    const text = proseFromStoryMarkdown(await readStoryMarkdown(run, record.storyId));
+    if (text.trim()) inputs.push({ ...record, text });
+    else console.log(`skipped ${record.storyId}: it has no prose`);
+  }
+  if (!inputs.length) throw new Error(`${run.run} has no story with prose to count`);
+  return inputs;
 }
 
 async function readBlindInputs(runs: RunFolder[], chapterLimit?: number): Promise<BlindInputs> {

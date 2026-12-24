@@ -203,7 +203,7 @@ async function main() {
     const ownOf = await ownBooksOf(db, books);
     const ceilings = new Map<string, Ceiling>();
     if (command !== "marks") {
-      for (const world of [...new Set(run.filter((s) => s.page).map((s) => s.world))]) {
+      for (const world of [...new Set(run.flatMap((s) => (s.page ? [s.world] : [])))]) {
         ceilings.set(world, await ceilingOf(db, world).catch((error: unknown) => ({ none: `the world could not be read: ${reasonOf(error)}` })));
       }
     }

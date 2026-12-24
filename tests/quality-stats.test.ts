@@ -64,7 +64,7 @@ describe("the run folder", () => {
   it("reads each page by its record's storyId, keeps the database id apart, and fails only a story whose page is missing", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "a1c-run-"));
     try {
-      const record = { chaptersFinished: 1, words: 3, costUsd: 0, seconds: 1, failure: null };
+      const record = { chaptersFinished: 1, words: 3, costUsd: 0, seconds: [1], failure: null };
       await writeFile(
         path.join(dir, "run.json"),
         JSON.stringify([

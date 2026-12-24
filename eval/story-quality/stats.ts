@@ -6,6 +6,7 @@ import path from "node:path";
 import { z } from "zod";
 import { BuildHalt } from "@/src/llm/budget";
 import type { PromptModule } from "@/src/llm/call";
+import { RunRecord } from "./format";
 import { proseForExactMatch } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 
@@ -222,31 +223,20 @@ export function spokenIn(answer: LinesAnswer, prose: string): LinesAnswer["lines
   });
 }
 
-/** One story's record in run.json: `storyId` is the bench file's id and names its page; `dbStoryId` is the story row's id, or null. */
-export const RunRecord = z.object({
-  storyId: z.string().min(1).refine((id) => !/[\\/]/.test(id) && id !== "." && id !== ".."),
-  dbStoryId: z.string().nullable(),
-  world: z.string().min(1),
-  chaptersFinished: z.number(),
-  words: z.number(),
-  costUsd: z.number(),
-  seconds: z.number(),
-  failure: z.string().nullish(),
-});
-export type RunRecord = z.infer<typeof RunRecord>;
-
 export type Page = ReturnType<typeof pageOf>;
 
 /** A story of the run: its record and its page, or why the page could not be read. */
-export type RunStory = RunRecord & ({ page: Page; readError: null } | { page: null; readError: string });
+export type RunStory = RunRecord & ({ page: Page; world: string; readError: null } | { page: null; readError: string });
 
 /** The run's stories, by run.json. Each page is read on its own, so an unreadable page fails its story and no other. */
 export async function readRun(folder: string): Promise<RunStory[]> {
   const records = z.array(RunRecord).parse(JSON.parse(await readFile(path.join(folder, "run.json"), "utf8")));
   return Promise.all(
     records.map(async (record): Promise<RunStory> => {
+      const { world } = record;
+      if (world === null) return { ...record, page: null, readError: "its record names no world" };
       try {
-        return { ...record, page: pageOf(await readFile(path.join(folder, `${record.storyId}.md`), "utf8")), readError: null };
+        return { ...record, world, page: pageOf(await readFile(path.join(folder, `${record.storyId}.md`), "utf8")), readError: null };
       } catch (error) {
         return { ...record, page: null, readError: `its page could not be read: ${error instanceof Error ? error.message : String(error)}` };
       }

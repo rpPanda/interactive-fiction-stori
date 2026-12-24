@@ -222,8 +222,8 @@ export const COST = {
   ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story in scenes. */
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
-  /** Two planning requests, each held as PLAN_REQUEST_USD gives it, and their spoiler checks on Luna at their caps. */
-  plan: 2 * PLAN_REQUEST_USD + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
+  /** Two planning requests, and two spoiler-check rounds, each a check and the tie-break there may be, two attempts each. */
+  plan: 2 * PLAN_REQUEST_USD + 2 * 4 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
   /** A reader's or an author's first whole chapter, streamed live, and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
   first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
   /** The same first chapter and offer for a reader's or an author's story explicitly started in scene-by-scene form. */
@@ -237,9 +237,9 @@ export const COST = {
 /**
  * What planning an act at a break may cost at its caps, reserved from the story's payer before the run starts: the agent's own cap (its sub-agents' calls
  * included) and what a run may pass it by (one step), the part planner that stands in for it (a request and a repair, each by its route), and the spoiler check on the
- * briefs (two attempts, two rounds).
+ * briefs (it and the tie-break there may be, two attempts each, two rounds).
  */
-export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * PLAN_REQUEST_USD + 2 * 2 * ((LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6);
+export const ACT_USD = ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * PLAN_REQUEST_USD + 2 * 4 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP);
 
 /** What planning a story of a length reserves: the most it can cost at the caps (a short plan is COST.plan; a longer one is the spine, every part and one repair round of parts, and the spoiler batches), and the check against the world's fixed facts that every new plan goes through. */
 export const planReserve = (length: Length = "short") => (length === "short" ? COST.plan : planCost(length)) + FIXED_FACTS_USD;

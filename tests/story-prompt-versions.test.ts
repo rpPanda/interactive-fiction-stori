@@ -8,7 +8,7 @@ import type { Db } from "@/src/db";
 import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
 import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
-import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
+import { leakLongPrompt, leakPrompt, leakTellingLongPrompt, leakTellingPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
 import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_FROM, CRAFT_PLAN_RULES, PRONOUNS_FROM, TAGS_FROM, TAG_OUTPUT_RULE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
@@ -187,8 +187,8 @@ describe("the version of a prompt made of a genre pack", () => {
     expect(choicesPromptFor("mystery").version).toBe(7);
     expect(titlePrompt("mystery").version).toBe(1);
     expect(coverPromptFor(mystery).version).toBe(1);
-    // The spoiler check was 7 until its chapter 1 rule was reworded (leaks.ts); 8 stays the tellings variant's first text.
-    expect(leakPrompt.version).toBe(10);
+    // The public last-choice label exception is new text for all four mystery spoiler-check prompts (leaks.ts).
+    expect([leakPrompt.version, leakLongPrompt.version, leakTellingPrompt.version, leakTellingLongPrompt.version]).toEqual([12, 6, 13, 7]);
     for (const pack of genres()) for (const p of [choicesPromptFor(pack.noun, namesPeople(pack)), titlePrompt(pack.noun), coverPromptFor(pack)]) expect(p.version).toBeGreaterThanOrEqual(DERIVED_FROM);
   });
 });

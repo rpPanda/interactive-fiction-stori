@@ -1804,7 +1804,7 @@
 }
 
 .page[data-dark] .journal::backdrop {
-  background: color-mix(in srgb, var(--shade) 55%, transparent);
+  background: color-mix(in srgb, #000000 55%, transparent);
 }
 
 @keyframes sheet {

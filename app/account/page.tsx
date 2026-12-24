@@ -29,9 +29,16 @@ async function Account({ searchParams }: { searchParams: Promise<{ verification?
       heading="Your card."
       menu
       lede={
-        <p className={styles.lede}>
-          Your editions and reading settings are kept under this account, on every browser you sign in from. Titles saved for later stay in the browser where you saved them.
-        </p>
+        <>
+          <p className={styles.lede}>
+            Your editions and reading settings are kept under this account, on every browser you sign in from. Titles saved for later stay in the browser where you saved them.
+          </p>
+          <p className={styles.fine}>
+            <Link href="/settings" className="textlink">
+              Settings
+            </Link>
+          </p>
+        </>
       }
     >
       <dl className={styles.entries}>
@@ -66,7 +73,7 @@ async function Account({ searchParams }: { searchParams: Promise<{ verification?
 
       <section className={styles.section} aria-labelledby="delete-heading">
         <h2 id="delete-heading">Delete your account</h2>
-        <p>To delete your account, email hello@ifstori.website from the address on it. We delete it by hand, so it is not instant.</p>
+        <p>To delete your account, email <a href="mailto:hello@ifstori.website">hello@ifstori.website</a> from the address on it. We delete it by hand, so it is not instant.</p>
       </section>
 
       <p className={styles.fine}>

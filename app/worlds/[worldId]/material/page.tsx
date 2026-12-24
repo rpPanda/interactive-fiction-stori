@@ -18,6 +18,7 @@ import { ActionForm, Editable } from "../../edit-form";
 import { LastEdit } from "../../last-edit";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
+import { cut } from "../../wording";
 
 export const metadata: Metadata = { title: "Story material" };
 
@@ -29,7 +30,7 @@ export default function MaterialPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -59,7 +60,7 @@ async function Material({ params, searchParams }: Props) {
       <ol className={s.samples}>
         {addresses.map((a) => (
           <li key={a}>
-            <blockquote>{(d.texts.get(a) ?? reviewed.texts.get(a) ?? "").slice(0, 320)}</blockquote>
+            <blockquote>{cut(d.texts.get(a) ?? reviewed.texts.get(a) ?? "", 320)}</blockquote>
             <Link href={passageHref(a)} className={s.link}>
               {passageLabel(a, unit, false)}
             </Link>
@@ -75,7 +76,7 @@ async function Material({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="material" />
       {editing ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div>
           <h1 className={s.title}>Story material</h1>
@@ -86,7 +87,7 @@ async function Material({ params, searchParams }: Props) {
         </div>
         {!seats.length && !tensions.length && !invariants.length ? (
           <p className={s.meta}>
-            Nothing derived yet. Run <code>npm run derive -- --world {worldId}</code> after the facts stage.
+            Nothing has been worked out from the book yet.
           </p>
         ) : null}
 
@@ -291,7 +292,7 @@ async function Material({ params, searchParams }: Props) {
                 );
               })}
             </ol>
-            {review && !reviewed.situations.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage situations</code>.</p> : null}
+            {review && !reviewed.situations.length ? <p className={s.meta}>None yet.</p> : null}
           </section>
         ) : null}
 
@@ -334,7 +335,7 @@ async function Material({ params, searchParams }: Props) {
                 );
               })}
             </ol>
-            {review && !reviewed.seeds.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage seeds</code>.</p> : null}
+            {review && !reviewed.seeds.length ? <p className={s.meta}>None yet.</p> : null}
           </section>
         ) : null}
 
@@ -399,7 +400,7 @@ async function Material({ params, searchParams }: Props) {
                 );
               })}
             </ol>
-            {review && !reviewed.standings.length ? <p className={s.meta}>None yet. Run <code>npx tsx scripts/material.ts --world {worldId} --stage standings</code>.</p> : null}
+            {review && !reviewed.standings.length ? <p className={s.meta}>None yet.</p> : null}
           </section>
         ) : null}
       </main>

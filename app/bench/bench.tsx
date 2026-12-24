@@ -226,7 +226,7 @@ export function Bench({ run, scenes }: Props) {
   const times = samples === 1 ? "once" : samples === 2 ? "twice" : `${samples} times`;
   const b = scene.brief;
   return (
-    <main className={s.page}>
+    <main id="main" className={s.page}>
       <div className={s.intro}>
         <h1 className={s.title}>Which writer should tell the stories?</h1>
         <p className={s.lede}>
@@ -326,7 +326,7 @@ export function Bench({ run, scenes }: Props) {
           </div>
         </div>
         {shown ? (
-          <div className={s.tableScroll}>
+          <div className={s.tableScroll} role="region" aria-labelledby="results-title" tabIndex={0}>
             <table className={s.table}>
               <thead>
                 <tr>

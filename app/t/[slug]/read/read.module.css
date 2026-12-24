@@ -93,10 +93,10 @@
 
 .page[data-texture="foxing"]::before {
   background-image:
-    radial-gradient(circle at 12% 18%, color-mix(in srgb, #8a5a2b 11%, transparent) 0 0.3rem, transparent 0.55rem),
-    radial-gradient(circle at 71% 36%, color-mix(in srgb, #8a5a2b 9%, transparent) 0 0.2rem, transparent 0.45rem),
-    radial-gradient(circle at 38% 82%, color-mix(in srgb, #8a5a2b 12%, transparent) 0 0.4rem, transparent 0.7rem),
-    radial-gradient(circle at 90% 91%, color-mix(in srgb, #8a5a2b 8%, transparent) 0 0.25rem, transparent 0.5rem);
+    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--stain) 11%, transparent) 0 0.3rem, transparent 0.55rem),
+    radial-gradient(circle at 71% 36%, color-mix(in srgb, var(--stain) 9%, transparent) 0 0.2rem, transparent 0.45rem),
+    radial-gradient(circle at 38% 82%, color-mix(in srgb, var(--stain) 12%, transparent) 0 0.4rem, transparent 0.7rem),
+    radial-gradient(circle at 90% 91%, color-mix(in srgb, var(--stain) 8%, transparent) 0 0.25rem, transparent 0.5rem);
   background-size: 31rem 27rem, 23rem 29rem, 37rem 25rem, 29rem 33rem;
 }
 
@@ -155,10 +155,13 @@
 
 .page[data-arrive="flood"] :is(.running, .samples, .continue, .band) {
   opacity: 0;
+  visibility: hidden;
 }
 
 .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
-  transition: opacity calc(var(--arrive-ms) * 9 / 19) var(--ease-out) calc(var(--arrive-ms) * 13 / 19);
+  transition:
+    opacity calc(var(--arrive-ms) * 9 / 19) var(--ease-out) calc(var(--arrive-ms) * 13 / 19),
+    visibility 0ms linear calc(var(--arrive-ms) * 13 / 19);
 }
 
 /* Ink wash: the opening is the leaf's tone, a wash a shade off the ground, and the ink never changes; the leaf is a
@@ -1044,11 +1047,19 @@
 /* A name in the prose that opens the person's entry in the journal: the first mention in each chapter, set as the text is,
    with a quiet dotted underline that goes solid on hover. */
 .nameLink {
+  position: relative;
   cursor: pointer;
   text-decoration: underline dotted;
   text-decoration-color: var(--ink-2);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
+}
+
+/* A larger tap area that leaves the name, its underline and its focus ring as they are. */
+.nameLink::before {
+  content: "";
+  position: absolute;
+  inset: -0.6em 0;
 }
 
 .nameLink:hover {

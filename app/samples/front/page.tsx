@@ -35,7 +35,7 @@ export default function SampleFront({ searchParams }: PageProps<"/samples/front"
         <h1>Front page, a sample</h1>
         <span>{TONIGHT.date}</span>
       </Masthead>
-      <main>
+      <main id="main">
         <Suspense fallback={<Shelf titles={titles} label="Tonight’s titles, samples" />}>
           {searchParams.then(({ state }) => shelfFor(state as SampleState | undefined))}
         </Suspense>

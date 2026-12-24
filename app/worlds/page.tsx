@@ -15,7 +15,7 @@ export default function WorldsPage() {
   return (
     <>
       <Masthead />
-      <main className={s.page}>
+      <main id="main" className={s.page}>
         <div>
           <h1 className={s.title}>Worlds</h1>
           <p className={s.lede}>Each world is built from its books. Open one to see who is named where, and the passages behind every mark.</p>

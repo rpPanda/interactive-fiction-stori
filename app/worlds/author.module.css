@@ -887,7 +887,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0;
+  padding: 0 0.75rem;
+  margin: 0 -0.75rem;
   border: 0;
   background: none;
   color: var(--ink);
@@ -1352,6 +1353,13 @@
 @keyframes darken {
   from { background: var(--ink-step-1); }
   to { background: var(--ink-step-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveStrip > i.at {
+    animation: none;
+    background: var(--ink-step-3);
+  }
 }
 
 .sw {

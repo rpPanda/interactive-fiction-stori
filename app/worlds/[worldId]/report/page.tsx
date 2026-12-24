@@ -24,7 +24,7 @@ export default function ReportPage({ params }: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={s.page}>
+          <main id="main" className={s.page}>
             <p className={s.meta}>Loading the report…</p>
           </main>
         </>
@@ -76,7 +76,7 @@ async function Report({ params }: Props) {
     <>
       <Masthead world={world} books={works.map((w) => w.title).join(", ")} current="report" />
       {editingEnabled() ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.narrow}`}>
+      <main id="main" className={`${s.page} ${s.narrow}`}>
         <div>
           <h1 className={s.title}>Build report</h1>
           <p className={s.lede}>How this world was made from its books: what was cut, what the survey found, and what a reviewer changed.</p>

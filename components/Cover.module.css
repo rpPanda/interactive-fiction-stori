@@ -8,9 +8,7 @@
   overflow: hidden;
   background: var(--band);
   color: var(--band-ink);
-  box-shadow:
-    0 1px 1px rgb(17 17 17 / 0.16),
-    0 24px 40px -22px rgb(17 17 17 / 0.55);
+  box-shadow: var(--shadow-cover);
 }
 
 /* Top band: the series line. */
@@ -30,7 +28,7 @@
 }
 
 .series {
-  font-size: 3.7cqw;
+  font-size: max(0.75rem, 3.7cqw);
   font-weight: 800;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -41,7 +39,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 1.2cqw;
-  font-size: 3.7cqw;
+  font-size: max(0.75rem, 3.7cqw);
   font-weight: 800;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
@@ -67,7 +65,7 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background: color-mix(in oklab, var(--band) 16%, #e2e3df);
+  background: color-mix(in oklab, var(--band) 16%, var(--picture-ground));
 }
 
 .image {
@@ -81,7 +79,7 @@
 
 /* The one live signal: the panel darkens slowly, like a print in the tray. */
 .cover[data-live] .pending {
-  background: color-mix(in oklab, var(--band) 40%, #6f716c);
+  background: color-mix(in oklab, var(--band) 40%, var(--ink-faint));
   opacity: 0;
   animation: tray 5.5s var(--ease-in-out) infinite alternate;
 }
@@ -119,7 +117,7 @@
   align-items: flex-end;
   padding: 6cqw;
   background: var(--ink);
-  color: var(--band);
+  color: var(--type-line);
   font-size: 12.5cqw;
   font-weight: 800;
   line-height: 0.94;
@@ -134,7 +132,7 @@
 }
 
 .title {
-  font-size: 8.8cqw;
+  font-size: max(0.75rem, 8.8cqw);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.025em;
@@ -142,7 +140,7 @@
 
 .hook {
   margin-top: 2.6cqw;
-  font-size: 4.15cqw;
+  font-size: max(0.75rem, 4.15cqw);
   font-weight: 450;
   line-height: 1.3;
   letter-spacing: -0.003em;

@@ -52,7 +52,7 @@ function Frame({ children }: { children: React.ReactNode }) {
         <strong>A world</strong>
         <span>to set a story in</span>
       </Masthead>
-      <main className={`${fm.wide} ${styles.page}`}>{children}</main>
+      <main id="main" className={`${fm.wide} ${styles.page}`}>{children}</main>
     </>
   );
 }

@@ -45,7 +45,7 @@ export default function SpendPage({ searchParams }: Props) {
   return (
     <>
       <Masthead house={{ href: "/admin", label: "Authors" }} />
-      <Suspense fallback={<main className={a.page} aria-busy="true" />}>
+      <Suspense fallback={<main id="main" className={a.page} aria-busy="true" />}>
         <Spend searchParams={searchParams} />
       </Suspense>
     </>
@@ -66,7 +66,7 @@ async function Spend({ searchParams }: Props) {
   const link = (next: { period?: Period; payer?: Payer }) => `/admin/spend?${new URLSearchParams({ period, payer, ...next })}`;
 
   return (
-    <main className={a.page}>
+    <main id="main" className={a.page}>
       <div>
         <h1 className={a.title}>Model spend</h1>
         <p className={a.lede}>
@@ -410,7 +410,7 @@ function Cap({ cap }: { cap: MonthlyCap }) {
           <dt>Cap</dt>
           <dd>
             {capUsd === null ? "None" : usd(capUsd)}
-            <small>{capUsd === null ? "STORY_MONTHLY_USD is not set, so nothing is held back." : "Set by STORY_MONTHLY_USD."}</small>
+            <small>{capUsd === null ? "No monthly limit is set, so nothing is held back." : "Set on the server as a monthly limit."}</small>
           </dd>
         </div>
         <div>

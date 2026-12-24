@@ -27,7 +27,7 @@ export default function QuestionsPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -77,7 +77,7 @@ async function Questions({ params, searchParams }: Props) {
   return (
     <>
       <Masthead world={world} current="questions" />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         <div className={q.head}>
           <h1 className={a.title}>Questions</h1>
           <p className={a.lede}>

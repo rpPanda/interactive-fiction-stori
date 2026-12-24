@@ -152,7 +152,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
   const cover = coverOf(t);
 
   return (
-    <main className={styles.page} data-opened={number ? "" : undefined}>
+    <main id="main" className={styles.page} data-opened={number ? "" : undefined}>
       <div className={styles.front} ref={coverRef}>
         <Cover title={cover} number={number} heading="p" priority />
       </div>
@@ -197,75 +197,78 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
               options={TONES.map((m) => ({ value: m, label: toneLabel(m) }))}
               defaultValue={tone}
             />
-            {OFFERED_PERSONS.length > 1 ? (
-              <Options name="person" legend="Person" options={OFFERED_PERSONS.map((p) => ({ value: p, label: PERSON_LABEL[p] }))} defaultValue={person} />
-            ) : null}
-            {OFFERED_TENSES.length > 1 ? (
-              <Options name="tense" legend="Tense" options={OFFERED_TENSES.map((x) => ({ value: x, label: TENSE_LABEL[x] }))} defaultValue={tense} />
-            ) : null}
-            <Options
-              name="protagonistPronouns"
-              legend="Protagonist’s pronouns"
-              hint="By default, follow the book’s clues."
-              options={[
-                { value: "", label: "As the story tells it" },
-                { value: "he", label: "He / him" },
-                { value: "she", label: "She / her" },
-              ]}
-              defaultValue={protagonistPronouns}
-            />
-            {narration.tellers.length > 1 ? (
-              <Options name="teller" legend="Told by" columns={3} options={narration.tellers.map((x) => ({ value: tellerValue(x), label: tellerLabel(x) }))} defaultValue={teller} />
-            ) : null}
-            {narration.authors.length > 1 ? (
-              <Options name="author" legend="Written in" columns={3} options={narration.authors.map((a) => ({ value: a.id, label: a.label }))} defaultValue={author} />
-            ) : null}
-            {picker.people.length ? (
-              <>
-                <Options
-                  name="lead"
-                  legend="The leading people"
-                  hint="The few names the book keeps coming back to."
-                  columns={3}
-                  options={CAST_DEFAULTS.map((d) => ({ value: d, label: CAST_DEFAULT_LABEL[d] }))}
-                  defaultValue={lead}
-                />
-                <fieldset className={styles.people}>
-                  <legend>Who is in it</legend>
-                  <p className={styles.peopleHint}>
-                    Name anyone in particular. A featured person is on stage in at least half the chapters, a cameo in one, and someone in the background is
-                    around but never what the story turns on.
-                  </p>
-                  <ul>
-                    {picker.people.map((p) => (
-                      <li key={p.id}>
-                        <label htmlFor={`${PRESENCE_FIELD}${p.id}`}>
-                          <b>{p.name}</b>
-                          <span>{p.line}</span>
-                        </label>
-                        <select id={`${PRESENCE_FIELD}${p.id}`} name={`${PRESENCE_FIELD}${p.id}`} defaultValue={presence[p.id] ?? ""}>
-                          <option value="">As the story wishes</option>
-                          {PRESENCES.map((v) => (
-                            <option key={v} value={v}>
-                              {PRESENCE_LABEL[v]}
-                            </option>
-                          ))}
-                        </select>
-                      </li>
-                    ))}
-                  </ul>
-                </fieldset>
-              </>
-            ) : null}
-            {picker.seats.length ? (
+            <details className={styles.more}>
+              <summary className="textlink">More choices</summary>
+              {OFFERED_PERSONS.length > 1 ? (
+                <Options name="person" legend="Person" options={OFFERED_PERSONS.map((p) => ({ value: p, label: PERSON_LABEL[p] }))} defaultValue={person} />
+              ) : null}
+              {OFFERED_TENSES.length > 1 ? (
+                <Options name="tense" legend="Tense" options={OFFERED_TENSES.map((x) => ({ value: x, label: TENSE_LABEL[x] }))} defaultValue={tense} />
+              ) : null}
               <Options
-                name="seat"
-                legend="Where you come in"
-                hint="The story can begin from one of the ways into the book, and knows no more than the book has told by then."
-                options={[{ value: "", label: "As the story opens" }, ...picker.seats.map((x) => ({ value: x.id, label: (seatNames.get(x.id) ?? x.role).replace(/^./, (c) => c.toUpperCase()), detail: x.text }))]}
-                defaultValue={seat}
+                name="protagonistPronouns"
+                legend="Protagonist’s pronouns"
+                hint="By default, follow the book’s clues."
+                options={[
+                  { value: "", label: "As the story tells it" },
+                  { value: "he", label: "He / him" },
+                  { value: "she", label: "She / her" },
+                ]}
+                defaultValue={protagonistPronouns}
               />
-            ) : null}
+              {narration.tellers.length > 1 ? (
+                <Options name="teller" legend="Told by" columns={3} options={narration.tellers.map((x) => ({ value: tellerValue(x), label: tellerLabel(x) }))} defaultValue={teller} />
+              ) : null}
+              {narration.authors.length > 1 ? (
+                <Options name="author" legend="Written in" columns={3} options={narration.authors.map((a) => ({ value: a.id, label: a.label }))} defaultValue={author} />
+              ) : null}
+              {picker.people.length ? (
+                <>
+                  <Options
+                    name="lead"
+                    legend="The leading people"
+                    hint="The few names the book keeps coming back to."
+                    columns={3}
+                    options={CAST_DEFAULTS.map((d) => ({ value: d, label: CAST_DEFAULT_LABEL[d] }))}
+                    defaultValue={lead}
+                  />
+                  <fieldset className={styles.people}>
+                    <legend>Who is in it</legend>
+                    <p className={styles.peopleHint}>
+                      Name anyone in particular. A featured person is on stage in at least half the chapters, a cameo in one, and someone in the background is
+                      around but never what the story turns on.
+                    </p>
+                    <ul>
+                      {picker.people.map((p) => (
+                        <li key={p.id}>
+                          <label htmlFor={`${PRESENCE_FIELD}${p.id}`}>
+                            <b>{p.name}</b>
+                            <span>{p.line}</span>
+                          </label>
+                          <select id={`${PRESENCE_FIELD}${p.id}`} name={`${PRESENCE_FIELD}${p.id}`} defaultValue={presence[p.id] ?? ""}>
+                            <option value="">As the story wishes</option>
+                            {PRESENCES.map((v) => (
+                              <option key={v} value={v}>
+                                {PRESENCE_LABEL[v]}
+                              </option>
+                            ))}
+                          </select>
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                </>
+              ) : null}
+              {picker.seats.length ? (
+                <Options
+                  name="seat"
+                  legend="Where you come in"
+                  hint="The story can begin from one of the ways into the book, and knows no more than the book has told by then."
+                  options={[{ value: "", label: "As the story opens" }, ...picker.seats.map((x) => ({ value: x.id, label: (seatNames.get(x.id) ?? x.role).replace(/^./, (c) => c.toUpperCase()), detail: x.text }))]}
+                  defaultValue={seat}
+                />
+              ) : null}
+            </details>
           </div>
         ) : null}
 

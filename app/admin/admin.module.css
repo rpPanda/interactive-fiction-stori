@@ -144,6 +144,14 @@
     text-align: left;
   }
 
+  .table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--ink-2);
+  }
+
   .actions {
     justify-content: flex-start;
   }

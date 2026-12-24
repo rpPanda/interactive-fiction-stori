@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { edit, type EditResult } from "./actions";
 import s from "./viewer.module.css";
 
@@ -44,7 +44,7 @@ function Status({ state, intent, onCancel }: { state: EditResult; intent?: strin
         <input type="hidden" name="confirmOp" value={state.op} />
         <input type="hidden" name="confirmSeq" value={state.seq} />
         <div className={s.actions}>
-          <button type="submit" name="intent" value={intent} className={s.button}>
+          <button type="submit" name="intent" value={intent} className={s.button} autoFocus>
             Confirm
           </button>
           <button type="button" className={s.textButton} onClick={onCancel}>
@@ -118,6 +118,25 @@ export function Editable({
   const { state, raw, action, pending, dismiss } = useEdit();
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(raw);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const previewing = state?.ok === "preview";
+  const wasPreviewing = useRef(false);
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      fieldsRef.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      editRef.current?.focus();
+    }
+  }, [open]);
+  useEffect(() => {
+    if (wasPreviewing.current && !previewing && open) saveRef.current?.focus();
+    wasPreviewing.current = previewing;
+  }, [previewing, open]);
   if (raw !== seen) {
     setSeen(raw);
     if (raw?.ok === true) setOpen(false);
@@ -128,10 +147,10 @@ export function Editable({
       {open ? (
         // While a preview is showing, the fields it was made from are locked: Confirm applies what was previewed.
         <fieldset disabled={pending || state?.ok === "preview"} className={s.plain}>
-          <div className={s.fields}>{children}</div>
+          <div ref={fieldsRef} className={s.fields}>{children}</div>
           {state?.ok === "preview" ? null : (
             <div className={s.actions}>
-              <button type="submit" name="intent" value={intent} className={s.button}>
+              <button ref={saveRef} type="submit" name="intent" value={intent} className={s.button}>
                 {pending ? "Saving…" : save}
               </button>
               <button
@@ -150,7 +169,7 @@ export function Editable({
       ) : (
         <div className={s.viewRow}>
           <div>{view}</div>
-          <button type="button" className={s.textButton} onClick={() => setOpen(true)}>
+          <button ref={editRef} type="button" className={s.textButton} onClick={() => setOpen(true)}>
             {label}
           </button>
         </div>

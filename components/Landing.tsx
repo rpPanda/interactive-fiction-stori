@@ -1,13 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AUTHOR_STEPS, CHOOSE, ENDINGS, SPREAD, type Run } from "@/lib/landing";
+import { AUTHOR_STEPS, CHOOSE, ENDINGS, ENDINGS_CAPTION, SPREAD, type Run } from "@/lib/landing";
 import { Cover, type CoverTitle } from "./Cover";
 import { LandingChoice } from "./LandingChoice";
 import { Masthead } from "./Masthead";
 import styles from "./Landing.module.css";
 
-export type LandingCover = { title: CoverTitle; href: string; kind: string };
+export type LandingCover = { title: CoverTitle; href: string; kind: string; note: string };
 export type LandingWorld = { name: string; from: string | null; about: string | null; picture: { src: string; alt: string } | null };
 /** The title a visitor with no account can read the first chapter of: its slug and the title as readers see it. */
 export type LandingPreview = { slug: string; title: string };
@@ -15,6 +15,9 @@ export type LandingPreview = { slug: string; title: string };
 type Props = { covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks?: LandingCover[] };
 
 const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
+
+/** The covers the front page's row shows: three, as DESIGN.md asks. */
+const COVERS = 3;
 
 /**
  * The signed-out front page: what ifstori does, said early and shown with a book beside the story written from it. It is
@@ -31,7 +34,7 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
       <Masthead
         aside={
           <a className="textlink" href="#authors">
-            Bring your book
+            Bring your book, by invitation
           </a>
         }
       />
@@ -61,7 +64,7 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
                 </Link>
               ) : (
                 <a className="textlink" href="#authors">
-                  Bring your book
+                  Bring your book, by invitation
                 </a>
               )}
             </div>
@@ -143,7 +146,7 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
                 )
               }
             >
-              <CoverShelf covers={covers} />
+              <CoverShelf covers={covers.slice(0, COVERS)} />
             </Row>
           ) : null}
 
@@ -160,15 +163,18 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
           </Row>
 
           <Row id="r4" num="Four" heading="Every ending is a real ending." say="Hopeful, bittersweet or dark, a story closes properly. These are the last lines of three stories.">
-            <ul className={styles.endings}>
-              {ENDINGS.map((e) => (
-                <li key={e.tone}>
-                  <b>{e.tone}</b>
-                  <blockquote>{e.line}</blockquote>
-                  <cite>{e.story}</cite>
-                </li>
-              ))}
-            </ul>
+            <div>
+              <ul className={styles.endings}>
+                {ENDINGS.map((e) => (
+                  <li key={e.tone}>
+                    <b>{e.tone}</b>
+                    <blockquote>{e.line}</blockquote>
+                    <cite>{e.story}</cite>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.spreadCaption}>{ENDINGS_CAPTION}</p>
+            </div>
           </Row>
         </div>
 
@@ -212,7 +218,7 @@ export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Pro
           <nav aria-label="More">
             <Link href="/sign-in">Sign in</Link>
             {signUpOpen ? <Link href="/sign-up">Make an account</Link> : null}
-            <a href="#authors">Bring your book</a>
+            <a href="#authors">Bring your book, by invitation</a>
           </nav>
         </div>
       </footer>
@@ -225,12 +231,12 @@ function CoverShelf({ covers }: { covers: LandingCover[] }) {
     <ol className={styles.shelf}>
       {covers.map((c, i) => (
         <li key={c.title.slug}>
-          <Link href={c.href} className={styles.coverLink} aria-label={`${c.title.title}. Read its back cover.`}>
+          <Link href={c.href} className={styles.coverLink}>
             <Cover title={c.title} heading="h3" sizes="(max-width: 700px) 78vw, 22vw" priority={i === 0} />
           </Link>
           <p className={styles.coverNote}>
             <b>{c.kind}</b>
-            <small>From about 20 minutes</small>
+            <small>{c.note}</small>
           </p>
         </li>
       ))}
@@ -287,7 +293,6 @@ function Page({ page, letter }: { page: { label: string; source: string; paragra
 function BookPage({ label, title, text }: { label: string; title: string; text: string }) {
   return (
     <div className={styles.proof}>
-      <div className={styles.bar} />
       <p className={styles.proofLabel}>{label}</p>
       <p className={styles.proofTitle}>{title}</p>
       <p className={styles.proofText}>{text}</p>

@@ -86,7 +86,7 @@ async function Shared({ params }: Pick<Props, "params">) {
       <Masthead aside={<YourBooksLink />}>
         <span>An edition</span>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <header className={styles.head}>
           <h1 className={styles.title}>{edition?.title ?? "An edition"}</h1>
           <p className={styles.where}>
@@ -114,11 +114,7 @@ async function Shared({ params }: Pick<Props, "params">) {
                     <Line key={p.id} p={p} />
                   ))}
                 </div>
-                {c.turn ? (
-                  <p className={styles.turn}>
-                    <span>Then:</span> {c.turn}
-                  </p>
-                ) : null}
+                {c.turn ? <p className={styles.turn}>{c.turn}</p> : null}
               </article>
             ))}
             {edition.ending ? (

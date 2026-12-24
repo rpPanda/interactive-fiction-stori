@@ -11,6 +11,8 @@ import { requestEmailVerification } from "./actions";
 
 const NOT_CURRENT = "That isn't your current password.";
 
+type Entry = "current" | "fresh" | "again";
+
 export function EmailVerification({ verified, linkInvalid = false }: { verified: boolean; linkInvalid?: boolean }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(linkInvalid ? "That verification link is invalid or has expired. Send a new one." : null);
@@ -22,7 +24,7 @@ export function EmailVerification({ verified, linkInvalid = false }: { verified:
       <p className={styles.fine}>Verify your email address to receive ready emails for stories you ask for.</p>
       <button
         type="button"
-        className={styles.ghost}
+        className={`textlink ${styles.action}`}
         onClick={() => {
           setMessage(null);
           start(async () => {
@@ -47,6 +49,7 @@ export function EmailVerification({ verified, linkInvalid = false }: { verified:
 
 export function ChangePassword() {
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<Entry | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const ready = useMounted();
@@ -54,22 +57,25 @@ export function ChangePassword() {
   const fresh = useRef<HTMLInputElement>(null);
   const again = useRef<HTMLInputElement>(null);
 
-  function refuse(message: string, field: HTMLInputElement | null) {
+  function refuse(message: string, field: Entry) {
     setDone(null);
     setError(message);
-    field?.focus();
+    setInvalid(field);
+    const input = { current, fresh, again }[field];
+    input.current?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const typed = { current: current.current?.value ?? "", fresh: fresh.current?.value ?? "", again: again.current?.value ?? "" };
-    if (!typed.current) return refuse("Enter your current password.", current.current);
-    if (typed.fresh.length < MIN_PASSWORD) return refuse(`Use at least ${MIN_PASSWORD} characters for the new password.`, fresh.current);
-    if (typed.fresh !== typed.again) return refuse("The two new passwords don't match.", again.current);
+    if (!typed.current) return refuse("Enter your current password.", "current");
+    if (typed.fresh.length < MIN_PASSWORD) return refuse(`Use at least ${MIN_PASSWORD} characters for the new password.`, "fresh");
+    if (typed.fresh !== typed.again) return refuse("The two new passwords don't match.", "again");
 
     setPending(true);
     setError(null);
+    setInvalid(null);
     setDone(null);
     try {
       const { error } = await authClient.changePassword({
@@ -79,7 +85,9 @@ export function ChangePassword() {
       });
       setPending(false);
       if (error) {
-        setError(error.code === "INVALID_PASSWORD" ? NOT_CURRENT : explain(error, NOT_CURRENT));
+        const message = error.code === "INVALID_PASSWORD" ? NOT_CURRENT : explain(error, NOT_CURRENT);
+        setError(message);
+        setInvalid(message === NOT_CURRENT ? "current" : null);
         current.current?.focus();
         return;
       }
@@ -93,20 +101,33 @@ export function ChangePassword() {
 
   return (
     <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
-      <PasswordField ref={current} label="Current password" autoComplete="current-password" readOnly={pending} />
+      <PasswordField
+        ref={current}
+        label="Current password"
+        autoComplete="current-password"
+        readOnly={pending}
+        aria-invalid={invalid === "current"}
+      />
       <PasswordField
         ref={fresh}
         label="New password"
         autoComplete="new-password"
         hint={`At least ${MIN_PASSWORD} characters. Nothing else is required.`}
         readOnly={pending}
+        aria-invalid={invalid === "fresh"}
       />
-      <PasswordField ref={again} label="New password again" autoComplete="new-password" readOnly={pending} />
+      <PasswordField
+        ref={again}
+        label="New password again"
+        autoComplete="new-password"
+        readOnly={pending}
+        aria-invalid={invalid === "again"}
+      />
       <p className={styles.fine}>Changing it signs you out of every other browser. This one stays signed in.</p>
       <Alert>{error}</Alert>
       <Notice>{done}</Notice>
       <button type="submit" className={`button ${styles.submit}`} disabled={pending || !ready}>
-        Change password
+        {pending ? "Changing password…" : "Change password"}
       </button>
     </form>
   );
@@ -135,7 +156,7 @@ export function SignOutButton() {
         Signing out clears your editions and saved-for-later titles from this browser. Your synced editions and settings stay in your account; saved-for-later titles do not.
       </p>
       <Alert>{error}</Alert>
-      <button type="button" className={styles.ghost} onClick={out} disabled={pending} style={{ marginTop: "1rem" }}>
+      <button type="button" className={`textlink ${styles.action}`} onClick={out} disabled={pending} style={{ marginTop: "1rem" }}>
         Sign out
       </button>
     </>

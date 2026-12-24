@@ -30,7 +30,7 @@ export default function PairPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -90,7 +90,7 @@ async function Pair({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="people" />
       {editingEnabled() ? <AskBar worldId={worldId} entity={{ id: first.id, name: first.name }} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>

@@ -404,7 +404,7 @@ const NO_PATHS: SamplePaths = {};
 
 /** The page's still ground, shown only while a first load works out its address. */
 export function ReaderShell({ look, first }: { look: Look | Kit; first?: Comfort }) {
-  return <main className={styles.page} {...dress(look, first)} />;
+  return <main id="main" className={styles.page} {...dress(look, first)} />;
 }
 
 export function Reader(props: Props) {
@@ -436,7 +436,7 @@ export function Reader(props: Props) {
 /** A title that is neither on the shelf nor kept in this browser's edition. */
 function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   return (
-    <main className={styles.page} {...dress(look, first)}>
+    <main id="main" className={styles.page} {...dress(look, first)}>
       <article className={styles.column}>
         <h1 className={styles.waiting}>This title is no longer on the shelf.</h1>
         <Link href="/" className={styles.textControl}>
@@ -535,7 +535,7 @@ function Book({
   const samplePaths = sampleData?.paths ?? NO_PATHS;
   const editions = useEditions();
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
-  const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
+  const manyBooks = !samples && editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const [failedPlates, setFailedPlates] = useState<Set<string>>(() => new Set());
@@ -1915,6 +1915,7 @@ function Book({
   if (unavailableEdition) {
     return (
       <main
+        id="main"
         className={styles.page}
         style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
       >
@@ -1929,6 +1930,7 @@ function Book({
 
   return (
     <main
+      id="main"
       ref={readerPage}
       className={styles.page}
       style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
@@ -1941,7 +1943,7 @@ function Book({
       data-journal={journalOpen || undefined}
     >
       <header className={styles.running}>
-        <Link href={manyBooks ? "/books" : "/"} className={styles.wayOut}>
+        <Link href={manyBooks ? "/books" : samples ? "/samples/front" : "/"} className={styles.wayOut}>
           {manyBooks ? "Your books" : "Tonight’s titles"}
         </Link>
         <p className={styles.runningTitle}>
@@ -1951,7 +1953,7 @@ function Book({
           <button
             type="button"
             className={styles.settingsButton}
-            aria-label="Reading settings"
+            aria-label="Aa reading settings"
             aria-expanded={journalOpen}
             aria-controls="journal"
             aria-haspopup="dialog"

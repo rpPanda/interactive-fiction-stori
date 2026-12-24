@@ -123,11 +123,11 @@ export function SheetLines({ worldId, entityId, name, kind, unit, editing, lines
   const shown = lines.filter(([field]) => sheet[field] || editing);
   const written = lines.some(([field]) => sheet[field]);
   if (!shown.length && !Object.keys(after).length) {
-    return <p className={p.lede}>The build wrote no page for {name}: it is named in passing. Everything we hold about it is on its full record.</p>;
+    return <p className={p.lede}>No page has been written for {name}: it is named in passing. Everything we hold about it is on its full record.</p>;
   }
   return (
     <>
-      {written ? null : <p className={p.lede}>The build wrote no page for {name}: it is named in passing.{editing ? " You can write the lines below yourself." : ""}</p>}
+      {written ? null : <p className={p.lede}>No page has been written for {name}: it is named in passing.{editing ? " You can write the lines below yourself." : ""}</p>}
       <ol className={p.sheet} aria-label={`${name}’s page`}>
         {shown.flatMap(([field, label]) => {
           const line = sheet[field];

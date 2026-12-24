@@ -71,7 +71,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         <h1>Tonight’s titles</h1>
         <span>{NIGHT.format(new Date(`${nightOf(now).date}T12:00:00Z`))}</span>
       </Masthead>
-      <main>
+      <main id="main">
         <Shelf
           titles={titles}
           label="Tonight’s titles"

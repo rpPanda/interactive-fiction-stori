@@ -1,7 +1,7 @@
 /*
   Concept: the reader's card. The page is a title page of the imprint, one plain statement under a 2px rule, beside a flat
-  card of lifted board. The card has one printed band across its head (the only colour on the page, with the 1/1 mark) and
-  ruled blanks to write on. One entry: the card is drawn down from its band and the blanks' rules are ruled across, once.
+  card of board. The card has a ruled head with the mark and its name, and ruled blanks to write on. One entry: the card is
+  drawn down from its head and the blanks' rules are ruled across, once.
 */
 
 .stage {
@@ -13,6 +13,13 @@
   margin: 0 auto;
   padding: clamp(1.5rem, 6vh, 4.5rem) var(--pad) 5rem;
   min-height: 60svh;
+}
+
+/* The privacy notice: one column of printed text on the board, no card */
+.column {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 6vh, 4.5rem) var(--pad) 5rem;
 }
 
 /* The statement */
@@ -55,24 +62,20 @@
   color: var(--ink);
 }
 
-/* The card */
+/* The card: flat board, no lift. Only the invitation card carries a band. */
 .card {
-  position: relative;
   background: var(--greyboard-lift);
-  box-shadow:
-    0 1px 1px rgb(17 17 17 / 0.16),
-    0 24px 40px -22px rgb(17 17 17 / 0.55);
 }
 
 .band {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 0.9rem;
   height: 3.5rem;
   padding: 0 1.5rem;
-  background: var(--band);
-  color: var(--band-ink);
+  border-bottom: 2px solid var(--ink);
+  background: var(--band, none);
+  color: var(--band-ink, var(--ink));
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.09em;
@@ -94,22 +97,6 @@
 
 .kind {
   margin-left: auto;
-}
-
-/* The one live signal while a request is out: a rule travels along the foot of the band. */
-.band::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background: var(--band-ink);
-  opacity: 0;
-  transform-origin: left;
-}
-
-.card:has(form[aria-busy="true"]) .band::after {
-  opacity: 1;
-  animation: travel 1100ms var(--ease-in-out) infinite;
 }
 
 .body {
@@ -157,6 +144,12 @@
 
 .blank:focus-within::after {
   height: 4px;
+  bottom: -3px;
+}
+
+/* An invalid field's rule goes to 3px; the message is the alert above the submit. */
+.blank:has([aria-invalid="true"])::after {
+  height: 3px;
   bottom: -3px;
 }
 
@@ -239,39 +232,12 @@
 }
 
 .submit:active:not(:disabled) {
-  background: #000;
+  background: var(--ink-pressed);
   transform: translateY(1px);
 }
 
-.ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 3rem;
-  padding: 0.75rem 1.5rem;
-  border: 2px solid var(--ink);
-  border-radius: 0;
-  background: none;
-  font-size: 1.0625rem;
-  font-weight: 700;
-  letter-spacing: -0.005em;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 160ms var(--ease-out);
-}
-
-.ghost:hover:not(:disabled) {
-  background: var(--greyboard);
-}
-
-.ghost:active:not(:disabled) {
-  background: var(--greyboard-deep);
-  transform: translateY(1px);
-}
-
-.ghost:disabled {
-  border-color: var(--greyboard-deep);
+/* A secondary action is the ruled text link (global .textlink) used as a button; it greys while busy. */
+.action:disabled {
   color: var(--ink-2);
   cursor: default;
 }
@@ -341,25 +307,6 @@
 
 .section + .section {
   margin-top: 2rem;
-}
-
-@keyframes travel {
-  from {
-    transform: scaleX(0);
-    transform-origin: left;
-  }
-  49% {
-    transform: scaleX(1);
-    transform-origin: left;
-  }
-  51% {
-    transform: scaleX(1);
-    transform-origin: right;
-  }
-  to {
-    transform: scaleX(0);
-    transform-origin: right;
-  }
 }
 
 @keyframes draw {
@@ -434,11 +381,6 @@
   .card,
   .intro > * {
     animation: fade 300ms ease-out backwards;
-  }
-
-  .card:has(form[aria-busy="true"]) .band::after {
-    animation: none;
-    transform: none;
   }
 }
 

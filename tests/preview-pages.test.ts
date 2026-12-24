@@ -300,6 +300,14 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect((await signInDetails("/books")).copy).not.toContain(explanation);
   });
 
+  it("tells a visitor sent here from a verification link that signing in confirms the address", async () => {
+    signedOut();
+    const verify = await signInDetails("/email/verify?user=u1&token=t1");
+    expect(verify.copy).toContain("Sign in to confirm your email address.");
+    expect(verify.next).toBe("/email/verify?user=u1&token=t1");
+    expect((await signInDetails("/books")).copy).not.toContain("Sign in to confirm your email address.");
+  });
+
   it("sends a signed-out visitor who holds an ask from before the gate to sign in, not to a not-found page", async () => {
     mocked.reader = { id: stranger, kind: "anonymous", isSuperadmin: false, isAuthor: false, canBuildOnSiteKeys: false };
     mocked.user = null;

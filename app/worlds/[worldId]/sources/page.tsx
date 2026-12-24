@@ -30,7 +30,7 @@ export default async function SourcesPage({ params }: Props) {
   return (
     <>
       <Masthead world={world} />
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>Semantic search sources</h1>
           <p className={s.lede}>Searching by meaning, not only by words, needs a book&rsquo;s paragraphs sent to OpenAI. Here each book is allowed or not, on its own.</p>
@@ -40,10 +40,10 @@ export default async function SourcesPage({ params }: Props) {
           <h2 id="disclosure-heading" className={s.heading}>What allowing a book does</h2>
           <ul className={s.list}>
             <li>Only the book&rsquo;s owner can allow it. The superadmin can revoke it.</li>
-            <li>Allowing a book lets its paragraphs be sent to OpenAI, to be turned into vectors, when the site&rsquo;s operator runs an index. The site&rsquo;s OpenAI key pays, within $5 across all books and the site&rsquo;s monthly cap. OpenAI receives the text; this site does not control how OpenAI keeps it.</li>
+            <li>Allowing a book lets its paragraphs be sent to OpenAI, to be turned into vectors, when the site&rsquo;s indexing runs. The site&rsquo;s OpenAI key pays, within $5 across all books and the site&rsquo;s monthly cap. OpenAI receives the text; this site does not control how OpenAI keeps it.</li>
             <li>The vectors are kept in this site&rsquo;s database. No search uses them yet: searches do not send queries to OpenAI, so nothing a reader asks is sent, and the vectors are unused until that is decided.</li>
             <li>Revoking deletes the book&rsquo;s vectors. It cannot recall text already sent to OpenAI. It waits, up to about a minute, for a request already being sent to finish, then deletes what that request returned. A request in flight when an index run stops still counts against the $5.</li>
-            <li>If a request fails, indexing of that book stops until the site&rsquo;s operator clears it with --retry-failed. That sends one more request; a further failure stops it again.</li>
+            <li>If a request fails, indexing of that book stops until the site&rsquo;s operator restarts it. That sends one more request; a further failure stops it again.</li>
             <li>Searches match words only, and nothing on this page changes that yet.</li>
           </ul>
         </section>
@@ -61,11 +61,15 @@ export default async function SourcesPage({ params }: Props) {
               </p>
               {src.allowed ? (
                 src.mayRevoke ? (
-                  <form action={setSourceIndexing.bind(null, src.id, false)}>
-                    <button type="submit" className={s.link} aria-describedby="disclosure">
-                      Revoke and delete its vectors
-                    </button>
-                  </form>
+                  <details className={s.details}>
+                    <summary>Revoke and delete its vectors</summary>
+                    <form action={setSourceIndexing.bind(null, src.id, false)}>
+                      <p className={s.meta}>Its vectors are deleted. Text already sent to OpenAI cannot be recalled.</p>
+                      <button type="submit" className={s.button} aria-describedby="disclosure">
+                        Revoke it
+                      </button>
+                    </form>
+                  </details>
                 ) : null
               ) : src.mayAllow ? (
                 <form action={setSourceIndexing.bind(null, src.id, true)}>

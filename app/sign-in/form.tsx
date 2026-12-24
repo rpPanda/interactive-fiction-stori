@@ -11,6 +11,8 @@ import { explain, MIN_PASSWORD, NETWORK } from "./messages";
 
 const WRONG = "That email and password don't match.";
 
+type Entry = "name" | "email" | "password";
+
 /** Sign in and sign up share one form: they go through the HTTP route, where the rate limits are. */
 export function AuthForm({
   mode,
@@ -28,6 +30,7 @@ export function AuthForm({
   const router = useRouter();
   const target = landingAfterSignIn(next);
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<Entry | null>(null);
   const [pending, setPending] = useState(false);
   const ready = useMounted();
   const name = useRef<HTMLInputElement>(null);
@@ -35,10 +38,13 @@ export function AuthForm({
   const password = useRef<HTMLInputElement>(null);
   const signUp = mode === "sign-up";
   const other = `${signUp ? "/sign-in" : "/sign-up"}${target === "/" ? "" : `?next=${encodeURIComponent(target)}`}`;
+  const busy = pending ? (signUp ? "Creating account…" : "Signing in…") : null;
 
-  function refuse(message: string, field: HTMLInputElement | null) {
+  function refuse(message: string, field: Entry) {
     setError(message);
-    field?.focus();
+    setInvalid(field);
+    const input = { name, email, password }[field];
+    input.current?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,23 +55,30 @@ export function AuthForm({
       email: email.current?.value.trim() ?? "",
       password: password.current?.value ?? "",
     };
-    if (signUp && !typed.name) return refuse("Tell us what to call you.", name.current);
-    if (!typed.email.includes("@")) return refuse(signUp ? "Enter your email address." : "Enter the email address you signed up with.", email.current);
-    if (!typed.password) return refuse("Enter your password.", password.current);
+    if (signUp && !typed.name) return refuse("Tell us what to call you.", "name");
+    if (!typed.email.includes("@")) {
+      return refuse(signUp ? "Enter your email address." : "Enter the email address you signed up with.", "email");
+    }
+    if (!typed.password) return refuse("Enter your password.", "password");
     if (signUp && typed.password.length < MIN_PASSWORD) {
-      return refuse(`Use at least ${MIN_PASSWORD} characters for the password.`, password.current);
+      return refuse(`Use at least ${MIN_PASSWORD} characters for the password.`, "password");
     }
 
     setPending(true);
     setError(null);
+    setInvalid(null);
     try {
       const { error } = signUp
         ? await authClient.signUp.email({ name: typed.name, email: typed.email, password: typed.password, callbackURL: target })
         : await authClient.signIn.email({ email: typed.email, password: typed.password, callbackURL: target });
       if (error) {
         setPending(false);
-        setError(explain(error, WRONG, !signUp));
-        if (!signUp) password.current?.focus();
+        const message = explain(error, WRONG, !signUp);
+        setError(message);
+        if (!signUp) {
+          setInvalid(message === WRONG ? "password" : null);
+          password.current?.focus();
+        }
         return;
       }
       router.push(target);
@@ -80,6 +93,7 @@ export function AuthForm({
     if (pending) return;
     setPending(true);
     setError(null);
+    setInvalid(null);
     try {
       const { error } = await authClient.signIn.social({ provider: "google", callbackURL: target });
       if (error) {
@@ -97,7 +111,7 @@ export function AuthForm({
       {!signUp && resetSucceeded ? <Notice>Your password has been reset. Sign in with your new password.</Notice> : null}
       <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={pending}>
         {signUp ? (
-          <Field ref={name} label="What should we call you?" type="text" autoComplete="name" readOnly={pending} />
+          <Field ref={name} label="What should we call you?" type="text" autoComplete="name" readOnly={pending} aria-invalid={invalid === "name"} />
         ) : null}
         <Field
           ref={email}
@@ -108,6 +122,7 @@ export function AuthForm({
           autoCapitalize="none"
           spellCheck={false}
           readOnly={pending}
+          aria-invalid={invalid === "email"}
         />
         <PasswordField
           ref={password}
@@ -115,16 +130,17 @@ export function AuthForm({
           autoComplete={signUp ? "new-password" : "current-password"}
           hint={signUp ? `At least ${MIN_PASSWORD} characters. Nothing else is required.` : undefined}
           readOnly={pending}
+          aria-invalid={invalid === "password"}
         />
         <Alert>{error}</Alert>
         <button type="submit" className={`button ${styles.submit}`} disabled={pending || !ready}>
-          {signUp ? "Create account" : "Sign in"}
+          {busy ?? (signUp ? "Create account" : "Sign in")}
         </button>
       </form>
 
       {google ? (
         <div className={styles.more}>
-          <button type="button" className={styles.ghost} onClick={withGoogle} disabled={pending}>
+          <button type="button" className={`textlink ${styles.action}`} onClick={withGoogle} disabled={pending}>
             Continue with Google
           </button>
         </div>

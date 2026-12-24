@@ -4,6 +4,7 @@ import { Masthead } from "@/components/Masthead";
 import { Options } from "@/components/Options";
 import fm from "@/components/FrontMatter.module.css";
 import { GENRES, LENGTHS, TONES, WORLDS, type Genre, type Length, type WorldId } from "@/lib/catalogue";
+import samples from "../samples.module.css";
 import styles from "./commission.module.css";
 
 export const metadata: Metadata = { title: "Commission a title" };
@@ -15,19 +16,20 @@ export default function Commission() {
     <>
       <Masthead
         aside={
-          <Link href="/" className="textlink">
-            Tonight’s titles
+          <Link href="/samples" className="textlink">
+            All samples
           </Link>
         }
       >
         <span>Commission a title</span>
       </Masthead>
-      <main className={fm.column}>
+      <main id="main" className={fm.column}>
         <h1 className={fm.heading}>Commission a title</h1>
         <p className={fm.lede}>
           Set the terms, and three new titles are printed for you alone. Tonight’s titles are the
           same for everyone; a commission is yours.
         </p>
+        <p className={samples.synthetic}>Sample title, synthetic.</p>
 
         <form action="/samples/commission/titles" method="get" className={styles.form}>
           <Options
@@ -81,8 +83,8 @@ export default function Commission() {
             <button type="submit" className="button">
               Commission three titles
             </button>
-            <Link href="/" className="textlink">
-              Back to tonight’s titles
+            <Link href="/samples" className="textlink">
+              Back to the samples
             </Link>
           </div>
         </form>

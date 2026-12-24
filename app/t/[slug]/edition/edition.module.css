@@ -37,7 +37,7 @@
 }
 
 .terms :global(.textlink) {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
 }
 
 .world {
@@ -52,6 +52,18 @@
 }
 
 .choose > * + * {
+  margin-top: 2.5rem;
+}
+
+.more summary {
+  list-style: none;
+}
+
+.more summary::-webkit-details-marker {
+  display: none;
+}
+
+.more > * + * {
   margin-top: 2.5rem;
 }
 
@@ -184,12 +196,20 @@
 }
 
 .name::placeholder {
-  color: #4b4d48;
+  color: var(--ink-muted);
   font-weight: 500;
 }
 
 .name:focus {
   box-shadow: 0 3px 0 var(--ink);
+}
+
+/* Forced colours drop the box-shadow rule above, so the focus is drawn as an outline there only. */
+@media (forced-colors: active) {
+  .name:focus {
+    outline: 3px solid;
+    outline-offset: 3px;
+  }
 }
 
 .number {

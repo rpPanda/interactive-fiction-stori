@@ -3,7 +3,7 @@
 .room {
   --proof: #ebece8;
   --wash: #dfe1dc;
-  --rule: #b3b5af;
+  --rule: var(--greyboard-deep);
 
   min-height: 100svh;
   background: var(--proof);
@@ -390,7 +390,7 @@
 }
 
 .button:hover {
-  background: #2a2a2a;
+  background: var(--ink-hover);
 }
 
 .textButton {

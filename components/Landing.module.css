@@ -71,7 +71,7 @@
   grid-template-columns: 0.9fr 1.1fr;
   background: var(--paper);
   color: var(--page-ink);
-  box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
+  box-shadow: var(--shadow-cover);
   font-family: "Literata", Georgia, serif;
 }
 
@@ -219,7 +219,6 @@
   position: relative;
   aspect-ratio: 4 / 3;
   background: color-mix(in oklab, var(--ink) 8%, var(--greyboard));
-  box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
 }
 
 .plate img {
@@ -259,7 +258,8 @@
   align-self: start;
   min-width: 0;
   overflow-x: auto;
-  padding: 0.5rem 0 1rem;
+  margin-inline: -0.75rem;
+  padding: 1rem 0.75rem;
   scroll-snap-type: x proximity;
   scrollbar-color: var(--ink-2) var(--greyboard-deep);
   scrollbar-width: thin;
@@ -312,18 +312,10 @@
 }
 
 .proof {
-  background: #dde1d6;
-  color: #18212e;
+  background: var(--greyboard-lift);
+  color: var(--ink);
   padding: 1.75rem clamp(1.25rem, 3vw, 2.25rem) 2rem;
   border-bottom: 2px solid var(--ink);
-  font-family: "Literata", Georgia, serif;
-}
-
-.bar {
-  width: 2.5rem;
-  height: 0.4rem;
-  background: var(--mystery);
-  margin-bottom: 1rem;
 }
 
 .proofLabel {
@@ -334,7 +326,6 @@
 
 .proofTitle {
   margin-top: 0.1rem;
-  font-family: "Zilla Slab", serif;
   font-weight: 700;
   font-size: 1.625rem;
   line-height: 1.04;
@@ -493,7 +484,7 @@
 
 .endings blockquote {
   margin: 0.6rem 0 0;
-  font-family: "Literata", Georgia, serif;
+  font-style: italic;
   font-size: 1.0625rem;
   line-height: 1.5;
   padding-left: 0.9rem;
@@ -506,7 +497,6 @@
   font-style: italic;
   font-size: 0.875rem;
   color: var(--ink-2);
-  font-family: "Literata", Georgia, serif;
 }
 
 /* Authors: the ink band. */
@@ -602,7 +592,7 @@
 }
 
 .light:hover {
-  background: #e2e4df;
+  background: var(--greyboard-hover);
 }
 
 .colophonWrap {
@@ -697,7 +687,7 @@
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     margin-inline: calc(-1 * var(--pad));
-    padding: 0.5rem var(--pad) 0.75rem;
+    padding: 1rem var(--pad) 0.75rem;
     scroll-padding-inline: var(--pad);
     scrollbar-width: none;
   }

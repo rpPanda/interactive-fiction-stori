@@ -4,15 +4,14 @@ import { Masthead } from "@/components/Masthead";
 import styles from "./card.module.css";
 
 const BANDS = {
-  mystery: { "--band": "var(--mystery)", "--band-ink": "var(--mystery-ink)" },
   adventure: { "--band": "var(--adventure)", "--band-ink": "var(--adventure-ink)" },
 } as const;
 
-/** The page of an account matter: a plain statement on the board, and the reader's card beside it. */
+/** The page of an account matter: a plain statement on the board, and the reader's card beside it. Only the invitation card takes a band. */
 export function Stage({
   running,
   heading,
-  band = "mystery",
+  band,
   kind = "Reader’s card",
   menu = false,
   lede,
@@ -31,7 +30,7 @@ export function Stage({
       <Masthead account={menu}>
         <strong>{running}</strong>
       </Masthead>
-      <main className={styles.stage}>
+      <main id="main" className={styles.stage}>
         <section className={styles.intro} aria-labelledby="stage-heading">
           <h1 id="stage-heading" className={styles.heading}>
             {heading}
@@ -39,7 +38,7 @@ export function Stage({
           {lede}
           <Mark className={styles.plate} />
         </section>
-        <section className={styles.card} style={BANDS[band] as CSSProperties} aria-label={kind}>
+        <section className={styles.card} style={band ? (BANDS[band] as CSSProperties) : undefined} aria-label={kind}>
           <div className={styles.band}>
             <Mark className={styles.mark} />
             <span className={styles.brand}>ifstori</span>

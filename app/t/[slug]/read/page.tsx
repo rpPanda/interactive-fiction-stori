@@ -53,7 +53,7 @@ async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) 
   const read = (name: string) => jar.get(name)?.value;
   const kit = found ? await kitForFirstPaint(db, found.world.id, slug, read) : kitWorn(Object.values(PUBLISHED)[0]);
   for (const href of lookFontFiles(kit)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
-  const card = found ? cardOf(found) : null;
+  const card = found ? cardOf(found, await plateFor(db, found)) : null;
   const next = found ? await nextEndingTitle(db, found.world.id, slug, new Date()) : null;
   const nextCard = next ? cardOf(next, await plateFor(db, next)) : null;
 

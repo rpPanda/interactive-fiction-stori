@@ -80,7 +80,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
     slug,
     title: e.title,
     genre: knownGenre(e.genre),
-    picture: null,
+    picture: e.picture ?? null,
     world: null,
     cast: [],
     chapterOne: null,

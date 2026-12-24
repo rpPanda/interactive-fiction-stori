@@ -5,19 +5,13 @@ import Image from "next/image";
 import type { Genre } from "@/lib/catalogue";
 import styles from "./waiting-type.module.css";
 
-const GENRE_SCENES: Record<Genre, { src: string; alt: string }> = {
-  mystery: { src: "/plates/hanway-street.webp", alt: "A fogbound London street, printed in blue-black and grey-green." },
-  romance: { src: "/plates/meryton.webp", alt: "A village street in winter, printed in layered rose and black." },
-  adventure: { src: "/plates/horseferry-road.webp", alt: "A gasworks yard at night, printed in blue-black and grey-green." },
-};
-
 type SceneImage = { src: string; alt: string; unoptimized?: boolean; placeName?: string };
-type Wipe = { x: number; y: number; at: number };
+type WipePoint = { x: number; y: number; at: number };
 
 /** A story's own picture behind a fogged pane, while its next words are set. */
 export function WaitingType({
   ready,
-  waiting = true,
+  active = true,
   kind = "chapter",
   genre = "mystery",
   storyTitle,
@@ -25,7 +19,7 @@ export function WaitingType({
   onContinue,
 }: {
   ready: boolean;
-  waiting?: boolean;
+  active?: boolean;
   kind?: "chapter" | "planning";
   genre?: Genre;
   storyTitle?: string;
@@ -33,40 +27,99 @@ export function WaitingType({
   onContinue?: () => void;
 }) {
   const [dismissed, setDismissed] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef<() => void>(() => {});
-  const wipes = useRef<Wipe[]>([]);
-  const drawing = useRef(false);
-  const image: SceneImage = sceneImage ?? GENRE_SCENES[genre];
+  const resizeRef = useRef<() => void>(() => {});
+  const wipes = useRef<WipePoint[]>([]);
+  const lastWipe = useRef<WipePoint | null>(null);
+  const drawingPointer = useRef<number | null>(null);
+  const image = sceneImage ?? null;
 
   useEffect(() => {
+    if (dismissed || !active) return;
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (!canvas || !context) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setSystemReducedMotion(reducedMotion.matches);
     const colors = getComputedStyle(canvas.parentElement!);
     const paper = colors.getPropertyValue("--wait-paper").trim();
     const ink = colors.getPropertyValue("--wait-ink").trim();
+    const artCanvas = document.createElement("canvas");
+    const fogCanvas = document.createElement("canvas");
+    const maskCanvas = document.createElement("canvas");
+    const revealCanvas = document.createElement("canvas");
+    const artContext = artCanvas.getContext("2d");
+    const fogContext = fogCanvas.getContext("2d");
+    const maskContext = maskCanvas.getContext("2d");
+    const revealContext = revealCanvas.getContext("2d");
+    if (!artContext || !fogContext || !maskContext || !revealContext) return;
     let frame = 0;
+    let expiryTimer: number | undefined;
     let width = 0;
     let height = 0;
+    let pixelRatio = 1;
     const now = () => performance.now();
+    const drawCover = (target: CanvasRenderingContext2D, source: HTMLImageElement) => {
+      const scale = Math.max(width / source.naturalWidth, height / source.naturalHeight);
+      const drawnWidth = source.naturalWidth * scale;
+      const drawnHeight = source.naturalHeight * scale;
+      target.drawImage(source, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+    };
+    const start = () => {
+      if (!frame && !paused && !reducedMotion.matches) frame = requestAnimationFrame(animate);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const scheduleExpiry = (points: WipePoint[]) => {
+      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
+      expiryTimer = undefined;
+      if (!paused && !reducedMotion.matches || points.length === 0) return;
+      const expiresAt = Math.min(...points.map((point) => point.at + 8500));
+      expiryTimer = window.setTimeout(() => {
+        expiryTimer = undefined;
+        drawFrame();
+      }, Math.max(0, expiresAt - now()));
+    };
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (const surface of [canvas, artCanvas, fogCanvas, maskCanvas, revealCanvas]) {
+        surface.width = Math.round(width * pixelRatio);
+        surface.height = Math.round(height * pixelRatio);
+      }
+      for (const drawingContext of [context, artContext, fogContext, maskContext, revealContext]) {
+        drawingContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      }
+      const source = imageRef.current;
+      artContext.clearRect(0, 0, width, height);
+      fogContext.clearRect(0, 0, width, height);
+      if (source?.complete && source.naturalWidth) {
+        drawCover(artContext, source);
+        fogContext.save();
+        fogContext.filter = "blur(6px) saturate(.58) brightness(1.08)";
+        fogContext.drawImage(artCanvas, 0, 0, width, height);
+        fogContext.restore();
+      }
       drawRef.current();
     };
     const drawFrame = () => {
       if (!width || !height) return;
       const time = now();
       context.clearRect(0, 0, width, height);
-      context.globalAlpha = 0.42;
+      const source = imageRef.current;
+      if (source?.complete && source.naturalWidth) {
+        context.drawImage(fogCanvas, 0, 0, width, height);
+      }
+      context.globalAlpha = 0.7;
       context.fillStyle = paper;
       context.fillRect(0, 0, width, height);
       context.globalAlpha = 1;
@@ -80,14 +133,14 @@ export function WaitingType({
         const mist = context.createRadialGradient(x, y, 0, x, y, radius);
         mist.addColorStop(0, paper);
         mist.addColorStop(1, "transparent");
-        context.globalAlpha = 0.2;
+        context.globalAlpha = 0.18;
         context.fillStyle = mist;
         context.fillRect(0, 0, width, height);
       }
       context.globalAlpha = 1;
       context.restore();
 
-      if (!reducedMotion.matches) {
+      if (!reducedMotion.matches && !paused) {
         context.strokeStyle = ink;
         context.globalAlpha = 0.22;
         context.lineWidth = 1;
@@ -102,64 +155,96 @@ export function WaitingType({
         context.globalAlpha = 1;
       }
 
-      context.globalCompositeOperation = "destination-out";
-      wipes.current = wipes.current.filter((wipe) => time - wipe.at < 7600);
-      for (const wipe of wipes.current) {
-        const life = Math.max(0, 1 - (time - wipe.at) / 7600);
-        const radius = 50 + life * 7;
-        const clear = context.createRadialGradient(wipe.x, wipe.y, 0, wipe.x, wipe.y, radius);
-        clear.addColorStop(0, `rgba(0, 0, 0, ${0.9 * life})`);
-        clear.addColorStop(0.68, `rgba(0, 0, 0, ${0.62 * life})`);
-        clear.addColorStop(1, "rgba(0, 0, 0, 0)");
-        context.fillStyle = clear;
-        context.fillRect(wipe.x - radius, wipe.y - radius, radius * 2, radius * 2);
+      const stillVisible = wipes.current.filter((point) => time - point.at < 8500);
+      wipes.current = stillVisible;
+      maskContext.clearRect(0, 0, width, height);
+      revealContext.clearRect(0, 0, width, height);
+      const brushRadius = 60;
+      for (const point of stillVisible) {
+        const life = paused || reducedMotion.matches ? 1 : Math.max(0, 1 - (time - point.at) / 8500);
+        const edge = brushRadius + 12;
+        const brush = maskContext.createRadialGradient(point.x, point.y, 0, point.x, point.y, edge);
+        brush.addColorStop(0, `rgba(255, 255, 255, ${life})`);
+        brush.addColorStop(0.72, `rgba(255, 255, 255, ${0.96 * life})`);
+        brush.addColorStop(1, "rgba(255, 255, 255, 0)");
+        maskContext.fillStyle = brush;
+        maskContext.beginPath();
+        maskContext.arc(point.x, point.y, edge, 0, Math.PI * 2);
+        maskContext.fill();
       }
-      context.globalCompositeOperation = "source-over";
+      if (source?.complete && source.naturalWidth && stillVisible.length) {
+        revealContext.drawImage(artCanvas, 0, 0, width, height);
+        revealContext.globalCompositeOperation = "destination-in";
+        revealContext.drawImage(maskCanvas, 0, 0, width, height);
+        revealContext.globalCompositeOperation = "source-over";
+        context.drawImage(revealCanvas, 0, 0, width, height);
+      }
+      scheduleExpiry(stillVisible);
     };
     const animate = () => {
+      frame = 0;
       drawFrame();
-      if (!reducedMotion.matches) frame = requestAnimationFrame(animate);
+      start();
     };
     const syncMotion = () => {
-      if (reducedMotion.matches) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        drawFrame();
-      } else if (!frame) {
-        frame = requestAnimationFrame(animate);
-      }
+      setSystemReducedMotion(reducedMotion.matches);
+      if (paused || reducedMotion.matches) stop();
+      else start();
+      drawFrame();
     };
     drawRef.current = drawFrame;
+    resizeRef.current = resize;
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     reducedMotion.addEventListener("change", syncMotion);
     resize();
-    if (!reducedMotion.matches) frame = requestAnimationFrame(animate);
+    start();
     return () => {
       observer.disconnect();
       reducedMotion.removeEventListener("change", syncMotion);
-      cancelAnimationFrame(frame);
+      stop();
+      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
       drawRef.current = () => {};
+      resizeRef.current = () => {};
     };
-  }, []);
+  }, [active, dismissed, paused]);
 
-  if (dismissed || !waiting) return null;
+  if (dismissed || !active) return null;
 
   function wipeAt(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
-    wipes.current.push({
+    const point = {
       x: Math.max(0, Math.min(bounds.width, clientX - bounds.left)),
       y: Math.max(0, Math.min(bounds.height, clientY - bounds.top)),
       at: performance.now(),
-    });
-    wipes.current = wipes.current.slice(-16);
+    };
+    const previous = drawingPointer.current !== null ? lastWipe.current : null;
+    const distance = previous ? Math.hypot(point.x - previous.x, point.y - previous.y) : 0;
+    const steps = Math.max(1, Math.ceil(distance / 30));
+    for (let step = 1; step <= steps; step += 1) {
+      const progress = step / steps;
+      wipes.current.push(previous
+        ? {
+            x: previous.x + (point.x - previous.x) * progress,
+            y: previous.y + (point.y - previous.y) * progress,
+            at: point.at,
+          }
+        : point);
+    }
+    lastWipe.current = drawingPointer.current !== null ? point : null;
     drawRef.current();
   }
 
   function moveWipe(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (drawing.current) wipeAt(event.clientX, event.clientY);
+    if (drawingPointer.current === event.pointerId) wipeAt(event.clientX, event.clientY);
+  }
+
+  function endWipe(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (drawingPointer.current !== event.pointerId) return;
+    drawingPointer.current = null;
+    lastWipe.current = null;
   }
 
   return (
@@ -176,19 +261,21 @@ export function WaitingType({
         {sceneImage?.placeName ? <p className={styles.place}>Looking back at {sceneImage.placeName}</p> : null}
       </div>
       <div className={styles.scene}>
-        <Image className={styles.picture} src={image.src} alt={image.alt} fill sizes="(max-width: 700px) 100vw, 40rem" unoptimized={image.unoptimized} />
+        {image ? <Image ref={imageRef} onLoad={() => resizeRef.current()} className={styles.picture} src={image.src} alt={image.alt} fill sizes="(max-width: 700px) 100vw, 40rem" unoptimized={image.unoptimized ?? true} /> : null}
         <canvas
           ref={canvasRef}
           className={styles.fog}
           aria-hidden="true"
           onPointerDown={(event) => {
-            drawing.current = true;
+            if (drawingPointer.current !== null) return;
+            drawingPointer.current = event.pointerId;
+            lastWipe.current = null;
             event.currentTarget.setPointerCapture(event.pointerId);
             wipeAt(event.clientX, event.clientY);
           }}
           onPointerMove={moveWipe}
-          onPointerUp={() => { drawing.current = false; }}
-          onPointerCancel={() => { drawing.current = false; }}
+          onPointerUp={endWipe}
+          onPointerCancel={endWipe}
         />
         <span className={styles.sceneRule} aria-hidden="true" />
         <span className={styles.paneLabel} aria-hidden="true">A view through the mist</span>
@@ -206,6 +293,11 @@ export function WaitingType({
         >
           Wipe the window
         </button>
+        {!systemReducedMotion ? (
+          <button type="button" className={styles.wipe} aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
+            {paused ? "Resume motion" : "Pause motion"}
+          </button>
+        ) : null}
         {ready && onContinue ? (
           <button
             type="button"

@@ -54,6 +54,7 @@ import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
 import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartEnd, PartPage, SceneBreak, SectionRun } from "./KitParts";
 import { WaitingType } from "./WaitingType";
+import { waitingSceneState } from "@/lib/waiting-scene-state";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | EndingTone;
@@ -757,6 +758,7 @@ function Book({
   const shown = showAll ? set : Math.max(revealed, answer ?? 0);
   const waiting = !showAll && askedAfter !== null && answer === undefined && revealed <= askedAfter;
   const blank = !unavailable && !allSet && (showAll || waiting);
+  const sceneState = waitingSceneState({ allSet, waiting: blank, askedFrom, answer, revealed });
   // The wait counts from when the sample's chapter began to be written, or, for a live story,
   // from when this chapter arrived.
   const waitSince = turnAt !== undefined ? (turnAt >= 0 ? turnAt : undefined) : isLive ? progress.arrivedAt : undefined;
@@ -1802,7 +1804,7 @@ function Book({
           : null}
 
         {isCurrent && blank ? (
-          <div className={styles.blank} ref={follow} tabIndex={-1}>
+          <div className={`${styles.blank} ${sceneState.visible ? styles.blankWithScene : ""}`} ref={follow} tabIndex={-1}>
             <span className={styles.blankRule} aria-hidden="true" />
             {blockedWhy ? waitNote(paused(false)) : set === 0 ? waitNote(longWait ? LONG_WAIT_TEXT : PLACE_KEPT_TEXT) : null}
           </div>
@@ -1917,11 +1919,11 @@ function Book({
           </div>
         ) : null}
 
-        {isCurrent && (isLive || sample === "slow" || sample === "turn") && !unavailable ? (
+        {isCurrent && sceneState.visible && (isLive || sample === "slow" || sample === "turn") && !unavailable ? (
           <WaitingType
-            key={ch.number}
-            waiting={!allSet}
-            ready={shown > 0}
+            key={`${ch.number}-${askedFrom ?? "start"}`}
+            active
+            ready={sceneState.ready}
             genre={t.genre}
             storyTitle={t.title}
             sceneImage={lastSeenScene ?? (t.picture ? { ...t.picture, placeName: "" } : null)}

@@ -4,6 +4,7 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WaitingType } from "@/app/t/[slug]/read/WaitingType";
+import { waitingSceneState } from "@/lib/waiting-scene-state";
 
 const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "waiting-type.module.css"), "utf8");
 const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
@@ -11,14 +12,15 @@ const component = readFileSync(path.join(import.meta.dirname, "..", "app", "t", 
 
 describe("the typesetter's wait", () => {
   it("keeps the fidget optional and offers a clear handover when words arrive", () => {
-    const waiting = renderToStaticMarkup(createElement(WaitingType, { ready: false }));
+    const sceneImage = { src: "/plates/brook-street.webp", alt: "A street already reached in this story." };
+    const waiting = renderToStaticMarkup(createElement(WaitingType, { ready: false, sceneImage }));
     expect(waiting).toContain('aria-label="Chapter waiting scene"');
-    expect(waiting).toContain('alt="A fogbound London street, printed in blue-black and grey-green."');
+    expect(waiting).toContain('alt="A street already reached in this story."');
     expect(waiting).toContain("Wipe the window");
     expect(waiting).toContain("Drag a finger or pointer across the glass.");
     expect(waiting).not.toContain("Return to the chapter");
 
-    const ready = renderToStaticMarkup(createElement(WaitingType, { ready: true, onContinue: () => {} }));
+    const ready = renderToStaticMarkup(createElement(WaitingType, { ready: true, sceneImage, onContinue: () => {} }));
     expect(ready).toContain("New words are here.");
     expect(ready).toContain("Return to the chapter");
     expect(ready).not.toContain('role="status"');
@@ -32,7 +34,11 @@ describe("the typesetter's wait", () => {
   });
 
   it("offers the handoff only after a visible passage and parks focus without scrolling", () => {
-    expect(reader).toContain("ready={shown > 0}");
+    expect(reader).toContain("ready={sceneState.ready}");
+    expect(waitingSceneState({ allSet: false, waiting: true, askedFrom: null, answer: undefined, revealed: 0 })).toEqual({ visible: true, ready: false });
+    expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: null, answer: 3, revealed: 0 })).toEqual({ visible: false, ready: false });
+    expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: true, ready: true });
+    expect(waitingSceneState({ allSet: true, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: false, ready: false });
     expect(reader).toContain('onContinue={() => document.getElementById("reading-anchor")?.focus({ preventScroll: true })}');
     expect(reader).not.toContain("className={styles.prose} tabIndex={-1}");
     expect(component).toContain("onPointerMove={moveWipe}");

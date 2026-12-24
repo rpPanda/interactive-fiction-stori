@@ -1227,6 +1227,11 @@
   animation: proof 5.5s var(--ease-in-out) 400ms infinite alternate;
 }
 
+.blankWithScene .blankRule {
+  animation: none;
+  --blank-ink: var(--ink-2);
+}
+
 @property --blank-ink {
   syntax: "<color>";
   inherits: false;

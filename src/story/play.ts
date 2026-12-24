@@ -1,6 +1,6 @@
-// Playing a story: start it, make choices, and keep the writing ahead of the reader. The choices after a chapter are
-// worded from its text, so they are offered once it is written; every chapter that can follow an offered choice is then
-// planned (brief and title) and written, so the next chapter is usually ready by the time the reader has chosen.
+// Playing a story: start it, make choices, and write the chapter the reader is on. The choices after a chapter are worded
+// from its text, so they are offered once it is written; the chapter behind each offered choice is planned (brief and title)
+// then, so the page can show the choice, but it is written only once the reader has chosen it.
 //
 // Every step is resumable: prepare() works out from the log and the chapter rows what is missing (a first chapter,
 // an offer, a branch's chapter) and makes it, so a crash between steps only delays the story.
@@ -195,13 +195,12 @@ export async function makeChoice(
 }
 
 /**
- * Writes what the reader needs next: the current chapter, then every chapter that could follow it. Safe to call
- * again at any time (after a restart, from a second tab): chapters already written or being written are left alone.
- * `stopAt` is for scripted runs: at that chapter the current one is written and remembered and nothing is written ahead.
- * `admit` is for a run that pays: each chapter written ahead is speculative (the reader may choose another), so it asks to be admitted on
- * its own, a reservation of its own, and is left unwritten when that is refused: it is written when the reader reaches it. Without it every branch is written.
+ * Writes the chapter the reader is on, then offers the choices after it, which plans the chapters behind them (their briefs and
+ * titles), and records what the chapters read so far established. Nothing behind an offered choice is written here: the chapter the
+ * reader chooses is written by the next call, after makeChoice. Safe to call again at any time (after a restart, from a second tab):
+ * chapters already written or being written are left alone.
  */
-export async function keepWriting(db: Db, storyId: string, { stopAt, admit }: { stopAt?: number; admit?: (work: () => Promise<void>) => Promise<boolean> } = {}): Promise<void> {
+export async function keepWriting(db: Db, storyId: string, _options: Record<string, never> = {}): Promise<void> {
   const state = await prepare(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
   const current = { storyId, number: state.chapter, branch };
@@ -210,22 +209,11 @@ export async function keepWriting(db: Db, storyId: string, { stopAt, admit }: { 
   if (!(await waitForChapter(db, current))) return;
   // The chapter is written: offer the choices after it, which plans the chapters behind them. Offered first, so the
   // reader's choices never wait on the memory step.
-  const offered = (await prepare(db, storyId)).offered[state.chapter] ?? [];
-  // Check what the chapters read so far established and record it, in order, before the next chapters are written
-  // from the ledger. A chapter left unremembered (a failed call, a stopped worker) is picked up here next time; if
-  // one still fails, later ones wait for it, and writing ahead goes on with the chapters it has verbatim.
+  await prepare(db, storyId);
+  // Check what the chapters read so far established and record it, in order, before the next chapter is written from
+  // the ledger. A chapter left unremembered (a failed call, a stopped worker) is picked up here next time; if one still
+  // fails, later ones wait for it.
   await rememberRead(db, storyId, state);
-  // A scripted run that stops at a chapter (a long story read in part) writes nothing ahead of it.
-  if (stopAt !== undefined && state.chapter >= stopAt) return;
-  // Every branch settles before this returns, so the caller's budget reservations cover all of them.
-  const results = await Promise.allSettled(
-    offered.map((c) => {
-      const write = () => writeChapter(db, { storyId, number: state.chapter + 1, branch: c.action });
-      return admit ? admit(write) : write();
-    }),
-  );
-  const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
-  if (failed.length) throw new AggregateError(failed.map((f) => f.reason), `${failed.length} chapter(s) written ahead failed`);
 }
 
 const POLL_MS = 2_000;
@@ -271,7 +259,7 @@ async function rememberRead(db: Db, storyId: string, state: StoryState) {
     done++;
     // Memory reads the chapter as plain text, and, where it is told in sections, whose account each part is.
     const { text, told } = toldIn(row.paragraphs as string[], Brief.safeParse(row.brief).data, state.settings!.protagonist.name, wholeTeller(state.settings?.narration, state.settings!.protagonist.name), documentMakers(state.plan!, state.settings!.protagonist.name));
-    // A failure here never stops writing ahead; the chapter is tried again on a later call, until its cap.
+    // A failure here stops nothing else; the chapter is tried again on a later call, until its cap.
     const result = await remember(db, storyId, number, text, { told }).catch((e: unknown) => {
       console.error(`memory for chapter ${number} of ${storyId} failed`, safeMessage(e));
       return null;

@@ -15,7 +15,7 @@ import { KeyActions, KeyForm } from "./KeyForms";
 import { CapForm, ModelsForm, type ModelOption, type PresetView, type RoleView } from "./ModelsForm";
 import styles from "./settings.module.css";
 
-export const metadata: Metadata = { title: "Your own key" };
+export const metadata: Metadata = { title: "Settings" };
 
 const ROLE_WORDS: Record<Role, { label: string; hint: string }> = {
   strong: { label: "Planning", hint: "plans the whole story before chapter one" },
@@ -41,7 +41,7 @@ export default function SettingsPage() {
           </Link>
         }
       >
-        <strong>Your own key</strong>
+        <strong>Settings</strong>
       </Masthead>
       <main id="main" className={styles.page}>
         <Suspense fallback={null}>
@@ -57,7 +57,7 @@ async function Settings() {
   if (!keysEnabled()) {
     return (
       <>
-        <h1 className={styles.headline}>Your own key</h1>
+        <h1 className={styles.headline}>Settings</h1>
         <p className={styles.lede}>Keys cannot be saved on this server, so this page has nothing to set.</p>
       </>
     );
@@ -69,7 +69,7 @@ async function Settings() {
 
   return (
     <>
-      <h1 className={styles.headline}>Your own key</h1>
+      <h1 className={styles.headline}>Settings</h1>
       <p className={styles.lede}>
         Bring a key from OpenAI, Anthropic or OpenCode, and your stories, the titles you ask for{reader?.isAuthor ? " and the books you build" : ""} are
         paid for on your own account instead of the site’s.

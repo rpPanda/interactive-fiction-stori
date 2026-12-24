@@ -535,7 +535,7 @@ function Book({
   const samplePaths = sampleData?.paths ?? NO_PATHS;
   const editions = useEditions();
   // Once the reader has more than one book, the way out is Your books; before that it is the shelf.
-  const manyBooks = editions ? bookCount(sortBooks(editions)) > 1 : false;
+  const manyBooks = !samples && editions ? bookCount(sortBooks(editions)) > 1 : false;
   const draft = useCheckedDraft(t.world ?? "holmes"); // only read for a sample's look preview
   const [storyKit, setStoryKit] = useState<{ storyId: string; kit: Kit } | null>(null); // the kit the story pinned, once read
   const [failedPlates, setFailedPlates] = useState<Set<string>>(() => new Set());

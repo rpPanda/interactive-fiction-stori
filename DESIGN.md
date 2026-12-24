@@ -187,7 +187,7 @@ Genre bands. **These are provisional**: the owner may change the genre-to-colour
 - **Cover title** (800, 8.8cqw, 0.98, tracking -0.025em), **cover hook** (450, 4.15cqw, 1.3), **cover series line** (800, 3.7cqw, uppercase, tracking 0.09em): Sized in container units of the cover so the frame scales as one object, each with the 0.75rem floor below.
 
 ### Type scale
-These are the sizes the code uses most (rem, at the 16px root). New text takes one of them; the display and headline clamps above and the reader's own text size are the only others.
+These are the sizes the code uses most (rem, at the 16px root). New text takes one of them. Other one-off sizes already in the code (1.25rem, 1.5rem, 1.625rem, 2rem, 2.25rem) predate this scale and are not migrated; the display and headline clamps above and the reader's own text size stay as they are.
 - **0.75rem (12px):** the smallest size. Nothing on a page is set smaller.
 - **0.8125rem (13px):** captions and meta text.
 - **0.875rem (14px):** labels (see Label above).
@@ -256,7 +256,7 @@ Radio groups in a four-column grid (two on a phone), each choice a rectangle on 
 Printed blanks: transparent, no box, a 2px ink bottom rule, semibold text, placeholder in a faded ink-2. Focus thickens the rule with an extra 3px ink underline; an invalid field's rule goes to 3px and its message is bold ink. A large variant sets the field in Extra Bold at up to 2.5rem (the reader's name).
 
 ### Navigation (masthead)
-A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line. Each page opens with a skip link to its main content (`id="main"`); unknown addresses and failed pages have their own branded pages.
+A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line. Each page under the root layout opens with a skip link to its main content (`id="main"`); unknown addresses and failed pages have their own branded pages.
 
 ### Author screens (the builder room)
 Overview and Ready for a story (`app/worlds/author.module.css`) are on the proof sheet, built from the same ink and rules as the rest of the room; the mockups in `docs/journeys/author/` are the reference. The world's nav reads Overview, Questions, People, Places, The story, Ready for a story, History; it wraps on phones so the last item is never hidden. Done is an inked square, to do an open one; the sign-off sheet is ruled rows, and a required line still to do carries a 2px ink rule above it. A look is shown as a real page set in its own paper, inks and typefaces (smaller than readers see it); choices are printed options, the chosen one inked in. Quality and Report live behind a Workings page, reached from the developer pages, not the author's nav, with Timeline and Material.

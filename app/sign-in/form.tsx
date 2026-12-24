@@ -93,6 +93,7 @@ export function AuthForm({
     if (pending) return;
     setPending(true);
     setError(null);
+    setInvalid(null);
     try {
       const { error } = await authClient.signIn.social({ provider: "google", callbackURL: target });
       if (error) {

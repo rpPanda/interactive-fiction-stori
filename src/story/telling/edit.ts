@@ -54,7 +54,9 @@ const Edit = z.discriminatedUnion("action", [
 ]);
 
 const editorOutputSchema = (mustIds: string[]) => {
-  const itemId = mustIds.length ? z.enum(mustIds as [string, ...string[]]) : z.never();
+  // An empty enum becomes JSON Schema `not`, which strict structured outputs reject. When there are no IDs,
+  // keep the wire schema simple; evidenceQuotes rejects any returned item because none can match.
+  const itemId = mustIds.length ? z.enum(mustIds as [string, ...string[]]) : z.string();
   const mustEvidence = z.strictObject({
     item: itemId,
     evidence: z.array(Evidence).min(1).max(8),

@@ -34,30 +34,31 @@ async function main() {
   const db = createDb();
   const unit = `story-quality/confirm/${randomUUID()}`;
   try {
-    const stories = await withBudget(new RunBudget(maxUsd), () =>
-      Promise.all(
-        inputs.map(async ({ storyId, text }) => {
-          const found = counts.flatMap((c) => c.stories.filter((s) => s.storyId === storyId).flatMap((s) => s.passes.flatMap((p) => p.findings ?? [])));
-          const findings = pooledFindings(text, found);
-          const readings: ConfirmVerdict[][] = findings.length
-            ? await Promise.all(
-                Array.from({ length: CONFIRM_READINGS }, async (_, i) => {
-                  const result = await callStructured(
-                    { db, stage: "quality-continuity", tier: "strong", unit: `${unit}/${storyId}/${i + 1}`, choice, maxInputTokens: 256_000, maxOutputTokens: 32_000 },
-                    confirmPrompt,
-                    { story: text, findings },
-                  );
-                  if (!result.ok) throw new Error(`${storyId}: ${result.error}`);
-                  return result.output.verdicts;
-                }),
-              )
-            : [];
-          const confirmed = confirmedFindings(findings, readings);
-          const words = text.split(/\s+/).filter(Boolean).length;
-          return { storyId, words, pooled: findings.length, confirmed: confirmed.length, per10kWords: Math.round((confirmed.length * 1_000_000) / words) / 100, confirmedFindings: confirmed, findings, readings };
-        }),
-      ),
-    );
+    // One story at a time: the budget holds every open call at its worst, and three stories at once would need a cap many times the cost.
+    const stories = await withBudget(new RunBudget(maxUsd), async () => {
+      const done = [];
+      for (const { storyId, text } of inputs) {
+        const found = counts.flatMap((c) => c.stories.filter((s) => s.storyId === storyId).flatMap((s) => s.passes.flatMap((p) => p.findings ?? [])));
+        const findings = pooledFindings(text, found);
+        const readings: ConfirmVerdict[][] = findings.length
+          ? await Promise.all(
+              Array.from({ length: CONFIRM_READINGS }, async (_, i) => {
+                const result = await callStructured(
+                  { db, stage: "quality-continuity", tier: "strong", unit: `${unit}/${storyId}/${i + 1}`, choice, maxInputTokens: 256_000, maxOutputTokens: 32_000 },
+                  confirmPrompt,
+                  { story: text, findings },
+                );
+                if (!result.ok) throw new Error(`${storyId}: ${result.error}`);
+                return result.output.verdicts;
+              }),
+            )
+          : [];
+        const confirmed = confirmedFindings(findings, readings);
+        const words = text.split(/\s+/).filter(Boolean).length;
+        done.push({ storyId, words, pooled: findings.length, confirmed: confirmed.length, per10kWords: Math.round((confirmed.length * 1_000_000) / words) / 100, confirmedFindings: confirmed, findings, readings });
+      }
+      return done;
+    });
     await writeFile(out, `${JSON.stringify({ run: run.run, counts: values.count, grader: `${choice.provider}/${choice.model}`, stories }, null, 2)}\n`, { mode: 0o600, flag: "wx" });
     for (const s of stories) console.log(`${s.storyId}: ${s.confirmed} of ${s.pooled} findings stand, ${s.per10kWords} per 10,000 words`);
     const words = stories.reduce((sum, s) => sum + s.words, 0);

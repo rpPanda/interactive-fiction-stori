@@ -120,6 +120,7 @@ export function chapterContext(
   last: boolean,
   /** The paragraphs of the world's prose anchor, in order; empty before the world has one. */
   anchor: string[] = [],
+  speechSamples: ReadonlyMap<string, string[]> = new Map(),
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
@@ -141,14 +142,14 @@ export function chapterContext(
     const worldNote = note && !(!last && repeatsSecret(plan, note)) ? writerSheet(note) : undefined;
     // What this reader's earlier stories left true of them, where the story is written in the reader's world (a line that repeats a fixed secret waits, like the sheet).
     const earlier = (member.worldName ? (world.earlier?.[member.worldName] ?? []) : []).filter((line) => last || !repeatsSecret(plan, line));
-    const speechSamples = member.worldName ? world.characters.find((character) => character.name === member.worldName)?.speechSamples : undefined;
+    const samples = !hidden && member.worldName ? speechSamples.get(member.worldName)?.filter((line) => last || !repeatsSecret(plan, line)) : undefined;
     const shown = earlier.length ? `${sheet}\nFrom this reader's earlier stories in this world (a claim is only what someone says, a belief only what someone thinks):\n${earlier.map((l) => `- ${l}`).join("\n")}` : sheet;
     return {
       name,
       sheet: hidden ? member.name : shown,
       ...(worldNote && !hidden ? { worldNote } : {}),
       ...(speech && !hidden ? { speech } : {}),
-      ...(speechSamples?.length ? { speechSamples } : {}),
+      ...(samples?.length ? { speechSamples: samples } : {}),
       ...(member.agenda && !hidden ? { agenda: member.agenda } : {}),
     };
   });

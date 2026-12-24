@@ -3,33 +3,28 @@
   "Mrs. Inglethorp": [
     {
       "address": "the-mysterious-affair-at-styles/1/p96",
-      "text": "“Do you think you could write a few notes for me?”"
+      "text": "“do you think you could write a few notes for me?”"
     }
   ],
   "Mr. Wells": [
     {
       "address": "the-mysterious-affair-at-styles/5/p79",
-      "text": "“Quite so, quite so. I wish we could have spared you the pain and publicity of an inquest, but of course it’s quite unavoidable in the absence of a doctor’s certificate.”"
+      "text": "“I wish we could have spared you the pain and publicity of an inquest, but of course it’s quite unavoidable in the absence of a doctor’s certificate.”"
     }
   ],
   "John": [],
   "Lawrence Cavendish": [
     {
       "address": "the-mysterious-affair-at-styles/3/p75",
-      "text": "“In my opinion the whole thing is a mare’s nest of Bauerstein’s! Wilkins hadn’t an idea of such a thing, until Bauerstein put it into his head.”"
+      "text": "“In my opinion the whole thing is a mare’s nest of Bauerstein’s! Wilkins hadn’t an idea of such a thing, until Bauerstein put it into his head."
     }
   ],
   "Mr. Hastings": [],
-  "Dr. Bauerstein": [
-    {
-      "address": "the-mysterious-affair-at-styles/3/p58",
-      "text": "“Absolutely,”"
-    }
-  ],
+  "Dr. Bauerstein": [],
   "Dorcas": [
     {
       "address": "the-mysterious-affair-at-styles/3/p14",
-      "text": "“Oh, dear, sir, what ever shall we do?”"
+      "text": "“what ever shall we do?”"
     }
   ],
   "John Cavendish": [
@@ -41,66 +36,56 @@
   "Dr. Wilkins": [
     {
       "address": "the-mysterious-affair-at-styles/3/p35",
-      "text": "“Ve—ry sad. Ve—ry sad. Poor dear lady. Always did far too much—far too much—against my advice. I warned her. Her heart was far from strong. ‘Take it easy,’ I said to her, ‘Take—it—easy’. But no—her zeal for good works was too great. Nature rebelled.”"
+      "text": "“Poor dear lady. Always did far too much—far too much—against my advice. I warned her. Her heart was far from strong. ‘Take it easy,’ I said to her, ‘Take—it—easy’. But no—her zeal for good works was too great. Nature rebelled. Na—ture—re—belled.”"
     }
   ],
   "Hercule Poirot": [
     {
       "address": "the-mysterious-affair-at-styles/5/p229",
-      "text": "“We are at one then, for I, too, want to hang the criminal.”"
+      "text": "“for I, too, want to hang the criminal.”"
     }
   ],
   "Cynthia Murdoch": [
     {
-      "address": "the-mysterious-affair-at-styles/2/p18",
-      "text": "“Come in.”"
+      "address": "the-mysterious-affair-at-styles/9/p193",
+      "text": "“Oh, yes—_John_. I meant Lawrence. Not, of course, that I care whether Lawrence hates me or not. Still, it’s rather horrid when no one loves you, isn’t it?”"
     }
   ],
   "Superintendent Summerhaye": [],
   "Alfred Inglethorp": [
     {
       "address": "the-mysterious-affair-at-styles/1/p53",
-      "text": "“This is a pleasure, Mr. Hastings.”"
+      "text": "“Emily dearest, I think that cushion is a little damp.”"
     }
   ],
   "Willum": [],
   "Albert Mace": [],
   "Sir Ernest Heavywether": [],
   "the Coroner": [],
-  "Annie": [
-    {
-      "address": "the-mysterious-affair-at-styles/4/p248",
-      "text": "“Yes, sir.”"
-    }
-  ],
+  "Annie": [],
   "Hastings": [
     {
-      "address": "the-mysterious-affair-at-styles/1/p6",
-      "text": "“Your mother keeps well?”"
+      "address": "the-mysterious-affair-at-styles/1/p74",
+      "text": "you think that if you were mixed up in a crime, say a murder, you’d be able to spot the murderer right off?"
     }
   ],
   "Emily Agnes Inglethorp": [],
   "Evelyn Howard": [],
-  "Manning": [
-    {
-      "address": "the-mysterious-affair-at-styles/5/p157",
-      "text": "“Yessir.”"
-    }
-  ],
+  "Manning": [],
   "Mademoiselle Cynthia": [],
   "Mr. Mace": [],
   "Miss Cynthia": [],
   "Nibs": [
     {
       "address": "the-mysterious-affair-at-styles/2/p20",
-      "text": "“I’m not really here to-day.”"
+      "text": "“_I_’m not really here to-day.”"
     }
   ],
   "Mr. Philips, K.C.": [],
   "Mary Cavendish": [
     {
       "address": "the-mysterious-affair-at-styles/6/p66",
-      "text": "“I opened my door and listened. In a few minutes a bell rang violently.”"
+      "text": "“and listened. In a few minutes a bell rang violently. Dorcas came running down and woke my husband, and we all went to my mother-in-law’s room, but it was locked——"
     }
   ]
 }

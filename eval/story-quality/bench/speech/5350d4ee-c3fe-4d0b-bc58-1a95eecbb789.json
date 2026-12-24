@@ -6,19 +6,13 @@
   "Mr. Henry Baker": [
     {
       "address": "the-adventures-of-sherlock-holmes/7/p94",
-      "text": "“Certainly, sir. There are a few of us who frequent the Alpha Inn, near the Museum—we are to be found in the Museum itself during the day, you understand.”"
+      "text": "I am much indebted to you, sir, for a Scotch bonnet is fitted neither to my years nor my gravity.”"
     }
   ],
   "Dr. Grimesby Roylott": [
     {
-      "address": "the-adventures-of-sherlock-holmes/8/p98",
-      "text": "“I am Dr. Grimesby Roylott, of Stoke Moran.”"
-    }
-  ],
-  "Mr. Ferguson": [
-    {
-      "address": "the-adventures-of-sherlock-holmes/9/p108",
-      "text": "“Perhaps we had better proceed to business, then.”"
+      "address": "the-adventures-of-sherlock-holmes/8/p100",
+      "text": "“I will do nothing of the kind. My stepdaughter has been here. I have traced her. What has she been saying to you?”"
     }
   ],
   "Toller": [],
@@ -33,28 +27,23 @@
   "the King of Bohemia": [
     {
       "address": "the-adventures-of-sherlock-holmes/1.1/p45",
-      "text": "“You may address me as the Count Von Kramm, a Bohemian nobleman. I understand that this gentleman, your friend, is a man of honour and discretion, whom I may trust with a matter of the most extreme importance.”"
+      "text": "If not, I should much prefer to communicate with you alone."
     }
   ],
   "Lady St. Simon": [],
-  "Mr. James McCarthy": [
-    {
-      "address": "the-adventures-of-sherlock-holmes/4/p38",
-      "text": "“I had been away from home for three days at Bristol, and had only just returned upon the morning of last Monday, the 3rd.”"
-    }
-  ],
+  "Mr. James McCarthy": [],
   "Inspector Bradstreet": [],
   "Godfrey Norton": [],
   "John Openshaw": [
     {
       "address": "the-adventures-of-sherlock-holmes/5/p34",
-      "text": "“My name is John Openshaw, but my own affairs have, as far as I can understand, little to do with this awful business. It is a hereditary matter; so in order to give you an idea of the facts, I must go back to the commencement of the affair.”"
+      "text": "“is John Openshaw, but my own affairs have, as far as I can understand, little to do with this awful business. It is a hereditary matter; so in order to give you an idea of the facts, I must go back to the commencement of the affair."
     }
   ],
   "Mr. Jabez Wilson": [
     {
       "address": "the-adventures-of-sherlock-holmes/2/p25",
-      "text": "“Well, I never! I thought at first that you had done something clever, but I see that there was nothing in it after all.”"
+      "text": "“I thought at first that you had done something clever, but I see that there was nothing in it after all.”"
     }
   ],
   "Mr. James Windibank": [],
@@ -62,59 +51,54 @@
   "Dr. Watson": [
     {
       "address": "the-adventures-of-sherlock-holmes/1.1/p13",
-      "text": "“When I hear you give your reasons, the thing always appears to me to be so ridiculously simple that I could easily do it myself, though at each successive instance of your reasoning I am baffled until you explain your process. And yet I believe that my eyes are as good as yours.”"
+      "text": "“the thing always appears to me to be so ridiculously simple that I could easily do it myself, though at each successive instance of your reasoning I am baffled until you explain your process. And yet I believe that my eyes are as good as yours.”"
     }
   ],
   "Mr. Rucastle": [
     {
-      "address": "the-adventures-of-sherlock-holmes/12/p131",
-      "text": "“Is he not a beauty?”"
+      "address": "the-adventures-of-sherlock-holmes/12/p40",
+      "text": "‘Hampshire. Charming rural place. The Copper Beeches, five miles on the far side of Winchester. It is the most lovely country, my dear young lady, and the dearest old country-house.’"
     }
   ],
   "Miss Mary Holder": [],
   "Miss Violet Hunter": [],
   "Mr. John Turner": [],
-  "Colonel Lysander Stark": [],
+  "Colonel Lysander Stark": [
+    {
+      "address": "the-adventures-of-sherlock-holmes/9/p108",
+      "text": "‘Perhaps we had better proceed to business, then,’"
+    }
+  ],
   "Mr. Merryweather": [],
   "Francis Hay Moulton": [],
   "Lord St. Simon": [],
   "Mr. Holder": [
     {
       "address": "the-adventures-of-sherlock-holmes/11/p15",
-      "text": "“My name is probably familiar to your ears. I am Alexander Holder, of the banking firm of Holder & Stevenson, of Threadneedle Street.”"
+      "text": "“is probably familiar to your ears. I am Alexander Holder, of the banking firm of Holder & Stevenson, of Threadneedle Street.”"
     }
   ],
-  "Mr. Victor Hatherley": [
-    {
-      "address": "the-adventures-of-sherlock-holmes/9/p155",
-      "text": "“But the twelve-mile drive?”"
-    }
-  ],
+  "Mr. Victor Hatherley": [],
   "Lestrade": [
     {
       "address": "the-adventures-of-sherlock-holmes/4/p75",
-      "text": "“The case is as plain as a pikestaff, and the more one goes into it the plainer it becomes.”"
+      "text": "“The case is as plain as a pikestaff, and the more one goes into it the plainer it becomes."
     }
   ],
   "Julia": [],
   "Dr. Becher": [],
-  "Arthur": [
-    {
-      "address": "the-adventures-of-sherlock-holmes/11/p44",
-      "text": "“Where have you put it?”"
-    }
-  ],
+  "Arthur": [],
   "Sherlock Holmes": [
     {
       "address": "the-adventures-of-sherlock-holmes/2/p8",
-      "text": "“I know, my dear Watson, that you share my love of all that is bizarre and outside the conventions and humdrum routine of everyday life.”"
+      "text": "“I know, my dear Watson, that you share my love of all that is bizarre and outside the conventions and humdrum routine of everyday life."
     }
   ],
   "Peter Jones": [],
   "Miss Mary Sutherland": [
     {
       "address": "the-adventures-of-sherlock-holmes/3/p20",
-      "text": "“He would not go to the police, and he would not go to you, and so at last, as he would do nothing and kept on saying that there was no harm done, it made me mad.”"
+      "text": "“Yes, I did bang out of the house,”"
     }
   ],
   "Sir George Burnwell": [],

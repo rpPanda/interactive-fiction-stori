@@ -18,7 +18,7 @@ import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import { chapterContext } from "@/src/story/telling/context";
 import { writerPrompt } from "@/src/story/telling/prompt";
-import { loadWorldMaterial } from "@/src/story/world";
+import { loadSpeechSamples, passageTexts } from "@/src/story/world";
 import { PROTAGONIST } from "@/src/story/terms";
 import { pinFor } from "@/src/world/snapshot";
 import { createTestDb } from "./test-db";
@@ -297,10 +297,10 @@ describe("checked book speech samples", () => {
       rating: null,
       profile: [],
       voice: [],
-      characters: [{ name: bookName, description: "", speechSamples: [sample] }],
+      characters: [{ name: bookName, description: "" }],
       places: [],
     };
-    const context = chapterContext(state, briefFor(state), world, [], "", false);
+    const context = chapterContext(state, briefFor(state), world, [], "", false, [], new Map([[bookName, [sample]]]));
     const prompt = writerPrompt(context).prompt;
     const bookCharacter = context.characters.find((character) => character.name === bookMember.name);
     const inventedCharacter = context.characters.find((character) => character.name === inventedMember.name);
@@ -313,7 +313,51 @@ describe("checked book speech samples", () => {
     expect(prompt.match(/<speech_sample>/gu)).toHaveLength(1);
   });
 
-  it("withholds checked samples from book passages after the story's seat", async () => {
+  it("applies the cast-sheet spoiler gate to samples and filters secret lines until the last chapter", () => {
+    const secret = plan.threads[0]!.answer.text;
+    const [visible, hidden] = plan.cast;
+    const visibleBookName = "Visible book name";
+    const hiddenBookName = "Hidden book name";
+    const state = {
+      ...emptyStory(),
+      plan: {
+        ...plan,
+        cast: plan.cast.map((member) =>
+          member.key === visible!.key
+            ? { ...member, worldName: visibleBookName }
+            : member.key === hidden!.key
+              ? { ...member, worldName: hiddenBookName, sheet: `${member.sheet} ${secret}` }
+              : member,
+        ),
+      },
+      settings: SETTINGS,
+      chapter: 1,
+    };
+    const baseBrief = briefFor(state);
+    const brief = { ...baseBrief, present: [visible!.name, hidden!.name] };
+    const samples = new Map([
+      [visibleBookName, ["A safe cadence sample.", secret]],
+      [hiddenBookName, ["A hidden character's sample."]],
+    ]);
+    const early = chapterContext(state, brief, { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] }, [], "", false, [], samples);
+    const last = chapterContext(
+      state,
+      { ...brief, chapter: { number: brief.chapter.of, of: brief.chapter.of } },
+      { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] },
+      [],
+      "",
+      true,
+      [],
+      samples,
+    );
+
+    expect(early.characters.find((character) => character.name === visible!.name)?.speechSamples).toEqual(["A safe cadence sample."]);
+    expect(early.characters.find((character) => character.name === hidden!.name)?.speechSamples).toBeUndefined();
+    expect(last.characters.find((character) => character.name === visible!.name)?.speechSamples).toEqual(["A safe cadence sample.", secret]);
+    expect(last.characters.find((character) => character.name === hidden!.name)?.speechSamples).toEqual(["A hidden character's sample."]);
+  });
+
+  it("loads only checked samples from book passages at or before the story's seat", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "story-speech-"));
     const previousDirectory = process.env.STORY_SPEECH;
     let drop: (() => Promise<void>) | undefined;
@@ -322,24 +366,22 @@ describe("checked book speech samples", () => {
       drop = testDb.drop;
       const world = await buildWorld(testDb.db);
       const pinned = await pinFor(testDb.db, world.worldId);
+      const [early, late] = await passageTexts(testDb.db, [para(1, 1), para(3, 1)]);
       await writeFile(
         path.join(directory, `${world.worldId}.json`),
         JSON.stringify({
           "Agnes Pell": [
-            { address: para(1, 1), text: "The early word is shown." },
-            { address: para(3, 1), text: "The later word is withheld." },
+            { address: para(1, 1), text: early },
+            { address: para(3, 1), text: late },
           ],
         }),
       );
       process.env.STORY_SPEECH = directory;
 
-      const whole = await loadWorldMaterial(testDb.db, world.worldId, pinned);
-      const cut = await loadWorldMaterial(testDb.db, world.worldId, pinned, { asOf: part(1) });
-      expect(whole.characters.find((character) => character.name === "Agnes Pell")?.speechSamples).toEqual([
-        "The early word is shown.",
-        "The later word is withheld.",
-      ]);
-      expect(cut.characters.find((character) => character.name === "Agnes Pell")?.speechSamples).toEqual(["The early word is shown."]);
+      const whole = await loadSpeechSamples(testDb.db, world.worldId, pinned, {});
+      const cut = await loadSpeechSamples(testDb.db, world.worldId, pinned, { asOf: part(1) });
+      expect(whole.get("Agnes Pell")).toEqual([early, late]);
+      expect(cut.get("Agnes Pell")).toEqual([early]);
     } finally {
       if (previousDirectory === undefined) delete process.env.STORY_SPEECH;
       else process.env.STORY_SPEECH = previousDirectory;

@@ -54,9 +54,12 @@ const cutAtWord = (text: string, limit: number) => (/\s/.test(text[limit]) ? tex
  * is planned, with the placeholder in it, so one the name makes too long is cut at a word. Null if the result still does not fit the schema.
  */
 export function personalise(plan: unknown, name: string): StoryPlan | null {
-  const named = replaceProtagonist(plan, name);
-  const parsed = StoryPlan.safeParse(named);
+  const parsed = StoryPlan.safeParse(replaceProtagonist(plan, name));
   if (parsed.success) return parsed.data;
+  // The plan as it was planned, an older one read as today's, is what the name is put in and the lines are cut in.
+  const planned = StoryPlan.safeParse(plan);
+  if (!planned.success) return null;
+  const named = replaceProtagonist(planned.data, name);
   const whole = StoryPlanV3.safeParse(named);
   for (const issue of whole.error?.issues ?? []) {
     if (issue.code !== "too_big" || issue.origin !== "string") return null;
@@ -416,7 +419,9 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       return { none: "gone" as const };
     }
     const personalised = personalise(parsed.data, viewpoint.name);
-    const protagonistAbout = adultOnly ? suppliedAbout || viewpoint.about : viewpoint.about;
+    // The lead's own description is read from the named plan, where the placeholder is gone and its length holds.
+    const ownAbout = (personalised && protagonistOf(personalised)?.about) ?? viewpoint.about;
+    const protagonistAbout = adultOnly ? suppliedAbout || ownAbout : ownAbout;
     const plan = personalised ? withLeadAbout(personalised, protagonistAbout) : null;
     // The terms must fit the plan: its length, and a closeness to the book it was made for.
     // What the author set for the world (Engine H4) is where a reader who chose nothing begins, and the limit of what they may choose.

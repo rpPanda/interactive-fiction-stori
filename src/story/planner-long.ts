@@ -533,7 +533,7 @@ export function planCost(length: Length): number {
   const briefs = 1 + 3 * (LENGTH_CHAPTERS[length].max - 2);
   const batches = Math.ceil((briefs * BRIEF_BYTES) / (LEAK_INPUT_CAP - LEAK_FIXED_BYTES));
   // The spine and every part in the first round, and the same again in the repair round, each at the cap its length gives it (a part
-  // of the length the most chapters make with the fewest parts); and in each round one call cut off and asked again at the raised cap.
+  // of the length the most chapters make with the fewest parts); and in each of those rounds one call cut off and asked again at the raised cap.
   const spine = spineOutputCap(length);
   const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
   const calls = 2 * request(spine) + (2 * PART_COUNT[length].max + SPOILER_PARTS) * request(part);
@@ -980,7 +980,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   const spans = form.spans(spine);
   /** The showrunner plans a part's first attempt; a part planned again, with problems listed, is the part planner's repair. */
   let agent = deps.showrunner;
-  const runPart = async (index: number, previous: O | null, problems: string[], planned: (O | null)[]): Promise<O | string> => {
+  const runPart = async (index: number, previous: O | null, problems: string[], planned: (O | null)[], call = callPlanning): Promise<O | string> => {
     const request = { spine, index, settings, world: given.world };
     if (agent && !previous) {
       const { planPartWithShowrunner } = await import("./showrunner");
@@ -992,7 +992,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       if (agentRun.outcome === "aborted") return agentRun.error ?? "aborted";
     }
     const cap = partOutputCap(spans[index].to - spans[index].from + 1);
-    const result = previous ? await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partRepairPrompt, { ...request, previous, problems }) : await callPlanning({ ...ctx, maxOutputTokens: cap }, form.partPrompt, request);
+    const result = previous ? await call({ ...ctx, maxOutputTokens: cap }, form.partRepairPrompt, { ...request, previous, problems }) : await call({ ...ctx, maxOutputTokens: cap }, form.partPrompt, request);
     callIds.push(...result.attemptIds);
     return result.ok ? result.output : result.error;
   };
@@ -1028,7 +1028,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   };
   let by: "showrunner" | "planner" = "planner";
   let usedAgent = false;
-  const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>) => {
+  const planParts = async (indexes: number[], previous: (O | null)[], problems: Map<number, string[]>, call = callPlanning) => {
     const outputs = [...previous];
     const errors = new Map<number, string[]>();
     const settle = (i: number, r: O | string) => {
@@ -1040,7 +1040,7 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       for (const i of indexes) settle(i, await runPart(i, null, [], outputs));
       agent = undefined;
     } else {
-      const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [], previous)));
+      const done = await Promise.all(indexes.map((i) => runPart(i, previous[i], problems.get(i) ?? [], previous, call)));
       indexes.forEach((i, k) => settle(i, done[k]));
     }
     return { outputs, errors };
@@ -1065,7 +1065,8 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       const leaks = await modelLeaks(db, plan, checkSettings, unit, deps.briefsOf);
       callIds.push(...leaks.callIds);
       merge(attributeProblems(leaks.problems, plan, spans, form.terms));
-      spoilers = leaks.problems.length > 0;
+      // A check that could not be made is no finding for a part to act on.
+      spoilers = leaks.problems.length > 0 && !leaks.failed;
     }
     return { plan, spine: spineFound, byPart, spoilers };
   };
@@ -1085,7 +1086,8 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   seen = await examine(again.outputs, again.errors);
   // The briefs are read for spoilers only once nothing else is wrong, which may be after the repair: a spoiler first found then has had no repair yet.
   if (seen.spoilers && !spoiledBefore && !seen.spine.length && withProblems(seen).length <= SPOILER_PARTS) {
-    const last = await planParts(withProblems(seen), again.outputs, seen.byPart);
+    // One call a part, not asked again if it is cut off: that is all planCost holds for this round.
+    const last = await planParts(withProblems(seen), again.outputs, seen.byPart, callStructured);
     seen = await examine(last.outputs, last.errors);
   }
   if (seen.plan && !everything(seen).length) return { ok: true, plan: seen.plan, callIds };

@@ -317,6 +317,13 @@ describe("planning a long story", () => {
     expect(counts()).toMatchObject({ "story.plan.part.repair": 2 });
     if (!twice.ok) expect(twice.problems.join("\n")).toContain("the brief for chapter 5 gives the solution away");
 
+    // A check that could not be made is not a spoiler: no part is planned again for it.
+    flagging(0, []);
+    const whole = model.answer;
+    model.answer = (id: string, given: unknown) => (id === "story.plan.leaks.long" && (given as { briefs: Brief[] }).briefs.length ? null : whole(id, given));
+    expect((await planLongStory({} as Db, input, "u", deps())).ok).toBe(false);
+    expect(counts()).toMatchObject({ "story.plan.part.repair": 1 });
+
     // A plan that leaks in more parts than the reservation covers is refused.
     flagging(1, [2, 5, 7]);
     expect((await planLongStory({} as Db, input, "u", deps())).ok).toBe(false);

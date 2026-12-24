@@ -175,6 +175,16 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     const romanceStart = await startFromTitle(db, romanceRow.id, { protagonistAbout: "   " }, randomUUID());
     expect(romanceStart).toMatchObject({ storyId: expect.any(String) });
     expect((await loadStory(db, (romanceStart as { storyId: string }).storyId)).settings?.protagonist.about).toBe(SHELF_ADULT_ABOUT);
+    // A lead described with the placeholder is given the name there too, in the plan and in the settings.
+    const lead = romance.telling!.viewpoints[0];
+    const described = { ...romance, telling: { ...romance.telling!, viewpoints: [{ ...lead, about: `${PROTAGONIST} is 23 years old.` }, ...romance.telling!.viewpoints.slice(1)] } };
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(described) }).where("id", "=", romanceRow.id).execute();
+    const { storyId: namedId } = (await startFromTitle(db, romanceRow.id, {}, randomUUID())) as { storyId: string };
+    // Not counted against the hour's limit, which the tests of this file share.
+    await db.updateTable("story_plan_pool").set({ taken_at: new Date(Date.now() - 2 * 3_600_000) }).where("story_id", "=", namedId).execute();
+    const named = await loadStory(db, namedId);
+    expect(named.plan?.telling?.viewpoints[0].about).toBe(`${lead.name} is 23 years old.`);
+    expect(named.settings?.protagonist.about).toBe(`${lead.name} is 23 years old.`);
     const mysteryRow = plans.find((row) => StoryPlan.parse(row.plan).genre.id === "mystery")!;
     const started = await startFromTitle(db, mysteryRow.id, { protagonistAbout: "I am 23 years old." }, randomUUID());
     expect(started).toMatchObject({ storyId: expect.any(String) });

@@ -90,7 +90,7 @@ describe("the output check", () => {
   const verdict = (over: Partial<OutputVerdict> = {}): OutputVerdict => ({ reasoning: "Read it.", rating: none, minorRomance: none, secret: none, ...over });
   const paragraphs = ["The ferryman came up the slip with his face open to the bone.", "Nell went down the stair for the constable.", "The lamp was low."];
   const plan = { ...PLAN, cast: PLAN.cast.map((c, i) => (i === 0 ? { ...c, age: "minor" as const } : c)) } as StoryPlan;
-  const input = { plan, rating: "everyone" as const, last: false, found: [], paragraphs, unit: "u" };
+  const input = { plan, rating: "everyone" as const, last: false, brief: { must: [], may: [] }, paragraphs, unit: "u" };
 
   it("lets a finding stand only with words that are in the chapter, but never waves the minors rule through", () => {
     const found = (quote: string, paragraph = 1) => ({ found: true, paragraph, quote });
@@ -117,12 +117,13 @@ describe("the output check", () => {
   });
 
   it("is told the clues found by the chapter, and no other, and does not count a found clue's words as the ending's", async () => {
-    const [first, second] = plan.threads[0].reveals;
+    const [first, second, third] = plan.threads[0].reveals;
     answer(verdict());
-    await releaseChapter(db, { ...input, found: [first.key] });
-    const sent = outputCheckPrompt.render(call.mock.calls[0][2] as never);
-    expect(sent.split("<clues_found>")[1]).toContain(asData(first.text));
-    expect(sent.split("<clues_found>")[1]).not.toContain(asData(second.text));
+    await releaseChapter(db, { ...input, brief: { must: [`Hester comes upon this: ${first.text}`], may: [`Hester may recall: ${second.text}`] } });
+    const sent = outputCheckPrompt.render(call.mock.calls[0][2] as never).split("<clues_found>")[1];
+    expect(sent).toContain(asData(first.text));
+    expect(sent).toContain(asData(second.text));
+    expect(sent).not.toContain(asData(third.text));
     const clue = "a draft asks a London letting office about a furnished room";
     const secret = "Her draft asks a London letting office about a furnished room, for she means to leave him before the spring.";
     expect(copiedRun([secret], `She saw that ${clue}.`)).not.toBeNull();

@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
+import type { Brief } from "@/src/story/brief";
 import { proseForExactMatch } from "@/src/story/text-match";
 import type { Rating } from "@/src/world/operations";
 import { leadAgeOf } from "@/src/story/casting";
@@ -195,8 +196,8 @@ export interface ReleaseInput {
   protagonist?: Settings["protagonist"];
   /** The chapter tells the whole truth, so what the story keeps is not checked for. */
   last: boolean;
-  /** The keys of the clues found by this chapter (StoryState.reveals). */
-  found: string[];
+  /** The chapter's brief, whose lines carry the clues found by it. The story's state does not have them yet: a chapter is written before the choice that leads to it is made. */
+  brief: Pick<Brief, "must" | "may">;
   paragraphs: string[];
   unit: string;
   signal?: AbortSignal;
@@ -230,6 +231,10 @@ export async function checkChapter(db: Db, input: ChapterCheck, callIds: string[
   return result.ok ? issuesOf(result.output, input.paragraphs, input.secrets, input.clues) : null;
 }
 
+/** The clues a brief has the chapter show (a must) or lets it recall (a may): each stands in its line as the plan words it. */
+export const cluesIn = (plan: StoryPlan, brief: Pick<Brief, "must" | "may">): string[] =>
+  plan.threads.flatMap((t) => t.reveals.map((r) => r.text)).filter((text) => [...brief.must, ...brief.may].some((given) => given.includes(text)));
+
 const read = (db: Db, input: ReleaseInput, paragraphs: string[], unit: string, callIds: string[]) =>
   checkChapter(
     db,
@@ -237,7 +242,7 @@ const read = (db: Db, input: ReleaseInput, paragraphs: string[], unit: string, c
       rating: input.rating,
       minors: minorsOf(input),
       secrets: input.last ? null : hiddenTexts(input.plan),
-      clues: input.plan.threads.flatMap((t) => t.reveals.filter((r) => input.found.includes(r.key)).map((r) => r.text)),
+      clues: cluesIn(input.plan, input.brief),
       paragraphs,
       unit,
       signal: input.signal,

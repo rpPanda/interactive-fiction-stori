@@ -404,7 +404,7 @@ const NO_PATHS: SamplePaths = {};
 
 /** The page's still ground, shown only while a first load works out its address. */
 export function ReaderShell({ look, first }: { look: Look | Kit; first?: Comfort }) {
-  return <main className={styles.page} {...dress(look, first)} />;
+  return <main id="main" className={styles.page} {...dress(look, first)} />;
 }
 
 export function Reader(props: Props) {
@@ -436,7 +436,7 @@ export function Reader(props: Props) {
 /** A title that is neither on the shelf nor kept in this browser's edition. */
 function Gone({ look, first }: { look: Look | Kit; first?: Comfort }) {
   return (
-    <main className={styles.page} {...dress(look, first)}>
+    <main id="main" className={styles.page} {...dress(look, first)}>
       <article className={styles.column}>
         <h1 className={styles.waiting}>This title is no longer on the shelf.</h1>
         <Link href="/" className={styles.textControl}>
@@ -1915,6 +1915,7 @@ function Book({
   if (unavailableEdition) {
     return (
       <main
+        id="main"
         className={styles.page}
         style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
       >
@@ -1929,6 +1930,7 @@ function Book({
 
   return (
     <main
+      id="main"
       ref={readerPage}
       className={styles.page}
       style={{ ...lookStyle(look), ...nightStyle(look), ...textStyle(look, textStep), ...bandStyle(t) }}
@@ -1951,7 +1953,7 @@ function Book({
           <button
             type="button"
             className={styles.settingsButton}
-            aria-label="Reading settings"
+            aria-label="Aa reading settings"
             aria-expanded={journalOpen}
             aria-controls="journal"
             aria-haspopup="dialog"

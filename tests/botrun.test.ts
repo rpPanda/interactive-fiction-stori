@@ -277,7 +277,7 @@ describe("the spend scope", () => {
     const site = botScope(null, env);
     expect(site.models).toEqual({ strong: siteModelFor("strong"), prose: "gpt-6-luna", small: siteModelFor("small") });
     expect(site.efforts).toEqual({ strong: "high", prose: "xhigh", small: "xhigh" });
-    expect(SITE_EFFORTS).toEqual({ strong: "high", prose: "medium", small: "xhigh" });
+    expect(SITE_EFFORTS).toEqual({ strong: "high", prose: "high", small: "xhigh" });
     // One model for every role: only roles on the bot runner's OpenAI defaults take their matching effort.
     const luna = botScope({ provider: "openai", model: siteModelFor("small"), effort: null }, env);
     expect(luna.efforts).toEqual({ prose: "xhigh", small: "xhigh" });

@@ -192,10 +192,21 @@ describe("what the checks add to a reservation", () => {
     expect(planReserve("medium")).toBeGreaterThan(planReserve("short"));
     expect(RESERVE_PARTS.outputCheck).toBeGreaterThanOrEqual(CHAPTER_READINGS * 2 * usd(luna, CHECK_INPUT_CAP, CHECK_OUTPUT_CAP) + CHAPTER_REPAIRS * 2 * usd(luna, CHECK_INPUT_CAP, REPAIR_OUTPUT_CAP));
     // Every chapter, a key one too, is written by the prose role's model, and priced by it: not by the director's, which is dearer.
-    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    const { raisedOutputCap } = await import("@/src/llm/raise");
     expect(RESERVE_PARTS.writer).toBeCloseTo(usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), 9);
-    expect(RESERVE_PARTS.writer).toBeLessThan(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) / 5);
+    expect(RESERVE_PARTS.writer).toBeCloseTo(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP), 9);
     expect(RESERVE_PARTS.writerFallback).toBe(0);
+    expect(RESERVE_PARTS.chapterWrite).toBeCloseTo(
+      RESERVE_PARTS.writer + usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)),
+      9,
+    );
+    expect(RESERVE_PARTS.sceneChapterWrite).toBeCloseTo(
+      RESERVE_PARTS.scenesAtMost *
+        usd(siteModelFor("prose"), SCENE_INPUT_CAP, SCENE_OUTPUT_CAP) +
+        usd(siteModelFor("prose"), SCENE_INPUT_CAP, raisedOutputCap(SCENE_OUTPUT_CAP)),
+      9,
+    );
     // The current chapter and one behind each choice offered, each written (every attempt) and checked: reserved apart, the current chapter's first and each branch's by itself, never the sum.
     expect(RESERVE_PARTS.chaptersAtOnce).toBe(1 + OFFER_MAX);
     expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
@@ -204,7 +215,7 @@ describe("what the checks add to a reservation", () => {
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
   });
 
-  it("holds a typical chapter, plan and memory call at 3 to 4 times what it averaged on the live site, and below its worst case", async () => {
+  it("holds measured plan and memory calls at 3 to 4 times their averages, and reserves the chapter at its worst case", async () => {
     const { RESERVE_PARTS } = await reservesWith(null);
     const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
     const { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } = await import("@/src/story/planner");
@@ -212,22 +223,25 @@ describe("what the checks add to a reservation", () => {
     const { memoryCaps } = await import("@/src/story/memory/record");
     const { raisedOutputCap } = await import("@/src/llm/raise");
     // The averages recorded on the live site in December 2026, as service.ts gives them: a chapter call, a plan call and a memory call.
-    const average = { chapter: 0.0059, plan: 0.0503, memory: 0.0028 };
+    const average = { plan: 0.0503, memory: 0.0028 };
     const heldAt = (reserved: number, typical: number) => {
       expect(reserved).toBeGreaterThanOrEqual(3 * typical - 1e-9);
       expect(reserved).toBeLessThanOrEqual(4 * typical + 1e-9);
     };
-    heldAt(RESERVE_PARTS.chapterWrite, average.chapter);
     heldAt(RESERVE_PARTS.planRequest, average.plan);
     heldAt(RESERVE_PARTS.memoryRequest, average.memory);
     const longest = memoryCaps(LONGEST_CHAPTER_WORDS);
-    expect(RESERVE_PARTS.chapterWrite).toBeLessThan(usd(luna, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) + usd(luna, CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)));
+    expect(RESERVE_PARTS.chapterWrite).toBeGreaterThanOrEqual(
+      usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) +
+        usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)) +
+        RESERVE_PARTS.writerFallback,
+    );
     expect(RESERVE_PARTS.planRequest).toBeLessThan(2 * usd(siteModelFor("strong"), PLAN_INPUT_CAP, PLAN_OUTPUT_CAP));
     expect(RESERVE_PARTS.memoryRequest).toBeLessThan(2 * usd(luna, longest.maxInputTokens, longest.maxOutputTokens));
   });
 
   it("pins the site role models and current catalog prices (service.ts)", () => {
-    expect(siteModelFor("prose")).toBe("claude-haiku-5-5");
+    expect(siteModelFor("prose")).toBe("gpt-6.1-terra");
     expect(siteModelFor("small")).toBe("gpt-6-luna");
     expect(siteModelFor("strong")).toBe("gpt-6.1-terra");
     expect(usd("claude-haiku-5-5", 100_000, 0)).toBeCloseTo(0.0125, 10);

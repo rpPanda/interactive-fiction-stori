@@ -187,13 +187,13 @@ function sentFor(state: StoryState, brief: Brief) {
   };
 }
 
-/** The same brief and grader inputs still go out when a plan has no deadline; the writer pins track the current craft rules. */
+/** The same brief and grader inputs still go out when a plan has no deadline; the writer uses the tested prompt version. */
 const BEFORE_DEADLINE = {
   brief: "241d350733508d79",
-  writer: ["telling.chapter", 12, "5f28f1541579c765", "f256f83f3352b107"],
-  writerTelling: ["telling.chapter", 13, "50f13d787006642f", "bc25b470dbfdb2fc"],
-  scene: ["telling.chapter", 16, "28973fc3b49e890c", "06491d125d86a02f"],
-  sceneTelling: ["telling.chapter", 17, "b954204d371ba7f9", "e31d254006a5658d"],
+  writer: ["telling.chapter", 90, "d82832f11b538ffb", "f256f83f3352b107"],
+  writerTelling: ["telling.chapter", 90, "d82832f11b538ffb", "bc25b470dbfdb2fc"],
+  scene: ["telling.chapter", 90, "d82832f11b538ffb", "06491d125d86a02f"],
+  sceneTelling: ["telling.chapter", 90, "d82832f11b538ffb", "e31d254006a5658d"],
   grade: ["bedc75ac444e3031", "528da8908a37523b", "95c3d6bff81b1f24", "95c3d6bff81b1f24"],
   gradeSections: "92edd2b8d01ee28b",
 };
@@ -232,8 +232,8 @@ describe("what the writer and the strict grader are told", () => {
     expect(prompt).toContain("break it with a line of speech");
     expect(prompt).toMatch(/<prose_anchor>\nThe anchor passage\.\n<\/prose_anchor>/);
     expect(prompt).toContain("<who_knows_what>");
-    expect(system).toContain("Open inside the scene");
-    expect(version).toBeGreaterThanOrEqual(10);
+    expect(system).toContain("You are a novelist writing one chapter of a novel for one reader.");
+    expect(version).toBe(90);
   });
 
   it("makes head-hopping a strict failure, named for the focal character", () => {
@@ -262,26 +262,18 @@ describe("the craft writer and scene prompts of a genre version 3 story", () => 
   };
   const craft = (genreId: string) => ({ ...chapterContext(state, brief, bare, [], "", false), genreId, genreVersion: 3 });
 
-  it("keeps the repetition rule in the writer's and the scene writer's instructions", () => {
+  it("uses the same tested short system prompt for chapters and scenes", () => {
     const scene = scenePrompt({ ...craft("mystery"), brief: { ...brief, scenes: SCENES } }, 2, [["Morgan asked for the record."]], []);
 
-    for (const system of [writerPrompt(craft("mystery")).system, scene.system]) {
-      expect(system).toContain("A recurring line, object or subject returns only when its meaning changes.");
-      expect(system).toContain("Do not describe different people with the same sentence template.");
-    }
+    expect(writerPrompt(craft("mystery")).system).toBe(scene.system);
     expect(scene.prompt).toContain("Do not repeat it unless the recurrence changes its meaning");
   });
 
-  it("gives each genre its own voice example and never the other genre's", () => {
+  it("keeps the tested prompt independent of the story's genre", () => {
     const mystery = writerPrompt(craft("mystery")).system;
     const romance = writerPrompt(craft("romance")).system;
 
-    expect(mystery).toContain("Original mystery voice example");
-    expect(mystery).toContain("The letter lay under the ash.");
-    expect(mystery).not.toContain("He moved the chair closer.");
-    expect(romance).toContain("Original romance voice example");
-    expect(romance).toContain("He moved the chair closer.");
-    expect(romance).not.toContain("The letter lay under the ash.");
+    expect(mystery).toBe(romance);
   });
 
   it("keeps the sentence-level polish rule in both paragraph rewrite prompts", () => {

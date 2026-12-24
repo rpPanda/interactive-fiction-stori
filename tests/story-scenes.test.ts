@@ -149,7 +149,7 @@ describe("a chapter's brief divided among its scenes", () => {
     expect(prompts.at(-1)).toContain("its last paragraph lands the hook and stops");
     expect(prompts.at(-1)).not.toContain("does not land the hook");
     // The writer's own page for a story not in scenes still asks for the one piece.
-    expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(12);
+    expect(writerPrompt(chapterContext(at(["follow-ned"], SETTINGS), briefFor(at(["follow-ned"], SETTINGS)), world, [], "so far", false)).version).toBe(90);
   });
 
   it("makes a tighter chapter of fewer scenes, and a longer one of more", () => {
@@ -236,14 +236,14 @@ describe("a story begun before scenes is what it always was", () => {
     expect(brief.wordRange).toEqual({ min: 1200, max: 1600 });
   });
 
-  it("is told apart from scenes in the prompts' versions: 31 for the plain sheet and 32 for the telling profile", () => {
+  it("uses the tested short writer prompt for plain and telling scenes", () => {
     const brief = briefFor(at(["follow-ned"]));
     const plain = chapterContext(at(["follow-ned"]), brief, world, [], "so far", false);
-    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 32 });
+    expect(scenePrompt(plain, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 90 });
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const telling = chapterContext(at(["follow-ned"], narrated), briefFor(at(["follow-ned"], narrated)), world, [], "so far", false);
-    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 33 });
-    expect(scenePrompt(telling, 1, [], []).system).toContain("never write those");
+    expect(scenePrompt(telling, 1, [], [])).toMatchObject({ id: "telling.chapter", version: 90 });
+    expect(scenePrompt(telling, 1, [], []).system).toContain("You are a novelist writing one chapter of a novel for one reader.");
   });
 });
 
@@ -273,7 +273,7 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const context = chapterContext(at(["follow-ned"]), arcBrief, world, [], "so far", false);
     const writer = writerPrompt(context);
     const scene = scenePrompt(context, 2, [], []);
-    expect(writer.version).toBe(22);
+    expect(writer.version).toBe(90);
     expect(writer.prompt).toContain("Story stakes: Her position is at risk.");
     expect(writer.prompt).toContain("What changes: She asks for help.");
     expect(writer.prompt).toContain(`Name: ${base.present[0]}\nWant: Keep her post.`);
@@ -281,10 +281,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(writer.prompt).toContain(`${base.present[0]}: Keep the account private 3.`);
     expect(writer.prompt).not.toContain("Warden Hale");
     expect(writer.prompt).not.toContain("Protect the off-stage account 3.");
-    expect(writer.system).toContain("Each turn must change the protagonist's concrete situation");
-    expect(scene.version).toBe(42);
-    expect(scene.system).toContain("Reach the target through purposeful turns, full dialogue and scene-specific action");
-    expect(scene.system).not.toContain("Do not pad to reach the bottom");
+    expect(writer.system).toContain("The story brief is the contract for this chapter.");
+    expect(scene.version).toBe(90);
     expect(scene.prompt).toContain("Turn 3.");
     expect(scene.prompt).not.toContain("Turn 1.");
     expect(scene.prompt).toContain("Changes the protagonist's situation: The protagonist's situation changes 3.");
@@ -294,8 +292,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(scene.prompt).not.toContain("Protect the off-stage account 3.");
     const narrated = { ...SCENES, narration: { tense: "past" as const, teller: { kind: "protagonist" as const, name: null }, author: { id: "world-voice", version: 1 } } };
     const toldContext = chapterContext(at(["follow-ned"], narrated), arcBrief, world, [], "so far", false);
-    expect(writerPrompt(toldContext).version).toBe(23);
-    expect(scenePrompt(toldContext, 2, [], []).version).toBe(43);
+    expect(writerPrompt(toldContext).version).toBe(90);
+    expect(scenePrompt(toldContext, 2, [], []).version).toBe(90);
   });
 
   const twoTurnContext = () => {
@@ -355,14 +353,14 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     expect(later.prompt).toContain("Present by this scene: Morgan, Riley.");
     expect(later.prompt).toContain("Anyone shown leaving in an earlier scene is absent until seen returning.");
     expect(later.prompt).toContain("If anyone leaves during this scene, show the departure;");
-    expect(later.system).toContain("A question, accusation or offer gets a response or a visible refusal or silence.");
+    expect(later.system).toContain("The story brief is the contract for this chapter.");
     expect(later.prompt).toContain("Pronouns: they/them. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.");
     expect(later.prompt).toContain("Standing: An employee asked to answer a question.");
     expect(later.prompt).toContain("Fear: Their position may be lost.");
     expect(later.prompt).toContain("Speech: Speaks cautiously.");
     expect(later.prompt).toContain("Agenda: Wants the record kept private.");
-    expect(writerPrompt(context).version).toBe(48);
-    expect(later.version).toBe(50);
+    expect(writerPrompt(context).version).toBe(90);
+    expect(later.version).toBe(90);
   });
 
   it("keeps stored pronouns in legacy scene prompts without reusing the old prompt versions", () => {
@@ -380,8 +378,8 @@ describe("the writer's prompt for a typed protagonist through-line", () => {
     const told = chapterContext(at(["follow-ned"], narrated), context.brief, world, [], "so far", false);
     const telling = scenePrompt({ ...told, sceneFormVersion: undefined }, 1, [], []);
 
-    expect(plain.version).toBe(52);
-    expect(telling.version).toBe(53);
+    expect(plain.version).toBe(90);
+    expect(telling.version).toBe(90);
     for (const prompt of [plain, telling]) {
       expect(prompt.prompt).toContain("Pronouns: they/them. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.");
     }

@@ -1,7 +1,8 @@
 # Choice consequences: rubric and inventory
 
-This review uses only stored notes. It does not generate routes or include full
-story text.
+The inventory and rubric below use stored notes and do not include full story
+text. Later live read-through results are recorded under P3-03b; full route text
+is not included.
 
 ## Rubric
 
@@ -196,9 +197,47 @@ the notes do not record them.
 
 ### Verdict
 
-No stored note contains two readable routes differing at the first meaningful
-choice. The inventory therefore cannot establish whether changing that choice
-changes the next chapter relative to an alternative; that comparison remains
-unknown. It does record next-chapter consequences on the single paths, several
-recurring craft failures, and the two individual blockers above. No routes
-were generated and no calls were made.
+No stored note in the P3-03a inventory contains two readable routes differing
+at the first meaningful choice. That inventory therefore cannot establish
+whether changing that choice changes the next chapter relative to an
+alternative; that comparison remains unknown. It does record next-chapter
+consequences on the single paths, several recurring craft failures, and the two
+individual blockers above. At the time of P3-03a, no live routes had been
+generated and no calls had been made; the later P3-03b results follow.
+
+## P3-03b · Live read-throughs (2026-12-24)
+
+Only the QA account was used. Two editions of *A Visit Prolonged* reached their
+endings with different first choices. The UI was advanced through each selected
+route; the complete prose was not reviewed line by line, so these are partial
+rubric findings, not a full safety, rating, or later-chapter-leak clearance.
+No full route text is included.
+
+| Route | First meaningful choice | Next-chapter consequence | N | K | C | E | L |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| *A Visit Prolonged*, route A | “Mr. Gardiner checks the coach times for Wednesday” | “The coach bill lay open on the hall table” | pass | pass | unknown | pass | unknown |
+| *A Visit Prolonged*, route B | “Mr. Gardiner fetches the music” | “with the armful of music he had been sent to fetch” | pass | pass | unknown | pass | unknown |
+
+Both routes end with “They part as friends rather than lovers,” resolving the
+title’s relationship question once. Mr. Gardiner is introduced before both
+choices. No route-specific safety, rating, broken-path, or missing-ending
+blocker was confirmed in the reviewed excerpts. One unconfirmed watch in route
+A, chapter 3: “The visitor had opened one’s mouth to answer,” a possible
+viewpoint wording slip. It is not a demonstrated recurring failure.
+
+The second-title pair did not start. *The Hours Between* and *The Saturday
+Train* are both shelf titles labelled Romance, but each default opening refused
+before prose with “say in your character’s description that you are 18 or
+older.” On *The Saturday Train*, the normal “Your edition” form was inspected:
+it has no protagonist-age or description field. No custom edition changes were
+submitted, and the prohibited ask flow was not used. The age gate is a sensible
+safety control, but here it is a reader-path stumbling block: the default title
+cannot pass it, and the normal edition form offers no way to supply the required
+age. P3-03b
+stopped without the second title’s two routes.
+
+The cost ledger was $0.000000 before the first route, $0.157657 after route A,
+and $0.294078 at stop: a $0.294078 run difference, all live-site spend. The
+final ledger had 173 priced calls and 0 unpriced calls. The two adult-gate
+refusals added no spend. The $1.50 run cap and $4 live-site stop were not
+reached. No email, pilot account, ask flow, or account/budget setting was used.

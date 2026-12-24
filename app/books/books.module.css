@@ -195,6 +195,22 @@ a.coverLink:hover {
   .coverLink figcaption > p:nth-child(2) {
     display: none;
   }
+
+  .tonight {
+    display: flex;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 0.5rem var(--pad);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--pad);
+  }
+
+  .tonight > li {
+    flex: none;
+    width: 80vw;
+    scroll-snap-align: start;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

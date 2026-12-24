@@ -117,7 +117,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
                 <Link
                   href={t.href}
                   className={styles.link}
-                  aria-label={`${t.title}. ${t.hook} Read the back cover.`}
+                  aria-label={`${t.title}. ${t.question} ${t.hook} ${t.kind}. ${t.note ? `${t.note}. ` : ""}Read the back cover.`}
                   data-pending={stages[i] === "blank" || undefined}
                 >
                   <Cover

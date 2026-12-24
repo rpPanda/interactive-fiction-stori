@@ -280,6 +280,7 @@ const CLOUD_TOOLS: Record<string, string> = {
   "delete-account": "delete-account erases one account on request (docs/AUTH.md), from DATABASE_URL; any target it cannot prove local needs --confirm-host",
   "prune-milestones": "prune:milestones deletes the cloud's reading observations older than the retention (docs/MEASUREMENT.md), from DATABASE_URL",
   "restate-shelf-leads": "restate-shelf-leads is a deliberate operator tool, not a bypass: a dry run by default; --apply or --rollback write only with --confirm-host set to the host:port/database they act on; it loads no cloud credentials itself (DATABASE_URL comes from the operator's shell, and its default is local)",
+  "backfill-tags": "backfill-tags is a deliberate, spend-limited operator tool: dry run by default; --run writes only with --confirm-host naming the exact host:port/database; it loads no cloud credentials itself (DATABASE_URL comes from the operator's shell, and its default is local)",
 };
 const scripts = readdirSync("scripts").filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
 const TOOLS = scripts.filter((name) => !(name in CLOUD_TOOLS) && OPENS_A_POOL.test(readFileSync(`scripts/${name}.ts`, "utf8")));

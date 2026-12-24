@@ -63,12 +63,27 @@ export async function changeTags(_: DeskForm, form: FormData): Promise<DeskForm>
   return authorizedRun(form, "edit", async (worldId) => {
     const { planId } = ids.parse({ worldId, planId: form.get("planId") });
     if (form.get("restore")) return setTitleTags(viewerDb(), worldId, planId, null, ACTOR);
-    const raw = z.string().max(4096).parse(form.get("tags"));
     let tags: unknown;
-    try {
-      tags = JSON.parse(raw);
-    } catch {
-      return { ok: false, error: "Choose tags from the available lists." };
+    const raw = form.get("tags");
+    if (raw !== null) {
+      const encoded = z.string().max(4096).safeParse(raw);
+      if (!encoded.success) return { ok: false, error: "Choose tags from the available lists." };
+      try {
+        tags = JSON.parse(encoded.data);
+      } catch {
+        return { ok: false, error: "Choose tags from the available lists." };
+      }
+    } else {
+      const fields = ["kind", "moods", "pace", "era", "setting", "themes", "bonds", "tropes", "plot", "stakes", "protagonist", "structure", "ending", "notices"] as const;
+      const selected: Record<(typeof fields)[number], string[]> = {
+        kind: [], moods: [], pace: [], era: [], setting: [], themes: [], bonds: [], tropes: [], plot: [], stakes: [], protagonist: [], structure: [], ending: [], notices: [],
+      };
+      for (const field of fields) {
+        const values = z.array(z.string()).safeParse(form.getAll(field));
+        if (!values.success) return { ok: false, error: "Choose tags from the available lists." };
+        selected[field] = values.data;
+      }
+      tags = selected;
     }
     return setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
   });

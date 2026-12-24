@@ -12,7 +12,7 @@ import { createTestDb } from "./test-db";
 const backfillMock = vi.hoisted(() => ({ callStructured: vi.fn() }));
 vi.mock("@/src/llm/call", () => ({ callStructured: backfillMock.callStructured }));
 
-import { backfillMode, dryRunTags, formatDryRun, runTagBackfill, TAG_BACKFILL_PROMPT } from "@/scripts/backfill-tags";
+import { backfillMode, backfillTarget, confirmsBackfillTarget, dryRunTags, formatDryRun, runTagBackfill, TAG_BACKFILL_PROMPT } from "@/scripts/backfill-tags";
 import {
   BONDS,
   BondTagSchema,
@@ -341,6 +341,14 @@ describe("tag backfill", () => {
     expect(backfillMode({ run: true, "dry-run": false, "max-titles": "1", "max-usd": "1" })).toBe("run");
     expect(backfillMode({ run: true, "dry-run": true, "max-titles": "1", "max-usd": "1" })).toBeNull();
     expect(backfillMode({ run: false, "dry-run": false, "max-titles": "1" })).toBeNull();
+  });
+
+  it("names the exact database target for the write confirmation", () => {
+    const cloudUrl = "postgres://u:p@db.example.test:5432/neondb";
+    expect(backfillTarget(cloudUrl)).toBe("db.example.test:5432/neondb");
+    expect(confirmsBackfillTarget(cloudUrl, "db.example.test:5432/neondb")).toBe(true);
+    expect(confirmsBackfillTarget(cloudUrl, "localhost:5432/neondb")).toBe(false);
+    expect(confirmsBackfillTarget(cloudUrl, undefined)).toBe(false);
   });
 
   it("the backfill dry run makes no call and no write", async () => {

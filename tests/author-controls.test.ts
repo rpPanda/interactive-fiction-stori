@@ -344,6 +344,11 @@ describe("the title desk", () => {
   const decide = async (status: string) => (await import("@/app/worlds/desk-actions")).decideTitle(null, form({ worldId, planId, status }));
   const copy = async (fields: Record<string, string>) => (await import("@/app/worlds/desk-actions")).changeBackCover(null, form({ worldId, planId, ...fields }));
   const changeTags = async (tags: unknown) => (await import("@/app/worlds/desk-actions")).changeTags(null, form({ worldId, planId, tags: JSON.stringify(tags) ?? "" }));
+  const changeTagFields = async (tags: Record<string, string[]>) => {
+    const submitted = form({ worldId, planId });
+    for (const [key, values] of Object.entries(tags)) for (const value of values) submitted.append(key, value);
+    return (await import("@/app/worlds/desk-actions")).changeTags(null, submitted);
+  };
   const restoreTags = async () => (await import("@/app/worlds/desk-actions")).changeTags(null, form({ worldId, planId, restore: "1" }));
 
   it("is for the world's owner and an admin: anyone else is told they cannot find it", async () => {
@@ -408,7 +413,7 @@ describe("the title desk", () => {
 
   it("sets title tags and notices, and later status or back-cover changes keep them", async () => {
     as("owner");
-    expect(await changeTags(AUTHOR_TAGS)).toEqual({ ok: true });
+    expect(await changeTagFields(AUTHOR_TAGS)).toEqual({ ok: true });
     expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
     expect((await titleBySlug(db, slug))?.tags).toEqual(AUTHOR_TAGS);
 
@@ -426,6 +431,14 @@ describe("the title desk", () => {
     expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
     expect(await restoreTags()).toEqual({ ok: true });
     expect((await deskOf(db, worldId))[planId]).toBeUndefined();
+  });
+
+  it("refuses tag changes from anyone other than the world's owner or admin", async () => {
+    for (const who of [null, "other", "reader"] as const) {
+      as(who);
+      expect(await changeTagFields(AUTHOR_TAGS)).toEqual({ ok: false, error: expect.stringMatching(/can't find this world|Sign in/) });
+    }
+    expect(await deskOf(db, worldId)).toEqual({});
   });
 
   it("clearing the author's tags returns the planned tags", async () => {

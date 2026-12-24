@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { changeBackCover, decideTitle, resolveFlag, shelveMine, type DeskForm } from "./desk-actions";
+import { changeBackCover, changeTags, decideTitle, resolveFlag, shelveMine, type DeskForm } from "./desk-actions";
+import type { StoryTags } from "@/src/story/tags";
 import a from "./author.module.css";
 
 function Problem({ state }: { state: DeskForm }) {
@@ -57,6 +58,48 @@ export function BackCover({ worldId, planId, blurb, stakes, own }: { worldId: st
           {state?.ok ? <span className={a.hint}>Saved.</span> : null}
         </div>
         <p className={a.hint}>The words are read for anything that gives away what the story keeps for its end, as the plan’s own were, before readers see them.</p>
+        <Problem state={state} />
+      </form>
+    </details>
+  );
+}
+
+/** The author may replace a title's planned tags, or restore the tags its plan supplied. */
+export function TitleTags({ worldId, planId, tags, own, groups }: {
+  worldId: string;
+  planId: string;
+  tags?: StoryTags;
+  own: boolean;
+  groups: readonly { key: keyof StoryTags; label: string; options: readonly string[] }[];
+}) {
+  const [state, action, pending] = useActionState(changeTags, null as DeskForm);
+  return (
+    <details className={a.deskEdit}>
+      <summary>{own ? "Change this title’s tags" : "Set this title’s tags"}</summary>
+      <form action={action} aria-busy={pending} className={a.deskEdit}>
+        <input type="hidden" name="worldId" value={worldId} />
+        <input type="hidden" name="planId" value={planId} />
+        <p className={a.hint}>Choose 2–3 moods, one pace, era, stakes and ending, 1–2 kinds and themes. Other groups are optional; the world’s rating and tag limits are checked before saving.</p>
+        <div className={a.tagGroups}>
+          {groups.map(({ key, label, options }) => (
+            <fieldset key={key} className={a.tagGroup}>
+              <legend>{label}</legend>
+              <div className={a.tagOptions}>
+                {options.map((option) => (
+                  <label key={option} className={a.tagOption}>
+                    <input type="checkbox" name={key} value={option} defaultChecked={tags?.[key].includes(option as never)} />
+                    {option}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        <div className={a.actions}>
+          <button type="submit" className={a.button} disabled={pending}>{pending ? "Saving…" : "Save tags"}</button>
+          {own ? <button type="submit" name="restore" value="1" formNoValidate className={a.textButton} disabled={pending}>Use the tags from the plan</button> : null}
+          {state?.ok ? <span className={a.hint}>Saved.</span> : null}
+        </div>
         <Problem state={state} />
       </form>
     </details>

@@ -160,6 +160,8 @@ export function makeBlindSet(stories: readonly BlindStory[], seed: string, optio
   const howToScore = `# How to score these stories
 
 Score each criterion on its own, in whole numbers, and note the line or moment that decided it.
+Pages with the same pair number are the same story across the run folders.
+With \`--chapters N\`, each page is an excerpt of the first N chapters, not the whole story; do not penalize it for having no ending.
 
 | Score | Meaning |
 |---|---|
@@ -171,11 +173,13 @@ Score each criterion on its own, in whole numbers, and note the line or moment t
 
 ## Criteria
 
-- **Continuity:** Are facts, places, time and knowledge consistent? Earlier details should return correctly.
-- **Voice:** Is the prose particular and controlled, with a consistent, specific voice suited to the story?
-- **Stakes and hook:** Do you want the next page, and know what can be lost?
-- **Flow:** Does each scene earn its length, with room where it counts and speed where it does not?
-- **Overall:** How well does the story work as a whole across these qualities?
+| Criterion | 1 looks like | 5 looks like |
+|---|---|---|
+| Continuity | Contradictions you cannot miss | No slips; earlier details return correctly |
+| Voice | Generic or overwrought, with repeated tics | A consistent, specific voice suited to the story |
+| Stakes and hook | Nothing pulls; no one stands to lose anything | A pressing early question and a loss you can name and care about |
+| Flow | It stalls, repeats, or rushes past what matters | Room where it counts; speed where it does not |
+| Overall | It gets in the way of reading on | You would point to it as an example |
 `;
 
   return { pages, key, scoresCsv, howToScore };

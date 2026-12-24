@@ -140,6 +140,8 @@ describe("blind reading sets", () => {
     expect(set.pages.every((page) => !page.markdown.includes("(taken)"))).toBe(true);
     expect(set.pages.every((page) => !page.markdown.includes("run-") && !page.markdown.includes("story-"))).toBe(true);
     expect(set.scoresCsv.trim().split("\n")).toHaveLength(3);
+    expect(set.howToScore).toContain("Pages with the same pair number are the same story");
+    expect(set.howToScore).toContain("each page is an excerpt of the first N chapters");
 
     const wholeStory = makeBlindSet(stories.slice(0, 2), "review seed", { runs: ["run-a", "run-b"] });
     expect(wholeStory.pages.every((page) => page.markdown.includes("## Chapter 2") && page.markdown.includes("## Ending"))).toBe(true);

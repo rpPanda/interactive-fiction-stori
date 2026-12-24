@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -51,6 +51,20 @@ interface BlindInputs {
   stories: BlindStory[];
   skipped: BlindSkip[];
   includedFailures: BlindIncludedFailure[];
+}
+
+interface PrivateFileReservation {
+  path: string;
+  handle: Awaited<ReturnType<typeof open>>;
+}
+
+class CountBudget extends RunBudget {
+  spentUsd = 0;
+
+  override note(usd: number) {
+    this.spentUsd += usd;
+    super.note(usd);
+  }
 }
 
 function resolveUserPath(file: string): string {
@@ -139,7 +153,9 @@ async function readCountInputs(run: RunFolder): Promise<CountInput[]> {
   return Promise.all(
     run.records.map(async (record) => {
       const text = proseFromStoryMarkdown(await readStoryMarkdown(run, record.storyId));
-      if (!text.trim()) throw new Error(`${run.run}/${record.storyId}: story file has no prose`);
+      if (!text.trim()) {
+        throw new Error(`refusing to count ${run.run}: story ${record.storyId} has no prose`);
+      }
       return { ...record, text };
     }),
   );
@@ -176,10 +192,19 @@ async function readBlindInputs(runs: RunFolder[], chapterLimit?: number): Promis
   return { stories, skipped, includedFailures };
 }
 
-async function reservePrivateFile(file: string) {
+async function reservePrivateFile(file: string): Promise<PrivateFileReservation> {
   const output = privatePath(file);
   await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
-  return open(output, "wx", 0o600);
+  return { path: output, handle: await open(output, "wx", 0o600) };
+}
+
+async function removeReservedFile(reservation: PrivateFileReservation) {
+  try {
+    const [created, current] = await Promise.all([reservation.handle.stat(), lstat(reservation.path)]);
+    if (created.dev === current.dev && created.ino === current.ino) await unlink(reservation.path);
+  } catch (error) {
+    if (asRecord(error)?.code !== "ENOENT") throw error;
+  }
 }
 
 async function writeBlindSet(out: string, set: ReturnType<typeof makeBlindSet>) {
@@ -202,7 +227,7 @@ async function countRun(run: RunFolder, inputs: CountInput[], maxUsd: number) {
   const choice = graderChoice("medium", grader);
   const db = createDb();
   const unit = `story-quality/count/${randomUUID()}`;
-  const budget = new RunBudget(maxUsd);
+  const budget = new CountBudget(maxUsd);
 
   try {
     const stories = await withBudget(budget, async () => {
@@ -241,15 +266,26 @@ async function countRun(run: RunFolder, inputs: CountInput[], maxUsd: number) {
       }
       return counted;
     });
-    const row = await db
-      .selectFrom("model_call")
-      .select((query) => query.fn.coalesce(query.fn.sum("cost_usd"), query.val("0")).as("spent"))
-      .where("unit", "like", `${unit}/%`)
-      .executeTakeFirst();
+    let costUsd = budget.spentUsd;
+    let costSource = "run budget";
+    let spendQueryError: string | undefined;
+    try {
+      const row = await db
+        .selectFrom("model_call")
+        .select((query) => query.fn.coalesce(query.fn.sum("cost_usd"), query.val("0")).as("spent"))
+        .where("unit", "like", `${unit}/%`)
+        .executeTakeFirst();
+      costUsd = Number(row?.spent ?? 0);
+      costSource = "model_call rows";
+    } catch (error) {
+      spendQueryError = error instanceof Error ? error.message : String(error);
+    }
     const report = {
       run: run.run,
       capUsd: maxUsd,
-      costUsd: Number(row?.spent ?? 0),
+      costUsd,
+      costSource,
+      ...(spendQueryError ? { spendQueryError } : {}),
       grader: {
         model: `${grader.provider}/${grader.model}`,
         independent: grader.independent,
@@ -293,19 +329,38 @@ async function main() {
     const run = await readRun(values.run[0]);
     const inputs = await readCountInputs(run);
     const output = values.out ?? defaultOutput("count", "json");
-    const handle = await reservePrivateFile(output);
+    const reservation = await reservePrivateFile(output);
+    let reportWritten = false;
     try {
       const report = await countRun(run, inputs, maxUsd);
-      await handle.writeFile(`${JSON.stringify(report, null, 2)}\n`);
+      await reservation.handle.writeFile(`${JSON.stringify(report, null, 2)}\n`);
+      reportWritten = true;
       for (const story of report.stories) {
+        for (const pass of story.passes) {
+          if (pass.status === "failed") {
+            console.log(`${story.storyId}: pass ${pass.pass} failed: ${pass.reason ?? "unknown reason"}`);
+          }
+        }
         console.log(
           `${story.storyId}: either ${story.eitherCount ?? "unavailable"}, both ${story.bothCount ?? "unavailable"} findings`,
         );
       }
-      console.log(`grader ${report.grader.model}; spent $${report.costUsd.toFixed(3)} of $${maxUsd.toFixed(2)}`);
+      console.log(
+        `grader ${report.grader.model}; spent $${report.costUsd.toFixed(3)} of $${maxUsd.toFixed(2)} (${report.costSource})`,
+      );
+      if ("spendQueryError" in report) console.log(`spend query failed; used budget total: ${report.spendQueryError}`);
       console.log(`wrote private report to ${privatePath(output)}`);
+    } catch (error) {
+      if (!reportWritten) {
+        try {
+          await removeReservedFile(reservation);
+        } catch (cleanupError) {
+          console.error(`could not remove reserved output ${reservation.path}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+        }
+      }
+      throw error;
     } finally {
-      await handle.close();
+      await reservation.handle.close();
     }
     return;
   }

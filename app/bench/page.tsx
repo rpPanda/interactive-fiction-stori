@@ -8,9 +8,6 @@ import { blindScenes, latestRun } from "./runs";
 
 export const metadata: Metadata = { title: "Prose bench" };
 
-// The check runs before anything is sent, so anyone but the superadmin gets a real 404, and not even the masthead.
-export const instant = false;
-
 /** The house mark, drawn as in brand/. */
 function HouseMark() {
   return (
@@ -20,10 +17,7 @@ function HouseMark() {
   );
 }
 
-export default async function BenchPage() {
-  await connection();
-  // The bench reads the owner's run files and names the writers behind each chapter: the owner's alone.
-  await requireSuperadmin();
+export default function BenchPage() {
   return (
     <div className={s.room}>
       <header className={s.masthead}>
@@ -40,6 +34,9 @@ export default async function BenchPage() {
 }
 
 async function LatestRun() {
+  await connection();
+  // The bench reads the owner's run files and names the writers behind each chapter: the owner's alone.
+  await requireSuperadmin();
   const run = await latestRun();
   if (!run) {
     return (

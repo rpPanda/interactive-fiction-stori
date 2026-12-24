@@ -84,7 +84,7 @@ async function Reports() {
                     <td data-label="Reason">{reason}</td>
                     <td className={s.address} data-label="Note">{report.note ?? ""}</td>
                     <td data-label="Reported">{day.format(report.created_at)}</td>
-                    <td>
+                    <td data-label="Actions">
                       {!worldDown ? <TakeDownForm id={report.id} worldName={worldName} /> : null}
                       <ModerateButton id={report.id} label="Dismiss" action={dismiss} hint={`report on ${worldName}`} />
                     </td>
@@ -118,7 +118,7 @@ async function Reports() {
                 <tr key={world.id}>
                   <td className={s.address} data-label="World">{world.name}</td>
                   <td data-label="Taken down">{world.removed_at ? day.format(world.removed_at) : ""}</td>
-                  <td>
+                  <td data-label="Actions">
                     <BringBack id={world.id} name={world.name} />
                   </td>
                 </tr>

@@ -410,7 +410,7 @@ function Cap({ cap }: { cap: MonthlyCap }) {
           <dt>Cap</dt>
           <dd>
             {capUsd === null ? "None" : usd(capUsd)}
-            <small>{capUsd === null ? "STORY_MONTHLY_USD is not set, so nothing is held back." : "Set by STORY_MONTHLY_USD."}</small>
+            <small>{capUsd === null ? "No monthly limit is set, so nothing is held back." : "Set on the server as a monthly limit."}</small>
           </dd>
         </div>
         <div>

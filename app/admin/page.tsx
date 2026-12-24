@@ -140,7 +140,7 @@ async function Admin() {
                         ? `Withdrawn ${day.format(invite.revoked_at)}`
                         : day.format(invite.expires_at)}
                   </td>
-                  <td>
+                  <td data-label="Actions">
                     {invite.status === "pending" ? (
                       <form action={revoke}>
                         <input type="hidden" name="id" value={invite.id} />
@@ -188,7 +188,7 @@ async function Admin() {
                   <td data-label="Builds on">
                     {author.site_keys ? "The site’s keys" : "Their own key"}
                   </td>
-                  <td>
+                  <td data-label="Actions">
                     <span className={s.actions}>
                       <form action={setSiteKeys}>
                         <input type="hidden" name="id" value={author.id} />

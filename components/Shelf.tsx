@@ -5,12 +5,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatNumber, type Genre } from "@/lib/catalogue";
 import { sortBooks } from "@/lib/books";
 import { useEditions } from "@/lib/edition";
+import type { StoryTags } from "@/src/story/tags";
+import { SaveForLater } from "./SaveForLater";
 import { bandStyle, Cover, type CoverStage, type CoverTitle } from "./Cover";
 import { Mark } from "./Mark";
 import styles from "./Shelf.module.css";
 
 /** A title on the shelf: its cover, where its back cover is, and the two lines under it. */
 export type ShelfTitle = CoverTitle & {
+  planId?: string;
+  world?: { name: string };
+  tags?: StoryTags;
   href: string;
   kind: string; // "Mystery · Sherlock Holmes’s London"
   note: string | null; // "From about 20 minutes"
@@ -36,6 +41,9 @@ type Props = {
   inProgress?: InProgress | "browser" | null; // "browser": the book this browser was last reading
   label: string;
   welcome?: ReactNode; // a line above the covers; the page decides whom it is for
+  filters?: ReactNode; // optional controls above the covers
+  emptyState?: ReactNode; // shown when no fresh covers remain
+  save?: boolean; // offer save-for-later controls on this live shelf
 };
 
 const TITLE_STEP = 450;
@@ -85,7 +93,7 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, welcome }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState, save = false }: Props) {
   const mine = useInProgress(inProgress);
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
@@ -94,6 +102,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
   return (
     <section className={styles.shelf} aria-label={label}>
       {welcome}
+      {filters}
       {emerge ? (
         <p className={styles.status} role="status">
           {statusLine(stages)}
@@ -101,31 +110,43 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
       ) : null}
       <div className={styles.stage}>
         {mine ? <Continue {...mine} /> : null}
-        <ol className={styles.row}>
-          {shown.map((t, i) => (
-            <li key={t.slug} className={styles.item}>
-              <Link
-                href={t.href}
-                className={styles.link}
-                aria-label={`${t.title}. ${t.hook} Read the back cover.`}
-                data-pending={stages[i] === "blank" || undefined}
-              >
-                <Cover
-                  title={t}
-                  stage={stages[i]}
-                  live={live === i}
-                  heading="h2"
-                  priority={i < 2}
-                  sizes="(max-width: 700px) 80vw, 30vw"
-                />
-              </Link>
-              <p className={styles.caption}>
-                <span className={styles.genre}>{t.kind}</span>
-                {t.note ? <span className={styles.sample}>{t.note}</span> : null}
-              </p>
-            </li>
-          ))}
-        </ol>
+        {shown.length ? (
+          <ol className={styles.row}>
+            {shown.map((t, i) => (
+              <li key={t.slug} className={styles.item}>
+                <Link
+                  href={t.href}
+                  className={styles.link}
+                  aria-label={`${t.title}. ${t.hook} Read the back cover.`}
+                  data-pending={stages[i] === "blank" || undefined}
+                >
+                  <Cover
+                    title={t}
+                    stage={stages[i]}
+                    live={live === i}
+                    heading="h2"
+                    priority={i < 2}
+                    sizes="(max-width: 700px) 80vw, 30vw"
+                  />
+                </Link>
+                <p className={styles.caption}>
+                  <span className={styles.genre}>{t.kind}</span>
+                  {t.tags ? (
+                    <span className={styles.tagline}>
+                      {[t.tags.pace[0], t.tags.ending[0], t.tags.era[0], ...t.tags.moods.slice(0, 3)].filter(Boolean).join(" · ")}
+                    </span>
+                  ) : null}
+                  {t.note ? <span className={styles.sample}>{t.note}</span> : null}
+                </p>
+                {save && t.planId && t.world ? <SaveForLater title={{ planId: t.planId, slug: t.slug, title: t.title, world: t.world }} /> : null}
+              </li>
+            ))}
+          </ol>
+        ) : emptyState ? (
+          <div className={styles.empty} role="status">
+            {emptyState}
+          </div>
+        ) : null}
       </div>
     </section>
   );

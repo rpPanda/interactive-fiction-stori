@@ -29,6 +29,25 @@ import { CANON_LINE, PROTAGONIST, type Length } from "./terms";
 import { namingProblems } from "./telling/choices";
 import { asData } from "./untrusted";
 import { AUDIENCE, type WorldMaterial } from "./world";
+import {
+  BONDS,
+  CONTENT_NOTICES,
+  ENDINGS,
+  ERAS,
+  KIND_TAGS,
+  MOODS,
+  PACES,
+  PLOTS,
+  PROTAGONISTS,
+  SETTINGS,
+  STAKES,
+  StoryTagsSchema,
+  STRUCTURES,
+  THEMES,
+  TROPES,
+  checkTags,
+  type StoryTags,
+} from "./tags";
 
 const plannerReasoning = z.string().describe("Brief notes before the plan: the wrong, why this culprit, how each choice leads somewhere different, and which routes reach each tone of ending");
 
@@ -73,6 +92,40 @@ const PlannerOutputDatedLegacy = PlannerOutputLegacy.extend({
 const PlannerTellingsOutputLegacy = PlannerOutputLegacy.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputDatedLegacy = PlannerOutputDatedLegacy.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputDated = PlannerOutputDated.extend({ tellings: PlannedTellings });
+/** The first short mystery prompt that asks for descriptive tags beside the plan, after main's 180–193 prompts. */
+export const TAGS_FROM = 194;
+/** The first mystery@3 prompt with tags after main's current 180/191 craft prompts. */
+export const CRAFT_TAGS_FROM = 208;
+/** A malformed tag set is absent, so tags never fail an otherwise valid plan. */
+export const PlannerOutputTagged = PlannerOutputDated.extend({
+  tags: StoryTagsSchema.optional().catch(undefined),
+});
+const PlannerTellingsOutputTagged = PlannerOutputTagged.extend({ tellings: PlannedTellings });
+
+const TAG_OPTIONS = {
+  kind: KIND_TAGS,
+  moods: MOODS,
+  pace: PACES,
+  era: ERAS,
+  setting: SETTINGS,
+  themes: THEMES,
+  bonds: BONDS,
+  tropes: TROPES,
+  plot: PLOTS,
+  stakes: STAKES,
+  protagonist: PROTAGONISTS,
+  structure: STRUCTURES,
+  ending: ENDINGS,
+  notices: CONTENT_NOTICES,
+};
+export const TAG_OUTPUT_RULE = `- tags: beside plan, not inside it, an object with exactly the categories below. Each value is an array, and every label must be copied exactly from that category's approved list:
+${Object.entries(TAG_OPTIONS).map(([category, values]) => `  - ${category}: ${values.join(", ")}`).join("\n")}
+  Choose 1 to 2 kinds, 2 to 3 moods, exactly 1 pace, exactly 1 era, 1 to 2 themes, exactly 1 stakes tag, and exactly 1 ending. Setting, bonds, plot and protagonist have at most 1 each; tropes and structure have at most 2 each. Notices have at most 5. Do not repeat a label, and keep the descriptive categories to 12 tags total. Respect the world's audience rating: Tense, Eerie and Teen are for teens or adults; Dark and Grim are for adults only. Do not pair Teen with Slow burn, Forced proximity or Enemies to lovers. If any rule is broken, drop the entire tag set and keep the plan.`;
+/** The planner's tags when they pass checkTags for the world's rating; none when there is no rating or the set does not pass. */
+export function plannedTags(tags: unknown, rating: WorldMaterial["rating"]): StoryTags | undefined {
+  if (!rating) return undefined;
+  return checkTags(tags, rating) ?? undefined;
+}
 
 /** Dated answers that also say who the protagonist is, how each person talks and what they want. */
 const PlannerOutputPeople = PlannerOutputDated.extend({
@@ -81,14 +134,22 @@ const PlannerOutputPeople = PlannerOutputDated.extend({
 const PlannerOutputPeopleLegacy = PlannerOutputDated.extend({
   plan: PlannedStoryV2WithPeopleLegacy.omit({ acts: true }).extend({ acts: PlannerOutputDated.shape.plan.shape.acts }),
 });
+const PlannerOutputPeopleTagged = PlannerOutputPeople.extend({
+  tags: StoryTagsSchema.optional().catch(undefined),
+});
+const PlannerTellingsOutputPeopleTagged = PlannerOutputPeopleTagged.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputPeopleLegacy = PlannerOutputPeopleLegacy.extend({ tellings: PlannedTellings });
-/** Current short mystery prompt version for the expanded craft contract. */
+/** The current short mystery prompt version for the expanded craft contract. */
 export const CRAFT_FROM = 180;
 const PlannerOutputCraft = PlannerOutputPeople.extend({
   plan: PlannedStoryV2WithPeopleCraft.omit({ acts: true }).extend({ acts: z.array(PlannerActDatedCraft).min(3).max(24) }),
 });
+const PlannerOutputCraftTagged = PlannerOutputCraft.extend({
+  tags: StoryTagsSchema.optional().catch(undefined),
+});
 const PlannerTellingsOutputPeople = PlannerOutputPeople.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputCraft = PlannerOutputCraft.extend({ tellings: PlannedTellings });
+const PlannerTellingsOutputCraftTagged = PlannerOutputCraftTagged.extend({ tellings: PlannedTellings });
 
 /**
  * The rules a plan is checked against, in the words every planner (short and longer) shares, so they cannot drift.
@@ -214,7 +275,16 @@ export const upTo = (n: number) => {
  * the last, and the text says so. Built from the pack, so version 1 gives the words it always had, byte for byte (tests/golden/prompts.test.ts), and version 2 the same
  * rules for four chapters.
  */
-function shortSystem(pack: GenrePack, namedProtagonist: boolean, dated: boolean, turns = false, people = false, inferPronouns = true, craft = false): string {
+function shortSystem(
+  pack: GenrePack,
+  namedProtagonist: boolean,
+  dated: boolean,
+  turns = false,
+  people = false,
+  inferPronouns = true,
+  craft = false,
+  tagged = false,
+): string {
   const n = pack.lengths.short.chapters.target;
   const word = NUMBER_WORDS[n];
   const last = n - 1;
@@ -262,7 +332,7 @@ ${RULES.rating}
 ${tellingRule(n === 3 ? ALTERNATING : ALTERNATING_PARITY)}${namedProtagonist ? `\n${PROTAGONIST_RULE}` : ""}
 ${RULES.casting}
 ${RULES.canon}
-${RULES.cover}
+${RULES.cover}${tagged ? `\n${TAG_OUTPUT_RULE}` : ""}
 
 ${borderlineFor(pack)}
 
@@ -340,7 +410,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: active prompt variants are pinned in tests/story-prompt-versions.test.ts;
  * retired craft numbers stay reserved but are not pinned after their prompt text is removed.
- * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 were current until the short craft rules on figures, stakes and turns (180 and 191) came in.
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 preserve craft without tags; 180 and 191 added the short craft rules on figures, stakes and turns; 194 and 205 add tags to pack 2; and 208 and 219 add tags to pack 3 with the revised rule.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -373,6 +443,10 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   177: { cast: 178, chosen: 179 },
   180: { cast: 181, chosen: 182 },
   191: { cast: 192, chosen: 193 },
+  194: { cast: 195, chosen: 196 },
+  205: { cast: 206, chosen: 207 },
+  208: { cast: 209, chosen: 210 },
+  219: { cast: 220, chosen: 221 },
 };
 
 /**
@@ -463,19 +537,28 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
- * current four-chapter plans use 124 and 135 for inferred pronouns; the current craft prompts use 180 and 191.
+ * current four-chapter plans use 124 and 135 for inferred pronouns; the craft prompts use 180 and 191, with tagged variants at 208 and 219; pack 2 uses 194 and 205 for tags.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;
+  const tagged = pack.version === 2
+    ? version >= TAGS_FROM
+    : pack.version >= 3 && version >= CRAFT_TAGS_FROM;
   const turns = version >= 96;
   const people = version >= PEOPLE_FROM;
   const inferPronouns = version >= PRONOUNS_FROM;
   const craft = pack.version >= 3 && version >= CRAFT_FROM;
-  const system = shortSystem(pack, version >= 45, dated, turns, people, inferPronouns, craft);
-  const plannerOutput = craft ? PlannerOutputCraft : people ? inferPronouns ? PlannerOutputPeople : PlannerOutputPeopleLegacy : turns
+  const system = shortSystem(pack, version >= 45, dated, turns, people, inferPronouns, craft, tagged);
+  const plannerOutput = craft
+    ? tagged ? PlannerOutputCraftTagged : PlannerOutputCraft
+    : tagged ? people ? PlannerOutputPeopleTagged : PlannerOutputTagged
+    : people ? inferPronouns ? PlannerOutputPeople : PlannerOutputPeopleLegacy : turns
     ? dated ? PlannerOutputDated : PlannerOutput
     : dated ? PlannerOutputDatedLegacy : PlannerOutputLegacy;
-  const plannerTellingsOutput = craft ? PlannerTellingsOutputCraft : people ? inferPronouns ? PlannerTellingsOutputPeople : PlannerTellingsOutputPeopleLegacy : turns
+  const plannerTellingsOutput = craft
+    ? tagged ? PlannerTellingsOutputCraftTagged : PlannerTellingsOutputCraft
+    : tagged ? people ? PlannerTellingsOutputPeopleTagged : PlannerTellingsOutputTagged
+    : people ? inferPronouns ? PlannerTellingsOutputPeople : PlannerTellingsOutputPeopleLegacy : turns
     ? dated ? PlannerTellingsOutputDated : PlannerTellingsOutput
     : dated ? PlannerTellingsOutputDatedLegacy : PlannerTellingsOutputLegacy;
   const plan: PromptModule<PlannerInput, PlannerOutput> = {
@@ -529,7 +612,7 @@ const SHORT_VERSIONS: Record<number, number> = { 3: 9, 4: PRONOUNS_FROM };
 /** The short planner's prompts for a mystery pack, which its chapters decide the version of. */
 export function shortPlannersOf(pack: GenrePack) {
   const chapters = pack.lengths.short.chapters.target;
-  const version = pack.version >= 3 ? CRAFT_FROM : SHORT_VERSIONS[chapters];
+  const version = pack.version >= 3 ? CRAFT_TAGS_FROM : pack.version >= 2 ? TAGS_FROM : SHORT_VERSIONS[chapters];
   if (!version) throw new Error(`the short planner has no prompt for a story of ${chapters} chapters`);
   return shortPlanners(pack, version);
 }
@@ -703,14 +786,16 @@ export async function planStory(db: Db, given: PlannerInput, unit: string, long?
   // The story is planned in the latest version of the mystery pack, which the plan records and is read in ever after; a caller may ask for the one before (packVersion), for the three chapters stories had.
   const pack = getPack("genre", PACK.id, given.packVersion)!;
   const prompts = shortPlannersOf(pack);
-  // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, and the terms it was planned under.
-  const finish = (answer: PlannerOutput["plan"], tellings?: PlannedTellings): StoryPlan => {
+  // What code adds to the planner's plan: the book's own bonds and sheets for the people cast from it, the tags allowed by the world's rating, and the terms it was planned under.
+  const finish = (answer: PlannerOutput["plan"], tellings?: PlannedTellings, tags?: unknown): StoryPlan => {
     const plan = { ...answer, acts: answer.acts.map(withLegacyBeats) };
-    return withWorldAges(withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings), casting);
+    const told = withWorldAges(withTellings(fromV2({ ...plan, book: bookFor(plan, casting), length: "short", canon: input.settings.canon ?? "keep" }, { id: pack.id, version: pack.version }), tellings), casting);
+    const kept = plannedTags(tags, input.world.rating);
+    return kept ? { ...told, tags: kept } : told;
   };
   // The variant that may tell chapters in sections is asked for; every other request is the prompt it always was.
   const asking = input.tellings ? { plan: prompts.tellings, repair: prompts.repairTellings } : { plan: prompts.plan, repair: prompts.repair };
-  type Answer = PlannerOutput & { tellings?: PlannedTellings };
+  type Answer = PlannerOutput & { tellings?: PlannedTellings; tags?: unknown };
   const planPrompt = asking.plan as unknown as PromptModule<PlannerInput, Answer>;
   const repairAs = asking.repair as unknown as PromptModule<PlannerInput & { previous: StoryPlan; problems: string[] }, Answer>;
   const checkSettings = { ...input.settings, director: DIRECTOR_VERSION };
@@ -731,7 +816,7 @@ export async function planStory(db: Db, given: PlannerInput, unit: string, long?
 
   const first = await callStructured(ctx, forCastChoices(planPrompt, input), input);
   callIds.push(...first.attemptIds);
-  const firstPlan = first.ok ? finish(first.output.plan, first.output.tellings) : null;
+  const firstPlan = first.ok ? finish(first.output.plan, first.output.tellings, first.output.tags) : null;
   let problems = firstPlan ? await check(firstPlan) : [first.ok ? "" : first.error];
   if (firstPlan && !problems.length) return { ok: true, plan: firstPlan, callIds };
 
@@ -740,7 +825,7 @@ export async function planStory(db: Db, given: PlannerInput, unit: string, long?
     : await callStructured(ctx, forCastChoices(planPrompt, input), input);
   callIds.push(...second.attemptIds);
   if (!second.ok) return { ok: false, problems: [second.error], callIds };
-  const secondPlan = finish(second.output.plan, second.output.tellings);
+  const secondPlan = finish(second.output.plan, second.output.tellings, second.output.tags);
   problems = await check(secondPlan);
   return problems.length ? { ok: false, problems, callIds } : { ok: true, plan: secondPlan, callIds };
 }

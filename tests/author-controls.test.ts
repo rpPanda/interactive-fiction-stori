@@ -14,6 +14,7 @@ import { callStructured } from "@/src/llm/call";
 import { castProblems } from "@/src/story/book";
 import { DEFAULT_CAST } from "@/src/story/cast-policy";
 import { loadCastingMaterial } from "@/src/story/casting";
+import type { StoryTags } from "@/src/story/tags";
 import { allowedGenres } from "@/src/story/genres";
 import { flagChapter, flaggedIn } from "@/src/story/checks/flags";
 import { limitProblems } from "@/src/story/limits";
@@ -66,6 +67,38 @@ const actor = "author:test";
 const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: true, ...flags });
 const ids = { owner: "userOwner", reader: "userReader", other: "userOther", admin: "userAdmin" };
 const as = (who: keyof typeof ids | null) => void (mocked.reader = who ? user(ids[who], { isSuperadmin: who === "admin" }) : null);
+const PLANNED_TAGS: StoryTags = {
+  kind: ["Whodunit"],
+  moods: ["Wry", "Hopeful"],
+  pace: ["Steady"],
+  era: ["Victorian"],
+  setting: ["City"],
+  themes: ["Loyalty"],
+  bonds: [],
+  tropes: [],
+  plot: [],
+  stakes: ["A fortune or livelihood"],
+  protagonist: [],
+  structure: [],
+  ending: ["Bittersweet"],
+  notices: [],
+};
+const AUTHOR_TAGS: StoryTags = {
+  kind: ["Magic system"],
+  moods: ["Tense", "Tender"],
+  pace: ["Fast"],
+  era: ["Future"],
+  setting: ["Coast or island"],
+  themes: ["Ambition"],
+  bonds: [],
+  tropes: [],
+  plot: ["Quest"],
+  stakes: ["Freedom"],
+  protagonist: ["Scholar or artist"],
+  structure: [],
+  ending: ["Happy"],
+  notices: ["Violence (not graphic)"],
+};
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -299,7 +332,7 @@ describe("the title desk", () => {
   let planId = "";
   beforeAll(async () => {
     worldId = await readyWorld("Desk");
-    planId = await shelvePlan(db, worldId, personalised("Tale of the Desk"));
+    planId = await shelvePlan(db, worldId, personalised("Tale of the Desk", { tags: PLANNED_TAGS }));
     slug = (await titlesInWorld(db, worldId))[0].slug;
   });
 
@@ -310,6 +343,8 @@ describe("the title desk", () => {
   };
   const decide = async (status: string) => (await import("@/app/worlds/desk-actions")).decideTitle(null, form({ worldId, planId, status }));
   const copy = async (fields: Record<string, string>) => (await import("@/app/worlds/desk-actions")).changeBackCover(null, form({ worldId, planId, ...fields }));
+  const changeTags = async (tags: unknown) => (await import("@/app/worlds/desk-actions")).changeTags(null, form({ worldId, planId, tags: JSON.stringify(tags) ?? "" }));
+  const restoreTags = async () => (await import("@/app/worlds/desk-actions")).changeTags(null, form({ worldId, planId, restore: "1" }));
 
   it("is for the world's owner and an admin: anyone else is told they cannot find it", async () => {
     for (const who of [null, "other", "reader"] as const) {
@@ -369,6 +404,75 @@ describe("the title desk", () => {
     expect((await deskTitles(db, worldId))[0].written?.blurb).toBe(original);
     expect(await copy({ restore: "1" })).toEqual({ ok: true });
     expect((await titleBySlug(db, slug))?.blurb).toBe(original);
+  });
+
+  it("sets title tags and notices, and later status or back-cover changes keep them", async () => {
+    as("owner");
+    expect(await changeTags(AUTHOR_TAGS)).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
+    expect((await titleBySlug(db, slug))?.tags).toEqual(AUTHOR_TAGS);
+
+    expect(await decide("approved")).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
+
+    coverLeaks.mockResolvedValueOnce({ problems: [], callIds: [] });
+    expect(await copy({ blurb: "A copyist faces a Saturday deadline.", stakes: "Her place and her brother's school fees." })).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]).toMatchObject({ status: "approved", copy: expect.any(Object), tags: AUTHOR_TAGS });
+    expect((await titleBySlug(db, slug))?.tags).toEqual(AUTHOR_TAGS);
+
+    expect(await copy({ restore: "1" })).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]).toMatchObject({ status: "approved", tags: AUTHOR_TAGS });
+    expect(await decide("")).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
+    expect(await restoreTags()).toEqual({ ok: true });
+    expect((await deskOf(db, worldId))[planId]).toBeUndefined();
+  });
+
+  it("clearing the author's tags returns the planned tags", async () => {
+    as("owner");
+    expect(await changeTags(AUTHOR_TAGS)).toEqual({ ok: true });
+    expect((await titleBySlug(db, slug))?.tags).toEqual(AUTHOR_TAGS);
+    expect(await restoreTags()).toEqual({ ok: true });
+    expect((await titleBySlug(db, slug))?.tags).toEqual(PLANNED_TAGS);
+    expect(await deskOf(db, worldId)).toEqual({});
+  });
+
+  it("refuses tags that fail the Teen-romance or world-rating rules", async () => {
+    as("owner");
+    expect(await changeTags({ ...AUTHOR_TAGS, kind: ["Slow burn"], protagonist: ["Teen"] })).toEqual({
+      ok: false,
+      error: "Those tags do not fit this world's rating and tag rules.",
+    });
+    expect(await changeTags({ ...AUTHOR_TAGS, moods: ["Dark", "Tender"] })).toEqual({
+      ok: false,
+      error: "Those tags do not fit this world's rating and tag rules.",
+    });
+    expect(await deskOf(db, worldId)).toEqual({});
+    expect((await titleBySlug(db, slug))?.tags).toEqual(PLANNED_TAGS);
+  });
+
+  it("rejects a direct title-desk operation with tags that fail the shared rules", async () => {
+    as("owner");
+    const invalid: StoryTags = {
+      ...AUTHOR_TAGS,
+      kind: ["Slow burn"],
+      protagonist: ["Teen"],
+    };
+
+    const { rejected } = await applyEdits(db, worldId, [{ kind: "title.desk.set", planId, desk: { tags: invalid } }], actor);
+
+    expect(rejected).toHaveLength(1);
+    expect(await deskOf(db, worldId)).toEqual({});
+  });
+
+  it("replays a title-desk operation written before tags were added", async () => {
+    as("owner");
+    const { rejected } = await applyEdits(db, worldId, [{ kind: "title.desk.set", planId, desk: { status: "unlisted" } }], actor);
+    expect(rejected).toEqual([]);
+    const old = await db.selectFrom("operation").select("payload").where("world_id", "=", worldId).where("kind", "=", "title.desk.set").orderBy("seq", "desc").executeTakeFirstOrThrow();
+    expect(old.payload).toEqual({ kind: "title.desk.set", planId, desk: { status: "unlisted" } });
+    expect(await decide("")).toEqual({ ok: true });
+    expect(await deskOf(db, worldId)).toEqual({});
   });
 
   it("says why a title is not shown, instead of dropping it", async () => {

@@ -6,7 +6,7 @@ import { getPack } from "@/src/packs";
 import { validatePlan } from "@/src/story/headless";
 import { checkPlan, type StoryPlan } from "@/src/story/plan";
 import { fromV2, type StoryPlanV2 } from "@/src/story/plan-v2";
-import { forCastChoices, PACK, plannerPrompt, planStory, shortPlannersOf } from "@/src/story/planner";
+import { forCastChoices, PACK, plannerPrompt, planStory, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { genericPrompts } from "@/src/story/planner-generic";
 import { MYSTERY_FORM, mysteryForm, PartOutput, planLongStory, Spine, spinePrompt, spineProblems, type LongDeps } from "@/src/story/planner-long";
 import type { ActionV2 as Action } from "@/src/story/plan-v2";
@@ -68,10 +68,10 @@ describe("the short planner for four chapters", () => {
     expect(result.plan.genre).toEqual({ id: "mystery", version: 3 });
     expect(result.plan.acts).toHaveLength(4);
     expect(checkPlan(result.plan)).toEqual([]);
-    expect(model.calls[0]).toEqual({ id: "story.plan", version: 180 });
+    expect(model.calls[0]).toEqual({ id: "story.plan", version: 208 });
     // A reader's cast choices are a variant of it, one version on.
     await planStory({} as Db, { world, settings: { ...SETTINGS, cast: { default: "leads-present", presence: { holmes: "absent" } } }, casting, recent: [] } as never, "u");
-    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 181)).toBe(true);
+    expect(model.calls.some((c) => c.id === "story.plan" && c.version === 209)).toBe(true);
   });
 
   it("holds a plan to the chapters of the pack it records: four in version 2, three in version 1, whichever the model wrote", async () => {
@@ -99,8 +99,10 @@ describe("the short planner for four chapters", () => {
     expect(next.plan.system).not.toMatch(/three chapters|chapter 3 has hook null/);
     expect(plannerPrompt.system).toContain("three chapters, with a choice at the end of chapters 1 and 2");
     expect(shortPlannersOf(PACK).plan.system).toBe(plannerPrompt.system);
-    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([180, 180, 191, 191]);
-    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(181);
+    expect([next.plan.version, next.repair.version, next.tellings.version, next.repairTellings.version]).toEqual([208, 208, 219, 219]);
+    expect(forCastChoices(next.plan, { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never).version).toBe(209);
+    expect(shortPlanners(getPack("genre", "mystery", 3)!, 180).plan.version).toBe(180);
+    expect(shortPlannersOf(getPack("genre", "mystery", 3)!).plan.version).toBe(208);
   });
 
   it("asks a genre that plans directly for four chapters, with the choices after each chapter", () => {

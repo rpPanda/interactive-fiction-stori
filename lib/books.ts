@@ -142,8 +142,9 @@ export type StoryGlance = {
 };
 
 /**
- * The lines under a book being read say which chapter is ready or being set, or that the reader's place is kept.
- * The engine's story may not have been read yet, or may be gone; then only the time and saved-place note remain.
+ * The two lines under a book being read: which chapter is ready or being set, and either when they were last here and
+ * that their place is kept, or just that their place is kept. The engine's story may not have been read yet, or may be
+ * gone; then only the time and saved-place note remain.
  */
 export function placeLines(book: Book, story: StoryGlance | null, now: number) {
   const last = book.readAt ? `Last read ${whenLine(book.readAt, now)}. ` : "";

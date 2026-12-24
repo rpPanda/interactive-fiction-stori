@@ -30,7 +30,7 @@ async function Account({ searchParams }: { searchParams: Promise<{ verification?
       menu
       lede={
         <p className={styles.lede}>
-          Your books and settings are kept under this account, on every browser you sign in from.
+          Your editions and reading settings are kept under this account, on every browser you sign in from. Titles saved for later stay in the browser where you saved them.
         </p>
       }
     >

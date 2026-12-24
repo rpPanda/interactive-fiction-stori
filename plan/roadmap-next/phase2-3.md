@@ -278,44 +278,44 @@ Phase 3 starts once P2-01 is ticked, so its cards build while the five readers r
   3. Stored plans (`story_plan_pool.plan`, `jsonb`, `db/migrations/0007_story_plan_pool.sql:7`) gain an optional `tags` object. Old rows read as untagged. No migration.
   4. **Backfill** (`scripts/backfill-tags.ts`), run by the lead only:
      - `--dry-run` is the default. It reads plan rows with no `tags` and prints only a count per world and an estimated cost from the price table (labelled Assumed). No model call and no write.
-     - A real run requires `--max-titles <n>` and `--max-usd <x>`, and refuses to start unless `SPEND_SITE` is set, as `scripts/world-index.ts:46-47` does, so its calls count in the site's line (Open point 18). Each title gets one structured call (`callStructured`, `src/llm/call.ts:83`) on the cheapest tier the cover path already uses, under its stage name `story-plan` (`src/story/cover.ts:128`, `tier: "small"`). Before each call the script adds an estimate from the price table, and makes no call that would take the run past `--max-usd`. The builder confirms the call goes through the monthly reservation (`docs/DEPLOY.md:620`); if it does not, the card stops.
+      - A real run requires `--max-titles <n>` and `--max-usd <x>`, and refuses to start unless `SPEND_SITE` is set, as `scripts/world-index.ts:46-47` does, so its calls count in the site's line (Open point 18). Each title gets one structured call (`callStructured`, `src/llm/call.ts:83`) on the cheapest tier the cover path already uses, under its stage name `story-plan` (`src/story/cover.ts:128`, `tier: "small"`). `--max-titles` caps model calls, not rows inspected. Invalid stored plans or tag sets are skipped and counted without printing IDs, so a malformed legacy row does not block later titles. Before each call the script adds an estimate from the price table, and makes no call that would take the run past `--max-usd`. The builder confirms the call goes through the monthly reservation (`docs/DEPLOY.md:620`); if it does not, the card stops.
      - Idempotent: the write is conditional (`plan -> 'tags' is null`) in its own transaction. A second run finds nothing and calls no model.
      - Booked against the agent-run envelope (decision 3): no batch starts while the roadmap's agent-run total is $2.00 or more.
-     - Output is counts only: no titles, plan text or IDs.
+      - Output is counts only: no titles, plan text or IDs.
+      - The backfill prompt's version, schema and system text are hash-pinned in `tests/tags.test.ts`; changing the shared tag rule requires an intentional version and pin update.
   5. The backfill uses an existing cost stage. A new stage name changes the cost report, so the card stops instead.
 - **Steps:** read `src/story/planner.ts:31-35` and `:349-402`, and `src/story/plan.ts:148-209`; write `tags.ts`; add the optional field to `StoryPlanBase`; add the planner output and version; write the script with the dry run first; run the tests.
 - **Tests:** `tests/tags.test.ts`:
   - "accepts tags only from the closed lists, and a plan without tags still parses";
   - "the backfill dry run makes no call and no write";
-  - "the backfill stops at its title cap, and a second run calls no model" (`src/llm/call` mocked).
+  - "the backfill skips invalid plans and tag sets so later titles can still be tagged";
+  - "the backfill prompt version, schema and system text are pinned";
+  - "the backfill stops at its model-call cap, and a second run calls no model" (`src/llm/call` mocked).
   Existing, must stay green: `tests/story-prompt-versions.test.ts`. Command: `env -u … npm test -- tests/tags.test.ts tests/story-prompt-versions.test.ts`.
 - **Done check:** tests green; typecheck; eslint; the dry run's output on the test fixture attached (counts only). The live dry run and the capped backfill are lead-run steps after this card merges: the lead runs the dry run against the cloud database (read only), then the capped run, reading the ledger before and after, as in P3-03b.
 - **Stop-and-ask:** the closed lists are not approved; the backfill needs a new stage, a model choice or a cost change, or a call would bypass the monthly reservation; a schema change breaks an existing plan; the backfill would write outside `story_plan_pool.plan`.
 - **Out of scope:** tags from the longer planners at planning time (the backfill covers them, Open point 4), tag display and filters (P3-09), desk edits (P3-09), any new model.
 
-### P3-08 · Save for later: storage and rules (no shelf UI)
+### P3-08 · Save for later: device-only storage and rules (no shelf UI)
 
 - **Builder:** Luna (storage and erasure). **Reviewer:** Haiku. **Depends on:** P1-03 merged (its erasure helper is used in one test). **Wave:** 3a.
-- **Owned:** `src/library/keys.ts` (a new key kind); `src/library/schema.ts` (the check for it); `src/library/store.ts` (the kind in `pushEntries`); `lib/edition.ts` (new `saveTitle`, `unsaveTitle` and `useSaved`, beside the edition writers and `useEditions`; export a helper only if one is needed); new `tests/saved-titles.test.ts`.
+- **Owned:** `src/library/keys.ts` (a local-only key kind); `lib/edition.ts` (new `saveTitle`, `unsaveTitle` and `useSaved`, beside the edition writers and `useEditions`); `lib/library-sync.ts` (clear local saves when signing out or switching accounts); new `tests/saved-titles.test.ts`.
 - **Do not touch:** `components/Shelf.tsx`, `app/books/*`, `app/library/actions.ts` (P3-10), migrations, `db/types.ts`, `package.json`, `src/privacy/*` (P1-03).
-- **Storage (no migration).** A signed-in reader's library rows already live in `reader_store` (`db/migrations/0014_reader_store.sql`: one row per user and key, `on delete cascade` from `auth_user`). A saved title is one key, `eoo:saved:<planId>`, keyed by `Title.planId` (`src/story/titles.ts:31`), so a renamed title keeps its key. The value is a small JSON record, `{ slug, title, world, savedAt }`, at most 1 KB.
+- **Storage (device-only; no migration).** A saved title is one browser `localStorage` key, `eoo:saved:<planId>`, keyed by `Title.planId` (`src/story/titles.ts:31`), so a renamed title keeps its key. The value is a small JSON record, `{ slug, title, world, savedAt }`, at most 1 KB. Saved-title keys are deliberately excluded from `reader_store` push and pull: they do not follow a reader to another browser.
 - **Rules.**
-  1. `keys.ts`: `SAVED_PREFIX = "eoo:saved:"` and a key pattern like `EDITION_KEY`; the kind `"saved"`; `shouldTakeServer` treats it like `current` and `comfort` (last write wins: the server's copy stands unless this browser changed the key since its last push).
-  2. `schema.ts`: a `saved` branch in `checkEntry`, before the edition path, that parses the record with a small Zod object (`slug`, `title` and `world` as bounded text; `savedAt` as a finite number). Anything else refuses the push, as any bad entry does (`checkPush`).
-  3. `store.ts`: add `"saved"` to the kinds `pushEntries` writes. The loop skips kinds it does not list, so without this line the save is silently dropped. Test it.
-  4. Removal goes through `forgetLibraryKey`, as `lib/edition.ts:209` does for editions. Pushes never delete: `pushEntries` only inserts and updates (`store.ts:33-50`).
-  5. The writers store locally. The browser marks the key for sync only when the account marker is set (`markDirty`, `lib/edition.ts:124`). The UI decides who may save (P3-10); the writers do not check it.
-  6. **Account deletion.** Deleting the `auth_user` row removes these rows by cascade (migration 0014). P1-03's erasure must also remove library state (`phase1.md`, P1-03, required behaviour 2). This card adds one test that a saved title does not survive an erasure, run through P1-03's erasure helper. If P1-03 exports no helper, stop and report.
-- **Steps:** read `src/library/keys.ts`, `schema.ts`, `store.ts`, and `lib/edition.ts:104-131`; add the kind and its check; add the store line; add the writers and the hook; write the tests.
+- 1. `keys.ts`: `SAVED_PREFIX = "eoo:saved:"` and a validated key pattern; the kind `"saved"`; `isSyncedKey` excludes it. Do not add it to the server library schema or store.
+- 2. `lib/edition.ts`: validate and store the bounded JSON record locally. Saving or removing it never marks a sync key dirty and never calls `forgetLibraryKey`.
+- 3. The list belongs to the account marker currently in this browser, but remains local. A successful sign-out clears it; signing in as a different account clears the prior account's local saves before showing the new account.
+- 4. **Account deletion.** The server has no saved-title copy to erase. Remote account deletion cannot clear local browser storage; a local copy remains until the reader signs out, switches accounts, or clears the site's browser data.
 - **Tests:** `tests/saved-titles.test.ts`:
-  - "a saved title is stored under its plan ID and comes back on pull, for its own account only";
-  - "a malformed saved record refuses the whole push";
-  - "a push does not remove a saved title that it does not carry";
-  - "account erasure removes saved titles" (through P1-03's helper).
+  - "a saved title is stored under its plan ID in this browser and does not sync to an account";
+  - "a saved title stays local without an account marker";
+  - "sign-out clears local saves without deleting legacy server rows";
+  - "account erasure removes legacy server rows, not a browser's local save".
   Existing, must stay green: `tests/library-sync.test.ts`, `tests/library-client.test.ts`. Command: `env -u … npm test -- tests/saved-titles.test.ts tests/library-sync.test.ts tests/library-client.test.ts`.
-- **Done check:** tests green; typecheck; eslint; `git diff --stat` shows no migration file and no change to `db/types.ts`.
-- **Stop-and-ask:** the save needs a new table or column; P1-03 exports no erasure helper; a saved record cannot fit the byte caps (`MAX_VALUE_BYTES`, `MAX_KEYS_PER_USER`, `MAX_BYTES_PER_USER`); the sync protocol would need to change.
-- **Out of scope:** the Save control and the Saved list (P3-10), pruning old saves, suggestions.
+- **Done check:** tests green; typecheck; eslint; no migration and no change to `db/types.ts`.
+- **Stop-and-ask:** the save needs a new table or column; a saved record cannot fit the local 1 KB cap; the browser/account isolation or privacy behaviour would need to change.
+- **Out of scope:** the Save control and Saved list (P3-10), pruning old saves, suggestions, and syncing saved titles across devices. **Later work:** account sync for saved titles needs a separate decision about account erasure and browser copies.
 
 ### P3-09 · Tags on the title desk and the shelf, with tag filters
 
@@ -350,17 +350,17 @@ Phase 3 starts once P2-01 is ticked, so its cards build while the five readers r
   1. **Shelf (signed in, Tonight's shelf only).** A "Save for later" button on each card. Its accessible name includes the title ("Save for later: <title>"). Once saved, it reads "Saved", and a second press removes the save. It uses `saveTitle` and `unsaveTitle` (P3-08). It never appears on the sample pages or for a signed-out visitor.
   2. **Your books.** A "Saved for later" section after "Ready for you", listing each saved title with its world, an Open link (to `/t/<slug>`) and Remove. A title no longer on the shelf (taken, retired, unlisted, or in a world that is not open) shows "No longer on the shelf" and Remove only, with no Open link. `savedTitleStatus` answers per plan ID with the rules of `findTitle`. The page asks on load, as it already polls `askedStatus`.
   3. **Begun titles.** When the reader's own edition for a saved title exists (the same slug in the library), the saved entry is removed once with `unsaveTitle`.
-  4. **Account deletion** needs nothing here: saved entries go with the account (P3-08, rule 6).
-  5. Plain copy: "Save for later", "Saved", "Remove", "No longer on the shelf". No counts.
+  4. **Account deletion.** Saved-title entries are local-only (P3-08). Remote account deletion cannot erase a copy in browser storage; signing out or switching accounts clears it.
+  5. Plain copy: "Save for later", "Saved", "Remove", "No longer on the shelf"; the Saved section says titles stay in this browser and clear on sign-out or account switch. No counts.
 - **Steps:** read `components/Shelf.tsx` (a client component), `app/books/Books.tsx` (the section pattern, and the `askedStatus` polling around `:105-134`), `app/library/actions.ts`, and the P3-08 writers; add the server check; then the button, the section and the removal rule.
 - **Tests:** extend `tests/saved-titles.test.ts`:
   - "the shelf offers Save only to a signed-in reader, and not on a sample page";
   - "Your books lists a saved title still on the shelf with Open, and one that is gone with Remove only";
-  - "a saved title already begun leaves the saved list".
+  - "a saved title already begun leaves the saved list, while one with no edition stays".
   Also keep `tests/publishing-worlds.test.ts:463` ("shows the front page the same to every kind of visitor") and do not weaken it. A signed-in visitor now sees Save, so the page differs by sign-in. Re-scope the assertion to what is the same for every visitor (no other world on the page), say so in the handoff, and stop for the lead's approval if that cannot be done without weakening it. Command: `env -u … npm test -- tests/saved-titles.test.ts tests/books.test.ts tests/publishing-worlds.test.ts tests/library-sync.test.ts`.
-- **Done check:** tests green; typecheck; eslint; browser evidence on a local fixture at 360×800 and 1280×800, keyboard only: save, reload (it persists), remove, the Saved list, a title that is gone, and no Save when signed out.
+- **Done check:** tests green; typecheck; eslint; browser evidence on a local fixture at 360×800 and 1280×800, keyboard only: save, reload (it persists in this browser), remove, the Saved list, a title that is gone, and no Save when signed out.
 - **Stop-and-ask:** the status check would show a title to a reader who cannot open it; the Saved list needs data the library does not hold; the "same page" test cannot be re-scoped honestly.
-- **Out of scope:** notifications, pruning old saves, suggestions, reader-facing counts.
+- **Out of scope:** notifications, pruning old saves, suggestions, reader-facing counts, and account sync for saved titles (later work; see P3-08).
 
 ### P3-05 · Phase 3 integration (lead)
 

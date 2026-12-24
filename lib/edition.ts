@@ -5,7 +5,20 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { DIRTY_KEY, editionsView, isSyncedKey, NIGHT_KEY, OWNER_KEY, parseDirty, PLACE_PREFIX, TEXT_STEP_KEY } from "@/src/library/keys";
+import {
+  DIRTY_KEY,
+  editionsView,
+  isSyncedKey,
+  MAX_SAVED_VALUE_BYTES,
+  NIGHT_KEY,
+  OWNER_KEY,
+  parseDirty,
+  PLACE_PREFIX,
+  SAVED_PREFIX,
+  TEXT_STEP_KEY,
+  byteLength,
+  keyKind,
+} from "@/src/library/keys";
 import type { CastSettings } from "@/src/story/cast-policy";
 import type { NarrationTerms, ProtagonistPronounPreference } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
@@ -198,6 +211,49 @@ export function saveEdition(slug: string, patch: Edition) {
   const next = { ...was, begunAt: was?.begunAt ?? now, ...patch, readAt: patch.readAt ?? now };
   write(PREFIX + slug, JSON.stringify(next));
   return next;
+}
+
+export type SavedTitle = { slug: string; title: string; world: string; savedAt: number };
+
+function isSavedTitle(value: unknown): value is SavedTitle {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const saved = value as Record<string, unknown>;
+  return (
+    typeof saved.slug === "string" &&
+    saved.slug.length <= 160 &&
+    typeof saved.title === "string" &&
+    saved.title.length <= 256 &&
+    typeof saved.world === "string" &&
+    saved.world.length <= 256 &&
+    typeof saved.savedAt === "number" &&
+    Number.isFinite(saved.savedAt)
+  );
+}
+
+function parseSaved(raw: string | null): SavedTitle | null {
+  if (!raw || byteLength(raw) > MAX_SAVED_VALUE_BYTES) return null;
+  try {
+    const saved: unknown = JSON.parse(raw);
+    return isSavedTitle(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps a title under its plan ID, which survives a title's display name changing. */
+export function saveTitle(title: { planId: string; slug: string; title: string; world: { name: string } }): boolean {
+  const key = SAVED_PREFIX + title.planId;
+  const saved: SavedTitle = { slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() };
+  const value = JSON.stringify(saved);
+  if (keyKind(key) !== "saved" || !isSavedTitle(saved) || byteLength(value) > MAX_SAVED_VALUE_BYTES) return false;
+  return write(key, value);
+}
+
+/** Removes this title from this device. Saved-title keys are not part of the account sync. */
+export function unsaveTitle(planId: string) {
+  const key = SAVED_PREFIX + planId;
+  if (keyKind(key) !== "saved") return;
+  removeLocal(key);
 }
 
 /** Removes an edition record, as when a title asked for turns into its own edition. */
@@ -402,6 +458,36 @@ export function useEditions(): [string, Edition][] | undefined {
       return edition ? [[line.slice(0, at), edition] as [string, Edition]] : [];
     });
   }, [raw, marker, isPending, userId]);
+}
+
+/** Saved titles in this browser, kept apart by account marker in the same way as editions. */
+export function useSaved(): [string, SavedTitle][] | undefined {
+  const raw = useSyncExternalStore(subscribe, allSavedRaw, () => undefined);
+  const marker = useSyncExternalStore(subscribe, () => read(OWNER_KEY) ?? "", () => undefined);
+  const { data, isPending } = authClient.useSession();
+  const userId = data?.user.id ?? null;
+  return useMemo(() => {
+    if (raw === undefined || marker === undefined) return undefined;
+    const view = editionsView(marker, { pending: isPending, userId });
+    if (view === "loading") return undefined;
+    if (view === "none") return [];
+    return raw.split("\n").flatMap((line) => {
+      const at = line.indexOf("\t");
+      const saved = at < 0 ? null : parseSaved(line.slice(at + 1));
+      return saved ? [[line.slice(0, at), saved] as [string, SavedTitle]] : [];
+    });
+  }, [raw, marker, isPending, userId]);
+}
+
+function allSavedRaw() {
+  try {
+    const keys = Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(SAVED_PREFIX) && keyKind(key) === "saved")
+      .sort();
+    return keys.map((key) => `${key.slice(SAVED_PREFIX.length)}\t${window.localStorage.getItem(key)}`).join("\n");
+  } catch {
+    return "";
+  }
 }
 
 const WHOLE_CHAPTER = "eoo:whole-chapter";

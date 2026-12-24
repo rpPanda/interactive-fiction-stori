@@ -2,7 +2,7 @@
 // functions; this file reads and writes localStorage and calls the server actions.
 import { pullLibrary, pushLibrary } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
-import { byteLength, isSyncedKey, keysToClear, keysToPush, markerCase, MAX_ENTRIES_PER_CALL, OWNER_KEY, shouldTakeServer, syncedEntries } from "@/src/library/keys";
+import { byteLength, isSyncedKey, keyKind, keysToClear, keysToPush, markerCase, MAX_ENTRIES_PER_CALL, OWNER_KEY, shouldTakeServer, syncedEntries } from "@/src/library/keys";
 import { CHANGE_EVENT, dropDirty, readDirty, readLocal, removeLocal, writeLocal } from "./edition";
 
 const DEBOUNCE_MS = 1500;
@@ -29,6 +29,15 @@ let flushNow: (() => Promise<boolean>) | null = null;
 function localKeys(): string[] {
   try {
     return Object.keys(window.localStorage).filter(isSyncedKey);
+  } catch {
+    return [];
+  }
+}
+
+/** Saved titles are local, but belong to the account that was signed in when they were kept. */
+function localSavedKeys(): string[] {
+  try {
+    return Object.keys(window.localStorage).filter((key) => keyKind(key) === "saved");
   } catch {
     return [];
   }
@@ -100,7 +109,7 @@ async function attempt(userId: string, gen: number): Promise<Attempt> {
     if (!pulled) return "failed";
     entries = pulled;
     if (!unchanged()) return stopped();
-    for (const key of localKeys()) removeLocal(key);
+    for (const key of [...localKeys(), ...localSavedKeys()]) removeLocal(key);
     dropDirty(dirty);
   } else {
     if (!(await pushEntries(userId, entriesOf(keysToPush(which, dirty, localKeys())), unchanged))) return unchanged() ? "failed" : stopped();
@@ -226,7 +235,7 @@ export async function signOutClearing(): Promise<string[]> {
   if (error) throw new Error(error.message || "Sign-out failed.");
   generation++;
   known.clear();
-  const { clear, kept } = keysToClear(localKeys(), readDirty());
+  const { clear, kept } = keysToClear([...localKeys(), ...localSavedKeys()], readDirty());
   for (const key of clear) removeLocal(key);
   removeLocal(OWNER_KEY);
   dropDirty(readDirty());

@@ -116,7 +116,7 @@ describe("the hero and cast of a new plan", () => {
     const historical = shortPlanners(mystery, 110);
     const priorAnswer = answer({ ...LEGACY_HERO, pronouns: "they/them" });
     expect(historical.plan.schema.safeParse(priorAnswer).success).toBe(true);
-    expect(shortPlannersOf(mystery).plan.version).toBe(124);
+    expect(shortPlannersOf(mystery).plan.version).toBe(194);
     expect(shortPlannersOf(mystery).plan.schema.safeParse(priorAnswer).success).toBe(false);
   });
 
@@ -152,10 +152,11 @@ describe("the hero and cast of a new plan", () => {
     const romanceV2 = getPack("genre", "romance", 2)!;
     const romanceV3 = getPack("genre", "romance", 3)!;
 
-    expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
+    expect(shortPlannersOf(mysteryV2).plan.version).toBe(194);
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(180);
+    expect(shortPlanners(mysteryV3, 180).plan.version).toBe(180);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(208);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);

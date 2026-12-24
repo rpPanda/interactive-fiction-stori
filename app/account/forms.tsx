@@ -131,7 +131,9 @@ export function SignOutButton() {
 
   return (
     <>
-      <p className={styles.fine}>Signing out clears your books from this browser. They stay in your account.</p>
+      <p className={styles.fine}>
+        Signing out clears your editions and saved-for-later titles from this browser. Your synced editions and settings stay in your account; saved-for-later titles do not.
+      </p>
       <Alert>{error}</Alert>
       <button type="button" className={styles.ghost} onClick={out} disabled={pending} style={{ marginTop: "1rem" }}>
         Sign out

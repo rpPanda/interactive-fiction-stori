@@ -168,7 +168,7 @@ describe("the schema every prompt sends", () => {
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
       "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-fill.ts", "src/story/planner-long.ts", "src/story/planner.ts",
-       "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/prompt.ts",
+       "scripts/backfill-tags.ts", "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/prompt.ts",
       // Not prompts: they send and store a prompt's request.
       "src/llm/call.ts", "src/builder/extract/common.ts",
       // The prompt a reader's key is tested with: a "use server" file can export only actions, and its schema is { ok: boolean }.

@@ -29,6 +29,7 @@ import { PlanSpine } from "./plan-acts";
 import { fromV2, StoryPlanV2 } from "./plan-v2";
 import { ChapterTelling, Misreading, PlanDocument, tellingProfileProblems } from "./plan-telling";
 import { CANONS, LENGTHS, NarrationTerms } from "./terms";
+import { StoryTagsSchema } from "./tags";
 import { adultOnlyProblem } from "./casting";
 
 export {
@@ -201,6 +202,8 @@ export const StoryPlanBase = z.object({
   endings: z.object({ hopeful: line, bittersweet: line, dark: line }),
   /** What the planner is checked against for sameness with earlier plans. Null on plans made before it was asked for. */
   signature: Signature.nullable().default(null),
+  /** Descriptive tags (tags.ts), kept only when they pass checkTags for the world's rating. Absent on plans made before they were asked for; malformed tags read as absent rather than failing the plan. */
+  tags: StoryTagsSchema.optional().catch(undefined),
   /** What the book says of the world's people cast in this story, copied from the world by code when the plan is made. */
   book: BookMaterial.optional(),
   /** The length the story was planned for; absent on plans made before it was recorded, which are short. */

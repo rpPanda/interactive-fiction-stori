@@ -37,7 +37,10 @@ export default function PrivacyPage() {
       <section className={styles.section} aria-labelledby="else-heading">
         <h2 id="else-heading">What else we keep</h2>
         <p>
-          <strong>Your books and reading place.</strong> When you are signed in, your saved books, where you were in each one, and your reading settings (night reading, text size and whole-chapter reading) are kept against your account, so they follow you to other browsers you sign in on.
+          <strong>Your editions and reading place.</strong> When you are signed in, your editions, where you were in each one, and your reading settings (night reading, text size and whole-chapter reading) are kept against your account, so they follow you to other browsers you sign in on.
+        </p>
+        <p>
+          <strong>Titles saved for later.</strong> These are stored only in this browser, not sent to your account, and are cleared when you sign out or another account signs in. Deleting your account remotely cannot remove a copy from browser storage; clear this site&apos;s browser data to remove it.
         </p>
         <p>
           <strong>Your own model key.</strong> If you add a model provider key in Settings, it is stored encrypted. The page shows only a short prefix and the last four characters of the key. Your model choices and monthly limit are stored with it.
@@ -66,7 +69,7 @@ export default function PrivacyPage() {
           The operator deletes accounts by hand, so it is not instant. Email hello@ifstori.website from the address on your account to ask for deletion.
         </p>
         <p>
-          Deletion removes your sign-in, your saved books, places and settings, your own model key, and your stories, including your published editions. Their reading records go with them, and the text of your model calls is cleared at once.
+          Deletion removes your sign-in, your account-synced editions, places and settings, your own model key, and your stories, including your published editions. Their reading records go with them, and the text of your model calls is cleared at once. Titles saved for later are browser-only and are not removed from a device by account deletion.
         </p>
         <p>
           Some records are kept without your name or account link: the cost of each model call, and rights-confirmation and moderation records, each under a random marker.

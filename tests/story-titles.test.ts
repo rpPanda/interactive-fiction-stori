@@ -15,7 +15,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
 import { askForTitle } from "@/src/story/ask";
-import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleByPlanId, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { appendInTransaction } from "@/src/world/log";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
@@ -221,6 +221,21 @@ describe("titles", () => {
     const hidden = await worldWith("Slug unready", false);
     const hiddenId = await shelve(hidden, shelved("Hidden"));
     expect(await findTitle(db, titleSlug("Hidden", hiddenId))).toEqual({ ok: false, reason: "not-ready" });
+  });
+
+  it("finds a saved title by plan ID only while the current title is on the shelf", async () => {
+    const worldId = await worldWith("Saved title world", true);
+    const id = await shelve(worldId, shelved(`${PROTAGONIST}’s Ledger`));
+    const title = await titleByPlanId(db, id);
+    expect(title).toMatchObject({ planId: id, slug: titleSlug("Agnes Pell’s Ledger", id) });
+
+    const hidden = await shelve(worldId, shelved("Taken off the shelf"));
+    await applyEdits(db, worldId, [{ kind: "title.desk.set", planId: hidden, desk: { status: "unlisted" } }], actor);
+    expect(await titleByPlanId(db, hidden)).toBeNull();
+
+    const unreadyWorld = await worldWith("Saved title unready world", false);
+    const unready = await shelve(unreadyWorld, shelved("Not ready"));
+    expect(await titleByPlanId(db, unready)).toBeNull();
   });
 
   it("gives every title in a stable nightly order, spread over the ready worlds", async () => {

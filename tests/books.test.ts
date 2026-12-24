@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BookSections } from "@/app/books/Books";
+import { begunSavedPlanIds, BookSections } from "@/app/books/Books";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
-import { beginNewEdition, openBook, splitKey, type Edition } from "@/lib/edition";
+import { beginNewEdition, openBook, splitKey, type Edition, type SavedTitle } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
@@ -17,6 +17,7 @@ describe("Your books section order", () => {
         reading: section("reading", "Reading now"),
         planning: section("planning", "Being planned"),
         ready: section("ready", "Ready for you"),
+        saved: section("saved", "Saved for later"),
         finished: section("finished", "Finished"),
       }),
     );
@@ -25,8 +26,19 @@ describe("Your books section order", () => {
       "reading",
       "planning",
       "ready",
+      "saved",
       "finished",
     ]);
+  });
+
+  it("removes a save when any edition of its slug is in the reader's library", () => {
+    const saved: [string, SavedTitle][] = [
+      ["plan-a", { slug: "kept-title", title: "Kept title", world: "A world", savedAt: NOW }],
+      ["plan-b", { slug: "later-title", title: "Later title", world: "A world", savedAt: NOW }],
+    ];
+    const editions: [string, Edition][] = [["kept-title#412", opened("Kept title")]];
+
+    expect(begunSavedPlanIds(saved, editions)).toEqual(["plan-a"]);
   });
 });
 
@@ -85,6 +97,17 @@ describe("sortBooks", () => {
     expect(p).toMatchObject({ name: "Ines Hart", editions: 4, finished: 1, since: at(2) });
     expect(tally(p, NOW)).toBe("Four editions since 2 December. One finished.");
     expect(tally(plate(sortBooks([])), NOW)).toBe("No books yet.");
+  });
+
+  it("carries each edition's length, and null when it has none", () => {
+    const books = sortBooks([
+      ["medium", opened("Medium", { length: "medium", readAt: at(8) })],
+      ["unset", opened("Unset", { readAt: at(7) })],
+    ]).reading;
+    expect(books.map((b) => [b.slug, b.length])).toEqual([
+      ["medium", "medium"],
+      ["unset", null],
+    ]);
   });
 });
 

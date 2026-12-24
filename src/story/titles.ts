@@ -17,6 +17,7 @@ import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled 
 import { visibleTo, type TitleAccess } from "./title-access";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
+import type { StoryTags } from "./tags";
 import { publicFields, publicTextProblems } from "./headless";
 import { titlesAwaitingFirstChapter } from "./shelf";
 import { firstSentence } from "./view";
@@ -52,6 +53,8 @@ export interface Title {
   /** The genre pack the plan was made in (its id), which sets the cover's band and the word the shelf prints. */
   genre: Genre;
   rating: Rating;
+  /** The author's title-desk set, when present, otherwise the plan's tags. */
+  tags?: StoryTags;
   /** The length the plan was made for, and its chapters. */
   length: Length;
   chapters: number;
@@ -217,7 +220,9 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   const read = reading(row, opening);
   if (!read.ok) return null;
   const { plan } = read;
-  const own = ctx.desk[row.id]?.copy;
+  const desk = ctx.desk[row.id];
+  const own = desk?.copy;
+  const tags = desk?.tags ?? plan.tags;
   const telling = { ...plan.telling!, viewpoints: plan.telling!.viewpoints.map((v) => ({ name: displayCopy(v.name), about: displayCopy(v.about) })) };
   const line = displayCopy(tellingLine(plan.telling!));
   return {
@@ -238,6 +243,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     defaults: { tone: read.opening.tone, canon: plan.canon === "after" ? "after" : (defaultCanon(ctx.controls) ?? DEFAULT_CANON) },
     genre: plan.genre.id as Genre,
     rating: world.rating,
+    ...(tags ? { tags } : {}),
     length: plan.length ?? "short",
     chapters: plan.acts.length,
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.
@@ -405,6 +411,17 @@ export async function findTitle(db: Db, slug: string, access: TitleAccess = { re
 export async function titleBySlug(db: Db, slug: string, access?: TitleAccess): Promise<Title | null> {
   const found = await findTitle(db, slug, access);
   return found.ok ? found.title : null;
+}
+
+/** A saved title is looked up by its stable plan ID, then checked by the same current-slug rules as an opened title. */
+export async function titleByPlanId(db: Db, planId: string, access?: TitleAccess): Promise<Title | null> {
+  const row = await db.selectFrom("story_plan_pool").select("plan").where("id", "=", planId).executeTakeFirst();
+  const parsed = StoryPlan.safeParse(row?.plan);
+  if (!parsed.success) return null;
+  const viewpoint = protagonistOf(parsed.data);
+  if (!viewpoint) return null;
+  const plan = personalise(parsed.data, viewpoint.name);
+  return plan ? titleBySlug(db, titleSlug(plan.title, planId), access) : null;
 }
 
 /** A world's line for readers, as the front page prints it: its published setting, else its summary; null where it has neither. */

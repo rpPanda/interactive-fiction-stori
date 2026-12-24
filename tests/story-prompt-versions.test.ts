@@ -10,7 +10,7 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_PLAN_RULES, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_FROM, CRAFT_PLAN_RULES, CRAFT_TAGS_FROM, PRONOUNS_FROM, TAGS_FROM, TAG_OUTPUT_RULE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { craftPeoplePartPrompt, craftPeoplePartRepairPrompt, craftPeopleSpinePrompt, craftSpineRepairPrompt, namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt, peopleSpinePrompt, spinePrompt, spineRepairPrompt, mysteryForm } from "@/src/story/planner-long";
@@ -210,6 +210,8 @@ describe("the versions of the mystery's planner prompts", () => {
   const previousShort = shortPlanners(mysteryV2, 45);
   const previousFour = shortPlanners(mysteryV2, 62);
   const typed = shortPlanners(mysteryV2, 96);
+  const previousPronouns = shortPlanners(mysteryV2, PRONOUNS_FROM);
+  const craftBaseline = shortPlanners(mysteryV3, CRAFT_FROM);
   const craft = shortPlannersOf(mysteryV3);
   it("passes author direction as data to short plan and repair prompts", () => {
     const intentions = { text: "Let trust develop slowly.", acts: [{ act: 1, note: "Keep the reveal quiet.", pace: "ease" as const }], withheld: false };
@@ -248,6 +250,10 @@ describe("the versions of the mystery's planner prompts", () => {
       { prompt: typed.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: typed.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => typed.tellings.render(i) },
       { prompt: typed.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(typed.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousPronouns.plan, render: (i: ReturnType<typeof canonPlannerInput>) => previousPronouns.plan.render(i) },
+      { prompt: previousPronouns.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousPronouns.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: previousPronouns.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousPronouns.tellings.render(i) },
+      { prompt: previousPronouns.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousPronouns.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: previousPeople.plan, render: (i: ReturnType<typeof canonPlannerInput>) => previousPeople.plan.render(i) },
       { prompt: previousPeople.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(previousPeople.repair.render({ ...i, previous, problems: [SLOT] })) },
       { prompt: previousPeople.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => previousPeople.tellings.render(i) },
@@ -275,12 +281,12 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
 
-  const craftPins = () => {
+  const craftPins = (promptsFor = craftBaseline) => {
     const prompts = [
-      { prompt: craft.plan, render: (i: ReturnType<typeof canonPlannerInput>) => craft.plan.render(i) },
-      { prompt: craft.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(craft.repair.render({ ...i, previous, problems: [SLOT] })) },
-      { prompt: craft.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => craft.tellings.render(i) },
-      { prompt: craft.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(craft.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: promptsFor.plan, render: (i: ReturnType<typeof canonPlannerInput>) => promptsFor.plan.render(i) },
+      { prompt: promptsFor.repair, render: (i: ReturnType<typeof canonPlannerInput>) => blank(promptsFor.repair.render({ ...i, previous, problems: [SLOT] })) },
+      { prompt: promptsFor.tellings, render: (i: ReturnType<typeof canonPlannerInput>) => promptsFor.tellings.render(i) },
+      { prompt: promptsFor.repairTellings, render: (i: ReturnType<typeof canonPlannerInput>) => blank(promptsFor.repairTellings.render({ ...i, previous, problems: [SLOT] })) },
     ];
     const found = new Map<string, { system: string; schema: z.ZodType; rendered: string[] }>();
     for (const { prompt, render } of prompts) {
@@ -337,6 +343,20 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@191": "c498ddb841bde33f",
     "story.plan@192": "cc442cab98bd661d",
     "story.plan@193": "5361be176fbb5355",
+  };
+  const TAGGED_CRAFT_LEDGER: Record<string, string> = {
+    "story.plan.repair@208": "6c8310f166aa0494",
+    "story.plan.repair@209": "4328ab2cdb88eca7",
+    "story.plan.repair@210": "3d2db389d4aff87b",
+    "story.plan.repair@219": "798a3e975ee34a87",
+    "story.plan.repair@220": "67d5b02aba1b2cc1",
+    "story.plan.repair@221": "875fbec9ce77f90d",
+    "story.plan@208": "c9ed825ad15bc0d5",
+    "story.plan@209": "db086292e265303a",
+    "story.plan@210": "2d8953de090a9455",
+    "story.plan@219": "4a90e5dc7fa78cd4",
+    "story.plan@220": "b6198dc5ee6047c3",
+    "story.plan@221": "cab593f7a45379ae",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
     "story.plan.part.repair@9": "93e93bff85c350ad",
@@ -445,6 +465,18 @@ describe("the versions of the mystery's planner prompts", () => {
     "story.plan@135": "d9458321f10a55b2",
     "story.plan@136": "568de5e76b5e93ee",
     "story.plan@137": "0b6d0e425d7214f4",
+    "story.plan.repair@194": "a19887201b080e04",
+    "story.plan.repair@195": "b5a7869df66ef1a7",
+    "story.plan.repair@196": "7b282fe0cc8dc77a",
+    "story.plan.repair@205": "c0d1255001544c13",
+    "story.plan.repair@206": "c3655f170d22326e",
+    "story.plan.repair@207": "017bbcbb49bf1453",
+    "story.plan@194": "016ab1a8d2ac5ae0",
+    "story.plan@195": "229cc174a1e4d3e7",
+    "story.plan@196": "d514e5ba4635beab",
+    "story.plan@205": "1d9301096f1d422f",
+    "story.plan@206": "975ccaebdd1cd175",
+    "story.plan@207": "51ed9c9dcc610682",
   };
 
   // The spine's versions 3 to 5 ran until the chapters and acts a medium or novel story is asked for changed (10 December): their text is no longer built, so their pins are
@@ -488,17 +520,23 @@ describe("the versions of the mystery's planner prompts", () => {
     expect([peoplePartPrompt.version, peoplePartRepairPrompt.version]).toEqual([6, 6]);
   });
 
-  it("pins the unreleased craft planner under new prompt and cast-variant versions", () => {
+  it("pins the current craft planner and both tag-rule versions", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) =>
       Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, mysteryV3.roles.map((role) => role.key))).version]));
-    expect(versions(craft.plan)).toMatchObject({ plain: 180, cast: 181, entry: 181, chosen: 182, "cast+entry+chosen": 182 });
+    expect(versions(craftBaseline.plan)).toMatchObject({ plain: CRAFT_FROM, cast: CRAFT_FROM + 1, entry: CRAFT_FROM + 1, chosen: CRAFT_FROM + 2, "cast+entry+chosen": CRAFT_FROM + 2 });
+    expect(versions(craftBaseline.repair)).toEqual(versions(craftBaseline.plan));
+    expect(versions(craftBaseline.tellings)).toMatchObject({ plain: CRAFT_FROM + 11, cast: CRAFT_FROM + 12, chosen: CRAFT_FROM + 13 });
+    expect(versions(craftBaseline.repairTellings)).toEqual(versions(craftBaseline.tellings));
+    expect(craftBaseline.plan.system).toContain("externalWant");
+    expect(craftBaseline.plan.system).toContain(CRAFT_ACT_FIELDS);
+    expect(shortPlannersOf(mysteryV2).plan.version).toBe(TAGS_FROM);
+    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_TAGS_FROM, cast: CRAFT_TAGS_FROM + 1, entry: CRAFT_TAGS_FROM + 1, chosen: CRAFT_TAGS_FROM + 2, "cast+entry+chosen": CRAFT_TAGS_FROM + 2 });
     expect(versions(craft.repair)).toEqual(versions(craft.plan));
-    expect(versions(craft.tellings)).toMatchObject({ plain: 191, cast: 192, chosen: 193 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_TAGS_FROM + 11, cast: CRAFT_TAGS_FROM + 12, chosen: CRAFT_TAGS_FROM + 13 });
     expect(versions(craft.repairTellings)).toEqual(versions(craft.tellings));
-    expect(craft.plan.system).toContain("externalWant");
-    expect(craft.plan.system).toContain(CRAFT_ACT_FIELDS);
-    expect(shortPlannersOf(mysteryV2).plan.version).toBe(124);
+    expect(craft.plan.system).toContain(TAG_OUTPUT_RULE);
     expect(craftPins()).toEqual(CRAFT_LEDGER);
+    expect(craftPins(craft)).toEqual(TAGGED_CRAFT_LEDGER);
     expect(craftLongPins()).toEqual(CRAFT_LONG_LEDGER);
   });
 
@@ -527,6 +565,7 @@ describe("the versions of the mystery's planner prompts", () => {
 
     const shortCraft = shortPlannersOf(mysteryV3).plan;
     expect(shortCraft.system).toContain(CRAFT_COST_TOLD);
+    expect(shortCraft.system).toContain(TAG_OUTPUT_RULE);
     expect(shortCraft.system).toContain(`- ${mysteryV3.borderline[0]}`);
     expect(genericPrompts(mysteryV3).plan.system).toContain(CRAFT_COST_TOLD);
     expect(genericLongForm(mysteryV3).partPrompt.system).toContain(CRAFT_COST_TOLD);
@@ -590,11 +629,25 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(next.plan.schema.safeParse(answer(withDeadline("Soon"))).success).toBe(false);
   });
 
+  it("asks the current planner for tags beside the plan under fresh versions", () => {
+    const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
+    expect(versions(next.plan)).toMatchObject({ plain: TAGS_FROM, cast: TAGS_FROM + 1, entry: TAGS_FROM + 1, chosen: TAGS_FROM + 2, "cast+entry+chosen": TAGS_FROM + 2 });
+    expect(versions(next.tellings)).toMatchObject({ plain: TAGS_FROM + 11, cast: TAGS_FROM + 12, chosen: TAGS_FROM + 13 });
+    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_TAGS_FROM, cast: CRAFT_TAGS_FROM + 1, entry: CRAFT_TAGS_FROM + 1, chosen: CRAFT_TAGS_FROM + 2, "cast+entry+chosen": CRAFT_TAGS_FROM + 2 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_TAGS_FROM + 11, cast: CRAFT_TAGS_FROM + 12, chosen: CRAFT_TAGS_FROM + 13 });
+    expect(next.repairTellings.system).toContain(TAG_OUTPUT_RULE);
+    expect(craft.repairTellings.system).toContain(TAG_OUTPUT_RULE);
+    expect(previousPronouns.plan.system).not.toContain(TAG_OUTPUT_RULE);
+    expect(previousFour.plan.system).not.toContain("tags: beside plan, not inside it");
+  });
+
   it("have the short planner for four chapters (the mystery pack of version 2) under numbers of its own, and the one for three, which stored stories were planned by, at the numbers it had", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
-    expect(versions(next.plan)).toMatchObject({ plain: 124, cast: 125, entry: 125, chosen: 126, "cast+entry+chosen": 126 });
+    expect(versions(next.plan)).toMatchObject({ plain: TAGS_FROM, cast: TAGS_FROM + 1, entry: TAGS_FROM + 1, chosen: TAGS_FROM + 2, "cast+entry+chosen": TAGS_FROM + 2 });
     expect(versions(next.repair)).toEqual(versions(next.plan));
-    expect(versions(next.tellings)).toMatchObject({ plain: 135, cast: 136, chosen: 137 });
+    expect(versions(next.tellings)).toMatchObject({ plain: TAGS_FROM + 11, cast: TAGS_FROM + 12, chosen: TAGS_FROM + 13 });
+    expect(versions(previousPronouns.plan)).toMatchObject({ plain: PRONOUNS_FROM, cast: PRONOUNS_FROM + 1, entry: PRONOUNS_FROM + 1, chosen: PRONOUNS_FROM + 2, "cast+entry+chosen": PRONOUNS_FROM + 2 });
+    expect(versions(previousPronouns.tellings)).toMatchObject({ plain: PRONOUNS_FROM + 11, cast: PRONOUNS_FROM + 12, chosen: PRONOUNS_FROM + 13 });
     expect(versions(previousFour.plan)).toMatchObject({ plain: 62, cast: 63, entry: 63, chosen: 64, "cast+entry+chosen": 64 });
     expect(versions(previousFour.tellings)).toMatchObject({ plain: 73, cast: 74, chosen: 75 });
     expect(versions(next.repairTellings)).toEqual(versions(next.tellings));

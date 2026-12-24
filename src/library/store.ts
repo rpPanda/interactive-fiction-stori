@@ -2,7 +2,7 @@
 // here takes a user from a request. Entries arrive already checked (src/library/schema.ts).
 import { sql, type SqlBool } from "kysely";
 import type { Db } from "@/src/db";
-import { byteLength, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
+import { byteLength, isSyncedKey, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
 import type { CheckedEntry, Entry } from "./schema";
 
 export const OVER_CAP_MESSAGE = "Your library on the server is full. Remove some books and try again.";
@@ -53,7 +53,7 @@ export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[
 }
 
 export async function pullEntries(db: Db, userId: string): Promise<Entry[]> {
-  return db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute();
+  return (await db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute()).filter(({ key }) => isSyncedKey(key));
 }
 
 export async function forgetEntry(db: Db, userId: string, key: string): Promise<void> {

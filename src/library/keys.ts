@@ -10,6 +10,7 @@ export const WHOLE_CHAPTER_KEY = "eoo:whole-chapter";
 export const NIGHT_KEY = "eoo:reading-night";
 export const TEXT_STEP_KEY = "eoo:reading-text";
 export const EDITION_PREFIX = "eoo:edition:";
+export const SAVED_PREFIX = "eoo:saved:";
 /** Where a reader last was in an edition, kept beside it under the same slug: a small record of its own, so that every save of the edition never touches it and it never rewrites the edition. */
 export const PLACE_PREFIX = "eoo:place:";
 
@@ -20,6 +21,7 @@ export const COMFORT_VALUES: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const MAX_VALUE_BYTES = 16 * 1024;
+export const MAX_SAVED_VALUE_BYTES = 1024;
 export const MAX_ENTRIES_PER_CALL = 500;
 export const MAX_KEYS_PER_USER = 2000;
 export const MAX_BYTES_PER_USER = 5 * 1024 * 1024;
@@ -29,9 +31,10 @@ export const READ_AT_SLACK_MS = 5 * 60 * 1000;
 
 const EDITION_KEY = /^eoo:edition:(?!ask:)[A-Za-z0-9._#-]{1,160}$/;
 const PLACE_KEY = /^eoo:place:[A-Za-z0-9._#-]{1,160}$/;
+const SAVED_KEY = /^eoo:saved:[A-Za-z0-9._#-]{1,160}$/;
 export const SLUG = /^[A-Za-z0-9._#-]{1,160}$/;
 
-export type KeyKind = "edition" | "place" | "counter" | "current" | "wholeChapter" | "comfort";
+export type KeyKind = "edition" | "place" | "saved" | "counter" | "current" | "wholeChapter" | "comfort";
 
 /** What a key is, or null when it is not one the library keeps. */
 export function keyKind(key: string): KeyKind | null {
@@ -40,10 +43,15 @@ export function keyKind(key: string): KeyKind | null {
   if (key === WHOLE_CHAPTER_KEY) return "wholeChapter";
   if (Object.hasOwn(COMFORT_VALUES, key)) return "comfort";
   if (PLACE_KEY.test(key)) return "place";
+  if (SAVED_KEY.test(key)) return "saved";
   return EDITION_KEY.test(key) ? "edition" : null;
 }
 
-export const isSyncedKey = (key: string) => keyKind(key) !== null;
+/** Saved-title keys stay local. The other library keys still follow a signed-in reader's account. */
+export const isSyncedKey = (key: string) => {
+  const kind = keyKind(key);
+  return kind !== null && kind !== "saved";
+};
 
 const utf8 = new TextEncoder();
 export const byteLength = (value: string) => utf8.encode(value).length;
@@ -63,9 +71,9 @@ const counterOf = (value: string | null) => (value && /^\d{1,7}$/.test(value) ? 
 
 /**
  * Whether the browser should take the server's copy over its own, after the server has merged what was pushed.
- * Editions and places: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current, whole-chapter and the
- * comfort settings: the last write wins, so the server's copy stands unless this browser changed the key since it last
- * pushed it (`pushed`).
+ * Editions and places: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current, whole-chapter,
+ * and comfort settings: the last write wins, so the server's copy stands unless this browser changed the key since it
+ * last pushed it (`pushed`). Saved titles are not synced.
  */
 export function shouldTakeServer(key: string, local: string | null, server: string, pushed: string | null): boolean {
   if (local === server) return false;
@@ -117,9 +125,9 @@ export function parseDirty(raw: string | null): string[] {
  */
 export function keysToPush(which: MarkerCase, dirty: readonly string[], local: readonly string[]): string[] {
   if (which === "other-account") return [];
-  if (which === "anonymous-library") return [...local];
+  if (which === "anonymous-library") return local.filter(isSyncedKey);
   const changed = new Set(dirty);
-  return local.filter((key) => changed.has(key));
+  return local.filter((key) => isSyncedKey(key) && changed.has(key));
 }
 
 export type EditionsView = "all" | "none" | "loading";

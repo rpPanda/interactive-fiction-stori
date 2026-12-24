@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ImageResponse } from "next/og";
 import { hasLocalMatch } from "next/dist/shared/lib/match-local-pattern";
 import { Landing } from "@/components/Landing";
+import { TitleTags } from "@/components/TitleTags";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
@@ -34,6 +35,8 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { robotsFor, sitemapFor, titleRobots } from "@/src/story/discovery";
 import { drawable, pictureWithinLimits } from "@/src/story/share";
+import type { StoryTags } from "@/src/story/tags";
+import { OpenBook } from "@/app/t/[slug]/OpenBook";
 
 const mocked = vi.hoisted(() => ({
   reader: null as unknown,
@@ -81,12 +84,31 @@ const shelfPlan = (title: string, surname: string) => ({
 });
 const SENTENCE = `${PROTAGONIST} opened the ledger at nine, and the lamps went out on Brook Street.`;
 const SIGN_IN = (slug: string) => `NEXT_REDIRECT /sign-in?next=${encodeURIComponent(`/t/${slug}`)}`;
+const STORY_TAGS: StoryTags = {
+  kind: ["Magic system"],
+  moods: ["Cosy", "Lighthearted"],
+  pace: ["Steady"],
+  era: ["Victorian"],
+  setting: [],
+  themes: ["Justice"],
+  bonds: [],
+  tropes: [],
+  plot: [],
+  stakes: ["Reputation or honour"],
+  protagonist: [],
+  structure: [],
+  ending: ["Happy"],
+  notices: ["Violence (not graphic)"],
+};
 
 /** What a page answers: its element (the default export), and the text of the element it puts inside its Suspense. */
 async function answer(page: (props: never) => unknown, slug: string) {
+  return strings(await pageTree(page, slug));
+}
+async function pageTree(page: (props: never) => unknown, slug: string) {
   const element = (await page({ params: Promise.resolve({ slug }) } as never)) as { props: { children: { type: (p: unknown) => unknown; props: unknown } } };
   const child = element.props.children;
-  return strings(await child.type(child.props));
+  return await child.type(child.props);
 }
 function strings(node: unknown): string[] {
   if (typeof node === "string") return [node];
@@ -122,6 +144,13 @@ async function signInDetails(next: string) {
   return { copy: strings(stage.props.lede).join(" "), next: formProps?.next };
 }
 
+function componentOrder(node: unknown, targets: unknown[]): unknown[] {
+  if (Array.isArray(node)) return node.flatMap((child) => componentOrder(child, targets));
+  if (!node || typeof node !== "object" || !("type" in node) || !("props" in node)) return [];
+  const element = node as { type: unknown; props: { children?: unknown } };
+  return [...(targets.includes(element.type) ? [element.type] : []), ...componentOrder(element.props.children, targets)];
+}
+
 /**
  * The requests a spied fetch was asked to make that could reach the network. A fresh process loads the layout engine's WebAssembly
  * from one data: URL, which is decoded in place and sends nothing, so that URL alone is let through; every other request is listed.
@@ -145,9 +174,10 @@ describe("the back cover and first chapter for a visitor with no account", () =>
   let shutSlug: string;
   let cardStoryId: string;
 
-  async function listed(title: string, paragraphs?: string[]) {
+  async function listed(title: string, paragraphs?: string[], tags?: StoryTags) {
     const id = randomUUID();
-    await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(shelfPlan(title, "Quill")), world_seq: await pinFor(db, w.worldId) }).execute();
+    const plan = { ...shelfPlan(title, "Quill"), ...(tags ? { tags } : {}) };
+    await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(plan), world_seq: await pinFor(db, w.worldId) }).execute();
     await writeTemplate(db, id, SENTENCE);
     if (paragraphs) {
       const row = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", id).executeTakeFirstOrThrow();
@@ -176,7 +206,7 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     await markReady(db, w.worldId, w.actor);
     await db.updateTable("world").set({ visibility: "public" }).where("id", "=", w.worldId).execute();
 
-    listedSlug = await listed("The Lamp Room");
+    listedSlug = await listed("The Lamp Room", undefined, STORY_TAGS);
     leakySlug = await listed("The Leaky Room", [SENTENCE, `She read it twice. ${placeholdered.threads[0].answer.details[0].text} The lamps were lit.`]);
     shutSlug = await listed("The Shut Room");
     await edit({ kind: "title.desk.set", planId: (await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", w.worldId).where("plan", "@>", JSON.stringify({ title: "The Shut Room" })).executeTakeFirstOrThrow()).id, desk: { status: "unlisted" } });
@@ -221,6 +251,28 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(chapter).toContain("A new edition begins at the beginning, so the first choice is yours.");
     expect(chapter).toContain("Sign in to go on");
     expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-in?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
+  });
+
+  it("lists current-rating tags and notices before the Open the book control", async () => {
+    const restricted: StoryTags = {
+      ...STORY_TAGS,
+      kind: ["Slow burn", "Magic system"],
+      moods: ["Cosy", "Tense", "Dark"],
+      protagonist: ["Teen"],
+      tropes: ["Enemies to lovers", "Found family"],
+    };
+    const markup = renderToStaticMarkup(createElement(TitleTags, { tags: restricted, rating: "teens" }));
+    expect(markup).toContain("Content notices");
+    expect(markup).toContain("Violence (not graphic)");
+    expect(markup).toContain("Tense");
+    expect(markup).toContain("Found family");
+    expect(markup).not.toContain("Dark");
+    expect(markup).not.toContain("Slow burn");
+    expect(markup).not.toContain("Enemies to lovers");
+
+    signedIn();
+    const order = componentOrder(await pageTree(BackCover, listedSlug), [TitleTags, OpenBook]);
+    expect(order).toEqual([TitleTags, OpenBook]);
   });
 
   it("answers the same, a sign-in redirect, for a missing title, an ask, a title taken off the shelf and a chapter withheld", async () => {

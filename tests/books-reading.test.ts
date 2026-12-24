@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { passageEnds, type Paragraph } from "@/lib/story";
+import { passageEnds, type Paragraph, typeParagraphs } from "@/lib/story";
 
 const writeOn = vi.fn(async () => {});
 const needsWriting = vi.fn(async () => true);
@@ -117,5 +117,19 @@ describe("reading a story's progress", () => {
     needsWriting.mockResolvedValueOnce(false);
 
     await expect(readLiveStory(id)).resolves.toMatchObject({ placePlates: {}, chapters: [{ paragraphs: [{ id: "1.1", text: "At the Blue Lantern." }] }] });
+  });
+});
+
+describe("typed prose emphasis", () => {
+  it("turns stored emphasis markers into inline runs and removes malformed markers", () => {
+    const [paragraph] = typeParagraphs<Paragraph>([{ id: "1.1", text: "A *quiet word* and an unmatched * marker." }]).paragraphs;
+
+    expect(paragraph.text).toBe("A quiet word and an unmatched  marker.");
+    expect(paragraph.inline).toEqual([
+      { text: "A " },
+      { text: "quiet word", emphasis: "italic" },
+      { text: " and an unmatched  marker." },
+    ]);
+    expect(paragraph.inline?.map((run) => run.text).join("")).not.toContain("*");
   });
 });

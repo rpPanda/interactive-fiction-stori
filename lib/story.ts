@@ -20,6 +20,8 @@ export type SectionForm = (typeof SECTION_FORMS)[number];
 /** A section of a chapter as the page sets it: its form, and the teller its heading names (null where it names none). */
 export type SectionView = { form: SectionForm; teller: string | null };
 
+export type InlineRun = { text: string; emphasis?: "italic" };
+
 export type Paragraph = {
   id: string;
   text: string; // {name} is the reader's full name, {first} the first word of it; for a mark, its words (a break has none)
@@ -31,6 +33,8 @@ export type Paragraph = {
   kind?: ParagraphKind;
   /** The section of the chapter it belongs to, counted from 0; a scene break, a heading or a letter's date opens the next. */
   section?: number;
+  /** Typed inline formatting, parsed from stored prose so the page never displays Markdown markers. */
+  inline?: InlineRun[];
 };
 
 export type ChapterView = {
@@ -72,6 +76,38 @@ export type EndingView = {
  */
 export type ActBreak = { stage: "planning" | "writing"; since: string };
 
+function inlineRuns(text: string): InlineRun[] {
+  const runs: InlineRun[] = [];
+  let plain = "";
+  const addPlain = () => {
+    const clean = plain.replaceAll("*", "");
+    if (clean) runs.push({ text: clean });
+    plain = "";
+  };
+  for (let start = 0; start < text.length; start++) {
+    if (text[start] !== "*" || text[start - 1] === "*" || text[start + 1] === "*" || /\s/.test(text[start + 1] ?? "")) {
+      plain += text[start];
+      continue;
+    }
+    const end = text.indexOf("*", start + 1);
+    if (end <= start + 1 || text[end - 1] === "*" || text[end + 1] === "*" || /\s/.test(text[end - 1] ?? "")) {
+      plain += text[start];
+      continue;
+    }
+    addPlain();
+    runs.push({ text: text.slice(start + 1, end), emphasis: "italic" });
+    start = end;
+  }
+  addPlain();
+  return runs;
+}
+
+function withInline<T extends Paragraph>(paragraph: T): T {
+  if (!paragraph.text.includes("*") || /^\s*\*\s+\*\s+\*\s*$/u.test(paragraph.text)) return paragraph;
+  const inline = inlineRuns(paragraph.text);
+  return { ...paragraph, text: inline.map((run) => run.text).join(""), inline };
+}
+
 export type StoryView = {
   target: number; // the length the reader chose, in chapters; a target, not a count
   chapters: ChapterView[];
@@ -100,12 +136,12 @@ export type StoryView = {
 export function typeParagraphs<T extends Paragraph>(items: T[], forms: (SectionForm | undefined)[] = []): { paragraphs: T[]; sections?: SectionView[] } {
   const stored = items.map((p) => p.text);
   const marks = stored.map(parseMark);
-  if (!marks.some(Boolean) && forms.every((f) => f === undefined || f === "prose")) return { paragraphs: items };
+  if (!marks.some(Boolean) && forms.every((f) => f === undefined || f === "prose")) return { paragraphs: items.map(withInline) };
   const index = sectionIndexes(stored);
   const paragraphs = items.flatMap((p, i): T[] => {
     const m = marks[i];
     if (m && m.mark !== "break" && !m.text) return [];
-    return [{ ...p, text: m ? m.text : p.text, kind: m ? m.mark : "prose", section: index[i] }];
+    return [withInline({ ...p, text: m ? m.text : p.text, kind: m ? m.mark : "prose", section: index[i] })];
   });
   const count = (index.at(-1) ?? 0) + 1;
   const sections = Array.from({ length: count }, (_, i): SectionView => {

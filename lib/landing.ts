@@ -77,6 +77,8 @@ export const ENDINGS = [
   { tone: "Dark", line: "Miss Pritchard left Meryton to seek teaching elsewhere. The school did not reopen.", story: "The Warning at Lucas Lodge" },
 ] as const;
 
+export const ENDINGS_CAPTION = "Sample endings. Each last line is from a story our engine wrote in a test on 9 December 2026.";
+
 export const AUTHOR_STEPS = [
   { name: "Bring it in", body: "Upload it and confirm you have the rights." },
   { name: "Watch it read", body: "In our tests, reading a whole novel into a world took about half an hour." },

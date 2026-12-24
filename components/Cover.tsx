@@ -35,6 +35,8 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread">): CSSPropertie
   return {
     "--band": `var(--${t.genre})`,
     "--band-ink": `var(--${t.genre}-ink)`,
+    // A type-only cover's line sits on ink: yellow reads there, so mystery keeps its band colour and the others use their light ink.
+    "--type-line": t.genre === "mystery" ? "var(--band)" : "var(--band-ink)",
     ...(t.thread ? { "--thread": `var(--${t.thread})` } : {}),
   } as CSSProperties;
 }
@@ -55,7 +57,7 @@ export function Cover({
   const showPicture = stage === "developing" || stage === "ready";
 
   const typeCover = (
-    <p className={styles.typeCover} role="img" aria-label={t.cover?.alt ?? t.title}>
+    <p className={styles.typeCover}>
       {typeCoverLine[t.slug] ?? t.question}
     </p>
   );

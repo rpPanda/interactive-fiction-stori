@@ -3,12 +3,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Landing, type LandingCover } from "@/components/Landing";
-import { CHOOSE } from "@/lib/landing";
+import { CHOOSE, ENDINGS_CAPTION } from "@/lib/landing";
 
 // The masthead holds the client-side account menu; this test is about the page's own words and links.
 vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
 
-const cover: LandingCover = { title: { slug: "a-title-1234abcd", title: "A Title", hook: "A hook.", question: "A question?", genre: "mystery" }, href: "/t/a-title-1234abcd", kind: "Mystery · A World" };
+const cover: LandingCover = { title: { slug: "a-title-1234abcd", title: "A Title", hook: "A hook.", question: "A question?", genre: "mystery" }, href: "/t/a-title-1234abcd", kind: "Mystery · A World", note: "3 chapters" };
 const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) =>
   renderToStaticMarkup(createElement(Landing, { covers: [cover], worlds: [], preview: null, signUpOpen: true, ...props }));
 
@@ -46,6 +46,20 @@ describe("the signed-out front page", () => {
 
   it("never says that signing up makes someone an author", () => {
     expect(html).not.toMatch(/sign up to (become|be) an author/i);
+  });
+
+  it("shows three covers, each named by what it prints and captioned with its own length", () => {
+    const four = [1, 2, 3, 4].map((n) => ({ ...cover, title: { ...cover.title, slug: `a-title-${n}`, title: `Title ${n}` }, href: `/t/a-title-${n}`, note: `Length ${n}` }));
+    const shown = page({ covers: four });
+    expect(shown.match(/<figure/g)).toHaveLength(3);
+    expect(shown).toContain("<small>Length 3</small>");
+    expect(shown).not.toContain("Length 4");
+    expect(shown).not.toContain("From about 20 minutes");
+    expect(shown).not.toMatch(/<a[^>]*aria-label/);
+  });
+
+  it("captions the endings as sample text", () => {
+    expect(html).toContain(ENDINGS_CAPTION);
   });
 });
 

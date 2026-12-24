@@ -4,7 +4,7 @@
 // is begun.
 import type { Db } from "@/src/db";
 import { GENRES } from "@/lib/catalogue";
-import { coverOf, sourceLine } from "@/lib/titles";
+import { coverOf, lengthNote, sourceLine } from "@/lib/titles";
 import type { LandingCover, LandingPreview, LandingWorld } from "@/components/Landing";
 import { signupOpen } from "@/src/auth/site";
 import { platesFor, type Plate } from "@/src/plates";
@@ -58,7 +58,7 @@ async function startGroup(db: Db, shelf: LandingCover[]): Promise<{ picks: Landi
 /** A title as the front page shows it: its cover, its back-cover address, and its genre and world line. */
 function shelfCover(t: Title, plates: Record<string, Plate | null>): LandingCover {
   const card = cardOf(t, plates[t.slug]);
-  return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}` };
+  return { title: coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length, card.chapters) };
 }
 
 /**

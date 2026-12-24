@@ -28,7 +28,7 @@ export default function YourBooks() {
       >
         <strong>Your books</strong>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <Books
           tonight={
             <Suspense fallback={null}>
@@ -84,8 +84,8 @@ async function Tonight() {
         const card = cardOf(t, plates[t.slug]);
         return (
           <li key={card.slug}>
-            <Link href={`/t/${card.slug}`} className={styles.coverLink} aria-label={`${card.title}. ${card.hook} Read the back cover.`}>
-              <Cover title={coverOf(card)} heading="p" sizes="12rem" />
+            <Link href={`/t/${card.slug}`} className={styles.coverLink} aria-label={`${card.title}. ${card.question} ${card.hook} Read the back cover.`}>
+              <Cover title={coverOf(card)} heading="p" sizes="(max-width: 700px) 80vw, 12rem" />
             </Link>
           </li>
         );

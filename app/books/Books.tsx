@@ -29,6 +29,7 @@ import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
 import styles from "./books.module.css";
 
 const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
+const POLL_CAP = 30_000; // the longest wait between checks of a request still being planned
 
 const noop = () => () => {};
 
@@ -137,6 +138,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
     let live = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
     for (const { askKey, world, notify } of JSON.parse(waiting) as { askKey: string; world: string | null; notify: boolean }[]) {
+      let wait = POLL_MS;
       const poll = async () => {
         try {
           const next = await askedStatus(askKey);
@@ -154,7 +156,10 @@ export function Books({ tonight }: { tonight: ReactNode }) {
         } catch {
           // The connection dropped; the title is still being planned. Ask again shortly.
         }
-        if (live) timers.push(setTimeout(poll, POLL_MS));
+        if (live) {
+          timers.push(setTimeout(poll, wait));
+          wait = Math.min(wait * 2, POLL_CAP);
+        }
       };
       void poll();
     }
@@ -414,7 +419,7 @@ function FinishedRow({
         {closed ? <p className={styles.when}>{WORLD_CLOSED}</p> : line ? <p className={styles.when}>{line}</p> : null}
       </div>
       <div className={styles.acts}>
-        <Link href={`${book.href}${book.href.includes("?") ? "&" : "?"}again=1`} className="textlink" aria-label={`Read ${book.title} again`}>
+        <Link href={`${book.href}${book.href.includes("?") ? "&" : "?"}again=1`} className="textlink" aria-label={`Read it again: ${book.title}`}>
           Read it again
         </Link>
         {book.key === book.slug ? (
@@ -440,7 +445,7 @@ function ReadyRow({ book, notice }: { book: Book; notice?: ReadyNotice }) {
       </div>
       <div className={styles.acts}>
         {book.edition.readyNoticeAskKey ? <ReadyNoticeControl askKey={book.edition.readyNoticeAskKey} status={notice} /> : null}
-        <Link href={book.href} className="textlink" aria-label={`Read the back cover of ${book.title}`}>
+        <Link href={book.href} className="textlink" aria-label={`Read its back cover: ${book.title}`}>
           Read its back cover
         </Link>
       </div>

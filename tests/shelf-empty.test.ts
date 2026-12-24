@@ -57,4 +57,26 @@ describe("shelf empty states", () => {
     expect(html).toContain('href="/">Clear search and filters</a>');
     expect(html).not.toContain("<ol");
   });
+
+  it("names a cover's link by the line printed on it and by its kind and length", () => {
+    const html = renderToStaticMarkup(
+      createElement(Shelf, {
+        titles: [
+          {
+            slug: "a-story",
+            title: "A Story",
+            hook: "A hook.",
+            question: "Who did it?",
+            genre: "mystery",
+            href: "/t/a-story",
+            kind: "Mystery · Some World",
+            note: "From about 20 minutes",
+          },
+        ],
+        label: "Tonight’s titles",
+      }),
+    );
+
+    expect(html).toContain('aria-label="A Story. Who did it? A hook. Mystery · Some World. From about 20 minutes. Read the back cover."');
+  });
 });

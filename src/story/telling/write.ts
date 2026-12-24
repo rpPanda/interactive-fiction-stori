@@ -344,7 +344,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
           if (developmental.sceneStarts) starts = developmental.sceneStarts;
           if (!held) return;
         }
-        const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
+        const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), found: state.reveals, paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
         if (!held) return;
         if (!released.ok) {
           await write({ paragraphs: [], error: released.message });
@@ -356,7 +356,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
       // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
       if (done && !holding) {
-        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
+        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), found: state.reveals, paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
           if (e instanceof BuildHalt) return;
           console.error(`output review of chapter ${k.number} of ${k.storyId} failed`, e);
         });

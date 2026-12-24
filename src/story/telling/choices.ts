@@ -289,12 +289,14 @@ const NAMING = `\\b(?:${["name", "names", "named", "naming", "accuse", "accuses"
  * O'Brien) do not.
  */
 export function namesPlainly(label: string, name: string, calls: string[] = []): boolean {
-  const isTitle = (w: string) => new RegExp(`^(?:${TITLES})$`, "i").test(w);
-  const words = name.replace(/\./g, "").split(/\s+/).filter(Boolean);
+  const isTitle = (w: string) => new RegExp(`^(?:${TITLES})\\.?$`, "i").test(w);
+  const words = name.split(/\s+/).filter(Boolean);
   const core = words.filter((w) => !isTitle(w));
   // A name with a title is that title's holder: "Mrs. Fenn" is not "Mr. Fenn".
-  const title = words.find(isTitle);
-  const forms = [...(core.length ? [core.map(escape).join("\\s+"), escape(core.at(-1)!)] : []), ...calls.map((c) => c.trim().split(/\s+/).map(escape).join("\\s+"))];
+  const title = words.find(isTitle)?.replace(/\.$/, "");
+  // The name in full or from any later word of it, so a surname of two words is one; its own periods may be left out ("St. Aubyn", "St Aubyn").
+  const written = core.map((w) => escape(w).replaceAll("\\.", "\\.?"));
+  const forms = [...written.map((_, i) => written.slice(i).join("\\s+")), ...calls.map((c) => c.trim().split(/\s+/).map(escape).join("\\s+"))];
   if (!forms.length) return false;
   // The person comes straight after the verb, so "accuses Jane Fenn" is not "Mr. Fenn"; and is not a possessive or the
   // start of a longer name ("Mr. Hurd Junior").

@@ -1,0 +1,928 @@
+{
+  "id": "styles-short",
+  "world": "fe1af7a7-9033-4641-a6ac-c307a48085cb",
+  "plan": {
+    "genre": {
+      "id": "mystery",
+      "version": 3
+    },
+    "title": "The Letter for the Post",
+    "hook": "A threat arrives among the morning’s charity papers at Styles.",
+    "question": "Who is blackmailing the clerk at Styles, and why?",
+    "stakes": "If the threat succeeds, Nora Ferris may lose the paid position that gives her independence.",
+    "blurb": "Nora Ferris is a temporary charity clerk whose work has brought her into the carefully ordered household at Styles Court. On a July morning during the war, an anonymous note demands that she surrender a sealed letter or have her private affairs exposed. With the afternoon post drawing near, she and Hercule Poirot follow different traces through the village and the house. Who sent the threat, and what is hidden in the letter?",
+    "telling": {
+      "mode": "alternating",
+      "viewpoints": [
+        {
+          "name": "Nora Ferris",
+          "about": "A temporary charity clerk at Styles, conscientious and eager to make a place for herself through her work."
+        },
+        {
+          "name": "Hercule Poirot",
+          "about": "A meticulous Belgian detective staying nearby, whose courtesy and attention to small particulars make him a valued friend."
+        }
+      ],
+      "person": "third",
+      "span": null
+    },
+    "hero": {
+      "pronouns": "she/her",
+      "standing": "Engaged temporarily to sort Mrs. Inglethorp’s charity correspondence, she is at Styles on a working day when the packets are due to be inspected and posted.",
+      "externalWant": "Stop the blackmail and identify the writer before the afternoon correspondence is dispatched.",
+      "personalWant": "Be treated as a dependable person whose livelihood and private choices deserve respect.",
+      "fear": "That Mrs. Inglethorp will hear of her application elsewhere and dismiss her before the charity work is complete.",
+      "thingAtRisk": "Her paid clerical position at Styles.",
+      "whyItMatters": "The wages and the chance to complete the appointment give her a measure of independence and a useful reference for further work.",
+      "contradiction": "When afraid of appearing unreliable, she conceals trouble and delays the very work she wants her employer to trust her to finish.",
+      "vulnerability": "Her application for another position has been left on a desk accessible to the household, and her present employment depends on Mrs. Inglethorp’s confidence."
+    },
+    "cast": [
+      {
+        "key": "mary",
+        "name": "Mary Cavendish",
+        "part": "John Cavendish’s wife, involved in the household’s wartime charitable work.",
+        "sheet": "Elegant and self-possessed, with a still, attentive manner. She values freedom to make decisions about her own life and resents being treated as an extension of the household.",
+        "worldName": "Mary Cavendish",
+        "age": "adult",
+        "role": "culprit",
+        "speech": "Measured, economical and socially polished; direct questions can bring a pause before a carefully limited answer.",
+        "agenda": "Mary wants room to make a private decision without its becoming household business. She holds back her plans because discussing them prematurely would invite pressure from people whose goodwill she cannot easily refuse."
+      },
+      {
+        "key": "bauerstein",
+        "name": "Dr. Bauerstein",
+        "part": "A London specialist staying nearby and an acquaintance of the household.",
+        "sheet": "Watchful and professionally alert. He wants his medical business conducted discreetly and is comfortable moving between the village and Styles.",
+        "worldName": "Dr. Bauerstein",
+        "age": "adult",
+        "role": "false-suspect",
+        "speech": "Professional and concise, with careful qualifications; he offers little beyond what a question requires.",
+        "agenda": "He wants to complete a confidential medical errand and avoid spreading information about a patient. He withholds the details because they are not his to disclose."
+      },
+      {
+        "key": "poirot",
+        "name": "Hercule Poirot",
+        "part": "A Belgian detective staying in the village.",
+        "sheet": "Neat, precise and observant, with a courteous manner and an appetite for order. He wants to be useful without making the household’s difficulties worse.",
+        "worldName": "Hercule Poirot",
+        "age": "adult",
+        "role": null,
+        "speech": "Courteous and fairly formal, with crisp corrections, occasional French expressions and a taste for emphatic distinctions.",
+        "agenda": "He wants Nora Ferris to retain control of her predicament and to distinguish what she has seen from what she assumes. He keeps tentative impressions to himself until he can test them, both from caution and consideration for the people involved."
+      },
+      {
+        "key": "evelyn",
+        "name": "Evelyn Howard",
+        "part": "Mrs. Inglethorp’s former companion and a practical supporter of her charitable work.",
+        "sheet": "Forceful, capable and plainly dressed, with little patience for ceremony. She wants the charity work to proceed without unnecessary fuss.",
+        "worldName": "Evelyn Howard",
+        "age": "adult",
+        "role": null,
+        "speech": "Blunt and economical, in a deep, loud voice; she favours short practical statements.",
+        "agenda": "She wants the parcels dispatched correctly and the workers treated fairly. She keeps her visit to the grounds rather than entering the house while Alfred is there, and reserves judgement about the clerk until she sees how she works."
+      },
+      {
+        "key": "emily",
+        "name": "Mrs. Inglethorp",
+        "part": "The charitable mistress of Styles Court and Nora Ferris’s employer.",
+        "sheet": "An energetic, authoritative hostess who takes an active interest in her charitable projects. She wants their organisation to reflect well on the household and serve the people depending on it.",
+        "worldName": "Mrs. Inglethorp",
+        "age": "adult",
+        "role": null,
+        "speech": "Affable but commanding, inclined to brisk instructions and confident assurances.",
+        "agenda": "She wants the charity correspondence sorted and dispatched before the post, and a dependable clerk to finish the work. She does not initially press for private explanations because she prefers a prompt practical remedy to a household quarrel."
+      }
+    ],
+    "threads": [
+      {
+        "key": "whodunit",
+        "kind": "whodunit",
+        "question": "Who is blackmailing the clerk at Styles, and why?",
+        "answer": {
+          "target": "mary",
+          "text": "Mary’s sealed letter to a London letting office was accidentally bundled with charity correspondence awaiting Mrs. Inglethorp’s inspection. Unable to retrieve it from the locked sorting cupboard herself, she threatened to expose Nora Ferris’s application unless the clerk removed the letter. Bauerstein had visited the sorting room to leave a confidential medical note for Mary; his visit had nothing to do with the threat.",
+          "details": [
+            {
+              "key": "motive",
+              "text": "Mary fears that John or the household will discover her inquiry about furnished rooms in London before she has decided whether to leave Styles. She wants the letter recovered without identifying it as hers."
+            },
+            {
+              "key": "means",
+              "text": "Mary saw Nora Ferris’s draft application for another position on the clerk’s desk. She wrote an anonymous threat on a charity card, imitating the plain block lettering used on the parcel labels, and asked for the red-starred envelope to be left beneath a rose pot."
+            }
+          ]
+        },
+        "suspects": [
+          "mary",
+          "bauerstein"
+        ],
+        "reveals": [
+          {
+            "key": "signed-card",
+            "text": "Mary’s signed charity card has the same angular capital R and the same spelling, ‘adress’, as the anonymous note.",
+            "meaning": "The signed card connects Mary’s handwriting and spelling to the threat.",
+            "pointsTo": "culprit"
+          },
+          {
+            "key": "private-rooms",
+            "text": "In a confidential conversation Mary mentions that she has made an inquiry about furnished rooms in London, without yet telling her husband.",
+            "meaning": "Mary has a reason to fear discovery of correspondence about independent accommodation.",
+            "pointsTo": "motive"
+          },
+          {
+            "key": "discarded-practice",
+            "text": "A torn practice card in the sorting-room wastebasket bears several angular capital Rs and the word ‘adress’, written as on the anonymous note; Mary’s initials appear on its reverse.",
+            "meaning": "The practice card connects Mary to the lettering of the threat.",
+            "pointsTo": "culprit"
+          },
+          {
+            "key": "torn-draft",
+            "text": "A torn draft, signed by Mary, asks a London letting office about a furnished room for a married woman intending to live apart.",
+            "meaning": "Mary has a private reason to recover a letter addressed to that office.",
+            "pointsTo": "motive"
+          },
+          {
+            "key": "doctor-visit",
+            "text": "Bauerstein was in the sorting room shortly before the threat appeared and asked where the clerk’s desk stood.",
+            "meaning": "His visit gave him an apparently suspicious opportunity; he was actually leaving a medical note.",
+            "pointsTo": "false-suspect"
+          },
+          {
+            "key": "card-edge",
+            "text": "The threat has a narrow perforated edge matching the charity cards kept in an open tray beside the sorting cupboard.",
+            "meaning": "The threat was made from a card available in the sorting room.",
+            "pointsTo": "means"
+          },
+          {
+            "key": "letting-catalogue",
+            "text": "A London letting-office catalogue lies in Mary’s marked charity folder, with small furnished rooms circled and a question about separate living pencilled in the margin.",
+            "meaning": "Mary has been considering independent accommodation.",
+            "pointsTo": "motive"
+          }
+        ],
+        "proofNeeded": 2,
+        "opensIn": 1,
+        "resolvesIn": 4,
+        "outcomes": [
+          {
+            "key": "pieced-together",
+            "when": {
+              "kind": "revealed",
+              "thread": "whodunit",
+              "atLeast": "proof"
+            },
+            "line": ""
+          },
+          {
+            "key": "by-events",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "revealed",
+                "thread": "whodunit",
+                "atLeast": "proof"
+              }
+            },
+            "line": "As Mrs. Inglethorp prepares to inspect the correspondence, Mary asks for the red-starred envelope and is pressed to explain why it matters. Faced with the note and the prospect of an innocent person being blamed, she admits that she wrote the threat to recover her inquiry about rooms; Bauerstein explains his separate medical errand."
+          }
+        ]
+      }
+    ],
+    "acts": [
+      {
+        "number": 1,
+        "place": "Styles Court, charity sorting room and garden gate",
+        "time": "A July day during the war, 10 a.m.",
+        "present": [
+          "emily",
+          "evelyn"
+        ],
+        "beats": [
+          "An anonymous note among the morning papers demands the red-starred envelope and threatens to expose Nora Ferris’s application for other work.",
+          "Mrs. Inglethorp leaves the sorting room after requiring the papers for the afternoon post.",
+          "At the garden gate, Evelyn identifies the red star as her mark for a letter accidentally swept into the charity bundle."
+        ],
+        "throughline": {
+          "want": "Nora Ferris wants to protect her position and understand the threat.",
+          "personalStake": "The position supplies wages and the prospect of a useful reference.",
+          "opposition": "A demand tied to a real private application arrives just as the correspondence is due for inspection.",
+          "change": "She moves from concealment to seeking a discreet investigation, while the envelope becomes identifiable."
+        },
+        "turns": [
+          {
+            "event": "An anonymous note among the morning papers demands the red-starred envelope and threatens to expose Nora Ferris’s application for other work.",
+            "situationChange": "Her present employment is put at risk at the moment Mrs. Inglethorp asks to inspect the correspondence.",
+            "viewpointWant": "Keep her position and appear dependable.",
+            "obstacle": "The note describes an application she has actually left on her desk.",
+            "attempt": "She hides the note and says the packet is not ready, delaying the inspection rather than admitting the difficulty.",
+            "problemCreated": "The packet remains locked, but Mrs. Inglethorp now expects it ready promptly and Nora Ferris must learn what the demand refers to.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Inglethorp",
+                "wantOrSuspicion": "She wants the charity dispatch completed efficiently and gives the clerk a clear time for the packet to be ready."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Inglethorp leaves the sorting room after requiring the papers for the afternoon post.",
+            "situationChange": "Nora Ferris has privacy to examine the threat but a fixed practical limit on delay.",
+            "viewpointWant": "Find the envelope without creating a further delay.",
+            "obstacle": "The packet contains several sealed personal and charity letters, and she has been instructed not to open them.",
+            "attempt": "She checks the outside markings and seeks the person who helped assemble the packet.",
+            "problemCreated": "The bundle’s red-star mark needs to be distinguished from other sorting marks before she can safely act.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Inglethorp",
+                "wantOrSuspicion": "She wants a workable schedule rather than an argument and sets the inspection before the four o’clock post."
+              }
+            ]
+          },
+          {
+            "event": "At the garden gate, Evelyn identifies the red star as her mark for a letter accidentally swept into the charity bundle.",
+            "situationChange": "The demanded envelope can be located without opening the packet, but removing it without authority would itself be noticeable.",
+            "viewpointWant": "Learn which letter is at issue and obtain help without spreading the threat.",
+            "obstacle": "Evelyn will not enter the house while Alfred is there, and the mark does not identify the sender.",
+            "attempt": "She asks Evelyn about the sorting marks and arranges to meet Poirot discreetly.",
+            "problemCreated": "They must choose where to begin before the packet is inspected.",
+            "characterSubtext": [
+              {
+                "character": "Evelyn Howard",
+                "wantOrSuspicion": "She wants the misplaced letter handled properly and points out her mark while remaining at the gate."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Identify the note’s writer or explain the letter’s contents.",
+          "Have Evelyn enter Styles while Alfred is in the house."
+        ],
+        "hook": "Evelyn identifies the red-starred envelope as one of the items in the locked charity packet. It can now be found, but its sender and the person demanding it remain unknown.",
+        "deadline": null
+      },
+      {
+        "number": 2,
+        "place": "Styles Court, charity sorting room",
+        "time": "The same July day, 10:30 a.m.",
+        "present": [
+          "poirot",
+          "emily"
+        ],
+        "beats": [
+          "Poirot and Nora Ferris pursue the selected inquiry together, then bring what they have learned back toward the sorting room.",
+          "A request for the cupboard key interrupts their comparison of what they have learned.",
+          "Mrs. Inglethorp announces that she will inspect the packet at three o’clock."
+        ],
+        "throughline": {
+          "want": "Poirot wants to help Nora Ferris establish useful facts without sacrificing her control of the matter.",
+          "personalStake": "Her position depends on an orderly dispatch and her employer’s confidence.",
+          "opposition": "Private correspondence, imperfect opportunities to observe and a shortening schedule limit the inquiry.",
+          "change": "A chosen line of inquiry yields partial evidence, and the inspection becomes more immediate."
+        },
+        "turns": [
+          {
+            "event": "Poirot and Nora Ferris pursue the selected inquiry together, then bring what they have learned back toward the sorting room.",
+            "situationChange": "They gain the selected clues but not a complete account of the threat.",
+            "viewpointWant": "Test one accessible line of inquiry.",
+            "obstacle": "Each available source offers only part of the morning’s events.",
+            "attempt": "Poirot follows the selected course with Nora Ferris beside him, leaving her to retain the note and decide what to share.",
+            "problemCreated": "They must protect the packet while deciding what further inquiry can be made.",
+            "characterSubtext": []
+          },
+          {
+            "event": "A request for the cupboard key interrupts their comparison of what they have learned.",
+            "situationChange": "The correspondence is no longer safely postponed: it must be produced for inspection.",
+            "viewpointWant": "Keep the sealed papers intact until the threat can be understood.",
+            "obstacle": "Mrs. Inglethorp’s inspection is part of the agreed dispatch procedure.",
+            "attempt": "Poirot helps Nora Ferris separate observed facts from assumptions while she prepares the locked packet.",
+            "problemCreated": "Mrs. Inglethorp is coming for the papers sooner than they expected.",
+            "characterSubtext": []
+          },
+          {
+            "event": "Mrs. Inglethorp announces that she will inspect the packet at three o’clock.",
+            "situationChange": "The next inquiry must be made before the inspection, not merely before the post.",
+            "viewpointWant": "Gain enough time for one further inquiry without obstructing the dispatch.",
+            "obstacle": "The household has other preparations to complete before the post.",
+            "attempt": "Poirot accepts the inspection time and asks Nora Ferris which remaining lead she can pursue.",
+            "problemCreated": "She must choose between a witness, the card stock and the papers left in the garden room.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Inglethorp",
+                "wantOrSuspicion": "She wants the post ready despite a crowded afternoon and moves the inspection forward."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Explain the anonymous note or disclose the sender of the red-starred envelope.",
+          "Have Poirot solve the case for Nora Ferris."
+        ],
+        "hook": "Mrs. Inglethorp brings forward the inspection of the packet to three o’clock. The investigators can still act, but must decide what to investigate before she opens it.",
+        "deadline": null
+      },
+      {
+        "number": 3,
+        "place": "Styles Court, garden room and adjoining grounds",
+        "time": "The same July day, 1 p.m.",
+        "present": [
+          "mary",
+          "evelyn"
+        ],
+        "beats": [
+          "Nora Ferris follows the selected lead and brings its result back toward the garden room.",
+          "At the garden gate, Evelyn checks the dispatch arrangements and confirms that the red-starred envelope is still in the packet.",
+          "Mary asks whether the accidentally bundled private letter will be opened at the inspection."
+        ],
+        "throughline": {
+          "want": "Nora Ferris wants to turn what she has learned into a safe course before the inspection.",
+          "personalStake": "Her work and standing remain vulnerable to the threatened disclosure.",
+          "opposition": "The evidence is incomplete on some routes, while privacy and the approaching inspection make delay consequential.",
+          "change": "She reaches a decision point with both a household connection and an outside visitor available as possible suspects."
+        },
+        "turns": [
+          {
+            "event": "Nora Ferris follows the selected lead and brings its result back toward the garden room.",
+            "situationChange": "She gains the selected clue and, where applicable, its lasting consequence.",
+            "viewpointWant": "Obtain one more fact before choosing how to act.",
+            "obstacle": "The remaining sources are separated between the house and village and each has limits.",
+            "attempt": "She takes the selected course herself, accepting the immediate inconvenience or intrusion it entails.",
+            "problemCreated": "She must decide what the partial facts justify before the inspection.",
+            "characterSubtext": []
+          },
+          {
+            "event": "At the garden gate, Evelyn checks the dispatch arrangements and confirms that the red-starred envelope is still in the packet.",
+            "situationChange": "The threatened object has not been surrendered, and there is still time to intervene.",
+            "viewpointWant": "Prevent the letter from being lost in the ordinary dispatch.",
+            "obstacle": "The packet remains sealed for Mrs. Inglethorp’s inspection.",
+            "attempt": "She checks Evelyn’s account of the marks and asks when the packet will be brought out.",
+            "problemCreated": "She needs a course that accounts both for the note and for the people who had access to the room.",
+            "characterSubtext": [
+              {
+                "character": "Evelyn Howard",
+                "wantOrSuspicion": "She wants the charity packet accounted for and checks its seal and markings."
+              }
+            ]
+          },
+          {
+            "event": "Mary asks whether the accidentally bundled private letter will be opened at the inspection.",
+            "situationChange": "The impending inspection becomes an immediate personal concern for someone in the household, while Bauerstein’s visit remains an alternative line of suspicion.",
+            "viewpointWant": "Decide whether to name someone or avoid an accusation.",
+            "obstacle": "Concern for a private letter is not by itself proof, and a medical visitor has reason to keep his business confidential.",
+            "attempt": "She notes Mary’s question, weighs it against whatever she learned about the room and arranges to meet Poirot for the inspection.",
+            "problemCreated": "The next action will determine how the reckoning begins.",
+            "characterSubtext": [
+              {
+                "character": "Mary Cavendish",
+                "wantOrSuspicion": "She wants assurance that private correspondence will be respected and asks about the procedure for inspection."
+              },
+              {
+                "character": "Evelyn Howard",
+                "wantOrSuspicion": "She wants the dispatch conducted properly and explains which papers Mrs. Inglethorp intends to check."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Resolve who wrote the threat or why.",
+          "Treat Bauerstein’s refusal to disclose medical details as proof of guilt.",
+          "Have Evelyn enter the house while Alfred is there."
+        ],
+        "hook": "Mary asks whether the accidentally bundled private letter will be opened at the inspection, while news of Bauerstein’s earlier visit is also available. Nora Ferris must decide whether and whom to name.",
+        "deadline": null
+      },
+      {
+        "number": 4,
+        "place": "Styles Court, charity sorting room",
+        "time": "The same July day, 3 p.m.",
+        "present": [
+          "poirot",
+          "mary",
+          "emily"
+        ],
+        "beats": [
+          "The chosen accusation, report or visit to the terrace leads Poirot and Nora Ferris back to the packet.",
+          "Mrs. Inglethorp brings out the packet and Mary asks for the red-starred envelope before it is inspected.",
+          "Mary admits the threat and its purpose; Bauerstein’s separate medical errand is accounted for, and the letter is returned unopened."
+        ],
+        "throughline": {
+          "want": "Poirot wants the truth established without allowing an unsupported accusation to stand.",
+          "personalStake": "Nora Ferris needs the threat ended and her employer to decide what happens to her position.",
+          "opposition": "The inspection will expose private correspondence unless the people involved speak plainly.",
+          "change": "The truth is established, the letter is returned and Nora Ferris faces the consequences of her choices."
+        },
+        "turns": [
+          {
+            "event": "The chosen accusation, report or visit to the terrace leads Poirot and Nora Ferris back to the packet.",
+            "situationChange": "The selected accusation or silence shapes who arrives first and what must be put right.",
+            "viewpointWant": "Bring the chosen course to a responsible conclusion before inspection.",
+            "obstacle": "A charge may be disputed, or no one may yet have named the writer.",
+            "attempt": "Poirot keeps Nora Ferris with him and brings the disputed matter to the sorting room.",
+            "problemCreated": "The packet must be checked in the presence of its custodian and the household.",
+            "characterSubtext": []
+          },
+          {
+            "event": "Mrs. Inglethorp brings out the packet and Mary asks for the red-starred envelope before it is inspected.",
+            "situationChange": "The letter can be returned unopened, but Mary must explain her claim while the threat is present.",
+            "viewpointWant": "Protect the sealed letter while establishing what it has to do with the threat.",
+            "obstacle": "Its ownership and connection to the anonymous demand are disputed or not yet established.",
+            "attempt": "Poirot asks that the envelope remain sealed and gives Nora Ferris room to state the evidence she has found.",
+            "problemCreated": "A full account is needed to clear any innocent suspect and end the threat.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Inglethorp",
+                "wantOrSuspicion": "She wants the correspondence dispatched correctly and pauses the inspection when a private claim is made."
+              },
+              {
+                "character": "Mary Cavendish",
+                "wantOrSuspicion": "She wants her private correspondence respected and asks for the envelope before it can be handled further."
+              }
+            ]
+          },
+          {
+            "event": "Mary admits the threat and its purpose; Bauerstein’s separate medical errand is accounted for, and the letter is returned unopened.",
+            "situationChange": "The central wrong is resolved and no innocent person remains under the charge.",
+            "viewpointWant": "Secure a truthful resolution and leave Nora Ferris able to act for herself.",
+            "obstacle": "Confession cannot undo an accusation, a breach of confidence or other earlier costs.",
+            "attempt": "If Nora Ferris has enough truth-pointing clues, Poirot invites her to set out her reasoning; otherwise Mary’s admission and the events supply the missing account. The closing shows each incurred cost in a concrete interaction or practical loss, and follows the selected ending tone.",
+            "problemCreated": "The household must settle its future dealings with Nora Ferris after the dispatch.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Inglethorp",
+                "wantOrSuspicion": "She wants the work completed and a fair account of what has occurred before deciding the clerk’s future."
+              },
+              {
+                "character": "Mary Cavendish",
+                "wantOrSuspicion": "She wants to retain some privacy while preventing the situation from doing further harm, and accepts the returned letter."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Change the identity, motive or means of the blackmailer.",
+          "Let Poirot claim Nora Ferris’s reasoning as his own.",
+          "Leave the threat, the red-starred letter or Bauerstein’s visit unexplained."
+        ],
+        "hook": null,
+        "deadline": null
+      }
+    ],
+    "actions": [
+      {
+        "key": "speak-mary",
+        "after": 1,
+        "kind": "deed",
+        "label": "Poirot speaks with Mary Cavendish",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "signed-card",
+            "private-rooms"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Poirot and Nora Ferris meet Mary in the morning room. Mary agrees to a discreet conversation and shows them a signed charity card, but asks them not to repeat what she says about her plans.",
+        "place": "Styles Court, morning room",
+        "present": [
+          "poirot",
+          "mary"
+        ]
+      },
+      {
+        "key": "search-sorting",
+        "after": 1,
+        "kind": "course",
+        "label": "Go to the sorting room",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "discarded-practice",
+            "torn-draft"
+          ],
+          "flags": [],
+          "cost": "Mary discovers that her discarded private papers were read and no longer trusts Nora Ferris with a confidence."
+        },
+        "outcome": "Poirot and Nora Ferris examine discarded papers beside the cupboard. Mary later finds the disturbed scraps and understands that someone has read them.",
+        "place": "Styles Court, sorting room",
+        "present": [
+          "poirot"
+        ]
+      },
+      {
+        "key": "visit-evelyn",
+        "after": 1,
+        "kind": "course",
+        "label": "Go to the garden gate",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "doctor-visit"
+          ],
+          "flags": [],
+          "cost": "Nora Ferris’s application for other work becomes household talk after her desk is left unattended."
+        },
+        "outcome": "At the gate, Evelyn tells Poirot and Nora Ferris about Bauerstein’s visit to the sorting room. During their absence the exposed application is seen and its existence circulates in the household.",
+        "place": "Styles Court, garden gate",
+        "present": [
+          "poirot",
+          "evelyn"
+        ]
+      },
+      {
+        "key": "visit-doctor",
+        "after": 2,
+        "kind": "course",
+        "label": "Go to Dr. Bauerstein",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "doctor-visit"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Nora Ferris finds Bauerstein near the village and hears his account of entering the sorting room. He will not disclose the medical business that brought him there.",
+        "place": "Styles St. Mary, village street",
+        "present": [
+          "bauerstein"
+        ]
+      },
+      {
+        "key": "compare-cards",
+        "after": 2,
+        "kind": "deed",
+        "label": "Nora Ferris compares the charity cards",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "card-edge"
+          ],
+          "flags": [],
+          "cost": "Nora Ferris must replace a damaged supply of charity cards from her wages."
+        },
+        "outcome": "In the sorting room, Nora Ferris compares the threat with the card stock and finds a matching perforation. A jar is upset during the examination, spoiling cards that must be replaced.",
+        "place": "Styles Court, sorting room",
+        "present": []
+      },
+      {
+        "key": "inspect-folder",
+        "after": 2,
+        "kind": "deed",
+        "label": "Nora Ferris opens Mary Cavendish’s folder",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "letting-catalogue"
+          ],
+          "flags": [],
+          "cost": "Evelyn sees the intrusion and becomes less willing to trust Nora Ferris with private papers."
+        },
+        "outcome": "Nora Ferris finds a letting-office catalogue among the papers Mary has left near the garden-room window. Evelyn sees the open folder from outside and objects to the intrusion.",
+        "place": "Styles Court, garden room and adjoining grounds",
+        "present": [
+          "evelyn"
+        ]
+      },
+      {
+        "key": "confront-mary",
+        "after": 3,
+        "kind": "deed",
+        "label": "Poirot accuses Mary Cavendish in private",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "names": {
+            "thread": "whodunit",
+            "target": "mary"
+          }
+        },
+        "outcome": "Poirot brings Nora Ferris to Mary in the garden room and accuses her privately. Mary refuses an immediate answer, but agrees to accompany them when the correspondence is checked.",
+        "place": "Styles Court, garden room",
+        "present": [
+          "poirot",
+          "mary"
+        ]
+      },
+      {
+        "key": "accuse-doctor",
+        "after": 3,
+        "kind": "deed",
+        "label": "Poirot accuses Dr. Bauerstein in private",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "Bauerstein is offended by the accusation and refuses further personal confidence to Nora Ferris.",
+          "names": {
+            "thread": "whodunit",
+            "target": "bauerstein"
+          }
+        },
+        "outcome": "Poirot accuses Bauerstein in Nora Ferris’s presence. The doctor denies it and asks that the threatened letter be checked before anyone repeats the charge.",
+        "place": "Styles Court, garden gate",
+        "present": [
+          "poirot",
+          "bauerstein"
+        ]
+      },
+      {
+        "key": "name-to-emily",
+        "after": 3,
+        "kind": "deed",
+        "label": "Poirot accuses Mary Cavendish to Mrs. Inglethorp",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "Mary resents having the accusation brought to Mrs. Inglethorp before she could answer it privately.",
+          "names": {
+            "thread": "whodunit",
+            "target": "mary"
+          }
+        },
+        "outcome": "Poirot accuses Mary to Mrs. Inglethorp with Nora Ferris present. Emily insists that Mary be called before the correspondence is opened.",
+        "place": "Styles Court, morning room",
+        "present": [
+          "poirot",
+          "emily"
+        ]
+      },
+      {
+        "key": "name-doctor-to-emily",
+        "after": 3,
+        "kind": "deed",
+        "label": "Poirot accuses Dr. Bauerstein to Mrs. Inglethorp",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "The accusation reaches Bauerstein through the household, and he refuses further personal confidence to Nora Ferris.",
+          "names": {
+            "thread": "whodunit",
+            "target": "bauerstein"
+          }
+        },
+        "outcome": "Poirot accuses Bauerstein to Mrs. Inglethorp with Nora Ferris present. Emily sends for the doctor and insists that the correspondence be checked in his presence.",
+        "place": "Styles Court, morning room",
+        "present": [
+          "poirot",
+          "emily"
+        ]
+      },
+      {
+        "key": "keep-silent",
+        "after": 3,
+        "kind": "course",
+        "label": "Go to the rose terrace",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "names": {
+            "thread": "whodunit",
+            "target": null
+          }
+        },
+        "outcome": "Poirot and Nora Ferris go to the place named in the threat without naming a suspect. They find that the rose pot has been moved, and return to prevent the correspondence being dispatched unchecked.",
+        "place": "Styles Court, rose terrace",
+        "present": [
+          "poirot"
+        ]
+      }
+    ],
+    "endings": {
+      "hopeful": "The letter returns unopened to Mary, and Mrs. Inglethorp keeps Nora Ferris on to finish the charity work. The apology is awkward and the cost of the inquiry remains, but Nora Ferris has learned to ask for help before protecting herself by concealment.",
+      "bittersweet": "The threatened letter is returned and the false suspicion put right, but an injured confidence or a public misunderstanding cannot be wholly recalled. Nora Ferris finishes the dispatch knowing that keeping a position is not quite the same as feeling secure in it.",
+      "dark": "The truth clears the innocent and ends the blackmail, but Mrs. Inglethorp does not renew Nora Ferris’s appointment after the dispatch is complete. Nora Ferris leaves Styles with the means to seek other work and with the knowledge that her silence or misplaced certainty has cost more than she expected."
+    },
+    "signature": {
+      "crime": "blackmail",
+      "hiding": "not-applicable"
+    },
+    "tags": {
+      "kind": [
+        "Whodunit"
+      ],
+      "moods": [
+        "Tense",
+        "Wry"
+      ],
+      "pace": [
+        "Steady"
+      ],
+      "era": [
+        "Early 20th century"
+      ],
+      "setting": [
+        "Countryside"
+      ],
+      "themes": [
+        "Justice"
+      ],
+      "bonds": [
+        "Unlikely alliance"
+      ],
+      "tropes": [],
+      "plot": [],
+      "stakes": [
+        "A fortune or livelihood"
+      ],
+      "protagonist": [],
+      "structure": [
+        "Several endings"
+      ],
+      "ending": [
+        "Bittersweet"
+      ],
+      "notices": []
+    },
+    "book": {
+      "bonds": [
+        {
+          "from": "evelyn",
+          "toward": "emily",
+          "standings": [
+            {
+              "axis": "affection",
+              "word": "fond"
+            }
+          ],
+          "moment": "Evelyn defends Emily’s motives and calls her a poor old friend."
+        },
+        {
+          "from": "mary",
+          "toward": "bauerstein",
+          "standings": [
+            {
+              "axis": "affection",
+              "word": "fond"
+            }
+          ],
+          "moment": "Mary repeatedly seeks Bauerstein’s company, showing warmth toward him."
+        },
+        {
+          "from": "poirot",
+          "toward": "evelyn",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "trusts"
+            },
+            {
+              "axis": "respect",
+              "word": "admires"
+            }
+          ],
+          "moment": "Poirot regards Evelyn as a valuable ally with both intelligence and heart."
+        },
+        {
+          "from": "poirot",
+          "toward": "emily",
+          "standings": [
+            {
+              "axis": "respect",
+              "word": "respects"
+            }
+          ],
+          "moment": "Poirot says Emily was good to the Belgians and that he owes her a debt."
+        },
+        {
+          "from": "emily",
+          "toward": "evelyn",
+          "standings": [
+            {
+              "axis": "affection",
+              "word": "fond"
+            }
+          ],
+          "moment": "Emily tells Evelyn she has found it hard to forgive her, but remains very fond of her."
+        },
+        {
+          "from": "poirot",
+          "toward": "mary",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "doubts"
+            },
+            {
+              "axis": "respect",
+              "word": "admires"
+            }
+          ],
+          "moment": "Poirot praises the sweetness and truth Mary shows in adversity."
+        },
+        {
+          "from": "evelyn",
+          "toward": "poirot",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "doubts"
+            },
+            {
+              "axis": "respect",
+              "word": "admires"
+            }
+          ],
+          "moment": "After Poirot correctly reads her instinct, Evelyn calls his insight extraordinary."
+        },
+        {
+          "from": "poirot",
+          "toward": "bauerstein",
+          "standings": [
+            {
+              "axis": "respect",
+              "word": "admires"
+            }
+          ],
+          "moment": "Poirot says he admires Bauerstein for his patriotism, despite his espionage."
+        },
+        {
+          "from": "mary",
+          "toward": "poirot",
+          "standings": [
+            {
+              "axis": "fear",
+              "word": "uneasy"
+            }
+          ],
+          "moment": "Mary appears uneasy under Poirot’s scrutiny as he offers to be her confidant."
+        }
+      ],
+      "notes": [
+        {
+          "key": "mary",
+          "note": "Mary Cavendish is John Cavendish’s wife, a striking, enigmatic woman whose marriage is strained by quarrels and mystery. Though she appears composed and civilised, Hastings senses a passionate, untamed nature in her; she and John are ultimately reunited. Traits: She is elegant and self-possessed, with a stillness that suggests contained intensity. She can be guarded: she withholds what she overheard from the Coroner, and Poirot’s gaze makes her nervous. Her pale, smiling composure does not necessarily reveal what she feels. Wants: She tells Hastings that she wants to leave Styles and be free while John remains there. Their final reconciliation shows that, despite their conflict, she loves him and wants him back in her life. Fears: No specific fear is named. She is visibly nervous of Poirot’s scrutiny, but the book does not say what she fears will happen. Speech: There is little evidence of a distinctive verbal habit or catchphrase. When travelling to Styles, she talks fast and feverishly, apparently nervous of Poirot; Hastings also describes her as someone who does not say things of the sort Cynthia does. When recounting events, she speaks plainly and gives specific details."
+        },
+        {
+          "key": "bauerstein",
+          "note": "Dr. Bauerstein is a London specialist in poisons staying near Styles, and a close companion of Mary Cavendish. His expertise makes him important to the investigation of Mrs. Inglethorp’s death; the ending also reveals him as an espionage suspect. Traits: He is watchful and professionally alert: he studies the local doctor closely and acts on his suspicion that poisoning may be involved. He has the persistence to press for a post-mortem and testing. Lawrence dismisses him as a specialist who sees poison everywhere, but that is a hostile judgment, not an impartial account. Wants: He acts to have Mrs. Inglethorp’s death investigated as possible poisoning, including having evidence tested and demanding a post-mortem. The book does not state his private motive. Fears: The book does not show what Bauerstein fears or avoids. Speech: There is too little direct speech to establish a habitual style or favourite turn of phrase. The one recorded reply is the clipped, decisive “Absolutely.”"
+        },
+        {
+          "key": "poirot",
+          "note": "Hercule Poirot is a celebrated former Belgian police detective and a friend of Hastings. Hastings asks him to investigate Emily Inglethorp’s death at Styles, and Poirot works out how the murder was planned and carried out. Traits: Poirot is observant and methodical, building a solution from small details and the timing of events. He is controlled and self-assured, but also orchestrates the final gathering and explanation with a touch of showmanship. He can be gently mild when correcting someone. Wants: He openly wants to identify the murderer and see the criminal punished. He persists in the inquiry until he can explain the murder’s timing and the killer’s plan. Fears: None the book shows. He pursues the investigation, and neither the passages nor the record identify a personal fear or anything he avoids. Speech: He speaks in a courteous, composed, fairly formal manner, with crisp declarative corrections. He can use a lightly theatrical turn of phrase, as when he speaks of wanting to “hang the criminal.” His gentle delivery contrasts with the certainty of his conclusions."
+        },
+        {
+          "key": "evelyn",
+          "note": "Evelyn Howard is Emily Inglethorp’s blunt, practical companion, who leaves Styles after a quarrel that appears to be about her warnings against Alfred. The quarrel and her hostility to Alfred conceal that she is his accomplice in the murder plot. Traits: She is blunt, forceful, practical, and apparently fiercely loyal to Emily, speaking out despite the risk of making Emily angry. Beneath that plain-spoken manner, she is calculating: she engineers a quarrel and departure to conceal her role in the murder scheme. Wants: She openly claims to want Emily protected from Alfred and warns her that he may be after her money. In secret, she works with Alfred on the murder scheme and helps keep suspicion away until John is convicted; the book does not clearly state her underlying motive. Fears: The book does not clearly name a personal fear. She and Alfred avoid meeting while their plan is at risk of discovery, but this is presented as a precaution rather than a stated fear. Speech: Her speech is telegraphic, blunt, and plain-spoken, delivered in a deep, loud voice. She uses forceful phrases and emphatic repetition, as when she insists she has always warned that Alfred would murder Emily."
+        },
+        {
+          "key": "emily",
+          "note": "Emily Inglethorp is the wealthy, charitable matriarch of Styles Court, wife of Alfred Inglethorp and stepmother to John and Lawrence Cavendish. She dies after a violent fit; the household is shocked, but the narrator observes that she was not passionately loved. Traits: She is used to directing others: she asks Cynthia to write notes for her and calls her impatiently when she does not return. Despite her charitable role, the household’s grief suggests she did not inspire deep affection in everyone around her. Wants: The book gives little evidence of a larger personal ambition. She appears concerned about preventing marital trouble from becoming a scandal; Hastings believes she might have preferred no revenge if it meant avoiding dishonour to the Cavendish name. Fears: Evelyn warns her that Alfred might murder her, and the record says Emily later distrusts and fears him. She is not shown understanding the danger posed by the tampered medicine. Speech: The passages give little of her speech, but show polite, direct requests such as asking Cynthia, “Do you think you could write a few notes for me?” She can also call impatiently; no distinctive catchphrase or accent is established."
+        }
+      ]
+    },
+    "length": "short",
+    "canon": "keep"
+  },
+  "settings": {
+    "protagonist": {
+      "name": "Nora Ferris",
+      "about": "A temporary charity clerk at Styles, conscientious and eager to make a place for herself through her work."
+    },
+    "tone": "tense",
+    "person": "third",
+    "canon": "keep",
+    "length": "short",
+    "outputCheck": true
+  },
+  "route": [],
+  "planningCostUsd": 0.142846675
+}

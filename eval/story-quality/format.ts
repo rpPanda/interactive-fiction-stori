@@ -1,6 +1,21 @@
 // The blinding and the page of the human story-quality comparison (rubric.md). A page holds only what a judge may see:
 // the prose and the choices offered. Everything that says where a story came from goes to the key, never the page.
 import { createHash } from "node:crypto";
+import { z } from "zod";
+
+/** One story's record in a bench run's run.json. `storyId` is the bench file's id and names the story's page; `dbStoryId` is the story row's id. */
+export const RunRecord = z.object({
+  storyId: z.string().regex(/^[a-z0-9_-]+$/i),
+  dbStoryId: z.string().nullable(),
+  world: z.string().min(1).nullable(),
+  chaptersFinished: z.number().int().nonnegative(),
+  words: z.number().nonnegative(),
+  costUsd: z.number().nonnegative(),
+  /** The reader's wait for each finished chapter, in order. */
+  seconds: z.array(z.number().nonnegative()),
+  failure: z.string().nullable(),
+});
+export type RunRecord = z.infer<typeof RunRecord>;
 
 export interface ShownStory {
   chapters: { paragraphs: { text: string; kind?: string }[]; choices: { label: string; taken: boolean }[] }[];

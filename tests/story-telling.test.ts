@@ -214,6 +214,11 @@ describe("choices", () => {
     expect(namesPlainly("Name Mr. Hurd to Mr. Holmes", "Mr. Josiah Hurd")).toBe(true);
     expect(namesPlainly("Take the paper to Mr. Holmes, and name Mr. Hurd to him", "Mr. Josiah Hurd")).toBe(true);
     expect(namesPlainly("Hester names Mr. Hurd Junior", "Mr. Josiah Hurd")).toBe(false);
+    // A name may hold a period of its own, and a surname may be two words.
+    expect(namesPlainly("Hester accuses Edmund St. Aubyn of taking the ledger", "Edmund St. Aubyn")).toBe(true);
+    expect(namesPlainly("Hester names Mr. St. Aubyn to Mr. Farrant", "Mr. Edmund St. Aubyn")).toBe(true);
+    expect(namesPlainly("Hester accuses J. H. Lisle", "J. H. Lisle")).toBe(true);
+    expect(namesPlainly("Hester accuses Mrs. St. Aubyn", "Mr. Edmund St. Aubyn")).toBe(false);
     expect(namesPlainly("Hester asks Mr. Holmes to accuse Mr. Hurd", "Mr. Josiah Hurd")).toBe(false);
 
     const two = takeAction(started(), "follow-ned");

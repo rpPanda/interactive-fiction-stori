@@ -46,10 +46,26 @@ function replaceProtagonist<T>(value: T, name: string): T {
   return value;
 }
 
-/** Puts a name in place of the placeholder, everywhere in the plan: a title's own viewpoint character. Null if the result does not fit the schema. */
+/** The text cut at a word to fit a limit. */
+const cutAtWord = (text: string, limit: number) => (/\s/.test(text[limit]) ? text.slice(0, limit) : text.slice(0, limit).replace(/\s+\S*$/, "")).trimEnd();
+
+/**
+ * Puts a name in place of the placeholder, everywhere in the plan: a title's own viewpoint character. A line is held to its limit when it
+ * is planned, with the placeholder in it, so one the name makes too long is cut at a word. Null if the result still does not fit the schema.
+ */
 export function personalise(plan: unknown, name: string): StoryPlan | null {
-  const parsed = StoryPlan.safeParse(replaceProtagonist(plan, name));
-  return parsed.success ? parsed.data : null;
+  const named = replaceProtagonist(plan, name);
+  const parsed = StoryPlan.safeParse(named);
+  if (parsed.success) return parsed.data;
+  const whole = StoryPlanV3.safeParse(named);
+  for (const issue of whole.error?.issues ?? []) {
+    if (issue.code !== "too_big" || issue.origin !== "string") return null;
+    const holder = issue.path.slice(0, -1).reduce<unknown>((value, key) => (value as Record<PropertyKey, unknown>)[key], named) as Record<PropertyKey, string>;
+    const key = issue.path.at(-1)!;
+    holder[key] = cutAtWord(holder[key], Number(issue.maximum));
+  }
+  const cut = StoryPlan.safeParse(named);
+  return cut.success ? cut.data : null;
 }
 
 /**

@@ -50,7 +50,7 @@ describe("a chapter of the longest length", () => {
     expect(size(repairPrompt, { paragraphs, flagged: [{ index: 3, findings: [{ fact: "Harrow keeps the ledger", quote: "lanter lanter", explanation: "He does not." }] }] }), "repair").toBeLessThanOrEqual(repairCaps(words).maxInputTokens);
 
     const caps = checkCaps(words);
-    const read = { audience: "Teens", minors: ["Abe (under eighteen)"], secrets: Array.from({ length: 20 }, () => "Harrow forged the ledger in the spring to hide what he owed Cole."), paragraphs };
+    const read = { audience: "Teens", minors: ["Abe (under eighteen)"], secrets: Array.from({ length: 20 }, () => "Harrow forged the ledger in the spring to hide what he owed Cole."), clues: Array.from({ length: 20 }, () => "The ledger's spring pages are in a fresher ink than the rest."), paragraphs };
     expect(size(outputCheckPrompt, read), "output check").toBeLessThanOrEqual(caps.input);
     expect(size(outputRepairPrompt, { audience: "Teens", issues: [{ paragraph: 4, kind: "minor", why: "x" }], paragraphs: paragraphs.slice(3, 6).map((p, i) => ({ index: i + 4, text: p, before: null, after: null })) }), "output repair").toBeLessThanOrEqual(caps.input);
 

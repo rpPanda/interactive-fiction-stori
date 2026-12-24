@@ -12,6 +12,7 @@ import { readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
+import { titleLeadProblem } from "./casting";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
@@ -198,6 +199,8 @@ function reading(row: Row, opening: Opening | undefined): Reading {
   const plan = personalise(raw.data, viewpoint.name);
   if (!plan?.telling) return { ok: false, why: "its plan does not say how it is told", waiting: false };
   if (!plan.blurb || !plan.stakes) return { ok: false, why: "it has no back-cover words yet", waiting: false };
+  const lead = titleLeadProblem(raw.data);
+  if (lead) return { ok: false, why: lead, waiting: false };
   if (opening?.failed && !opening.listedAt) return { ok: false, why: "its first chapter failed to write", waiting: false };
   if (!opening?.listedAt || !opening.sentence) return { ok: false, why: "its first chapter and the offer after it are still being written", waiting: true };
   const problem = publicTextProblems(plan, [...publicFields(plan), opening.sentence])[0];

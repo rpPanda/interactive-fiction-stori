@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Shelf } from "@/components/Shelf";
 import { begunSavedPlanIds, SavedForLaterSection } from "@/app/books/Books";
 import { eraseAccount } from "@/scripts/delete-account";
-import { DEFAULT_DATABASE_URL } from "@/src/db";
 import { DIRTY_KEY, MAX_SAVED_VALUE_BYTES, OWNER_KEY, SAVED_PREFIX, byteLength, isSyncedKey, keyKind } from "@/src/library/keys";
 import type { Edition, SavedTitle } from "@/lib/edition";
 import { createTestDb } from "./test-db";
@@ -91,7 +90,6 @@ function stubLocalStorage() {
 }
 
 beforeAll(async () => {
-  process.env.DATABASE_URL = DEFAULT_DATABASE_URL;
   testDb = await createTestDb();
   process.env.DATABASE_URL = testDb.url;
   for (const id of ["user-a", "user-b"]) {

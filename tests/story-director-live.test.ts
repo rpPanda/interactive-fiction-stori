@@ -1,5 +1,5 @@
-// A chapter written ahead in a version 2 story is held until it has been checked and, if flagged, repaired once; a chapter
-// the reader is waiting on is also stored only once it is whole, and is left to the memory step (src/story/telling/write.ts, src/story/memory/repair.ts).
+// A chapter written ahead in a version 2 story is held through continuity, contradiction, developmental and output checks;
+// a chapter the reader is waiting on is stored only once whole, then left to the memory step (src/story/telling/write.ts).
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -35,13 +35,17 @@ vi.mock("@/src/llm/call", async (original) => ({
       await atGate(ctx.db, ctx.unit.split("/")[1], "output check");
       return { ok: true, output: seen.verdict, callId: "c", costUsd: 0, attemptIds: ["c"] };
     }
+    if (prompt.id === "telling.chapter.editor") {
+      return { ok: true, output: { faults: [], mustEvidence: [], edits: [] }, callId: "editor", costUsd: 0, attemptIds: ["editor"] };
+    }
     if (prompt.id === "story.output.repair") return { ok: false, error: "stubbed", callId: "c", attemptIds: [] };
+    if (prompt.id === "telling.chapter.developmental.notes") return { ok: true, output: { notes: [] }, callId: "developmental", costUsd: 0, attemptIds: ["developmental"] };
     if (prompt.id === "story.memory.repair") await atGate(ctx.db, ctx.unit.split("/")[1], "repair");
     if (seen.hang === "repair") return cutOff(ctx.signal, { ok: false, error: "aborted", callId: "c", attemptIds: [] });
     return seen.repair;
   }),
 }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}), namedChoice: () => ({}), siteFallback: () => null }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}), namedChoice: () => ({}), siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/record", () => ({
   findContradictions: vi.fn(async (db: Db, storyId: string, _state: unknown, _chapter: unknown, _unit: unknown, signal?: AbortSignal) => {
@@ -115,7 +119,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
   async function story(chosen: boolean, over: { settings?: Partial<Settings>; fact?: boolean } = {}) {
     const worldId = randomUUID();
     await db.insertInto("world").values({ id: worldId, name: "Live world" }).execute();
-    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...over.settings } }, "test");
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, director: 2, ...over.settings } }, "test");
     expect((await loadStory(db, storyId)).settings?.director).toBe(over.settings?.director ?? 2);
     const fact = { id: "f1", subject: "letter", text: "Hester kept the letter", kind: "event" as const, holder: null, cites: [], knownToProtagonist: true, importance: 2 as const, quote: "Hester kept the letter in her pocket" };
     await appendStoryOperations(
@@ -135,12 +139,54 @@ describe("writing a chapter ahead under the version 2 director", () => {
   }
   const stored = async (storyId: string) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "gate", "lease_until"]).where("story_id", "=", storyId).where("number", "=", 2).where("branch", "=", "search-room").executeTakeFirstOrThrow();
 
+  it("replays a stored version 3 story under its original relationship brief", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Legacy director world" }).execute();
+    const first = PLAN.actions.find((action) => action.after === 1)!;
+    const plan = {
+      ...PLAN,
+      book: {
+        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust" as const, word: "trusts" }], moment: "They have worked together for years." }],
+        notes: [],
+      },
+      actions: PLAN.actions.map((action) =>
+        action.key === first.key
+          ? {
+              ...action,
+              present: ["hurd", "ned"],
+              effects: { ...action.effects, standings: [{ from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" }] },
+            }
+          : action,
+      ),
+    };
+    const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings: { ...SETTINGS, director: 3 } }, "test");
+    await appendStoryOperations(
+      db,
+      storyId,
+      [{
+        kind: "choice.offer",
+        after: 1,
+        choices: ["search-room", "follow-ned"].map((action) => ({ action, label: `Do ${action}`, told: "Told.", title: "Next" })),
+      }],
+      "test",
+    );
+    await appendStoryOperations(db, storyId, [{ kind: "choice.make", after: 1, action: first.key }], "test");
+
+    const replayed = await loadStory(db, storyId);
+    expect(replayed.settings?.director).toBe(3);
+    expect(replayed.standings).toEqual([{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }]);
+    expect(briefFor(replayed).should).toContain(
+      "In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.",
+    );
+    expect(briefFor(replayed).should.some((line) => line.startsWith("In this story"))).toBe(false);
+  });
+
   it("stores nothing while it checks, repairs the flagged paragraph once, and releases the repaired chapter", async () => {
     const storyId = await story(false);
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(seen.stored).toEqual(DRAFT.map(() => []));
     expect(seen.checked).toBe(1);
-    expect(seen.structured).toBe(1);
+    expect(seen.structured).toBe(3);
     expect(seen.atGate.map(({ step, paragraphs }) => [step, paragraphs])).toEqual([
       ["check", []],
       ["repair", []],
@@ -153,7 +199,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
   it("runs the contradiction check, then its one repair, then the output check, and releases the repaired chapter once", async () => {
     const storyId = await story(false, { settings: { outputCheck: true } });
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair", "story.output.check"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "telling.chapter.developmental.notes", "story.output.check"]);
     expect(seen.atGate.map(({ step, complete, paragraphs }) => [step, complete, paragraphs])).toEqual([
       ["check", false, []],
       ["repair", false, []],
@@ -168,7 +214,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     seen.verdict = { ...clean, rating: { found: true, paragraph: 3, quote: "She walked home" } };
     const storyId = await story(false, { settings: { outputCheck: true } });
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair", "story.output.check", "story.output.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "telling.chapter.developmental.notes", "story.output.check", "story.output.repair"]);
     expect(await stored(storyId)).toMatchObject({ complete: false, error: "This chapter was held back because it went beyond this world's rating.", gate: "held", paragraphs: [] });
   });
 
@@ -185,7 +231,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const storyId = await story(false);
     seen.repair = { ok: false, error: "stubbed", attemptIds: [] };
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.structured).toBe(1);
+    expect(seen.structured).toBe(3);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -193,7 +239,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const storyId = await story(false);
     seen.repair = { ok: true, output: { reasoning: "x", paragraphs: [{ index: 1, text: DRAFT[1] }] }, attemptIds: [] };
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check", "story.memory.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "telling.chapter.developmental.notes"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -204,7 +250,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     seen.found = found;
     const storyId = await story(false);
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
-    expect(seen.order).toEqual(["check"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "telling.chapter.developmental.notes"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", lease_until: null, paragraphs: DRAFT });
   });
 
@@ -240,7 +286,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(timeout).toHaveBeenCalledWith(90_000);
     expect(seen.checkSignal?.aborted).toBe(true);
-    expect(seen.structured).toBe(0);
+    expect(seen.structured).toBe(2);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 
@@ -250,7 +296,7 @@ describe("writing a chapter ahead under the version 2 director", () => {
     const timeout = cutLiveDeadline();
     await writeChapter(db, { storyId, number: 2, branch: "search-room" });
     expect(timeout).toHaveBeenCalledWith(90_000);
-    expect(seen.order).toEqual(["check", "story.memory.repair"]);
+    expect(seen.order).toEqual(["telling.chapter.editor", "check", "story.memory.repair", "telling.chapter.developmental.notes"]);
     expect(await stored(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: DRAFT });
   });
 });

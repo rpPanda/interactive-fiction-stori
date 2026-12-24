@@ -196,7 +196,7 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
           aria-describedby="protagonist-about-hint"
         />
         <p className={styles.ageHint} id="protagonist-about-hint">
-          Give one specific age; approximate ages and ranges cannot confirm adulthood.
+          This story is for adult characters. State the character’s age or say clearly that they are an adult. Examples include: I am 23 years old, about 23, over 18, between 20 and 30, middle-aged, or I am an adult.
         </p>
         {adultMessage ? <p className={styles.slotNote} role="alert">{adultMessage}</p> : null}
         <button className={`textlink ${styles.ask}`} disabled={sending !== null} type="submit">

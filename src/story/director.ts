@@ -9,7 +9,9 @@ import { midWords, wordRange } from "./playbooks/words";
 import { actorOf, cannotTell, chapterTelling, genreOf, kindOf, lastChoice, namedBy, partOf, revealsOf, sameName, tellerOf, threadOfReveal, type Action, type Bond, type BriefSection, type CoverRef, type ItemRef, type Reveal, type StoryPlan, type Thread } from "./plan";
 import { paceOfAct, type ReadIntentions } from "./intentions";
 import { actionsTaken, directorOf, reckoning, type Settings, type StoryState } from "./state";
+import { PROTAGONIST as PROTAGONIST_KEY, type StandingReading } from "./rules";
 import { chapterWords, inScenes, splitScenes } from "./scenes";
+import { PROTAGONIST } from "./terms";
 
 /** The line the writer puts before the closing passage of the last chapter, so the page can set the epilogue apart. */
 export const EPILOGUE_MARK = "* * *";
@@ -47,6 +49,47 @@ function bondLine(plan: StoryPlan, b: Bond): string {
   const [from, toward] = names(plan, [b.from, b.toward]);
   const words = b.standings.map((s) => s.word).join(", ");
   return `In the book, ${from} stands toward ${toward}: ${words}${b.moment ? ` (${b.moment})` : ""}. Let it show in how they speak and act toward each other, never stated as a rating.`;
+}
+
+const castMemberForStanding = (plan: StoryPlan, key: string) => plan.cast.find((c) => c.key === key) ?? plan.cast.find((c) => c.role === key);
+const standingPersonKey = (plan: StoryPlan, key: string) => (key === PROTAGONIST_KEY ? key : (castMemberForStanding(plan, key)?.key ?? key));
+const standingPersonName = (plan: StoryPlan, protagonist: string, key: string) =>
+  key === PROTAGONIST_KEY ? protagonist : (castMemberForStanding(plan, key)?.name ?? key);
+const standingSignature = ({ from, toward, axis }: Pick<StandingReading, "from" | "toward" | "axis">) => `${from}\0${toward}\0${axis}`;
+
+/** The latest choice-driven standings for people in the given passage, with role and protagonist keys resolved. */
+function currentStoryStandings(plan: StoryPlan, protagonist: string, present: string[], standings: StandingReading[]): StandingReading[] {
+  const current = new Map<string, StandingReading>();
+  for (const standing of standings) {
+    const normalized = { ...standing, from: standingPersonKey(plan, standing.from), toward: standingPersonKey(plan, standing.toward) };
+    current.set(standingSignature(normalized), normalized);
+  }
+  return [...current.values()]
+    .filter((standing) => present.includes(standingPersonName(plan, protagonist, standing.from)) && present.includes(standingPersonName(plan, protagonist, standing.toward)));
+}
+
+/** A choice-driven standing takes precedence over the book's account of the same pair and axis. */
+function bookBondLines(plan: StoryPlan, bonds: Bond[], standings: StandingReading[]): string[] {
+  const replaced = new Set(standings.map(standingSignature));
+  return bonds.flatMap((bond) => {
+    const from = standingPersonKey(plan, bond.from);
+    const toward = standingPersonKey(plan, bond.toward);
+    const remaining = bond.standings.filter((standing) => !replaced.has(standingSignature({ from, toward, axis: standing.axis })));
+    return remaining.length ? [bondLine(plan, { ...bond, standings: remaining })] : [];
+  });
+}
+
+function storyStandingLine(plan: StoryPlan, protagonist: string, standing: StandingReading, final: boolean): string {
+  const from = standingPersonName(plan, protagonist, standing.from);
+  const toward = standingPersonName(plan, protagonist, standing.toward);
+  const ending = final ? " and preserve it in the closing passage" : "";
+  return `In this story, show how ${from} regards ${toward}: ${standing.word}. Their current relationship reflects the reader's choices; let it show through action${ending}, never state it as a rating.`;
+}
+
+function endingStandingLine(plan: StoryPlan, protagonist: string, standing: StandingReading): string {
+  const from = standingPersonName(plan, protagonist, standing.from);
+  const toward = standingPersonName(plan, protagonist, standing.toward);
+  return `As the story closes, keep how ${from} regards ${toward}: ${standing.word}. Let that relationship shape where the story leaves them through what they do or say, never as a rating.`;
 }
 
 /** What a misreading looks like in a section's brief: the teller's error, carried and never corrected there, and never the answer. */
@@ -109,9 +152,16 @@ function witnessesOf(plan: StoryPlan, number: number, chosen?: { kind: string; n
   return [...tellers.flatMap((t) => (t.howTheyKnow === "witnessed" && t.kind !== "protagonist" && t.name ? [t.name] : [])), ...(chosen?.kind === "third-party" && chosen.name ? [chosen.name] : [])];
 }
 
+/** The protagonist as the writer is given them: the reader's settings, or, where they still hold the placeholder, the plan's own first viewpoint. */
+export function protagonistOf(plan: StoryPlan, { protagonist }: Settings): Settings["protagonist"] {
+  const own = plan.telling?.viewpoints[0];
+  if (protagonist.name !== PROTAGONIST || !own || own.name.includes(PROTAGONIST)) return protagonist;
+  return { name: own.name, about: protagonist.about || own.about.replaceAll(PROTAGONIST, own.name) };
+}
+
 /** Who is on stage in a chapter, by name and by cast key, and whose chapter it is: the protagonist, or the second viewpoint in the chapters an alternating story gives them. */
 function onStage(plan: StoryPlan, settings: Settings, number: number, action: Action | undefined) {
-  const protagonist = settings.protagonist.name;
+  const protagonist = protagonistOf(plan, settings).name;
   const hero = actorOf(plan.telling, protagonist, number);
   const teller = tellerOf(plan.telling);
   const stage = [...new Set([...plan.acts[number - 1].present, ...(action?.present ?? [])])];
@@ -177,8 +227,10 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
   const taken = actionsTaken(state);
   const action = taken.at(-1);
   const earlier = taken.slice(0, -1);
-  const protagonist = settings.protagonist.name;
+  const protagonist = protagonistOf(plan, settings).name;
   const v2 = directorOf(settings) >= 2;
+  const v3 = directorOf(settings) >= 3;
+  const v4 = directorOf(settings) >= 4;
 
   const pack = genreOf(plan);
   const reveals = revealsOf(plan);
@@ -205,9 +257,11 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     : callbacks(earlier).map((a) =>
         a.effects.cost ? `Chosen earlier: ${a.label}. Its cost is still felt, in what people do or say: ${a.effects.cost}` : `A callback to what was chosen earlier: ${a.label}`,
       );
+  const currentStandings = v4 ? currentStoryStandings(plan, protagonist, present, state.standings) : [];
   // How the book has these people stand toward each other, for the pairs on stage: shown in how they speak and act.
   const bonds = scored ? scored.bonds : (plan.book?.bonds ?? []).filter((b) => stageKeys.has(b.from) && stageKeys.has(b.toward)).slice(0, BONDS_PER_CHAPTER);
-  should.push(...bonds.map((b) => bondLine(plan, b)));
+  should.push(...bookBondLines(plan, bonds, currentStandings));
+  if (v4) should.push(...currentStandings.map((standing) => storyStandingLine(plan, protagonist, standing, final)));
   const pace = v2 ? paceOf(plan, number, intentions) : null;
   if (pace) should.push(PACE_LINE[pace]);
   if (gap) {
@@ -221,6 +275,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     if (index < plan.parts!.length - 1 && number === part.to) should.push(`This chapter closes a part: land what it was for: ${part.purpose}`);
   }
   const mustNot = [...act.mustNot];
+  let closingPeople: string[] = [];
   if (final) {
     const end = reckoning(state);
     where.beats = act.beats.map((_, i) => must.length + i);
@@ -252,6 +307,7 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     const mentioned = (c: StoryPlan["cast"][number]) =>
       c.name.split(/\s+/).some((w) => /^\p{Lu}/u.test(w) && !heroWords.has(w) && !/^(?:Mr|Mrs|Miss|Ms|Dr|Sir|Lady|Lord)\.?$/.test(w) && word(w).test(told));
     const closing = names(plan, plan.cast.filter((c) => met.has(c.key) || mentioned(c)).map((c) => c.key));
+    closingPeople = [hero, ...closing];
     must.push(
       `Close with a short passage, a sentence or two each for ${hero} and for ${closing.join(", ")}, where the story has left them; no one else. Set it apart with a line holding only ${EPILOGUE_MARK} before it.`,
     );
@@ -260,6 +316,11 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     must.push(...act.beats);
     // Until a thread resolves, the genre keeps its answer and what its reveals mean from the writer.
     for (const t of plan.threads) if (number < t.resolvesIn) mustNot.push(...pack.spoilers.filter((s) => s.thread === t.kind).flatMap((s) => s.mustNot));
+  }
+  if (v4 && final) {
+    const onStage = new Set(currentStandings.map(standingSignature));
+    const inClosing = currentStoryStandings(plan, protagonist, closingPeople, state.standings);
+    should.push(...inClosing.filter((standing) => !onStage.has(standingSignature(standing))).map((standing) => endingStandingLine(plan, protagonist, standing)));
   }
   should.push(...state.notes);
   // A misreading is corrected in the chapter the plan says: the account's error is shown for what it was, never the answer.
@@ -286,6 +347,20 @@ export function briefFor(state: StoryState, intentions?: Pick<ReadIntentions, "a
     ...(inPart ? { part: { title: inPart.part.title, number: inPart.index + 1, of: plan.parts!.length, purpose: inPart.part.purpose } } : {}),
     setting: { place: action?.place ?? act.place, time: act.time },
     present,
+    ...(v3 && plan.stakes && act.throughline && act.turns?.length
+      ? {
+          protagonist: {
+            name: protagonist,
+            stakes: plan.stakes,
+            throughline: act.throughline,
+            turns: act.turns,
+            ...plan.hero,
+            ...(settings.protagonist.pronouns
+              ? { pronouns: settings.protagonist.pronouns === "he" ? "he/him" : "she/her" }
+              : {}),
+          },
+        }
+      : {}),
     must,
     should,
     may: [...knownReveals.map((r) => fill(kindOfReveal(r.key).briefs.recall, { hero, text: r.text })), ...(scored?.callbacks.filter((c) => c.tier === "colour").map(callbackLine) ?? [])],

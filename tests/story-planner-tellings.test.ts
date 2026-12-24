@@ -9,11 +9,12 @@ import { getPack } from "@/src/packs";
 import { briefFor } from "@/src/story/director";
 import { validatePlan } from "@/src/story/headless";
 import { checkPlan, StoryPlan, type StoryPlan as Plan } from "@/src/story/plan";
-import { fromV2, toV2 } from "@/src/story/plan-v2";
-import { forCastChoices, plannerPrompt, plannerTellingsPrompt, PlannerTellingsOutput, planStory, repairPrompt, repairTellingsPrompt } from "@/src/story/planner";
+import { fromV2, StoryPlanV2, toV2 } from "@/src/story/plan-v2";
+import { withLegacyBeats } from "@/src/story/plan-parts";
+import { forCastChoices, plannerPrompt, plannerTellingsPrompt, PlannerTellingsOutput, planStory, repairPrompt, repairTellingsPrompt, shortPlannersOf, typedTurnProblems } from "@/src/story/planner";
 import { genericPrompts, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
 import { PlannedTellings, plannedTellingsOf, tellingsFrom, withTellings } from "@/src/story/planner-tellings";
-import { leakPromptsFor, leakTellingPrompt, leakTellingPromptsFor } from "@/src/story/leaks";
+import { leakPromptsFor, leakTellingPrompt, leakTellingPromptsFor, modelLeaks } from "@/src/story/leaks";
 import { DERIVED_FROM } from "@/src/story/prompt-version";
 import { leastUsedMode, SECTIONS_EVERY, summarise, wantsTellings, type RecentPlan } from "@/src/story/recent";
 import { emptyStory, replayStory, takeAction } from "@/src/story/state";
@@ -74,6 +75,25 @@ const MYSTERY_TELLINGS: PlannedTellings = {
 /** The mystery's world has no characters of its own here: its cast is invented, as a plan for a world with none is. */
 const INVENTED: Plan = { ...PLAN, cast: PLAN.cast.map((c) => ({ ...c, worldName: null })) };
 const INVENTED_V2 = { ...PLAN_V2, cast: PLAN_V2.cast.map((c) => ({ ...c, worldName: null })) };
+const MYSTERY_ANSWER_V2 = {
+  ...INVENTED_V2,
+  acts: INVENTED_V2.acts.map(({ beats, ...act }) => ({
+    ...act,
+    throughline: {
+      want: "The protagonist wants an answer.",
+      personalStake: "Their future depends on the answer.",
+      opposition: "The truth is difficult to uncover.",
+      change: "Each event changes what the protagonist can do.",
+    },
+    turns: beats.map((event) => ({
+      event,
+      situationChange: "The event changes the protagonist's situation.",
+      viewpointWant: "The protagonist wants to understand what has changed.",
+      obstacle: "Another person's guarded account makes that difficult.",
+      characterSubtext: [],
+    })),
+  })),
+};
 const MYSTERY_INPUT = { world: { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] }, casting: { candidates: [], bonds: [] }, settings: SETTINGS, recent: [], packVersion: 1 } as never;
 const leaksAnswer = (given: unknown) => ({
   briefs: (given as { briefs: unknown[] }).briefs.map((_, index) => ({ index, reasoning: "fine", leaks: false, quote: "" })),
@@ -89,6 +109,13 @@ describe("the mystery planner that may write sections", () => {
     expect(plannerTellingsPrompt.system).toContain("two to 4 sections");
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
+    const current = shortPlannersOf(getPack("genre", "mystery")!);
+    expect([current.plan.version, current.tellings.version]).toEqual([208, 219]);
+    expect(current.tellings.system).toContain("use no more sections than turns");
+    expect(current.tellings.system).toContain("assign a distinct turn beat index");
+    const released = shortPlannersOf(getPack("genre", "mystery", 2)!);
+    expect(released.tellings.schema.safeParse({ reasoning: "ok", plan: MYSTERY_ANSWER_V2, tellings: MYSTERY_TELLINGS }).success).toBe(true);
+    expect(current.tellings.schema.safeParse({ reasoning: "ok", plan: MYSTERY_ANSWER_V2, tellings: MYSTERY_TELLINGS }).success).toBe(false);
     // The reader's cast choices make a version of each: 10 for the planner, 21 for the one that asks for tellings; a casting decided beforehand, 15 and 22.
     const custom = { settings: SETTINGS, entry: { id: "seat" }, chosen: null } as never;
     expect([forCastChoices(plannerPrompt, custom).version, forCastChoices(plannerTellingsPrompt, custom).version]).toEqual([10, 21]);
@@ -105,11 +132,23 @@ describe("the mystery planner that may write sections", () => {
       return [...own, ...Object.entries(o).flatMap(([k, v]) => required(v, `${path}.${k}`))];
     };
     expect(required(z.toJSONSchema(PlannedTellings), "tellings")).toEqual([]);
+    expect(required(z.toJSONSchema(PlannerTellingsOutput), "mystery")).toEqual([]);
+    expect(PlannerTellingsOutput.safeParse({ reasoning: "ok", plan: INVENTED_V2, tellings: MYSTERY_TELLINGS }).success).toBe(false);
     expect(required(z.toJSONSchema(plannedStorySchema(getPack("genre", "romance")!, true)), "romance")).toEqual([]);
-    const { plan, ...rest } = { plan: { ...INVENTED_V2, book: undefined, length: undefined, canon: undefined }, reasoning: "ok", tellings: MYSTERY_TELLINGS };
+    const { plan, ...rest } = { plan: { ...MYSTERY_ANSWER_V2, book: undefined, length: undefined, canon: undefined }, reasoning: "ok", tellings: MYSTERY_TELLINGS };
     const parsed = PlannerTellingsOutput.parse(JSON.parse(JSON.stringify({ plan, ...rest })));
-    const made = withTellings(fromV2({ ...parsed.plan, length: "short", canon: "keep" }), parsed.tellings);
+    const made = withTellings(fromV2({ ...parsed.plan, acts: parsed.plan.acts.map(withLegacyBeats), length: "short", canon: "keep" }), parsed.tellings);
     expect(made.tellings).toHaveLength(1);
+    expect(made.acts[0].beats).toEqual(MYSTERY_ANSWER_V2.acts[0].turns.map((turn) => turn.event));
+    expect(made.acts[0].turns).toEqual(MYSTERY_ANSWER_V2.acts[0].turns);
+    expect(MYSTERY_TELLINGS.chapters[0].sections.every((section) =>
+      section.covers.some((cover) => cover.kind === "beat" && cover.index !== null && made.acts[0].beats[cover.index] !== undefined),
+    )).toBe(true);
+    const sectionBrief = briefFor({ ...emptyStory(), plan: made, settings: { ...SETTINGS, director: 3, scenes: 1 }, chapter: 1 });
+    expect(sectionBrief.scenes?.map((scene) => scene.turns?.map((turn) => turn.event))).toEqual([
+      made.acts[0].turns!.slice(0, 2).map((turn) => turn.event),
+      made.acts[0].turns!.slice(2).map((turn) => turn.event),
+    ]);
     expect(made.tellings![0].sections.map((s) => [s.telling.narrator.teller.kind, s.telling.form, s.telling.narrator.person, s.telling.author.pack.id])).toEqual([
       ["protagonist", "diary", 1, "hardboiled"],
       ["third-party", "testimony", 1, "world-voice"],
@@ -119,11 +158,106 @@ describe("the mystery planner that may write sections", () => {
     expect(validatePlan(made, SETTINGS)).toEqual([]);
     // Nothing the planner wrote is lost to the schema that stores the plan, and a plan with none has none.
     expect(StoryPlan.parse(JSON.parse(JSON.stringify(made))).tellings).toEqual(made.tellings);
+    expect(StoryPlan.parse(JSON.parse(JSON.stringify(INVENTED))).acts.every((act) => act.throughline === undefined && act.turns === undefined)).toBe(true);
+    expect(StoryPlanV2.safeParse(INVENTED_V2).success).toBe(true);
     expect(withTellings(INVENTED, { chapters: [], misreadings: [], documents: [] })).toEqual(INVENTED);
     expect("tellings" in withTellings(INVENTED, { chapters: [], misreadings: [], documents: [] })).toBe(false);
     // And back, for the repair to be shown: what the planner wrote.
     expect(plannedTellingsOf(made)).toEqual(MYSTERY_TELLINGS);
     expect(briefFor({ ...emptyStory(), plan: made, settings: SETTINGS }).sections).toHaveLength(2);
+  });
+
+  it("requires enough turns to support a long scene-form chapter", () => {
+    const made = fromV2({ ...MYSTERY_ANSWER_V2, acts: MYSTERY_ANSWER_V2.acts.map(withLegacyBeats), length: "short", canon: "keep" });
+    const oneTurnPerChapter = {
+      ...made,
+      acts: made.acts.map((act) => {
+        const turn = act.turns![0];
+        return { ...act, turns: [turn], beats: [turn.event] };
+      }),
+    };
+    expect(typedTurnProblems(oneTurnPerChapter, { ...SETTINGS, scenes: 1, director: 3 }).join("\n")).toContain(
+      "chapter 1 has 1 turns for a 4000-word target; use at least 6 to keep turns within about 700 words",
+    );
+  });
+
+  it("rejects a craft turn that repeats its event instead of stating the situation change", () => {
+    const made = fromV2({ ...MYSTERY_ANSWER_V2, acts: MYSTERY_ANSWER_V2.acts.map(withLegacyBeats), length: "short", canon: "keep" });
+    const repeated = {
+      ...made,
+      genre: { ...made.genre, version: 3 },
+      acts: made.acts.map((act, index) => index === 0
+        ? {
+            ...act,
+            turns: act.turns!.map((turn, turnIndex) => turnIndex === 0 ? { ...turn, situationChange: turn.event } : turn),
+          }
+        : act),
+    };
+
+    expect(typedTurnProblems(repeated, SETTINGS)).toContain(
+      "chapter 1, turn 1: situationChange must say how the event changes things, not repeat it",
+    );
+  });
+
+  it("requires each section to cover a distinct turn and refuses more sections than turns", () => {
+    const base = fromV2({ ...MYSTERY_ANSWER_V2, acts: MYSTERY_ANSWER_V2.acts.map(withLegacyBeats), length: "short", canon: "keep" });
+    const made = withTellings(base, MYSTERY_TELLINGS);
+    const sections = made.tellings![0].sections;
+    const repeatedTurn = {
+      ...made,
+      tellings: made.tellings!.map((chapter) => ({
+        ...chapter,
+        sections: sections.map((section) => ({
+          ...section,
+          covers: [{ kind: "beat" as const, index: 0 }],
+        })),
+      })),
+    };
+    expect(typedTurnProblems(repeatedTurn, SETTINGS).join("\n")).toContain("every section must cover a distinct situation-changing turn");
+
+    const reversedTurns = {
+      ...made,
+      tellings: made.tellings!.map((chapter) => ({
+        ...chapter,
+        sections: chapter.sections.map((section, index) => ({
+          ...section,
+          covers: [{ kind: "beat" as const, index: index === 0 ? 2 : 1 }],
+        })),
+      })),
+    };
+    expect(typedTurnProblems(reversedTurns, SETTINGS).join("\n")).toContain("every section must cover a distinct situation-changing turn in plan order");
+
+    const oneTurn = {
+      ...repeatedTurn,
+      acts: made.acts.map((act, index) => index === 0 ? { ...act, turns: [act.turns![0]], beats: [act.turns![0].event] } : act),
+    };
+    expect(typedTurnProblems(oneTurn, SETTINGS).join("\n")).toContain("has 2 sections but only 1 turn");
+  });
+
+  it("passes typed character subtext to the director-v3 brief checked by modelLeaks", async () => {
+    const subtext = {
+      character: MYSTERY_ANSWER_V2.cast[0].name,
+      wantOrSuspicion: "Wants the inquiry to stay away from the family papers.",
+    };
+    const answer = {
+      ...MYSTERY_ANSWER_V2,
+      acts: MYSTERY_ANSWER_V2.acts.map((act, index) => index === 0
+        ? { ...act, turns: act.turns.map((turn, turnIndex) => turnIndex === 0 ? { ...turn, characterSubtext: [subtext] } : turn) }
+        : act),
+    };
+    const plan = fromV2({ ...answer, acts: answer.acts.map(withLegacyBeats), length: "short", canon: "keep" });
+    const settings = { ...SETTINGS, director: 3 };
+    const brief = briefFor({ ...emptyStory(), plan, settings, chapter: 1 });
+    type CapturedLeak = { briefs: Array<{ protagonist?: { turns: Array<{ characterSubtext: Array<typeof subtext> }> } }> };
+    let checked: CapturedLeak | undefined;
+    model.answer = (id, given) => {
+      if (id.startsWith("story.plan.leaks")) checked = given as CapturedLeak;
+      return id.startsWith("story.plan.leaks") ? leaksAnswer(given) : null;
+    };
+
+    const result = await modelLeaks({} as Db, plan, settings, "u", () => [brief]);
+    expect(result.problems).toEqual([]);
+    expect(checked?.briefs[0].protagonist?.turns[0].characterSubtext).toEqual([subtext]);
   });
 
   it("may write a document a section reads, which the plan keeps with what it holds and how it comes to hand", () => {
@@ -202,7 +336,7 @@ describe("the mystery planner that may write sections", () => {
 describe("the generic planner that may write sections", () => {
   const pack = getPack("genre", "romance")!;
   const world = romanceWorld();
-  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true, packVersion: 2 };
+  const input = { world, settings: ROMANCE_SETTINGS, casting: romanceCasting(), recent: [], genre: "romance", tellings: true };
   /** Chapter 1 of the romance: Harriet's own account, then Mrs. Fenwick's letter of what she saw across the library. */
   const tellings: PlannedTellings = {
     chapters: [
@@ -218,7 +352,46 @@ describe("the generic planner that may write sections", () => {
     misreadings: [],
     documents: [],
   };
-  const answer = (withTellings = true) => JSON.parse(JSON.stringify({ reasoning: "ok", plan: plannedFrom(pack, ROMANCE_SHORT), ...(withTellings ? { tellings } : {}) })) as { plan: ReturnType<typeof plannedFrom> };
+  const answer = (withTellings = true) => {
+    const plan = plannedFrom(pack, ROMANCE_SHORT);
+    const dense = {
+      ...plan,
+      hero: {
+        pronouns: "she/her",
+        standing: "Harriet is the eldest daughter at Purvis Lodge, learning to make a life of her own.",
+        externalWant: "To learn whether Elizabeth means to become a closer friend.",
+        personalWant: "To be understood without having to explain every feeling.",
+        fear: "Being left with a life chosen by her family.",
+        thingAtRisk: "Her chance to make a life beyond Purvis Lodge.",
+        whyItMatters: "She wants to be valued for who she is, not only for her place in the family.",
+        contradiction: "She wants to be understood but decides what others mean before hearing them out.",
+        vulnerability: "She has little freedom to make a choice without her family's approval.",
+      },
+      acts: plan.acts.map((act) => {
+        const target = briefFor({ ...emptyStory(), plan: ROMANCE_SHORT, settings: ROMANCE_SETTINGS, chapter: act.number }).targetWords;
+        const needed = Math.ceil(target / 700);
+        const turns = act.turns.map((turn) => ({
+          ...turn,
+          attempt: "Harriet asks what the changed account means for the next visit.",
+          problemCreated: "The question makes the clerk warn Mrs. Fenwick.",
+        }));
+        while (turns.length < needed) {
+          const index = turns.length + 1;
+          turns.push({
+            event: `Harriet sees another ordinary encounter change her options in chapter ${act.number}, turn ${index}.`,
+            situationChange: `Her available choices narrow in chapter ${act.number}, turn ${index}.`,
+            viewpointWant: "She wants a clear answer before the next visit.",
+            obstacle: "Those present offer no direct explanation.",
+            attempt: "She asks what the changed account means for the next visit.",
+            problemCreated: "The question makes the clerk warn Mrs. Fenwick.",
+            characterSubtext: [],
+          });
+        }
+        return { ...act, turns };
+      }),
+    };
+    return JSON.parse(JSON.stringify({ reasoning: "ok", plan: dense, ...(withTellings ? { tellings } : {}) })) as { plan: ReturnType<typeof plannedFrom> };
+  };
 
   it("has its own prompts, with the pack's limits and switches, each at the version its text derives, the asking one apart from the default", () => {
     const [plain, asking] = [genericPrompts(pack), genericPrompts(pack, true)];
@@ -242,6 +415,8 @@ describe("the generic planner that may write sections", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plan.tellings?.[0].sections.map((s) => [s.telling.narrator.teller.name, s.telling.form])).toEqual([[null, "prose"], ["Mrs. Agnes Fenwick", "letter"]]);
+    expect(result.plan.acts[0].throughline).toEqual(answer().plan.acts[0].throughline);
+    expect(result.plan.acts[0].beats).toEqual(result.plan.acts[0].turns?.map((turn) => turn.event));
     expect(model.calls[0]).toEqual({ id: "story.plan.romance", version: genericPrompts(pack, true).plan.version });
     // A genre's spoiler check for a plan told in sections is a version of its own, with the note that a misreading is not a leak; the romance plan has four chapters, so it is the check for a story longer than three.
     expect(model.calls[1]).toEqual({ id: "story.plan.leaks.romance.long", version: leakTellingPromptsFor(pack)[1].version });
@@ -252,7 +427,7 @@ describe("the generic planner that may write sections", () => {
     model.answer = (id, given) => (id === "story.plan.romance" ? answer(false) : id.startsWith("story.plan.leaks.romance") ? leaksAnswer(given) : null);
     const none = await planStory({} as Db, { ...input, tellings: false } as never, "u");
     expect(none.ok && "tellings" in none.plan).toBe(false);
-    expect(model.calls.at(-2)).toEqual({ id: "story.plan.romance", version: genericPrompts(pack).plan.version });
+    expect(model.calls.findLast((call) => call.id === "story.plan.romance")).toEqual({ id: "story.plan.romance", version: genericPrompts(pack).plan.version });
   });
 
   it("refuses a genre's sections that the genre does not favour", async () => {

@@ -16,12 +16,13 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, useEditions } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, type Edition, type SavedTitle } from "@/lib/edition";
 import { coverOf, lengthKind, planningTime } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askedStatus } from "@/app/w/actions";
+import { savedTitleStatus, type SavedTitleStatus } from "@/app/library/actions";
 import { cancelReadyNotice } from "./actions";
 import type { ReadyNotice } from "@/src/story/ask";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
@@ -51,13 +52,43 @@ function useOpenedAt() {
 /** `tonight`: what an empty shelf offers instead, rendered by the server. */
 export function Books({ tonight }: { tonight: ReactNode }) {
   const records = useEditions();
-  const signedIn = Boolean(authClient.useSession().data);
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? null;
+  const signedIn = Boolean(userId);
+  const saved = useSaved();
   const router = useRouter();
   const now = useOpenedAt();
   const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
   const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
   const [closed, setClosed] = useState<Record<string, boolean>>({}); // stories whose world has been closed by its author
   const [readyNotices, setReadyNotices] = useState<Record<string, ReadyNotice>>({});
+  const [savedStatuses, setSavedStatuses] = useState<{ key: string; byPlanId: Record<string, SavedTitleStatus> }>({ key: "", byPlanId: {} });
+  const savedStatusKey = JSON.stringify([userId, saved?.map(([planId, title]) => [planId, title.savedAt]) ?? null]);
+
+  useEffect(() => {
+    if (!saved || !userId || !saved.length) return;
+
+    let live = true;
+    void Promise.all(
+      saved.map(async ([planId]) => {
+        try {
+          return [planId, await savedTitleStatus(userId, planId)] as const;
+        } catch {
+          return [planId, { ok: false as const, error: "This saved title could not be checked. Try again." }] as const;
+        }
+      }),
+    ).then((statuses) => {
+      if (live) setSavedStatuses({ key: savedStatusKey, byPlanId: Object.fromEntries(statuses) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [saved, savedStatusKey, userId]);
+
+  useEffect(() => {
+    if (!saved || !records) return;
+    for (const planId of begunSavedPlanIds(saved, records)) unsaveTitle(planId);
+  }, [records, saved]);
 
   // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
   const ids = shelf ? [...shelf.reading, ...shelf.finished].flatMap((b) => (b.storyId ? [b.storyId] : [])) : [];
@@ -191,6 +222,12 @@ export function Books({ tonight }: { tonight: ReactNode }) {
             </section>
           ) : null
         }
+        saved={saved?.length ? (
+          <SavedForLaterSection
+            saved={saved}
+            statusByPlanId={savedStatuses.key === savedStatusKey ? savedStatuses.byPlanId : {}}
+          />
+        ) : null}
         finished={
           shelf.finished.length ? (
             <section aria-labelledby="finished">
@@ -238,11 +275,13 @@ export function BookSections({
   reading,
   planning,
   ready,
+  saved,
   finished,
 }: {
   reading: ReactNode;
   planning: ReactNode;
   ready: ReactNode;
+  saved: ReactNode;
   finished: ReactNode;
 }) {
   return (
@@ -250,13 +289,70 @@ export function BookSections({
       {reading}
       {planning}
       {ready}
+      {saved}
       {finished}
     </>
   );
 }
 
+export function begunSavedPlanIds(saved: [string, SavedTitle][], records: [string, Edition][]) {
+  const editionSlugs = new Set(records.map(([key]) => splitKey(key).slug));
+  return saved.flatMap(([planId, title]) => (editionSlugs.has(title.slug) ? [planId] : []));
+}
+
+export function SavedForLaterSection({
+  saved,
+  statusByPlanId,
+}: {
+  saved: [string, SavedTitle][];
+  statusByPlanId: Record<string, SavedTitleStatus>;
+}) {
+  if (!saved.length) return null;
+
+  return (
+    <section aria-labelledby="saved-for-later">
+      <h2 className={styles.shelfHeading} id="saved-for-later">Saved for later</h2>
+      <p className={styles.ed}>Saved titles stay in this browser and are cleared when you sign out or switch accounts.</p>
+      <ul className={styles.books}>
+        {saved.map(([planId, savedTitle]) => {
+          const status = statusByPlanId[planId];
+          const title = status?.ok ? status.title : null;
+          const message = !status
+            ? "Checking title…"
+            : !status.ok
+              ? status.error
+              : title
+                ? null
+                : "No longer on the shelf";
+
+          return (
+            <li className={styles.book} key={planId}>
+              <div>
+                <h3 className={styles.t}>{title?.title ?? savedTitle.title}</h3>
+                <p className={styles.ed}>{title?.world ?? savedTitle.world}</p>
+                {message ? <p className={styles.when} role="status">{message}</p> : null}
+              </div>
+              <div className={styles.acts}>
+                {title ? <Link href={`/t/${title.slug}`} className="textlink">Open</Link> : null}
+                <button
+                  type="button"
+                  className="textlink"
+                  aria-label={`Remove ${savedTitle.title} from saved titles`}
+                  onClick={() => unsaveTitle(planId)}
+                >
+                  Remove
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Edition({ book }: { book: Book }) {
-  const rest = [book.world, book.length && lengthKind(book.length), book.telling].filter(Boolean).join(" · ");
+  const rest = [book.world, book.telling, book.length ? lengthKind(book.length) : null].filter(Boolean).join(" · ");
   return (
     <p className={styles.ed}>
       {book.number ? formatNumber(book.number) : "No. ____"}

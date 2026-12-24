@@ -410,6 +410,17 @@ export async function titleBySlug(db: Db, slug: string, access?: TitleAccess): P
   return found.ok ? found.title : null;
 }
 
+/** A saved title is looked up by its stable plan ID, then checked by the same current-slug rules as an opened title. */
+export async function titleByPlanId(db: Db, planId: string, access?: TitleAccess): Promise<Title | null> {
+  const row = await db.selectFrom("story_plan_pool").select("plan").where("id", "=", planId).executeTakeFirst();
+  const parsed = StoryPlan.safeParse(row?.plan);
+  if (!parsed.success) return null;
+  const viewpoint = protagonistOf(parsed.data);
+  if (!viewpoint) return null;
+  const plan = personalise(parsed.data, viewpoint.name);
+  return plan ? titleBySlug(db, titleSlug(plan.title, planId), access) : null;
+}
+
 /** A world's line for readers, as the front page prints it: its published setting, else its summary; null where it has neither. */
 export async function worldLine(db: Db, worldId: string): Promise<string | null> {
   const profile = (await described(db, worldId)).profile;
@@ -521,6 +532,13 @@ export async function nextTitle(db: Db, worldId: string, exceptSlug: string): Pr
   const at = all.findIndex((t) => t.slug === exceptSlug);
   const others = at < 0 ? all : [...all.slice(at + 1), ...all.slice(0, at)];
   return others[0] ?? null;
+}
+
+/** Prefer the next title in the same world; otherwise offer another title from tonight's shelf. */
+export async function nextEndingTitle(db: Db, worldId: string, exceptSlug: string, now: Date): Promise<Title | null> {
+  const sameWorld = await nextTitle(db, worldId, exceptSlug);
+  if (sameWorld) return sameWorld;
+  return (await tonightsTitles(db, now)).find((title) => title.slug !== exceptSlug) ?? null;
 }
 
 /** The ready world a slug names (the first to be ready, if two worlds slug alike), or null. */

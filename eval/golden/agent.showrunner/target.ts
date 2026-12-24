@@ -24,7 +24,8 @@ import { acceptedOffer, type Settings } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { planAct } from "@/src/story/showrunner/acts";
 import { planningProblems, castRulesOf, type PlannerInput } from "@/src/story/planner";
-import { MYSTERY_FORM, spineActsOf, type PartOutput } from "@/src/story/planner-long";
+import { getPack } from "@/src/packs";
+import { mysteryForm, spineActsOf, type PartOutputWithTurns } from "@/src/story/planner-long";
 import { planPartWithShowrunner, showrunnerPrompt, type PartAgentInput } from "@/src/story/showrunner";
 import { checkPart } from "@/src/story/showrunner/checks";
 import type { ToolTrace } from "@/src/story/showrunner/tools";
@@ -35,6 +36,9 @@ import { pinFor } from "@/src/world/snapshot";
 import type { Target, TargetRun } from "../../runner/run";
 import { buildEvalWorld } from "../agent.casting/world";
 import { evalStory } from "./spine";
+
+/** The ten-chapter fixture is an existing version-1 story; new medium stories use version 3's shorter count. */
+const FORM = mysteryForm(getPack("genre", "mystery", 1)!);
 
 const WorldEdit = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("entity.describe"), entity: z.string(), description: z.string() }),
@@ -98,7 +102,7 @@ function continuityOf(trace: ToolTrace[]) {
 }
 
 /** The fixture's parts with the keys of their parts, as the planner writes them. */
-const prefixed = (planned: PartOutput[]): PartOutput[] => planned.map((p, i) => ({ ...p, actions: p.actions.map((a) => ({ ...a, key: `p${i + 1}-${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") })) }));
+const prefixed = (planned: PartOutputWithTurns[]): PartOutputWithTurns[] => planned.map((p, i) => ({ ...p, actions: p.actions.map((a) => ({ ...a, key: `p${i + 1}-${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") })) }));
 
 /**
  * A story of the fixture in the eval world, begun on its spine with the first act in detail and read as a reader would to the break before act `act` (from 2), the acts
@@ -107,8 +111,8 @@ const prefixed = (planned: PartOutput[]): PartOutput[] => planned.map((p, i) => 
 async function storyAtBreak(db: Db, worldId: string, settings: Settings, casting: CastingMaterial, act: number, story: ReturnType<typeof evalStory>) {
   const parts = prefixed(story.planned);
   const nulls = parts.map(() => null);
-  const first = MYSTERY_FORM.assemble(story.spine, [parts[0], ...nulls.slice(1)], casting, settings, "medium");
-  const whole = MYSTERY_FORM.assemble(story.spine, parts, casting, settings, "medium");
+  const first = FORM.assemble(story.spine, [parts[0], ...nulls.slice(1)], casting, settings, "medium");
+  const whole = FORM.assemble(story.spine, parts, casting, settings, "medium");
   const plan = { ...first, spine: { acts: spineActsOf(first, "medium", { by: "planner", actions: parts[0].actions }), form: story.spine } };
   const storyId = await createStory(db, worldId, { kind: "story.start", plan, settings }, "eval");
   const append = (ops: Parameters<typeof appendStoryOperations>[2]) => appendStoryOperations(db, storyId, ops, "eval");
@@ -142,7 +146,7 @@ export const showrunnerTarget = (db: Db): Target => ({
   // The version derives from the run's own text (genre rules, beats, tools), so it is read from a prompt built for the first part of this story.
   prompts: () => {
     const { spine } = evalStory();
-    const input = { db, form: MYSTERY_FORM, spine, index: 0, outputs: [], given: { world: { id: "-", name: "-", rating: "teens" as const, profile: [], voice: [], characters: [], places: [] }, settings: SETTINGS, length: "medium" as const }, casting: { candidates: [], bonds: [] }, length: "medium" as const, unit: "-", options: { seq: 0 }, routeProblems };
+    const input = { db, form: FORM, spine, index: 0, outputs: [], given: { world: { id: "-", name: "-", rating: "teens" as const, profile: [], voice: [], characters: [], places: [] }, settings: SETTINGS, length: "medium" as const }, casting: { candidates: [], bonds: [] }, length: "medium" as const, unit: "-", options: { seq: 0 }, routeProblems };
     const { id, version } = showrunnerPrompt(input);
     return [{ id, version }];
   },
@@ -176,7 +180,13 @@ export const showrunnerTarget = (db: Db): Target => ({
       const casting = await loadCastingMaterial(db, world.worldId, seq, { asOf: entry?.at });
       const story = evalStory();
       for (const [chapter, beat] of Object.entries(input.spineBeats ?? {})) {
-        for (const p of story.spine.parts) for (const c of p.chapters) if (c.number === Number(chapter)) c.beats.push(beat);
+        for (const p of story.spine.parts) for (const c of p.chapters) if (c.number === Number(chapter)) c.turns.push({
+          event: beat,
+          situationChange: beat,
+          viewpointWant: story.spine.stakes ?? story.spine.hook,
+          obstacle: story.spine.question,
+          characterSubtext: [],
+        });
       }
       if (input.actBreak) {
         if (input.part < 2) return { ok: false, error: "an act at a break is act 2 or later", costUsd: 0 };
@@ -189,12 +199,12 @@ export const showrunnerTarget = (db: Db): Target => ({
       const index = input.part - 1;
       const given: PlannerInput = { world: { id: world.worldId, name: "Lantern Keepers (eval)", rating: "teens", profile: [], voice: [], characters: [], places: [] }, settings, casting, recent: [], length: "medium", entry };
       const trace: ToolTrace[] = [];
-      const run: PartAgentInput<typeof story.spine, PartOutput> = { db, form: MYSTERY_FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
+      const run: PartAgentInput<typeof story.spine, PartOutputWithTurns> = { db, form: FORM, spine: story.spine, index, outputs: story.planned.slice(0, index), given, casting, length: "medium", unit: env.unit, options: { seq, signal: env.signal, trace, smallChoice: await productionSmall(), ...(input.limits ? { limits: input.limits } : {}) }, routeProblems };
       const result = await planPartWithShowrunner(run);
 
       // The part as the agent ended with it, checked again by code on its own: a part that was accepted must pass here as well.
       const part = result.output;
-      const checkAgain = part ? checkPart({ form: MYSTERY_FORM, spine: story.spine, index, prior: run.outputs, casting, settings, length: "medium", rules: castRulesOf(given, MYSTERY_FORM.pack), routeProblems }, { part, beats: result.beats }) : [];
+      const checkAgain = part ? checkPart({ form: FORM, spine: story.spine, index, prior: run.outputs, casting, settings, length: "medium", rules: castRulesOf(given, FORM.pack), routeProblems }, { part, beats: result.beats }) : [];
       // The skills the run's own steps loaded: their settings carry them, and the last call of the run may be a sub-agent's, which carries none.
       const rows = result.callIds.length ? await db.selectFrom("model_call").select("settings").where("id", "in", result.callIds).execute() : [];
       const proposes = trace.filter((t) => t.name === "proposePart");

@@ -2,7 +2,7 @@
 // here takes a user from a request. Entries arrive already checked (src/library/schema.ts).
 import { sql, type SqlBool } from "kysely";
 import type { Db } from "@/src/db";
-import { byteLength, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
+import { byteLength, isSyncedKey, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
 import type { CheckedEntry, Entry } from "./schema";
 
 export const OVER_CAP_MESSAGE = "Your library on the server is full. Remove some books and try again.";
@@ -30,7 +30,7 @@ export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[
     const bytesAfter = Number(other.bytes) + entries.reduce((sum, entry) => sum + byteLength(entry.value), 0);
     if (keysAfter > MAX_KEYS_PER_USER || bytesAfter > MAX_BYTES_PER_USER) return { ok: false as const, error: OVER_CAP_MESSAGE };
 
-    for (const kind of ["edition", "place", "saved", "counter", "current", "wholeChapter", "comfort"] as const satisfies KeyKind[]) {
+    for (const kind of ["edition", "place", "counter", "current", "wholeChapter", "comfort"] as const satisfies KeyKind[]) {
       const rows = entries.filter((entry) => entry.kind === kind).map((entry) => ({ user_id: userId, key: entry.key, value: entry.value, read_at: entry.readAt }));
       if (rows.length === 0) continue;
       await trx
@@ -53,7 +53,7 @@ export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[
 }
 
 export async function pullEntries(db: Db, userId: string): Promise<Entry[]> {
-  return db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute();
+  return (await db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute()).filter(({ key }) => isSyncedKey(key));
 }
 
 export async function forgetEntry(db: Db, userId: string, key: string): Promise<void> {

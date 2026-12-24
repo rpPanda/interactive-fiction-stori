@@ -9,8 +9,8 @@ import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
-import { filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState } from "@/lib/shelf-filter";
-import { coverOf, FOR, lengthNote, sourceLine } from "@/lib/titles";
+import { filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState, shelfTagOptions, tagsForRating } from "@/lib/shelf-filter";
+import { coverOf, FOR, lengthNote, planningTime, sourceLine } from "@/lib/titles";
 import "@/lib/font-faces.css";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -41,33 +41,28 @@ export default function TonightsTitles({ searchParams = Promise.resolve({}) }: {
  */
 async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await connection();
-  if (siteSigninRequired() && !(await getSessionUser())) return <Landing {...await landingData(storyDb(), new Date())} />;
+  const user = await getSessionUser();
+  if (siteSigninRequired() && !user) return <Landing {...await landingData(storyDb(), new Date())} />;
   const now = new Date();
   const db = storyDb();
   const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db), searchParams]);
   const filters = shelfFilterState(tonight, query);
   const matchingTonight = filterShelfTitles(tonight, filters);
-  const emptyState =
-    tonight.length === 0 ? (
-      <>
-        <p>No stories are ready tonight.</p>
-        <Link href="/books" className="textlink">
-          Your books
-        </Link>
-      </>
-    ) : matchingTonight.length === 0 ? (
-      <>
-        <p>No titles match your search and filters.</p>
-        <Link href="/" className="textlink">
-          Clear search and filters
-        </Link>
-      </>
-    ) : undefined;
+  const emptyState = tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined;
   const worldOptions = Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }));
+  const tagOptions = shelfTagOptions(tonight, filters);
   const plates = await platesFor(db, tonight);
   const titles: ShelfTitle[] = matchingTonight.map((t) => {
     const card = cardOf(t, plates[t.slug]);
-    return { ...coverOf(card), href: `/t/${card.slug}`, kind: `${GENRES[card.genre].label} · ${card.world.name}`, note: lengthNote(card.length, card.chapters) };
+    return {
+      ...coverOf(card),
+      planId: t.planId,
+      world: t.world,
+      tags: tagsForRating(t.tags, t.rating),
+      href: `/t/${card.slug}`,
+      kind: `${GENRES[card.genre].label} · ${card.world.name}`,
+      note: lengthNote(card.length, card.chapters),
+    };
   });
 
   return (
@@ -81,6 +76,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
           titles={titles}
           label="Tonight’s titles"
           inProgress="browser"
+          save={Boolean(user)}
           welcome={<Welcome />}
           emptyState={emptyState}
           filters={
@@ -90,6 +86,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
                 genres={genreFilterOptions}
                 lengths={lengthFilterOptions}
                 worlds={worldOptions}
+                tagOptions={tagOptions}
                 resultCount={titles.length}
               />
             ) : null
@@ -101,7 +98,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
             <div className={styles.head}>
               <h2 id="worlds">Or start your own, in a world</h2>
               <p>
-                Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story made for you.
+                Each world was built from a book, and its stories keep to it. Open one to read what is ready there, or ask for a story planned for you alone: a short story takes{" "}
+                {planningTime("short")} before its first chapter is ready, and a novel takes {planningTime("novel")}.
               </p>
             </div>
             <ul className={styles.list}>

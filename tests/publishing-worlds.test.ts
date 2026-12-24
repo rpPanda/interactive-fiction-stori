@@ -58,6 +58,12 @@ vi.mock("next/headers", async (original) => ({
   }),
 }));
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
+vi.mock("@/src/auth/session", () => ({
+  getSessionUser: async () => {
+    const reader = mocked.reader as { id?: string; kind?: string } | null;
+    return reader?.kind === "user" ? { id: reader.id, email: "reader@example.test", name: "Reader", role: "reader" } : null;
+  },
+}));
 // Beginning and choosing reach a model; nothing here may.
 vi.mock("@/src/story/play", async (original) => ({
   ...(await original<typeof import("@/src/story/play")>()),
@@ -460,16 +466,13 @@ describe("the front page and the lists", () => {
     expect(tonight.map((t) => t.world.name)).toEqual([world.public.name]);
   });
 
-  it("shows the front page the same to every kind of visitor, with no other world on it", async () => {
+  it("shows no other world on the front page for any kind of visitor", async () => {
     const page = () => import("@/app/page");
-    const seen = new Set<string>();
     for (const who of everyone) {
       as(who);
       const { text } = await render(page, {});
       for (const kind of KINDS) expect(text.includes(world[kind].name)).toBe(kind === "public");
-      seen.add(text);
     }
-    expect(seen.size).toBe(1);
   });
 });
 

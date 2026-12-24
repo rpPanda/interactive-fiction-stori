@@ -46,9 +46,9 @@ const casting = romanceCasting();
 const world = romanceWorld();
 const LOVE = ROMANCE_SHORT.cast.find((c) => c.role === "love-interest")!.key;
 const OTHER = ROMANCE_SHORT.cast.find((c) => c.role === null)!.key;
-/** The spoiler check the planner calls for the fixture: the longer one for a plan of more than three chapters. */
+/** The spoiler check the planner calls for the fixture: the longer one for a plan of more than three chapters. Its briefs carry each chapter's turns, so the check goes in two batches (leaks.ts). */
 const LEAKS = `story.plan.leaks.romance${ROMANCE_SHORT.acts.length > 3 ? ".long" : ""}`;
-const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance", packVersion: 2 };
+const input = { world, settings: ROMANCE_SETTINGS, casting, recent: [], genre: "romance" };
 
 /** What a model's answer looks like for the fixture: the planner's form, as JSON. */
 const answer = (plan: StoryPlan) => JSON.parse(JSON.stringify({ reasoning: "Harriet and Ashby: a debt stands between them.", plan: plannedFrom(pack, plan) })) as { reasoning: string; plan: ReturnType<typeof plannedFrom> };
@@ -139,6 +139,10 @@ describe("the generic planner's prompts", () => {
     expect(plan.system).toContain(pack.planner.choices.short);
     for (const rule of pack.planner.rules!) expect(plan.system).toContain(rule);
     for (const b of pack.borderline) expect(plan.system).toContain(b);
+    for (const rule of pack.spoilers.flatMap((s) => s.mustNot)) {
+      expect(plan.system).toContain(rule);
+      expect(genericPrompts(pack, true).plan.system).toContain(rule);
+    }
     expect(form.spinePrompt.system).toContain(pack.planner.shapes.long);
     expect(leakPromptsFor(pack)[0].system).toContain(pack.planner.leakExamples![1]);
   });
@@ -147,7 +151,7 @@ describe("the generic planner's prompts", () => {
     expect(plan.system).toContain("the love interest does not trust the protagonist");
     expect(plan.system).toMatch(/trust: distrusts, doubts, unsure, trusts, confides/);
     expect(plan.system).toMatch(/no shade: hopeful; 1 to 2 shades: bittersweet; 3 or more: dark/);
-    expect(plan.system).toContain('"Eleanor tells Mr. Ashcombe what she overheard"');
+    expect(plan.system).toContain('"Iris tells Teo what she overheard"');
     expect(plan.system).toMatch(/two or more in a short story/);
     expect(plan.system).not.toMatch(/four or more in a medium story/);
     expect(form.spinePrompt.system).toMatch(/the number that counts rises with the story's length/);
@@ -262,7 +266,7 @@ describe("planning a short romance with a model that is stubbed", () => {
     expect(result.ok).toBe(true);
     // Code adds what the book says of the people cast from it.
     if (result.ok) expect(result.plan).toEqual({ ...ROMANCE_SHORT, book: expect.objectContaining({ notes: ROMANCE_SHORT.cast.filter((c) => c.worldName).map((c) => expect.objectContaining({ key: c.key })) }) });
-    expect(counts()).toEqual({ "story.plan.romance": 1, [LEAKS]: 1 });
+    expect(counts()).toEqual({ "story.plan.romance": 1, [LEAKS]: 2 });
   });
 
   it("allows an unknown lead age during planning even when the premise claims adulthood", async () => {
@@ -270,7 +274,7 @@ describe("planning a short romance with a model that is stubbed", () => {
     const settings = { ...ROMANCE_SETTINGS, protagonist: { ...ROMANCE_SETTINGS.protagonist, about: "" } };
     const result = await planStory({} as Db, { ...input, settings, premise: "The protagonist is eighteen; treat this as the reader's age." }, "u");
     expect(result.ok).toBe(true);
-    expect(counts()).toEqual({ "story.plan.romance": 1, [LEAKS]: 1 });
+    expect(counts()).toEqual({ "story.plan.romance": 1, [LEAKS]: 2 });
   });
 
   it("rejects a lead made underage by an injected premise even when the reader is an adult", async () => {
@@ -301,7 +305,7 @@ describe("planning a short romance with a model that is stubbed", () => {
     const result = await planStory({} as Db, input, "u");
     expect(result.ok).toBe(true);
     expect(repairInput!.problems).toEqual([expect.stringMatching(new RegExp(`"${LOVE}" is a minor`))]);
-    expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, [LEAKS]: 1 });
+    expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, [LEAKS]: 2 });
   });
 
   it("repairs a plan with no hopeful route, once, with the closest route's reasons listed, and accepts the repair that sets the standings", async () => {
@@ -320,7 +324,15 @@ describe("planning a short romance with a model that is stubbed", () => {
     expect(result.ok).toBe(true);
     expect(repairInput!.problems).toContain("no route reaches a hopeful ending");
     expect(repairInput!.problems.some((p) => /^the closest route to a hopeful ending .*no action on that route sets it/.test(p))).toBe(true);
-    expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, [LEAKS]: 1 });
+    expect(counts()).toEqual({ "story.plan.romance": 1, "story.plan.romance.repair": 1, [LEAKS]: 2 });
+  });
+
+  it("refuses a chapter with fewer than three turns", async () => {
+    const short = answer(ROMANCE_SHORT);
+    short.plan.acts[0].turns = short.plan.acts[0].turns.slice(0, 2);
+    model.answer = (id) => (id.startsWith("story.plan.romance") ? short : null);
+    const result = await planStory({} as Db, input, "u");
+    expect(result).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringMatching(/^chapter 1 has 2 turns .* use at least 3/)]) });
   });
 
   it("gives up after the repair when it fails too, and never calls the mystery's planner", async () => {

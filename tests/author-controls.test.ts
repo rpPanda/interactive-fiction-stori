@@ -14,6 +14,7 @@ import { callStructured } from "@/src/llm/call";
 import { castProblems } from "@/src/story/book";
 import { DEFAULT_CAST } from "@/src/story/cast-policy";
 import { loadCastingMaterial } from "@/src/story/casting";
+import type { StoryTags } from "@/src/story/tags";
 import { allowedGenres } from "@/src/story/genres";
 import { flagChapter, flaggedIn } from "@/src/story/checks/flags";
 import { limitProblems } from "@/src/story/limits";
@@ -54,6 +55,7 @@ vi.mock("next/headers", async (original) => ({
 vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.reader }));
 // No model is reached: the planner and every check read a scripted answer.
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn() }));
 const coverLeaks = vi.hoisted(() => vi.fn());
 vi.mock("@/src/story/leaks", async (original) => ({ ...(await original<typeof import("@/src/story/leaks")>()), coverLeaks }));
@@ -65,9 +67,9 @@ const actor = "author:test";
 const user = (id: string, flags: Partial<Pick<TestReader, "isSuperadmin">> = {}): TestReader => ({ id, kind: "user", isSuperadmin: false, isAuthor: true, canBuildOnSiteKeys: true, ...flags });
 const ids = { owner: "userOwner", reader: "userReader", other: "userOther", admin: "userAdmin" };
 const as = (who: keyof typeof ids | null) => void (mocked.reader = who ? user(ids[who], { isSuperadmin: who === "admin" }) : null);
-const PLANNED_TAGS = {
+const PLANNED_TAGS: StoryTags = {
   kind: ["Whodunit"],
-  mood: ["Wry", "Hopeful"],
+  moods: ["Wry", "Hopeful"],
   pace: ["Steady"],
   era: ["Victorian"],
   setting: ["City"],
@@ -81,9 +83,9 @@ const PLANNED_TAGS = {
   ending: ["Bittersweet"],
   notices: [],
 };
-const AUTHOR_TAGS = {
+const AUTHOR_TAGS: StoryTags = {
   kind: ["Magic system"],
-  mood: ["Tense", "Tender"],
+  moods: ["Tense", "Tender"],
   pace: ["Fast"],
   era: ["Future"],
   setting: ["Coast or island"],
@@ -441,12 +443,26 @@ describe("the title desk", () => {
       ok: false,
       error: "Those tags do not fit this world's rating and tag rules.",
     });
-    expect(await changeTags({ ...AUTHOR_TAGS, mood: ["Dark", "Tender"] })).toEqual({
+    expect(await changeTags({ ...AUTHOR_TAGS, moods: ["Dark", "Tender"] })).toEqual({
       ok: false,
       error: "Those tags do not fit this world's rating and tag rules.",
     });
     expect(await deskOf(db, worldId)).toEqual({});
     expect((await titleBySlug(db, slug))?.tags).toEqual(PLANNED_TAGS);
+  });
+
+  it("rejects a direct title-desk operation with tags that fail the shared rules", async () => {
+    as("owner");
+    const invalid: StoryTags = {
+      ...AUTHOR_TAGS,
+      kind: ["Slow burn"],
+      protagonist: ["Teen"],
+    };
+
+    const { rejected } = await applyEdits(db, worldId, [{ kind: "title.desk.set", planId, desk: { tags: invalid } }], actor);
+
+    expect(rejected).toHaveLength(1);
+    expect(await deskOf(db, worldId)).toEqual({});
   });
 
   it("replays a title-desk operation written before tags were added", async () => {

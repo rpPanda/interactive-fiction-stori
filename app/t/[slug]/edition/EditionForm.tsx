@@ -9,7 +9,7 @@ import { ARRIVE_KEY, openBook as keepEdition, unbegunCanon, useEdition, type Edi
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
 import { CAST_DEFAULT_LABEL, CAST_DEFAULTS, isCustomCast, PRESENCE_LABEL, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
-import { LENGTH_LABEL, LENGTHS, TONES, type Canon, type Length, type Tone } from "@/src/story/terms";
+import { LENGTH_LABEL, LENGTHS, TONES, type Canon, type Length, type ProtagonistPronounPreference, type Tone } from "@/src/story/terms";
 import styles from "./edition.module.css";
 import {
   askHref,
@@ -62,6 +62,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
   const [length, setLength] = useState<Length>(t.length);
   const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
   const [canon, setCanon] = useState<Canon>(t.canon === "after" ? "after" : ((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon));
+  const [protagonistPronouns, setProtagonistPronouns] = useState<ProtagonistPronounPreference | "">(edition?.protagonistPronouns ?? "");
   const [lead, setLead] = useState<CastDefault>("leads-present");
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [seat, setSeat] = useState("");
@@ -103,6 +104,9 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
     if (field === "length" && isLength(value)) setLength(value);
     if (field === "tone" && isTone(value)) setTone(value);
     if (field === "canon" && isCanon(value)) setCanon(value);
+    if (field === "protagonistPronouns" && (value === "" || value === "he" || value === "she")) {
+      setProtagonistPronouns(value);
+    }
     if (field === "lead" && isCastDefault(value)) setLead(value);
     if (field === "seat") setSeat(picker.seats.some((x) => x.id === value) ? value : "");
     // A person not set one by one follows the default: choosing "As the story wishes" takes them out of the settings.
@@ -122,7 +126,15 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
     setOpening(true);
     setChanging(false);
     // The same record the back cover's Open the book writes, with the terms the reader chose.
-    setIssued(keepEdition(t, { name: printedName, tone, canon, narration: narrationTerms({ person, tense, teller, author }, narration) }).number ?? null);
+    setIssued(
+      keepEdition(t, {
+        name: printedName,
+        tone,
+        canon,
+        protagonistPronouns: protagonistPronouns || null,
+        narration: narrationTerms({ person, tense, teller, author }, narration),
+      }).number ?? null,
+    );
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     await new Promise((resolve) => window.setTimeout(resolve, reduced ? STAMP_PAUSE_REDUCED : STAMP_PAUSE));
     const figure = coverRef.current?.querySelector("figure");
@@ -181,7 +193,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
             )}
             <Options
               name="tone"
-              legend="Mood"
+              legend="Tone"
               options={TONES.map((m) => ({ value: m, label: toneLabel(m) }))}
               defaultValue={tone}
             />
@@ -191,6 +203,17 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
             {OFFERED_TENSES.length > 1 ? (
               <Options name="tense" legend="Tense" options={OFFERED_TENSES.map((x) => ({ value: x, label: TENSE_LABEL[x] }))} defaultValue={tense} />
             ) : null}
+            <Options
+              name="protagonistPronouns"
+              legend="Protagonist’s pronouns"
+              hint="By default, follow the book’s clues."
+              options={[
+                { value: "", label: "As the story tells it" },
+                { value: "he", label: "He / him" },
+                { value: "she", label: "She / her" },
+              ]}
+              defaultValue={protagonistPronouns}
+            />
             {narration.tellers.length > 1 ? (
               <Options name="teller" legend="Told by" columns={3} options={narration.tellers.map((x) => ({ value: tellerValue(x), label: tellerLabel(x) }))} defaultValue={teller} />
             ) : null}

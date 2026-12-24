@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "kysely";
-import { keyKind, keysToPush, markerCase, parseDirty, shouldTakeServer, syncedEntries } from "@/src/library/keys";
+import { isSyncedKey, keyKind, keysToPush, markerCase, parseDirty, shouldTakeServer, syncedEntries } from "@/src/library/keys";
 import { createTestDb } from "./test-db";
 
 const session = vi.hoisted(() => ({ user: null as { id: string; email: string; name: string; role: "reader" | "author" | "superadmin" } | null }));
@@ -47,12 +47,14 @@ beforeEach(async () => {
   signInAs("user-a");
 });
 
-describe("which keys are the library", () => {
-  it("accepts exactly the four kinds and nothing else", () => {
+describe("which keys are synced", () => {
+  it("recognizes saved keys locally without including them in the account library", () => {
     expect(keyKind("eoo:current")).toBe("current");
     expect(keyKind("eoo:next-number")).toBe("counter");
     expect(keyKind("eoo:whole-chapter")).toBe("wholeChapter");
     expect(keyKind("eoo:edition:the-fall#413")).toBe("edition");
+    expect(keyKind("eoo:saved:01234567-89ab-cdef-0123-456789abcdef")).toBe("saved");
+    expect(isSyncedKey("eoo:saved:01234567-89ab-cdef-0123-456789abcdef")).toBe(false);
     for (const bad of ["eoo:edition:ask:k", "eoo:look-draft:x", "__proto__", "eoo:owner", "eoo:edition:", `eoo:edition:${"a".repeat(161)}`, "eoo:edition:a b", "eoo:arrive"]) {
       expect(keyKind(bad)).toBeNull();
     }
@@ -62,6 +64,7 @@ describe("which keys are the library", () => {
     const listing: [string, string][] = [
       ["eoo:owner", "u"],
       ["eoo:edition:b", "{}"],
+      ["eoo:saved:01234567-89ab-cdef-0123-456789abcdef", "{}"],
       ["eoo:edition:ask:k", "{}"],
       ["eoo:edition:big", "x".repeat(16 * 1024 + 1)],
       ["eoo:current", "b"],
@@ -103,15 +106,16 @@ describe("what the browser takes from the server after a push", () => {
 describe("which keys the first sync of a visit pushes", () => {
   const local = ["eoo:current", "eoo:edition:a", "eoo:edition:b", "eoo:whole-chapter"];
 
-  it("sends everything of an anonymous library, only the changed keys of an account's browser, and nothing for another account's", () => {
-    expect(keysToPush("anonymous-library", [], local)).toEqual(local);
-    expect(keysToPush("same-account", ["eoo:edition:b", "eoo:edition:gone"], local)).toEqual(["eoo:edition:b"]);
+  it("sends synced keys only, and only changed keys for an account's browser", () => {
+    const withSaved = [...local, "eoo:saved:01234567-89ab-cdef-0123-456789abcdef"];
+    expect(keysToPush("anonymous-library", [], withSaved)).toEqual(local);
+    expect(keysToPush("same-account", ["eoo:edition:b", withSaved.at(-1)!], withSaved)).toEqual(["eoo:edition:b"]);
     expect(keysToPush("same-account", [], local)).toEqual([]);
-    expect(keysToPush("other-account", ["eoo:edition:b"], local)).toEqual([]);
+    expect(keysToPush("other-account", ["eoo:edition:b"], withSaved)).toEqual([]);
   });
 
-  it("reads the changed-keys list as only library keys, whatever else is stored there", () => {
-    expect(parseDirty(JSON.stringify(["eoo:current", "eoo:owner", 7, "eoo:edition:a", "eoo:current"]))).toEqual(["eoo:current", "eoo:edition:a"]);
+  it("reads the changed-keys list as synced keys only", () => {
+    expect(parseDirty(JSON.stringify(["eoo:current", "eoo:owner", 7, "eoo:edition:a", "eoo:saved:01234567-89ab-cdef-0123-456789abcdef", "eoo:current"]))).toEqual(["eoo:current", "eoo:edition:a"]);
     expect(parseDirty("not json")).toEqual([]);
     expect(parseDirty(null)).toEqual([]);
   });
@@ -141,6 +145,7 @@ describe("pushing a library", () => {
     const farFuture = Date.UTC(3000, 0, 1);
     const bad: [string, { key: string; value: string }[]][] = [
       ["an ask record", [{ key: "eoo:edition:ask:k", value: edition(1) }]],
+      ["a local-only saved title", [{ key: "eoo:saved:01234567-89ab-cdef-0123-456789abcdef", value: "{}" }]],
       ["a look draft", [{ key: "eoo:look-draft:x", value: "{}" }]],
       ["a prototype key", [{ key: "__proto__", value: "{}" }]],
       ["a 17 KB value", [{ key: "eoo:edition:big", value: edition(1, { background: "x".repeat(17 * 1024) }) }]],

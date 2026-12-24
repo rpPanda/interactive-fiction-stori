@@ -91,6 +91,59 @@
   opacity: 0.86;
 }
 
+.tags {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid currentColor;
+}
+
+.tags > h2,
+.tags :global(.title-notices h2) {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.tags :global(.title-tag-groups) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin-top: 0.75rem;
+}
+
+.tags :global(.title-tag-groups > div) {
+  min-width: 0;
+}
+
+.tags :global(.title-tag-groups dt) {
+  font-weight: 750;
+}
+
+.tags :global(.title-tag-groups dd) {
+  margin: 0.125rem 0 0;
+  line-height: 1.4;
+}
+
+.tags :global(.title-notices) {
+  margin-top: 1rem;
+}
+
+.tags :global(.title-notices ul) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 500px) {
+  .tags :global(.title-tag-groups) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
 /* The real first sentence, once the engine has written it ahead. */
 .begins {
   margin-top: 1.75rem;

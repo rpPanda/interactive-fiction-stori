@@ -22,7 +22,8 @@ vi.mock("@/src/publishing/gates", () => ({
 vi.mock("@/src/keys/reader", () => ({
   whoNow: async () => ({ readerId: "reader", keyOwner: null }),
 }));
-vi.mock("@/src/story/state", () => ({
+vi.mock("@/src/story/state", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/src/story/state")>()),
   StoryOperationRejected: class StoryOperationRejected extends Error {},
 }));
 vi.mock("@/src/story/service", () => ({

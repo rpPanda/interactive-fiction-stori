@@ -27,7 +27,7 @@ import { runChecks } from "@/eval/runner/checks";
 import { loadGoldenSet, selectCases, type GoldenCase, type GoldenSet } from "@/eval/runner/golden";
 import type { Target, TargetRun } from "@/eval/runner/run";
 import { makeTargets, romanceMaterial } from "@/eval/runner/targets";
-import { judgePrompt, shuffled } from "@/eval/prose-quality/judge";
+import { checkCoverage, judgePrompt, requireIndependent, shuffled } from "@/eval/prose-quality/judge";
 import { romanceWorld } from "@/fixtures/stories/romance";
 import { BuildBudget, BuildHalt, withBudget, type BudgetSource } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
@@ -466,7 +466,7 @@ async function judgePhase(db: Db, outDir: string, only: { cases: string[]; arms:
   const set = await loadGoldenSet(ROOT, "story.plan.romance");
   const world = romanceWorld();
   const reference = passages();
-  const grader = graderConfig(process.env, "strong");
+  const grader = requireIndependent(graderConfig(process.env, "strong"));
   const writerArms = WRITER_ARMS.filter((a) => only.arms.includes(a.id)).map((a) => a.id);
   const judged: Judged[] = [];
   const save = () => writeFileSync(path.join(outDir, "judge.json"), `${JSON.stringify({ judged, judge: `${grader.provider}/${grader.model}` }, null, 2)}\n`);
@@ -499,7 +499,19 @@ async function judgePhase(db: Db, outDir: string, only: { cases: string[]; arms:
       continue;
     }
     const result = outcome.value.at(-1)!;
-    judged.push({ input: id, letters, marks: result.ok ? result.output.marks : null, ranking: result.ok ? result.output.ranking : [], costUsd: await unitUsd(db, unit, false), tries: outcome.value.length, error: result.ok ? null : result.error });
+    let marks: Judged["marks"] = null;
+    let ranking: string[] = [];
+    let error: string | null = result.ok ? null : result.error;
+    if (result.ok) {
+      try {
+        const judgement = checkCoverage(result.output, entries);
+        marks = judgement.marks;
+        ranking = judgement.ranking;
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+    judged.push({ input: id, letters, marks, ranking, costUsd: await unitUsd(db, unit, false), tries: outcome.value.length, error });
     save();
     console.log(`judge ${id}: ${result.ok ? "marked" : `error ${result.error}`}`);
   }

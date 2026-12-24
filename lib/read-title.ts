@@ -27,7 +27,7 @@ export type ReadTitle = {
   viewpoint: string | null;
 };
 
-/** The title after this one in its world, as the ending offers it. */
+/** The next title offered at the ending, preferring this world before tonight's shelf. */
 export type After = {
   next: { slug: string; world: string; cover: CoverTitle; lead: string } | null;
   /** The reader's own page for this world (what their stories changed in it), when the title is in one. */

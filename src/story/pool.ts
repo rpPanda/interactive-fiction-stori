@@ -16,7 +16,7 @@ import { DEFAULT_GENRE, genreHasAdultOnlyRoles, type ShelfSlot } from "./genres"
 import { genreOf, narrationToBegin, StoryPlan, StoryPlanV3, TELLING_MODES } from "./plan";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
-import { SCENES_VERSION, type Settings, type StoryOperationBody } from "./state";
+import type { Settings, StoryOperationBody } from "./state";
 import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
@@ -422,7 +422,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const pin = (await publishedPin(trx, row.world_id)) ?? row.world_seq;
     const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id });
     const settings: Settings = {
-      protagonist: { name: viewpoint.name, about: protagonistAbout },
+      protagonist: {
+        name: viewpoint.name,
+        about: protagonistAbout,
+        ...(terms.protagonistPronouns ? { pronouns: terms.protagonistPronouns } : {}),
+      },
       tone,
       ...(mood ? { mood } : {}),
       person: told.person,
@@ -433,7 +437,6 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       ...(parsed.data.seat ? { seat: parsed.data.seat } : {}),
       ...(terms.printedFor ? { printedFor: terms.printedFor } : {}),
       outputCheck: true,
-      scenes: SCENES_VERSION,
     };
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.

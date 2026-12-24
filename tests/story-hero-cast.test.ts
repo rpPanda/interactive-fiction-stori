@@ -1,0 +1,246 @@
+// A new plan says who the protagonist is and how each person talks and what they want, and keeps it through a repair;
+// the writer is never given the placeholder as the protagonist's name. No model is called.
+import { describe, expect, it } from "vitest";
+import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { getPack } from "@/src/packs";
+import { Brief } from "@/src/story/brief";
+import { briefFor } from "@/src/story/director";
+import { StoryPlan } from "@/src/story/plan";
+import { withLegacyBeats } from "@/src/story/plan-parts";
+import { fromV2, toV2 } from "@/src/story/plan-v2";
+import { CRAFT_ACT_FIELDS, CRAFT_PLAN_RULES, planningProblems, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { genericLongForm, genericPrompts, planFrom, plannedFrom, plannedStorySchema } from "@/src/story/planner-generic";
+import { canonPlannerInput } from "@/src/story/prompt-canon";
+import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
+import { chapterContext } from "@/src/story/telling/context";
+import { writerPrompt } from "@/src/story/telling/prompt";
+import { PROTAGONIST } from "@/src/story/terms";
+
+const LEGACY_HERO = {
+  pronouns: "she/her",
+  standing: "Sent to settle an account nobody else would touch.",
+  fear: "Being turned away with nowhere to go.",
+};
+const HERO = {
+  ...LEGACY_HERO,
+  externalWant: "To find who altered the account before the hearing.",
+  personalWant: "To be trusted without having to beg for it.",
+  thingAtRisk: "Her position at Farrant and Royce.",
+  whyItMatters: "Keeping it is the only way to pay her brother's fees and stay independent.",
+  contradiction: "She asks for help, then hides the evidence that could make her need it.",
+  vulnerability: "Her brother's fees depend on her keeping the post.",
+};
+const plan = StoryPlan.parse(PLAN);
+const people = <T extends object>(cast: T[]) => cast.map((c, i) => ({ ...c, speech: i ? null : "Short, dry sentences.", agenda: "To keep the house's good name." }));
+
+/** The settlement story as a current planner answers it. */
+type HeroAnswer = typeof LEGACY_HERO & {
+  externalWant?: string;
+  personalWant?: string;
+  thingAtRisk?: string;
+  whyItMatters?: string;
+  contradiction?: string;
+  vulnerability?: string;
+};
+
+function answer(hero: HeroAnswer = HERO) {
+  const form = toV2(plan);
+  const acts = form.acts.map(({ beats, ...act }) => ({
+    ...act,
+    throughline: { want: "An answer.", personalStake: "A place is at risk.", opposition: "The account is closed.", change: "A new choice opens." },
+    turns: beats.map((event) => ({
+      event,
+      situationChange: "Her position changes.",
+      viewpointWant: "A clearer answer.",
+      obstacle: "A missing page.",
+      attempt: "She asks for the ledger before it is locked away.",
+      problemCreated: "The request makes the clerk report her to the partner.",
+      characterSubtext: [],
+    })),
+  }));
+  return { reasoning: "r", plan: { ...form, hero, cast: people(form.cast), acts } };
+}
+
+describe("the hero and cast of a new plan", () => {
+  it("keeps the legacy hero shape for released mystery plans", () => {
+    const pack = getPack("genre", "mystery", 2)!;
+    const { plan: planPrompt } = shortPlannersOf(pack);
+    const written = planPrompt.schema.parse(answer(LEGACY_HERO)).plan;
+    const made = fromV2({ ...written, acts: written.acts.map(withLegacyBeats), length: "short", canon: "keep" }, pack);
+    expect(StoryPlan.parse(made).hero).toEqual(LEGACY_HERO);
+  });
+
+  it("still reads a stored plan whose hero predates the specific-stakes fields", () => {
+    expect(StoryPlan.parse({ ...PLAN, hero: LEGACY_HERO }).hero).toEqual(LEGACY_HERO);
+  });
+
+  it("reads the craft hero and turns from a mystery answer, and shows them again to its repair", () => {
+    const pack = getPack("genre", "mystery", 3)!;
+    const { plan: planPrompt, repair } = shortPlannersOf(pack);
+    const written = planPrompt.schema.parse(answer()).plan;
+    const made = fromV2({ ...written, acts: written.acts.map(withLegacyBeats), length: "short", canon: "keep" }, pack);
+    const stored = StoryPlan.parse(made);
+    expect(stored.hero).toEqual(HERO);
+    expect(stored.cast.map((c) => [c.speech, c.agenda])).toEqual(stored.cast.map((_, i) => [i ? undefined : "Short, dry sentences.", "To keep the house's good name."]));
+    const shown = repair.render({ ...canonPlannerInput("", ["culprit"]), previous: stored, problems: ["Try again."] });
+    for (const text of [HERO.standing, HERO.externalWant, HERO.personalWant, HERO.fear, HERO.thingAtRisk, HERO.whyItMatters, HERO.contradiction, HERO.vulnerability]) {
+      expect(shown).toContain(text);
+    }
+    for (const text of ["Short, dry sentences.", "To keep the house's good name."]) expect(shown).toContain(text);
+  });
+
+  it("restricts current generic planners while preserving the legacy mystery answer shape", () => {
+    const romance = getPack("genre", "romance", 3)!;
+    const form = plannedFrom(romance, ROMANCE_SHORT);
+    const acts = form.acts.map((act) => ({
+      ...act,
+      turns: act.turns.map((turn) => ({
+        ...turn,
+        attempt: "She asks before the room is cleared.",
+        problemCreated: "The request tells the host she knows more than she should.",
+      })),
+    }));
+    const genericAnswer = (pronouns: string) => ({
+      reasoning: "r",
+      plan: { ...form, acts, hero: { ...HERO, pronouns }, cast: people(form.cast) },
+    });
+    const current = plannedStorySchema(romance);
+    expect(genericPrompts(romance).plan.system).toContain("pronouns: choose he/him or she/her");
+    expect(genericLongForm(romance).spinePrompt.system).toContain("pronouns: choose he/him or she/her");
+    expect(current.safeParse(genericAnswer("he/him")).success).toBe(true);
+    expect(current.safeParse(genericAnswer("she/her")).success).toBe(true);
+    expect(current.safeParse(genericAnswer("they/them")).success).toBe(false);
+
+    const mystery = getPack("genre", "mystery", 2)!;
+    const historical = shortPlanners(mystery, 110);
+    const priorAnswer = answer({ ...LEGACY_HERO, pronouns: "they/them" });
+    expect(historical.plan.schema.safeParse(priorAnswer).success).toBe(true);
+    expect(shortPlannersOf(mystery).plan.version).toBe(194);
+    expect(shortPlannersOf(mystery).plan.schema.safeParse(priorAnswer).success).toBe(false);
+  });
+
+  it("reads generic craft fields and causal turns into the plan and its repair form", () => {
+    const pack = getPack("genre", "romance", 3)!;
+    const form = plannedFrom(pack, ROMANCE_SHORT);
+    const acts = form.acts.map((act) => ({
+      ...act,
+      turns: act.turns.map((turn) => ({
+        ...turn,
+        attempt: "She asks before the room is cleared.",
+        problemCreated: "The request tells the host she knows more than she should.",
+      })),
+    }));
+    const parsed = plannedStorySchema(pack).parse({ reasoning: "r", plan: { ...form, hero: HERO, cast: people(form.cast), acts } }).plan;
+    const made = planFrom(pack, parsed, parsed.acts, parsed.actions, { book: ROMANCE_SHORT.book, length: "short", canon: "keep" });
+    expect(made.hero).toEqual(HERO);
+    expect(made.cast[0]).toMatchObject({ speech: "Short, dry sentences.", agenda: "To keep the house's good name." });
+    expect(plannedFrom(pack, made)).toMatchObject({ hero: HERO, cast: made.cast });
+    const repair = genericPrompts(pack).repair.render({
+      ...canonPlannerInput("", pack.roles.map((role) => role.key)),
+      previous: made,
+      problems: ["Try again."],
+    });
+    for (const text of [HERO.externalWant, HERO.personalWant, HERO.fear, HERO.thingAtRisk, HERO.whyItMatters, HERO.contradiction, HERO.vulnerability]) {
+      expect(repair).toContain(text);
+    }
+  });
+
+  it("keeps the unreleased craft contract separate from released planner versions", () => {
+    const mysteryV2 = getPack("genre", "mystery", 2)!;
+    const mysteryV3 = getPack("genre", "mystery", 3)!;
+    const romanceV2 = getPack("genre", "romance", 2)!;
+    const romanceV3 = getPack("genre", "romance", 3)!;
+
+    expect(shortPlannersOf(mysteryV2).plan.version).toBe(194);
+    expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
+    expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(208);
+    expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
+    expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
+    expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_ACT_FIELDS);
+
+    const noSpecificStakes = {
+      ...plan,
+      genre: { id: "mystery", version: 3 },
+      hero: {
+        standing: HERO.standing,
+        externalWant: HERO.externalWant,
+        personalWant: HERO.personalWant,
+        fear: HERO.fear,
+        contradiction: HERO.contradiction,
+        vulnerability: HERO.vulnerability,
+      },
+    };
+    expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete thingAtRisk");
+    expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete whyItMatters");
+    const shelfProblems = planningProblems(noSpecificStakes, SETTINGS, { requireSpecificStakes: false });
+    expect(shelfProblems.filter((problem) => problem.includes("the protagonist needs a concrete"))).toEqual([]);
+    expect(planningProblems({
+      ...noSpecificStakes,
+      hero: { ...noSpecificStakes.hero, externalWant: "" },
+    }, SETTINGS, { requireSpecificStakes: false }).join("\n"))
+      .toContain("the protagonist needs a concrete externalWant grounded in the book and reader choices");
+    expect(planningProblems({ ...noSpecificStakes, genre: { id: "mystery", version: 2 } }, SETTINGS).join("\n"))
+      .not.toContain("thingAtRisk");
+
+    const noLastingCosts = {
+      ...noSpecificStakes,
+      hero: HERO,
+      actions: noSpecificStakes.actions.map((action) =>
+        action.after === 1 ? { ...action, effects: { ...action.effects, cost: null } } : action),
+    };
+    expect(planningProblems(noLastingCosts, SETTINGS).join("\n"))
+      .not.toContain("chapter-1 choices with lasting costs need distinct costs");
+    const repeatedLastingCosts = {
+      ...noSpecificStakes,
+      hero: HERO,
+      actions: noSpecificStakes.actions.map((action) =>
+        action.after === 1 ? { ...action, effects: { ...action.effects, cost: "A lasting cost." } } : action),
+    };
+    expect(planningProblems(repeatedLastingCosts, SETTINGS).join("\n"))
+      .toContain("chapter-1 choices with lasting costs need distinct costs");
+  });
+});
+
+describe("a story whose settings still hold the placeholder", () => {
+  it("gives the writer the plan's own protagonist: the name, the about line and what the plan says of them", () => {
+    const own = plan.telling!.viewpoints[0];
+    const acts = plan.acts.map((act) => ({
+      ...act,
+      throughline: { want: "An answer.", personalStake: "A place is at risk.", opposition: "The account is closed.", change: "A new choice opens." },
+      turns: act.beats.map((event) => ({
+        event,
+        situationChange: "Her position changes.",
+        viewpointWant: "A clearer answer.",
+        obstacle: "A missing page.",
+        attempt: "She asks for the ledger before it is locked away.",
+        problemCreated: "The request makes the clerk report her to the partner.",
+        characterSubtext: [],
+      })),
+    }));
+    const state = { ...emptyStory(), plan: { ...plan, genre: { id: "mystery", version: 3 }, stakes: "A household's living.", hero: HERO, acts }, settings: { ...SETTINGS, director: DIRECTOR_VERSION, protagonist: { name: PROTAGONIST, about: "" } }, chapter: 1 };
+    const brief = briefFor(state);
+    expect(brief.protagonist).toMatchObject({ name: own.name, ...HERO });
+    expect(Brief.parse(brief).protagonist).toMatchObject({ name: own.name, ...HERO });
+    expect(brief.present).toContain(own.name);
+    const legacyBrief = briefFor({ ...state, plan: { ...state.plan!, hero: LEGACY_HERO } });
+    expect(Brief.parse(legacyBrief).protagonist).toMatchObject(LEGACY_HERO);
+    expect(legacyBrief.protagonist).not.toHaveProperty("thingAtRisk");
+    expect(legacyBrief.protagonist).not.toHaveProperty("whyItMatters");
+    const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
+    const context = chapterContext(state, brief, world, [], "", false);
+    const prompt = writerPrompt(context);
+    expect(prompt.version).toBe(59);
+    expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
+    expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
+    expect(prompt.prompt).toContain("External want: To find who altered the account before the hearing.");
+    expect(prompt.prompt).toContain("Personal want: To be trusted without having to beg for it.");
+    expect(prompt.prompt).toContain("What they try: She asks for the ledger before it is locked away.");
+    expect(prompt.prompt).toContain("New problem this creates: The request makes the clerk report her to the partner.");
+    expect(prompt.system).toContain("never recite the protagonist's profile as a list");
+    expect(prompt.system).toContain("Original mystery voice example");
+    expect(prompt.system).not.toContain("Original romance voice example");
+  });
+});

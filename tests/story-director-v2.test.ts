@@ -27,11 +27,13 @@ import { BONDS_PER_CHAPTER, CALLBACKS_PER_CHAPTER, chooseCallbacks, COLOUR_AFTER
 import { describePlan, describePlaythroughs, hitsText, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
 import { findContradictions } from "@/src/story/memory/record";
 import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
-import type { Action, EndingKind, StoryPlan } from "@/src/story/plan";
+import { genreOf, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
-const V2: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
+const V2: Settings = { ...SETTINGS, director: 2 };
+const V3: Settings = { ...SETTINGS, director: 3 };
+const CURRENT: Settings = { ...SETTINGS, director: DIRECTOR_VERSION };
 const start = (plan: StoryPlan, settings = V2): StoryState => ({ ...emptyStory(), plan, settings });
 /** The route that takes the first legal action after every chapter (the open deed, then the first naming): every chapter's state, first to last. */
 function route(plan: StoryPlan, settings = V2): StoryState[] {
@@ -158,6 +160,27 @@ describe("the brief under the version 2 director", () => {
     expect(route(PLAN).every((s) => briefFor(s).pace === undefined)).toBe(true);
   });
 
+  it("includes adjacent dates and instructs against a different stated gap only in later time-jump chapters", () => {
+    const plan: StoryPlan = {
+      ...PLAN,
+      telling: { ...PLAN.telling!, mode: "time-jumps", span: "Across four years" },
+      acts: PLAN.acts.map((act, index) => ({
+        ...act,
+        time: ["November 1813", "November 1815", "November 1817"][index] ?? act.time,
+      })),
+    };
+    const brief = briefFor({ ...start(plan), chapter: 2 });
+
+    expect(brief.setting.time).toBe("November 1815");
+    expect(brief.should).toEqual([
+      "This chapter is set at a later time than the last: the last was November 1813, this one is November 1815 (Across four years in all). Let the reader feel exactly that much time passed, in what has changed for the people and the place, without a summary of the gap and without stating a different gap.",
+    ]);
+    expect(briefFor(start(plan)).should.some((line) => line.startsWith("This chapter is set at a later time"))).toBe(false);
+
+    const ordinary: StoryPlan = { ...plan, telling: { ...plan.telling!, mode: "close", span: null } };
+    expect(briefFor({ ...start(ordinary), chapter: 2 }).should.some((line) => line.startsWith("This chapter is set at a later time"))).toBe(false);
+  });
+
   it("names the key chapters the pack's pacing asks for: the first, the one before the last choice, and the last", () => {
     expect(medium.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(medium, n))).toEqual([1, 9, 10]);
     expect(PLAN.acts.map((_, i) => i + 1).filter((n) => isKeyChapter(PLAN, n))).toEqual([1, 2, 3]);
@@ -165,12 +188,169 @@ describe("the brief under the version 2 director", () => {
 
   it("is recorded at a story's start and read from its settings; a story with none is directed as it was", () => {
     expect(directorOf(SETTINGS)).toBe(1);
-    expect(directorOf(V2)).toBe(DIRECTOR_VERSION);
+    expect(directorOf(V2)).toBe(2);
+    expect(directorOf(V3)).toBe(3);
+    expect(directorOf(CURRENT)).toBe(DIRECTOR_VERSION);
     const begun = replayStory([{ id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: V2 } }]);
     expect(begun.settings?.director).toBe(2);
     const old = applyStory(emptyStory(), { id: "a", seq: 1, actor: "test", body: { kind: "story.start", plan: medium, settings: SETTINGS } });
     expect(old.settings?.director).toBeUndefined();
     expect(briefFor(takeAction(takeAction(old, "c1-deed"), "c2-deed"))).not.toHaveProperty("pace");
+  });
+
+  it("carries typed protagonist stakes and turns only for a story begun under director 3", () => {
+    const throughline = { want: "Keep her position.", personalStake: "Her brother's fees depend on it.", opposition: "Her employer distrusts her.", change: "She asks for help." };
+    const turns = [
+      {
+        event: "She learns the copy was seen after closing.",
+        situationChange: "The employer's accusation no longer holds.",
+        viewpointWant: "Find out who saw it.",
+        obstacle: "Her employer will not answer her.",
+        characterSubtext: [{ character: "Mr. Hurd", wantOrSuspicion: "Keep the inquiry away from his desk." }],
+      },
+      {
+        event: "She asks the clerk who left the door open.",
+        situationChange: "The clerk becomes an ally but risks his place.",
+        viewpointWant: "Win the clerk's help.",
+        obstacle: "He fears losing his place.",
+        characterSubtext: [{ character: "Ned Kettle", wantOrSuspicion: "Protect his wages without betraying anyone." }],
+      },
+    ];
+    const plan = {
+      ...medium,
+      stakes: "Her place and her brother's fees are at risk.",
+      acts: medium.acts.map((act) => ({ ...act, throughline, turns })),
+    };
+    const current = briefFor(start(plan, V3));
+    expect(current.protagonist).toEqual({
+      name: SETTINGS.protagonist.name,
+      stakes: plan.stakes,
+      throughline,
+      turns,
+    });
+    expect(briefFor(start(medium, V2))).not.toHaveProperty("protagonist");
+  });
+
+  it("shows current choice-driven relationships separately from book bonds only under the new director", () => {
+    const first = medium.actions.find((a) => a.after === 1)!;
+    const plan: StoryPlan = {
+      ...medium,
+      book: {
+        bonds: [{ from: "hurd", toward: "ned", standings: [{ axis: "trust", word: "trusts" }, { axis: "affection", word: "fond" }], moment: "They have worked together for years." }],
+        notes: [],
+      },
+      actions: medium.actions.map((a) =>
+        a.key === first.key
+          ? {
+              ...a,
+              present: ["hurd", "ned"],
+              effects: { ...a.effects, standings: [{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }] },
+            }
+          : a,
+      ),
+    };
+    const old = takeAction(start(plan, { ...V2, director: 3 }), first.key);
+    const current = takeAction(start(plan, CURRENT), first.key);
+    const oldShould = briefFor(old).should;
+    const currentShould = briefFor(current).should;
+
+    expect(old.standings).toEqual([{ from: "hurd", toward: "ned", axis: "trust", word: "distrusts" }]);
+    const bookLine = "In the book, Mr. Josiah Hurd stands toward Ned Kettle: trusts, fond (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.";
+    expect(oldShould).toContain(bookLine);
+    expect(oldShould.some((line) => line.startsWith("In this story"))).toBe(false);
+    expect(currentShould).toContain("In this story, show how Mr. Josiah Hurd regards Ned Kettle: distrusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.");
+    expect(currentShould).toContain("In the book, Mr. Josiah Hurd stands toward Ned Kettle: fond (They have worked together for years.). Let it show in how they speak and act toward each other, never stated as a rating.");
+    expect(currentShould).not.toContain(bookLine);
+    expect(currentShould.join("\n")).not.toMatch(/\b\d+\b|score|meter/i);
+  });
+
+  it("uses the latest story standing for a pair and axis, and omits an off-stage pair", () => {
+    const onStagePlan = {
+      ...medium,
+      acts: medium.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: ["hurd", "ned"] } : chapter)),
+    };
+    const state = {
+      ...start(onStagePlan, CURRENT),
+      standings: [
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "trusts" },
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" },
+      ],
+    };
+    const storyLines = (s: StoryState) => briefFor(s).should.filter((line) => line.startsWith("In this story"));
+    expect(storyLines(state)).toEqual([
+      "In this story, show how Mr. Josiah Hurd regards Ned Kettle: distrusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.",
+    ]);
+
+    const offStagePlan = {
+      ...onStagePlan,
+      acts: onStagePlan.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: [] } : chapter)),
+    };
+    expect(storyLines({ ...state, plan: offStagePlan })).toEqual([]);
+  });
+
+  it("resolves a genre role key to the cast member's name", () => {
+    const member = medium.cast.find((person) => person.key !== "hurd" && person.key !== "ned")!;
+    const role = genreOf(medium).roles.find((candidate) => !medium.cast.some((person) => person.key === candidate.key))?.key;
+    if (!role) throw new Error("the genre has no role key outside the plan's cast keys");
+    const plan = {
+      ...medium,
+      cast: medium.cast.map((person) => (person.key === member.key ? { ...person, role } : person)),
+      acts: medium.acts.map((chapter, index) => (index === 0 ? { ...chapter, present: [member.key, "hurd"] } : chapter)),
+    };
+    const state = {
+      ...start(plan, CURRENT),
+      standings: [{ from: role, toward: "hurd", axis: "trust" as const, word: "trusts" }],
+    };
+    const line = briefFor(state).should.find((item) => item.startsWith("In this story"));
+
+    expect(line).toContain(`${member.name} regards Mr. Josiah Hurd`);
+    expect(line).not.toContain(role);
+  });
+
+  it("carries a relationship into the closing passage when its pair is no longer on stage", () => {
+    const plan = {
+      ...medium,
+      actions: medium.actions.map((action) => ({ ...action, present: [] })),
+      acts: medium.acts.map((chapter, index) => (index === medium.acts.length - 1 ? { ...chapter, present: ["roylott", "hurd"] } : chapter)),
+    };
+    const final = route(plan, CURRENT).at(-1)!;
+    const ending = {
+      ...final,
+      standings: [
+        { from: "hurd", toward: "roylott", axis: "trust" as const, word: "trusts" },
+        { from: "hurd", toward: "ned", axis: "trust" as const, word: "distrusts" },
+      ],
+    };
+    const should = briefFor(ending).should;
+
+    expect(should).toContain(
+      "As the story closes, keep how Mr. Josiah Hurd regards Ned Kettle: distrusts. Let that relationship shape where the story leaves them through what they do or say, never as a rating.",
+    );
+    expect(should.find((line) => line.startsWith("In this story"))).toBe(
+      "In this story, show how Mr. Josiah Hurd regards Dr. Grimesby Roylott: trusts. Their current relationship reflects the reader's choices; let it show through action and preserve it in the closing passage, never state it as a rating.",
+    );
+  });
+
+  it("renders a choice-driven protagonist standing with the personalized name, not the rule key", () => {
+    const first = medium.actions.find((a) => a.after === 1)!;
+    const plan: StoryPlan = {
+      ...medium,
+      actions: medium.actions.map((a) =>
+        a.key === first.key
+          ? {
+              ...a,
+              present: ["hurd"],
+              effects: { ...a.effects, standings: [{ from: "protagonist", toward: "hurd", axis: "trust", word: "trusts" }] },
+            }
+          : a,
+      ),
+    };
+    const settings: Settings = { ...CURRENT, protagonist: { ...CURRENT.protagonist, name: "Ada Vale" } };
+    const state = takeAction(start(plan, settings), first.key);
+    const line = briefFor(state).should.find((item) => item.startsWith("In this story"));
+
+    expect(line).toBe("In this story, show how Ada Vale regards Mr. Josiah Hurd: trusts. Their current relationship reflects the reader's choices; let it show through action, never state it as a rating.");
+    expect(line).not.toContain("protagonist");
   });
 });
 

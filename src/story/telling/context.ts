@@ -2,6 +2,7 @@
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
 import { getPack } from "@/src/packs";
 import type { Brief } from "@/src/story/brief";
+import { protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
 import { currentFacts, type StoryState } from "@/src/story/state";
@@ -94,9 +95,10 @@ export function tellingVoiceOf(brief: Brief, hero: string, protagonist: string, 
 function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoice | undefined {
   const { plan, settings } = state;
   if (!plan || !settings || (!settings.narration && !brief.sections)) return undefined;
-  const protagonist = settings.protagonist.name;
+  const protagonist = protagonistOf(plan, settings).name;
   const base = profileOf(plan.telling, protagonist, brief.chapter.number, settings.person, settings.narration);
-  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, protagonist), plan.documents ?? []);
+  // The record holds what the settings name, so it is asked by that name.
+  return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, settings.protagonist.name), plan.documents ?? []);
 }
 
 export function chapterContext(
@@ -112,24 +114,31 @@ export function chapterContext(
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
-  const protagonist = settings.protagonist.name;
+  const { name: protagonist, about } = protagonistOf(plan, settings);
   // Whose eyes this chapter is seen through, and who tells it, follow the plan's way of telling.
   const hero = actorOf(plan.telling, protagonist, brief.chapter.number);
   const teller = tellerOf(plan.telling);
   const characters = brief.present.map((name) => {
-    if (name === protagonist) return { name, sheet: `${protagonist} (the protagonist). ${settings.protagonist.about}`.trim() };
+    // A brief stored before this may still have the placeholder on stage.
+    if (name === protagonist || name === settings.protagonist.name) return { name: protagonist, sheet: `${protagonist} (the protagonist). ${about}`.trim() };
     const member = plan.cast.find((c) => c.name === name);
     if (!member) return { name, sheet: name };
     // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
     const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
-    const hidden = !last && repeatsSecret(plan, sheet);
+    const hidden = !last && repeatsSecret(plan, [sheet, member.speech, member.agenda].filter(Boolean).join("\n"));
     // The book's note is held back, like the sheet, wherever it repeats a fixed secret.
     const note = plan.book?.notes.find((n) => n.key === member.key)?.note;
     const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
     // What this reader's earlier stories left true of them, where the story is written in the reader's world (a line that repeats a fixed secret waits, like the sheet).
     const earlier = (member.worldName ? (world.earlier?.[member.worldName] ?? []) : []).filter((line) => last || !repeatsSecret(plan, line));
     const shown = earlier.length ? `${sheet}\nFrom this reader's earlier stories in this world (a claim is only what someone says, a belief only what someone thinks):\n${earlier.map((l) => `- ${l}`).join("\n")}` : sheet;
-    return { name, sheet: hidden ? member.name : shown, ...(worldNote && !hidden ? { worldNote } : {}) };
+    return {
+      name,
+      sheet: hidden ? member.name : shown,
+      ...(worldNote && !hidden ? { worldNote } : {}),
+      ...(member.speech && !hidden ? { speech: member.speech } : {}),
+      ...(member.agenda && !hidden ? { agenda: member.agenda } : {}),
+    };
   });
   // A teller who is not on stage (one who was told, or read it) still needs a sheet, so the writer knows who is telling.
   for (const s of brief.sections ?? []) {
@@ -149,6 +158,8 @@ export function chapterContext(
   const cap = (author && author.source === "pack" && author.cadence?.noDialogueCap) || targetsFor(pack.cadence, cadence).noDialogueCap;
   const telling = tellingVoice(state, brief, hero);
   return {
+    genreId: pack.id,
+    genreVersion: pack.version,
     voice: {
       profile: `${voiceProfile(world, Boolean(settings.outputCheck))}\n- ${CANON_LINE[settings.canon ?? DEFAULT_CANON]}`,
       cadence: [
@@ -163,6 +174,7 @@ export function chapterContext(
     places,
     voicePassages,
     anchor,
+    ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
     storySoFar,
     brief,

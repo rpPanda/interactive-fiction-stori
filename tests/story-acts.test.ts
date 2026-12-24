@@ -192,13 +192,13 @@ describe("the log of a longer story planned act by act", () => {
 });
 
 describe("the chapters a story of each length has", () => {
-  it("asks new stories for 4, 7 and 12 chapters (the genre packs of version 2), keeps stored ones at theirs (version 1), and reads a plan against the version it recorded", () => {
+  it("asks new stories for 4, 7 and 12 chapters (the latest genre packs), keeps stored ones at theirs (version 1), and reads a plan against the version it recorded", () => {
     expect(LENGTH_CHAPTERS).toMatchObject({ short: { min: 4, max: 4, target: 4 }, medium: { min: 6, max: 8, target: 7 }, novel: { min: 11, max: 14, target: 12 } });
     expect(LEGACY_LENGTH_CHAPTERS).toMatchObject({ short: { min: 3, max: 3 }, medium: { min: 9, max: 11 }, novel: { min: 18, max: 22 } });
     for (const id of ["mystery", "romance"]) {
       for (const length of LENGTHS) {
-        expect(getPack("genre", id)!.version).toBe(2);
-        expect(getPack("genre", id)!.lengths[length].chapters, `${id}@2 ${length}`).toEqual(LENGTH_CHAPTERS[length]);
+        expect(getPack("genre", id)!.version).toBe(3);
+        expect(getPack("genre", id)!.lengths[length].chapters, `${id} ${length}`).toEqual(LENGTH_CHAPTERS[length]);
         if (id === "mystery") expect(getPack("genre", id, 1)!.lengths[length].chapters, `${id}@1 ${length}`).toEqual(LEGACY_LENGTH_CHAPTERS[length]);
       }
     }

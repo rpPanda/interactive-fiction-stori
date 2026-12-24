@@ -12,7 +12,7 @@ import { ACT_AGENT_SECONDS, ACT_AGENT_TRIES, ACT_DEADLINE_SECONDS, ACT_MARGIN_SE
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { payerFor } from "@/src/keys/run";
-import { needsWriting, planDueAct, retryFailed } from "@/src/story/service";
+import { LIMITS, needsWriting, planDueAct, retryFailed } from "@/src/story/service";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
 import { actBody, SETTINGS, startPlan } from "./story-acts-fixture";
@@ -217,7 +217,14 @@ describe("an act planned at an act break, from the reader's choice into its last
     const good = await answer(storyId, 2);
     planner.answer = (id, given) => (id.startsWith("story.plan.leaks") ? leaks(given) : id === "story.plan.part" ? good.part : null);
     expect(await needsWriting(storyId)).toBe(true);
-    await planDueAct(db, storyId, await payerFor(db, null, { readerId: null }));
+    const limits = { dailyUsd: LIMITS.dailyUsd, monthlyUsd: LIMITS.monthlyUsd };
+    LIMITS.dailyUsd = null;
+    LIMITS.monthlyUsd = null;
+    try {
+      await planDueAct(db, storyId, await payerFor(db, null, { readerId: null }));
+    } finally {
+      Object.assign(LIMITS, limits);
+    }
     const row = await actRow(db, storyId, 2);
     expect(row).toMatchObject({ status: "done", attempts: 1 });
     const timing = (await actBreakTimings(db, storyId))[0];

@@ -11,11 +11,13 @@ import { OFFER_MAX } from "@/src/story/state";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
-// The service reads its limits once, at import, so the env is set before it loads and put back when this file ends.
+// The service reads its limits and its providers once, at import, so the env is set before it loads and put back when this file ends.
+// The fallback provider's key is a placeholder, never called: a chapter's reservation prices the fallback, as the site's own keys do.
 const env = vi.hoisted(() => {
-  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD };
+  const before = { daily: process.env.STORY_DAILY_USD, monthly: process.env.STORY_MONTHLY_USD, anthropic: process.env.ANTHROPIC_API_KEY };
   delete process.env.STORY_MONTHLY_USD;
   process.env.STORY_DAILY_USD = "5";
+  process.env.ANTHROPIC_API_KEY = "placeholder-not-a-key";
   return before;
 });
 
@@ -34,7 +36,7 @@ afterAll(async () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
     await drop();
   } finally {
-    for (const [name, value] of [["STORY_DAILY_USD", env.daily], ["STORY_MONTHLY_USD", env.monthly]] as const) {
+    for (const [name, value] of [["STORY_DAILY_USD", env.daily], ["STORY_MONTHLY_USD", env.monthly], ["ANTHROPIC_API_KEY", env.anthropic]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
@@ -84,47 +86,53 @@ describe("a story whose writing the day's budget holds back", () => {
     expect(await service.pausedBy(id, (await service.read(id))!)).toBeNull();
   });
 
-  it("prices a due act at its own reservation: paused exactly when the act would not fit, though the chapter would", async () => {
+  it("prices a due act at its own reservation rather than the chapter's", async () => {
     const act = service.ACT_USD;
-    // The premise: the act reserves more than the chapter, so the act alone can be refused while the chapter is admitted.
-    expect(act).toBeGreaterThan(service.COST.writeScenes);
+    const chapter = service.COST.writeScenes;
+    // This pack's worst-case chapter reservation is larger than planning one act.
+    expect(act).toBeLessThan(chapter);
     const id = await newStory();
     const view = await service.read(id);
+    const planning = await atPlanning(id);
 
-    // The act's reservation ends one step inside the limit: it fits, so nothing is paused.
+    // There is enough for the act, but not the chapter.
+    await spend(Number((5 - chapter + EDGE).toFixed(6)));
+    expect(await service.pausedBy(id, view!)).toBe("writing on the site's keys is paused for now");
+    expect(await service.pausedBy(id, planning)).toBeNull();
+
+    await db.deleteFrom("model_call").execute();
     await spend(Number((5 - act - EDGE).toFixed(6)));
-    expect(await service.pausedBy(id, (await atPlanning(id)))).toBeNull();
+    expect(await service.pausedBy(id, planning)).toBeNull();
 
-    // One step past it: the act is refused, so the reader is told, while the chapter the reader is on would still fit. Priced as a chapter alone, the
-    // pause was missed and the act stalled without a word.
+    // One step past the act's reservation: it no longer fits, so the reader is told about the pause.
     await db.deleteFrom("model_call").execute();
     await spend(Number((5 - act + EDGE).toFixed(6)));
-    expect(await service.pausedBy(id, view!)).toBeNull();
-    expect(await service.pausedBy(id, await atPlanning(id))).toBe("writing on the site's keys is paused for now");
+    expect(await service.pausedBy(id, planning)).toBe("writing on the site's keys is paused for now");
   });
 
-  it("holds a retry to the chapter's own reservation: a due act that does not fit does not refuse a retry the chapter can make", async () => {
-    const act = service.ACT_USD;
+  it("admits a retry only when the chapter's own reservation fits", async () => {
+    const chapter = service.COST.writeScenes;
     const id = await newStory();
     await db.updateTable("story_chapter").set({ error: "the prose call failed" }).where("story_id", "=", id).execute();
 
-    await spend(Number((5 - act + EDGE).toFixed(6)));
-    expect(await service.retryFailed(id)).toBe(true);
-
-    await db.updateTable("story_chapter").set({ error: "the prose call failed" }).where("story_id", "=", id).execute();
-    await db.deleteFrom("model_call").execute();
-    await spend(Number((5 - service.COST.writeScenes + EDGE).toFixed(6)));
+    await spend(Number((5 - chapter + EDGE).toFixed(6)));
     expect(await service.retryFailed(id)).toBe(false);
     expect((await db.selectFrom("story_chapter").select("error").where("story_id", "=", id).executeTakeFirst())?.error).toBe("the prose call failed");
+
+    await db.deleteFrom("model_call").execute();
+    await spend(Number((5 - chapter - EDGE).toFixed(6)));
+    expect(await service.retryFailed(id)).toBe(true);
+    expect((await db.selectFrom("story_chapter").select("error").where("story_id", "=", id).executeTakeFirst())?.error).toBeNull();
   });
 });
 
-describe("three stories writing at once on a month of $20, with $5.5 of it spent", () => {
-  it("admits all three: each run holds its current chapter, every chapter it may write ahead, and the act due at a break", async () => {
+describe("three stories writing at once after $5.5 has been spent", () => {
+  it("admits all three when the monthly limit covers each worst-case run", async () => {
     await spend(5.5);
     const { COST, ACT_USD } = service;
     const run = COST.writeScenes + OFFER_MAX * COST.aheadScenes + ACT_USD;
-    const admitted = await Promise.all(["a", "b", "c"].map((reader) => reserveSiteSpend(db, run, { dailyUsd: null, monthlyUsd: 20 }, reader)));
+    const monthlyUsd = Number((5.5 + 3 * run + EDGE).toFixed(6));
+    const admitted = await Promise.all(["a", "b", "c"].map((reader) => reserveSiteSpend(db, run, { dailyUsd: null, monthlyUsd }, reader)));
     expect(admitted.every((release) => release !== null)).toBe(true);
     await Promise.all(admitted.map((release) => release?.()));
   });

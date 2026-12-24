@@ -22,7 +22,7 @@ import { createTestDb } from "./test-db";
 const planner = vi.hoisted(() => ({ result: null as unknown }));
 vi.mock("@/src/story/planner", async (original) => ({ ...(await original<typeof import("@/src/story/planner")>()), planStory: vi.fn(async () => planner.result) }));
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}), roleChoice: () => ({}) }));
 vi.mock("@/src/story/telling/write", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/write")>()),
   writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {

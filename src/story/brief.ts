@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BriefSection, ItemRef } from "./plan-telling";
-import { Weekday } from "./plan-parts";
+import { PlotTurn, ProtagonistThroughline, Weekday } from "./plan-parts";
 
 /**
  * One scene of a chapter written in scenes (src/story/scenes.ts): what it lands, who is on stage and how long it runs. The must,
@@ -13,6 +13,8 @@ export const SceneBrief = z.object({
   section: z.number().int().positive().optional(),
   /** Who is on stage: the people the earlier scenes brought on, and those this one does. */
   present: z.array(z.string()).min(1),
+  /** The protagonist's situation-changing turns this scene lands; absent from stories begun before the through-line. */
+  turns: z.array(PlotTurn).optional(),
   must: z.array(z.number().int().nonnegative()),
   should: z.array(z.number().int().nonnegative()),
   may: z.array(z.number().int().nonnegative()),
@@ -34,6 +36,25 @@ export const Brief = z.object({
   setting: z.object({ place: z.string(), time: z.string() }),
   /** Names as the character sheets give them. Only these characters are on stage. */
   present: z.array(z.string()).min(1),
+  /** The protagonist's want, stake, opposition and change, with the story stakes and chapter turns. */
+  protagonist: z
+    .object({
+      name: z.string().min(1),
+      stakes: z.string().min(1),
+      throughline: ProtagonistThroughline,
+      turns: z.array(PlotTurn).min(1),
+      /** The protagonist as a person, where the plan says it (planner-fill.ts). */
+      pronouns: z.string().min(1).optional(),
+      standing: z.string().min(1).optional(),
+      externalWant: z.string().min(1).optional(),
+      personalWant: z.string().min(1).optional(),
+      fear: z.string().min(1).optional(),
+      thingAtRisk: z.string().min(1).optional(),
+      whyItMatters: z.string().min(1).optional(),
+      contradiction: z.string().min(1).optional(),
+      vulnerability: z.string().min(1).optional(),
+    })
+    .optional(),
   must: z.array(z.string()).min(1),
   should: z.array(z.string()),
   may: z.array(z.string()),
@@ -54,7 +75,7 @@ export const Brief = z.object({
   sections: z.array(BriefSection).min(1).optional(),
   /** With sections: what each must item is (the action's outcome, a beat, a reveal, anything else), in the order of `must`, so each can be checked against its section's teller. */
   items: z.array(ItemRef).optional(),
-  /** The chapter as scenes, in order, for a story begun with the chapter form of SCENES_VERSION: written one scene at a time. Absent on every chapter written as one piece. */
+  /** The chapter split into scenes for a story begun with the scene-by-scene form of SCENES_VERSION. Absent when written as one piece. */
   scenes: z.array(SceneBrief).min(2).optional(),
 });
 export type Brief = z.infer<typeof Brief>;

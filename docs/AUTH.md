@@ -216,6 +216,8 @@ HttpOnly cookie, never from a parameter.
    pull, set marker.
 3. No marker (anonymous library): push all synced keys, pull, set marker **after** both succeed.
 4. Pull writes through `write()` (`lib/edition.ts:79`) so the `eoo:change` listeners update.
+5. Save-for-later keys (`eoo:saved:*`) are browser-local and are not pushed or pulled. They are scoped to the account marker
+   in this browser: signing out clears them, and signing in as another account removes the prior account's local saves.
 Merge (server, one transaction per push, `insert ... on conflict (user_id, key) do update ... where`):
 `eoo:edition:*` and `eoo:place:*` (where the reader last was in an edition: `{storyId, at, readAt}`) newer `readAt` wins (ties: keep server); `eoo:next-number` = `greatest`; `eoo:current`,
 `eoo:whole-chapter` last write wins. Server clamps incoming `readAt` to `now() + 5 min` so a forged future time cannot pin
@@ -223,7 +225,9 @@ an edition. Deletion: `removeEdition` (`lib/edition.ts:121`) also calls `forgetL
 returns from another device.
 Failure: a failed push or pull leaves localStorage untouched and the marker unset (case 3) or unchanged; the next load
 retries; the merge rules make a repeated push harmless.
-Sign-out: client deletes synced keys and `eoo:owner`, then POSTs sign-out. If the script never runs, case 2 catches it.
+Sign-out: client deletes synced keys, local `eoo:saved:*` keys and `eoo:owner`, then POSTs sign-out. If the script never
+runs, case 2 catches it. Remote account deletion cannot clear a saved-title copy from browser storage; the reader must
+sign out in that browser, switch accounts, or clear the site's browser data.
 
 **Shared device.** Whoever signs in first on a browser with an anonymous library or anonymous key takes both (case 3 and
 mover A). That is the decided behaviour; the copy at sign-in should say so ("Books and the key saved in this browser will

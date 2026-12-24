@@ -3,7 +3,7 @@ import type { Db } from "@/src/db";
 import { currentBudget } from "@/src/llm/budget";
 import { capped } from "@/src/llm/call";
 import { admitCall, isUnbilled, recordCall, tokenBound } from "@/src/llm/meter";
-import { siteFallback, type ModelChoice } from "@/src/llm/providers";
+import { siteFallbackFor, type ModelChoice } from "@/src/llm/providers";
 import { redactSecrets } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { STORY_STAGES } from "@/src/llm/spend";
@@ -78,7 +78,7 @@ export async function streamProse(
   const firstStarted = performance.now();
   const budget = currentBudget();
   const inputTokens = tokenBound(prompt.system, prompt.prompt);
-  const fallback = !meta.noRetry && primary.keyOwner == null && STORY_STAGES.includes(meta.stage) ? siteFallback("strong") : null;
+  const fallback = !meta.noRetry && primary.keyOwner == null && STORY_STAGES.includes(meta.stage) ? siteFallbackFor(primary, "strong") : null;
   const attempts = meta.noRetry ? [primary] : [primary, primary, ...(fallback ? [fallback] : [])];
   for (const [index, choice] of attempts.entries()) {
     const attempt = index + 1;

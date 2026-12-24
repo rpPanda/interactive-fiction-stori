@@ -52,9 +52,11 @@ async function SignUp({ searchParams }: Props) {
         <>
           <p className={styles.lede}>
             {siteSigninRequired() ? "While we're in beta, reading takes an account." : "Reading stays open without an account."}{" "}
-            <strong>An account keeps your books and settings on every browser you use.</strong>
+            <strong>Your editions and reading settings stay with your account on every browser you use.</strong>
           </p>
-          <p className={styles.lede}>Books saved in this browser move to your account when you sign up.</p>
+          <p className={styles.lede}>
+            Editions saved in this browser move to your account when you sign up. Titles saved for later stay in this browser and are cleared when you sign out or switch accounts.
+          </p>
         </>
       }
     >

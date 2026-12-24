@@ -1,12 +1,11 @@
 // The end of a finished book (R4): the next title in the same world first, tonight's titles and Your books always, and the one
-// question an owner is asked. The saver's order, failure and retry are checked as plain functions; the browser run checks the pause,
-// focus and the requests themselves.
+// question an owner is asked. The saver's order, failure and retry are checked as plain functions.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ANSWER_NOTE, answerSaver, askedStory, BoundEdition, EditionShare, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
+import { ANSWER_NOTE, answerNoteFor, answerSaver, askedStory, BoundEdition, EditionShare, keepOwnership, sendOutcome, type AnswerStatus, type MilestoneSend, type Ownership, type ReadingAnswer } from "@/app/t/[slug]/read/Reader";
 import type { ShareState } from "@/app/t/[slug]/read/actions";
 import { CopySampleLink } from "@/app/t/[slug]/CopySampleLink";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
@@ -94,6 +93,7 @@ describe("the ending's next actions", () => {
     const finished = { ...view, chapters: [first] };
     const html = endScreen({ after: { next: NEXT, yours: null }, askAnother: STORY, view: finished, worldName: "Sherlock Holmes’s London", number: 413, endedOn: "2026-12-21", onNewEdition: () => {} });
     expect(html).toContain("A road not taken: “Follow Tench to the docks”.");
+    expect(html).toContain("She kept the letter.");
     expect(html.indexOf("A road not taken:")).toBeLessThan(html.indexOf("Begin a new edition of The Fog Ledger"));
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeGreaterThan(-1);
     expect(html.indexOf("Begin a new edition of The Fog Ledger")).toBeLessThan(html.indexOf("Read next:"));
@@ -122,6 +122,50 @@ describe("the ending's next actions", () => {
     expect(html).not.toContain("Read next:");
     expect(html).toContain("Browse tonight’s titles");
     expect(html).toContain("Your books, where this one now stands finished");
+  });
+
+  it("keeps ending actions usable without a decorative delay", () => {
+    const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "read.module.css"), "utf8");
+    const onward = css.match(/\.onward\s*\{([^}]*)\}/)?.[1] ?? "";
+
+    expect(onward).not.toMatch(/animation|opacity|pointer-events\s*:\s*none/);
+    expect(css).not.toContain("@keyframes onward-open");
+    expect(css).not.toContain(".onward.revealed");
+  });
+});
+
+describe("ending-answer announcements", () => {
+  it("announces feedback in the Reader's one status and ignores another edition's answer", () => {
+    expect(answerNoteFor({ storyId: STORY, status: "saving" }, STORY)).toBe(ANSWER_NOTE.saving);
+    expect(answerNoteFor({ storyId: STORY, status: "saved" }, "another-story")).toBeNull();
+    expect(answerNoteFor(null, STORY)).toBeNull();
+
+    const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
+    const status = reader.lastIndexOf('<p className="visually-hidden" role="status">');
+    const poll = reader.indexOf("readIssue === storyId", status);
+    const closed = reader.indexOf("closedStory === storyId", status);
+    const answer = reader.indexOf("answerNoteFor(answerStatus, storyId)", status);
+    expect(status).toBeGreaterThan(-1);
+    expect(reader).toContain("onAnswerStatusChange={announceAnswerStatus}");
+    expect(reader).toContain("onAnswerStatusChange={onAnswerStatusChange}");
+    expect(reader).toContain("onStatusChange={onAnswerStatusChange}");
+    expect(reader).toContain("onStatusChange?.(storyId, next)");
+    expect(poll).toBeGreaterThan(status);
+    expect(poll).toBeLessThan(answer);
+    expect(closed).toBeGreaterThan(status);
+    expect(closed).toBeLessThan(answer);
+
+    const html = endScreen({ askAnother: STORY });
+    expect(html).not.toContain('role="status"');
+    expect(html).toContain("Would you read another?");
+  });
+});
+
+describe("the bound edition number", () => {
+  it("omits an unknown number and prints a known one", () => {
+    expect(endScreen()).toContain("ifstori</p>");
+    expect(endScreen()).not.toContain("0412");
+    expect(endScreen({ number: 413 })).toContain("ifstori · No. 0413");
   });
 });
 
@@ -350,7 +394,7 @@ describe("the owner's share line at the ending", () => {
 
     const onward = reader.indexOf("function Onward");
     const sample = reader.indexOf("<ShareSample slug={slug} title={title} />", onward);
-    const another = reader.indexOf("{askAnother ? <Another storyId={askAnother} /> : null}", sample);
+    const another = reader.indexOf("{askAnother ? <Another", sample);
     expect(sample).toBeGreaterThan(onward);
     expect(another).toBeGreaterThan(sample);
     expect(another).toBeLessThan(reader.indexOf("<p className={styles.ways}>", another));

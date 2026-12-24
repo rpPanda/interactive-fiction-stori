@@ -71,7 +71,14 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
   if (!parsed.success) return { error: "The edition’s terms are incomplete." };
-  const begun = await begin(parsed.data.slug, { tone: parsed.data.tone, canon: parsed.data.canon, narration: parsed.data.narration, protagonistAbout: parsed.data.protagonistAbout, printedFor: parsed.data.printedFor }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
+  const begun = await begin(parsed.data.slug, {
+    tone: parsed.data.tone,
+    canon: parsed.data.canon,
+    narration: parsed.data.narration,
+    protagonistAbout: parsed.data.protagonistAbout,
+    protagonistPronouns: parsed.data.protagonistPronouns,
+    printedFor: parsed.data.printedFor,
+  }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
     if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };

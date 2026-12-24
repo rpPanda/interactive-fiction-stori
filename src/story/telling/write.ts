@@ -8,21 +8,23 @@
 // scene, or the whole chapter, is complete and has reached its word floor (WORD_FLOOR): a refused, cut-off or short attempt
 // stores nothing. A live writer carries what a cut-off attempt wrote in memory into the next attempt, so the writer continues
 // from it. A normal stop, short or empty, and a refusal are the model's own ending and are never gone on from: the next attempt
-// begins again from what is stored. A crash or a lost lease loses that memory, and the chapter is written again
-// from its stored paragraphs.
+// begins again from what is stored. A crash or a lost lease loses that memory: after the lease expires, the next writer takes it
+// over and starts again from what is stored. That takeover counts against the same daily retry cap as a reader's retry.
 //
 // A scene, or a whole chapter, is polished (polish.ts) once it is complete, before it is stored. The paragraphs of a resumed
 // chapter's stored prefix are never checked.
 //
 // A chapter written ahead in a story the version 2 director briefs is held back whole until it has been checked against
-// the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease): the reader has not reached it, so
-// nothing of it has been seen, and nothing is stored until the repair has had its one go. A held chapter is marked (story_chapter.gate)
+// the ledger and, if flagged, repaired once (memory/repair.ts, repairBeforeRelease), given one developmental review and
+// possible revision (developmental.ts, except chapter 1), then passed through the output check (checks/output.ts): the
+// reader has not reached it, so nothing of it has been seen, and nothing is stored until the gate is complete. A held chapter is marked (story_chapter.gate)
 // before its first word is written, and stays held until the gate releases it: a draft that fails part way is discarded, not stored, a
 // chapter the gate held back and one the reader has since reached are written again through the gate, and none of them is ever released unchecked.
 // A chapter with paragraphs already stored is never moved to held, which would clear what a reader may have read: it is resumed live.
 // Only an explicit retry (service.ts retryFailed) clears a chapter's error, so a writer that finds one leaves the chapter alone. A chapter written ahead in a story
-// begun with the output check is held the same way, and goes through the one release gate: the contradiction check and its
-// repair, then the output check (checks/output.ts) with its own repair or a hold. A chapter the reader is waiting on streams
+// begun with the output check is held the same way, and goes through the one release gate: the whole-chapter continuity edit,
+// the contradiction check and its repair, developmental review and possible revision, then the output check (checks/output.ts)
+// with its own repair or a hold. A chapter the reader is waiting on streams
 // as ever and is left to the memory step; an attempt cut off stores nothing of what it wrote. A live
 // chapter is read for the output check once it is complete, and what is found is recorded for the author, never taken back.
 //
@@ -35,25 +37,31 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
+import { safeMessage } from "@/src/llm/redact";
 import { raisedOutputCap, wasCutOff } from "@/src/llm/raise";
-import { roleChoice, siteFallback } from "@/src/llm/providers";
+import { roleChoice, siteProseFallback } from "@/src/llm/providers";
 import { Brief } from "@/src/story/brief";
 import { wordsIn } from "@/src/story/chapter-size";
 import { releaseStoryChapter, reviewStoryChapter } from "@/src/story/checks/output";
+import { genreOf } from "@/src/story/plan";
 import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, wordsOf } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
-import { evidenceLine, inChapterOrder, recall } from "@/src/story/memory/recall";
+import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { LIVE_REPAIR_MS, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { developmentalSendBack } from "./developmental";
 import { chapterContext, voicePassageAddresses } from "./context";
+import { editChapter, floorOf, WORD_FLOOR } from "./edit";
 import { polishChapter } from "./polish";
 import { scenePrompt, writerPrompt } from "./prompt";
 import { streamProse } from "./stream";
 import { parseMark, plainChapter, separateMarks, typeset } from "./typeset";
 
 const LEASE_SECONDS = 90;
+const ABANDONED_ERROR = "The writer stopped before the chapter was finished.";
+export const MAX_RETRIES_PER_DAY = 3;
 /** Chapters the writer gets in full before this one (plan: "the last two or three chapters verbatim"). A chapter in scenes is three or four times as long, so the writer gets one. */
 const VERBATIM = 2;
 const VERBATIM_IN_SCENES = 1;
@@ -70,6 +78,8 @@ export const ATTEMPTS = 2;
  * most (telling.chapter in model_call), and the site runs it at xhigh now, so 16k, and a call cut off by it is asked again at the raised cap.
  */
 export const CHAPTER_OUTPUT_CAP = 16_000;
+/** Max-effort calls need more room for adaptive thinking before their prose; a cut-off attempt can still rise to 64k. */
+export const MAX_EFFORT_OUTPUT_CAP = 48_000;
 /** In bytes, the bound tokenBound measures: chapter requests have run to about 6k tokens (25 KB); a third chapter with two before it and a resumed draft stays under this. */
 export const CHAPTER_INPUT_CAP = 80_000;
 /**
@@ -81,14 +91,8 @@ export const CHAPTER_INPUT_CAP = 80_000;
 export const SCENE_OUTPUT_CAP = 24_000;
 /** In bytes: a scene's request holds the same sheet (25 KB), the chapter before it (up to 5,000 words, 30 KB) and the chapter so far (up to 30 KB more). */
 export const SCENE_INPUT_CAP = 100_000;
-/**
- * The least share of its range a chapter or a scene must reach before its text is kept: the grader's own line (grade.ts, LENGTH_SLACK.under),
- * which is also the share a scene is kept whole at (scenes.ts). A refusal, or a stop too early, is far shorter, so nothing below it is
- * stored or completed, and an attempt that stops short is tried again. A brief from before the range had only a target, which the grader let fall to 60%.
- */
-const WORD_FLOOR = 0.75;
-const LEGACY_WORD_FLOOR = 0.6;
-const floorOf = (brief: Brief) => (brief.wordRange ? Math.ceil(brief.wordRange.min * WORD_FLOOR) : Math.ceil(brief.targetWords * LEGACY_WORD_FLOOR));
+const outputCapFor = (reasoningEffort: string | null, regularCap: number) =>
+  reasoningEffort === "max" ? MAX_EFFORT_OUTPUT_CAP : regularCap;
 /** The writer chosen on the bench (eval/prose-bench/verdict-2026-12-09.md). */
 export const proseModel = () => roleChoice("prose", "high");
 
@@ -134,12 +138,20 @@ const row = (db: Db, k: ChapterKey) =>
   db.updateTable("story_chapter").where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch);
 
 /**
- * Takes the chapter if nobody holds it, it is not done and it has no error. Returns the lease token, or null. A chapter that failed or
- * was held keeps its error until a reader asks for it again (service.ts retryFailed clears it, and counts the retry): no writer clears it by claiming.
+ * Takes the chapter if nobody holds it, it is not done and it has no error. An expired lease is a takeover, counted against the same daily retry cap
+ * as a reader's retry; after the cap, it leaves an error instead. Returns the lease token, or null. A chapter with an error is left alone.
  */
 export async function claim(db: Db, k: ChapterKey): Promise<Date | null> {
+  const expired = sql<boolean>`lease_until is not null and lease_until < clock_timestamp()`;
+  const capped = sql<boolean>`retried_at is not null and retried_at > clock_timestamp() - interval '24 hours' and retries >= ${MAX_RETRIES_PER_DAY}`;
+  const takeover = sql<boolean>`${expired} and not (${capped})`;
   const taken = await row(db, k)
-    .set({ lease_until: newLease() })
+    .set({
+      error: sql<string | null>`case when ${expired} and ${capped} then ${ABANDONED_ERROR} else error end`,
+      lease_until: sql<Date | null>`case when ${expired} and ${capped} then null else ${newLease()} end`,
+      retries: sql<number>`case when ${takeover} then case when retried_at > clock_timestamp() - interval '24 hours' then retries + 1 else 1 end else retries end`,
+      retried_at: sql<Date | null>`case when ${takeover} then clock_timestamp() else retried_at end`,
+    })
     .where("complete", "=", false)
     .where("error", "is", null)
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
@@ -195,11 +207,12 @@ async function storySoFar(db: Db, storyId: string, chosen: { after: number; acti
 /**
  * Writes a chapter that has been planned (its row and brief exist) once every chapter before it is written.
  * Returns quietly if it cannot start yet, another writer holds it, or it is complete. Up to two attempts, the second
- * continuing from what the first stored. On the site's key, when both fail and a fallback provider is set, a third
- * attempt on it continues the same way, from the stored paragraphs with the same brief and context; a reader's own key
- * pays for its own provider only and has none. Then the row keeps the error and is let go.
+ * continuing from what the first stored, unless the caller opts out with `noRetry`. On the site's key, when both fail
+ * and a fallback provider is set, a third attempt on it continues the same way; a reader's own key pays for its own
+ * provider only and has none. A scene-planned chapter can opt into the existing whole-chapter path with `wholeChapter: true`;
+ * scene-by-scene remains the default. When attempts fail, the row keeps the error and is let go.
  */
-export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
+export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: boolean; wholeChapter?: true } = {}): Promise<void> {
   const state = await loadStory(db, k.storyId);
   const soFar = await storySoFar(db, k.storyId, state.chosen, k.number, inScenes(state.settings) ? VERBATIM_IN_SCENES : VERBATIM);
   if (soFar === null) return;
@@ -268,6 +281,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
     // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
     // Cancelled, not abandoned, at the deadline: no embedding request outlives this writer's reservation.
     const recalled = await recall(db, k.storyId, state, briefText(brief), {
+      required: requiredFactIds(state, { place: brief.setting.place, present: brief.present }),
       unit: `story/${k.storyId}/recall/${k.number}`,
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
@@ -297,21 +311,35 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       }
       if (!held) return;
     }
-    const fallback = primary.keyOwner == null ? siteFallback("strong") : null;
-    const attempts = fallback ? ATTEMPTS + 1 : ATTEMPTS;
+    const fallback = primary.keyOwner == null ? siteProseFallback() : null;
+    const attempts = options.noRetry ? 1 : fallback ? ATTEMPTS + 1 : ATTEMPTS;
     const unit = `story/${k.storyId}/${k.number}/${k.branch || "start"}`;
     // The paragraph each scene begins at, for a chapter in scenes: code's own, kept beside the text and never read back from it.
     let starts: number[] | undefined;
     /** What follows a chapter's text, however it was written: the gate for a held chapter, the one fenced write, the output check of a live one. */
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
-      // contradiction check and at most one repair against the ledger (the director's), then the output check against the
-      // world's rating, the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and
-      // a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
+      // whole-chapter continuity edit, the contradiction check and at most one repair against the ledger (the director's),
+      // the held-only developmental review and one revision, then the output check against the world's rating, the minors rule
+      // and what the story keeps for its end, with one repair of the flagged paragraphs and a second reading (checks/output.ts),
+      // else the chapter is held with its reason; then the one fenced write releases it.
       if (holding) {
+        const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
+        written = edited.paragraphs;
+        if (edited.sceneStarts) starts = edited.sceneStarts;
+        if (!held) return;
         if (repairing) {
           const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
           written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;
+          if (!held) return;
+        }
+        if (k.number > 1) {
+          const developmental = await developmentalSendBack(db, ctx, `${unit}/developmental`, written, {
+            signal: abort.signal,
+            ...(starts ? { sceneStarts: starts } : {}),
+          });
+          written = developmental.paragraphs;
+          if (developmental.sceneStarts) starts = developmental.sceneStarts;
           if (!held) return;
         }
         const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
@@ -335,11 +363,12 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
 
     // A chapter in scenes: each scene is a call of its own, from the first scene not yet written. Every paragraph stored is kept: a resumed
     // writer adds after them and changes none, and where a scene begins is read from `starts`, never from the text, whose marks and headings are the model's.
-    if (brief.scenes) {
+    if (brief.scenes && !options.wholeChapter) {
       const scenes = brief.scenes;
+      const sceneOutputCap = outputCapFor(primary.reasoningEffort, SCENE_OUTPUT_CAP);
       let failures = 0;
       // The cap of the scene being written: the scene cap, and once raised the one retry a cut-off scene is given (a scene after it starts again at the scene cap).
-      let sceneCap = SCENE_OUTPUT_CAP;
+      let sceneCap = sceneOutputCap;
       // The words the last attempt at this scene ran to, when it stopped short of its floor: the next attempt is told them, and begins again.
       let shortWords: number | undefined;
       // The scenes with text in `written`, and of those the whole ones: for a live chapter what its stored paragraphs hold, for a held one what this run has written.
@@ -377,7 +406,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         if (result.error) {
           error = result.error;
           failures++;
-          if (wasCutOff(result.error)) sceneCap = raisedOutputCap(SCENE_OUTPUT_CAP);
+          if (wasCutOff(result.error)) sceneCap = raisedOutputCap(sceneOutputCap);
           // A scene that stopped short of its floor is written again from its start, told the words it ran to.
           const ran = wordsIn(result.text);
           shortWords = !result.cutOff && ran > 0 && ran < owed ? wordsOf(partial) + ran : undefined;
@@ -408,7 +437,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
         }
         kept = { written, ledger };
         whole++;
-        sceneCap = SCENE_OUTPUT_CAP;
+        sceneCap = sceneOutputCap;
         shortWords = undefined;
       }
       if (!held) return;
@@ -425,7 +454,8 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       return;
     }
     // The cap of the next attempt: the chapter cap, and after one cut off by it the raised cap, for the attempts that follow.
-    let cap = CHAPTER_OUTPUT_CAP;
+    const chapterOutputCap = outputCapFor(primary.reasoningEffort, CHAPTER_OUTPUT_CAP);
+    let cap = chapterOutputCap;
     for (let attempt = 1; attempt <= attempts && held; attempt++) {
       const onFallback = attempt > ATTEMPTS;
       const prefix = written;
@@ -446,7 +476,7 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
       if (!held) return;
       if (result.error) {
         error = result.error;
-        if (wasCutOff(result.error)) cap = raisedOutputCap(CHAPTER_OUTPUT_CAP);
+        if (wasCutOff(result.error)) cap = raisedOutputCap(chapterOutputCap);
         // A held chapter's draft is discarded and written again from its start. A cut-off chapter carries what it wrote, in memory, into the
         // next attempt, which goes on from it; any other ending begins again from what is stored.
         if (holding) {
@@ -469,10 +499,12 @@ export async function writeChapter(db: Db, k: ChapterKey): Promise<void> {
   } catch (e) {
     // A reader's monthly limit stopped this writer: let go of this chapter's claim, and only this one (by its own token), so
     // writing resumes at once when the limit is raised. Nothing is marked failed; other writers' chapters are theirs.
-    if (e instanceof BuildHalt) {
+    // Any other failure is the chapter's error, kept until a reader retries it (retryFailed), so no claim retakes it.
+    if (held && token) {
       clearInterval(heartbeat);
       await queue;
-      if (held && token) await row(db, k).set({ lease_until: null }).where("lease_until", "=", token).execute().catch(() => undefined);
+      const release = e instanceof BuildHalt ? { lease_until: null } : { error: safeMessage(e), lease_until: null };
+      await row(db, k).set(release).where("lease_until", "=", token).execute().catch(() => undefined);
     }
     throw e;
   } finally {

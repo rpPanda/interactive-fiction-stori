@@ -47,7 +47,11 @@ export function keyKind(key: string): KeyKind | null {
   return EDITION_KEY.test(key) ? "edition" : null;
 }
 
-export const isSyncedKey = (key: string) => keyKind(key) !== null;
+/** Saved-title keys stay local. The other library keys still follow a signed-in reader's account. */
+export const isSyncedKey = (key: string) => {
+  const kind = keyKind(key);
+  return kind !== null && kind !== "saved";
+};
 
 const utf8 = new TextEncoder();
 export const byteLength = (value: string) => utf8.encode(value).length;
@@ -68,8 +72,8 @@ const counterOf = (value: string | null) => (value && /^\d{1,7}$/.test(value) ? 
 /**
  * Whether the browser should take the server's copy over its own, after the server has merged what was pushed.
  * Editions and places: the newer readAt wins and a tie keeps the server's. Counter: the greater. Current, whole-chapter,
- * comfort settings and saved titles: the last write wins, so the server's copy stands unless this browser changed the key
- * since it last pushed it (`pushed`).
+ * and comfort settings: the last write wins, so the server's copy stands unless this browser changed the key since it
+ * last pushed it (`pushed`). Saved titles are not synced.
  */
 export function shouldTakeServer(key: string, local: string | null, server: string, pushed: string | null): boolean {
   if (local === server) return false;
@@ -83,7 +87,6 @@ export function shouldTakeServer(key: string, local: string | null, server: stri
     case "current":
     case "wholeChapter":
     case "comfort":
-    case "saved":
       return local === pushed;
     default:
       return false;
@@ -122,9 +125,9 @@ export function parseDirty(raw: string | null): string[] {
  */
 export function keysToPush(which: MarkerCase, dirty: readonly string[], local: readonly string[]): string[] {
   if (which === "other-account") return [];
-  if (which === "anonymous-library") return [...local];
+  if (which === "anonymous-library") return local.filter(isSyncedKey);
   const changed = new Set(dirty);
-  return local.filter((key) => changed.has(key));
+  return local.filter((key) => isSyncedKey(key) && changed.has(key));
 }
 
 export type EditionsView = "all" | "none" | "loading";

@@ -1,6 +1,6 @@
 // The parts of a story plan that plan version 2 (the whodunit planning form, plan-v2.ts) and version 3 (plan.ts) share:
-// the cast, the chapters, how the story is told, the cover. Strict-schema friendly: every field is required; "none" is
-// null or [].
+// the cast, the chapters, how the story is told, the cover. PlannerAct is the strict answer shape; stored Act keeps its
+// newer throughline and turns optional so earlier plans still parse.
 import { z } from "zod";
 import { AXES } from "@/src/world/operations";
 
@@ -10,6 +10,34 @@ export const MAX_CHAPTERS = 24;
 export const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "a short lowercase key, such as hurd or green-ink");
 export const line = z.string().trim().min(1).max(600);
 export const lines = z.array(line);
+
+/** The protagonist's want, personal stake, opposition and change within one chapter. */
+export const ProtagonistThroughline = z.object({
+  want: line,
+  personalStake: line,
+  opposition: line,
+  change: line,
+});
+export type ProtagonistThroughline = z.infer<typeof ProtagonistThroughline>;
+
+/** An event in a chapter and how it changes the protagonist's situation. */
+export const PlotTurn = z.object({
+  event: line,
+  situationChange: line,
+  viewpointWant: line,
+  obstacle: line,
+  /** What the viewpoint tries because of the obstacle; absent on plans made before causal turns. */
+  attempt: line.optional(),
+  /** The new difficulty or choice created by the attempt; absent on plans made before causal turns. */
+  problemCreated: line.optional(),
+  characterSubtext: z.array(z.object({
+    character: z.string().trim().min(1).max(80),
+    wantOrSuspicion: line,
+  })),
+});
+export type PlotTurn = z.infer<typeof PlotTurn>;
+const LegacyPlotTurn = PlotTurn.omit({ attempt: true, problemCreated: true });
+const CraftPlotTurn = PlotTurn.extend({ attempt: line, problemCreated: line });
 
 export const CastMember = z.object({
   key,
@@ -22,6 +50,59 @@ export const CastMember = z.object({
   worldName: z.string().nullable(),
   age: z.enum(["adult", "minor", "unknown"]),
 });
+
+/** The planner's inferred, gendered pronoun form for the protagonist. */
+export const InferredPronouns = z.enum(["he/him", "she/her"]).describe("he/him or she/her, chosen from the protagonist's name and forms of address in the story");
+
+/**
+ * What a newer planner answer says of the protagonist and of each cast member. Each defaults to null, so an answer without it
+ * still reads; a null is left out of the plan (withoutNullPeople).
+ */
+export const PlannedHero = z
+  .object({
+    pronouns: InferredPronouns,
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    fear: line.describe("What they are most afraid of in this story, concretely"),
+  })
+  .nullable()
+  .default(null);
+
+/** The prior model-answer shape, kept for stored prompt versions that allowed any pronoun string. */
+export const LegacyPlannedHero = z
+  .object({
+    pronouns: z.string().trim().min(1).max(40).describe("he/him, she/her or they/them, as the book or the telling implies"),
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    fear: line.describe("What they are most afraid of in this story, concretely"),
+  })
+  .nullable()
+  .default(null);
+
+/** The stronger protagonist contract used only by the unreleased fiction-craft packs. */
+export const PlannedHeroCraft = z
+  .object({
+    pronouns: InferredPronouns,
+    standing: line.describe("Why they are present in this story and what has put them here, in terms the public line does not already give"),
+    externalWant: line.describe("What they concretely want to achieve in this story"),
+    personalWant: line.describe("What they privately want from the people or life involved"),
+    fear: line.describe("What they are most afraid of losing or facing in this story"),
+    thingAtRisk: line.describe("The specific thing the protagonist stands to lose in this story"),
+    whyItMatters: line.describe("Why losing that specific thing matters personally to the protagonist"),
+    contradiction: line.describe("A specific weakness shown as a contradictory action pattern: the gap between what they want or claim and what they do when afraid"),
+    vulnerability: line.describe("A concrete exposure or need that can make their choices costly"),
+  })
+  .nullable()
+  .default(null);
+
+export const PlannedPerson = CastMember.extend({
+  speech: z.string().trim().min(1).max(400).nullable().default(null),
+  agenda: line.nullable().default(null),
+});
+
+type NullablePerson = { speech?: string | null; agenda?: string | null };
+type Present<T> = Omit<T, "speech" | "agenda"> & { speech?: string; agenda?: string };
+
+export const withoutNullPeople = <T extends NullablePerson>({ speech, agenda, ...member }: T): Present<T> =>
+  ({ ...member, ...(speech ? { speech } : {}), ...(agenda ? { agenda } : {}) }) as Present<T>;
 
 /** A stretch of chapters with one purpose in the story, written by the planner and used by the director for pacing. */
 export const Part = z.object({
@@ -49,10 +130,33 @@ export const Act = z.object({
   present: z.array(key),
   /** Beats that land in this chapter whatever was chosen. */
   beats: lines,
+  /** The protagonist's chapter-long through-line. Absent on older stored plans. */
+  throughline: ProtagonistThroughline.optional(),
+  /** Situation-changing plot turns, one for each beat. Absent on older stored plans. */
+  turns: z.array(PlotTurn).optional(),
   /** What this chapter must not show, besides the fixed secrets. */
   mustNot: lines,
   /** What the last paragraph lands on. Null for chapter 3, which ends the story. */
   hook: line.nullable(),
+});
+
+/** What new planners return: turns are canonical; the engine's legacy beats are derived from their events. */
+export const PlannerAct = Act.omit({ beats: true, throughline: true, turns: true }).extend({
+  throughline: ProtagonistThroughline,
+  turns: z.array(LegacyPlotTurn).min(1),
+});
+export type PlannerAct = z.infer<typeof PlannerAct>;
+
+/** The unreleased fiction-craft planner writes a causal attempt and resulting problem for each turn. */
+export const PlannerActCraft = Act.omit({ beats: true, throughline: true, turns: true }).extend({
+  throughline: ProtagonistThroughline,
+  turns: z.array(CraftPlotTurn).min(1),
+});
+
+/** Keeps the engine's chapter shape, deriving beats from turns when a new answer omits them. */
+export const withLegacyBeats = (act: PlannerAct | z.infer<typeof Act>): z.infer<typeof Act> => ({
+  ...act,
+  beats: "beats" in act ? act.beats : act.turns.map((turn) => turn.event),
 });
 
 /** The days of the week a deadline may name, as a chapter's beat states them. */

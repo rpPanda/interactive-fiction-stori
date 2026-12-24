@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BookSections } from "@/app/books/Books";
+import { begunSavedPlanIds, BookSections } from "@/app/books/Books";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
-import { beginNewEdition, openBook, splitKey, type Edition } from "@/lib/edition";
+import { beginNewEdition, openBook, splitKey, type Edition, type SavedTitle } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
@@ -17,6 +17,7 @@ describe("Your books section order", () => {
         reading: section("reading", "Reading now"),
         planning: section("planning", "Being planned"),
         ready: section("ready", "Ready for you"),
+        saved: section("saved", "Saved for later"),
         finished: section("finished", "Finished"),
       }),
     );
@@ -25,8 +26,19 @@ describe("Your books section order", () => {
       "reading",
       "planning",
       "ready",
+      "saved",
       "finished",
     ]);
+  });
+
+  it("removes a save when any edition of its slug is in the reader's library", () => {
+    const saved: [string, SavedTitle][] = [
+      ["plan-a", { slug: "kept-title", title: "Kept title", world: "A world", savedAt: NOW }],
+      ["plan-b", { slug: "later-title", title: "Later title", world: "A world", savedAt: NOW }],
+    ];
+    const editions: [string, Edition][] = [["kept-title#412", opened("Kept title")]];
+
+    expect(begunSavedPlanIds(saved, editions)).toEqual(["plan-a"]);
   });
 });
 
@@ -51,6 +63,18 @@ describe("sortBooks", () => {
     ["planned-for-you", { title: "Planned For You", world: "Sherlock Holmes’s London", readAt: at(9, 11, 50), picture: { src: "/plates/w/p.webp", alt: "A street." } }], // asked for, planned, not opened
   ];
   const shelf = sortBooks(records);
+
+  it("sortBooks carries each edition's length, and null when it has none", () => {
+    const books = sortBooks([
+      ["medium", opened("Medium", { length: "medium" })],
+      ["without-length", opened("Without length")],
+    ]).reading;
+
+    expect(books.map(({ slug, length }) => [slug, length])).toEqual([
+      ["medium", "medium"],
+      ["without-length", null],
+    ]);
+  });
 
   it("counts a record once it has a story, and keeps samples and asked-for titles out of the count", () => {
     expect(shelf.reading.map((b) => b.slug)).toEqual(["newer", "older", "a-case-of-your-own"]);
@@ -197,5 +221,27 @@ describe("beginning a new edition of a finished book", () => {
     expect(openBook(title).canon).toBe("keep");
     store.set("eoo:edition:fresh", JSON.stringify({ canon: "after", storyId: "s" }));
     expect(openBook(title).canon).toBe("after");
+  });
+
+  it("keeps an optional protagonist-pronoun preference with the edition, and can return to inference", () => {
+    const title = {
+      slug: "pronouns",
+      title: "Pronouns",
+      hook: "h",
+      question: "q",
+      telling: "t",
+      viewpoints: [],
+      world: { name: "W" },
+      tone: "tense" as const,
+      canon: "keep" as const,
+      picture: null,
+    };
+    expect(openBook(title, { protagonistPronouns: "she" }).protagonistPronouns).toBe("she");
+    expect(openBook(title, { protagonistPronouns: null }).protagonistPronouns).toBeUndefined();
+
+    const chosen = openBook(title, { protagonistPronouns: "he" });
+    store.set("eoo:edition:pronouns", JSON.stringify({ ...chosen, storyId: "story-pronouns", ended: "hopeful" }));
+    beginNewEdition("pronouns");
+    expect(JSON.parse(store.get("eoo:edition:pronouns")!).protagonistPronouns).toBe("he");
   });
 });

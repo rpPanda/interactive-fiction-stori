@@ -272,13 +272,13 @@ describe("the command lines", () => {
 });
 
 describe("the spend scope", () => {
-  it("sends the efforts the site's keys send for each role, so cost and latency are what readers get, wherever the model is the site's own", () => {
+  it("keeps bot-run defaults on one OpenAI provider without changing the mixed-provider live site roles", () => {
     const env = { OPENAI_API_KEY: "sk-test-0123456789abcdef" };
     const site = botScope(null, env);
-    expect(site.models).toEqual({ strong: siteModelFor("strong"), prose: siteModelFor("prose"), small: siteModelFor("small") });
-    expect(site.efforts).toEqual({ strong: SITE_EFFORTS.strong, prose: SITE_EFFORTS.prose, small: SITE_EFFORTS.small });
-    expect(SITE_EFFORTS).toEqual({ strong: "high", prose: "xhigh", small: "xhigh" });
-    // One model for every role: only the roles it is the site's model for take the site's effort for them.
+    expect(site.models).toEqual({ strong: siteModelFor("strong"), prose: "gpt-6-luna", small: siteModelFor("small") });
+    expect(site.efforts).toEqual({ strong: "high", prose: "xhigh", small: "xhigh" });
+    expect(SITE_EFFORTS).toEqual({ strong: "high", prose: "medium", small: "xhigh" });
+    // One model for every role: only roles on the bot runner's OpenAI defaults take their matching effort.
     const luna = botScope({ provider: "openai", model: siteModelFor("small"), effort: null }, env);
     expect(luna.efforts).toEqual({ prose: "xhigh", small: "xhigh" });
     expect(botScope({ provider: "openai", model: "gpt-6.2-sol", effort: null }, env).efforts).toBeUndefined();

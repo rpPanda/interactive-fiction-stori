@@ -13,6 +13,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import type { StoryPlan } from "@/src/story/plan";
 
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => ({}) }));
 
 const db = {} as Db;
 const call = vi.mocked(callStructured);
@@ -158,10 +159,13 @@ describe("what the checks add to a reservation", () => {
   const fallbackEnv = ["LLM_FALLBACK_API_KEY", "LLM_FALLBACK_MODEL_STRONG", "LLM_FALLBACK_MODEL_SMALL"];
 
   /** The reservations as a process with this fallback provider set computes them at start: the module is read afresh. */
-  async function reservesWith(fallback: { strong: string; small: string } | null) {
-    const saved = Object.fromEntries(fallbackEnv.concat("ANTHROPIC_API_KEY").map((name) => [name, process.env[name]]));
-    for (const name of fallbackEnv.concat("ANTHROPIC_API_KEY")) delete process.env[name];
+  async function reservesWith(fallback: { strong: string; small: string } | null, haikuAsDefaultFallback = false) {
+    const keys = fallbackEnv.concat("ANTHROPIC_API_KEY", "OPENAI_API_KEY");
+    const saved = Object.fromEntries(keys.map((name) => [name, process.env[name]]));
+    for (const name of keys) delete process.env[name];
+    process.env.OPENAI_API_KEY = "test-key";
     if (fallback) Object.assign(process.env, { LLM_FALLBACK_API_KEY: "test-key", LLM_FALLBACK_MODEL_STRONG: fallback.strong, LLM_FALLBACK_MODEL_SMALL: fallback.small });
+    else if (haikuAsDefaultFallback) process.env.ANTHROPIC_API_KEY = "test-key";
     vi.resetModules();
     try {
       return await import("@/src/story/service");
@@ -216,14 +220,33 @@ describe("what the checks add to a reservation", () => {
     expect(RESERVE_PARTS.memoryRequest).toBeLessThan(2 * usd(luna, longest.maxInputTokens, longest.maxOutputTokens));
   });
 
-  it("pins the models and prices the live averages were measured on, so a change to either means measuring again (service.ts)", () => {
-    expect(siteModelFor("prose")).toBe("gpt-6-luna");
+  it("pins the site role models and current catalog prices (service.ts)", () => {
+    expect(siteModelFor("prose")).toBe("claude-haiku-5-5");
     expect(siteModelFor("small")).toBe("gpt-6-luna");
     expect(siteModelFor("strong")).toBe("gpt-6.1-terra");
-    expect(usd("gpt-6-luna", 100_000, 0)).toBeCloseTo(0.0125, 10);
-    expect(usd("gpt-6-luna", 0, 100_000)).toBeCloseTo(0.05, 10);
+    expect(usd("claude-haiku-5-5", 100_000, 0)).toBeCloseTo(0.0125, 10);
+    expect(usd("claude-haiku-5-5", 0, 100_000)).toBeCloseTo(0.05, 10);
     expect(usd("gpt-6.1-terra", 100_000, 0)).toBeCloseTo(0.125, 10);
     expect(usd("gpt-6.1-terra", 0, 100_000)).toBeCloseTo(0.5, 10);
+  });
+
+  it("reserves one developmental reading and one possible revision for held chapters, never for a live first chapter", async () => {
+    const { COST, RESERVE_PARTS } = await reservesWith(null, true);
+    const { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP } = await import("@/src/story/telling/developmental");
+    const { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } = await import("@/src/story/telling/polish");
+    const { CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP } = await import("@/src/story/telling/write");
+    const { raisedOutputCap } = await import("@/src/llm/raise");
+    const developmental =
+      usd(siteModelFor("prose"), DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP) +
+      usd(siteModelFor("prose"), DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP);
+    const scenePolish = RESERVE_PARTS.scenesAtMost * usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
+
+    expect(RESERVE_PARTS.developmental).toBeCloseTo(developmental, 10);
+    expect(RESERVE_PARTS.writerFallback).toBeCloseTo(usd("gpt-6-luna", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)), 10);
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
+    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
+    expect(COST.first).toBeCloseTo(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.reading + COST.prepare, 10);
+    expect(COST.firstScenes).toBeCloseTo(RESERVE_PARTS.sceneChapterWrite + scenePolish + RESERVE_PARTS.reading + COST.prepare, 10);
   });
 
   it("prices each attempt by its route: a configured fallback provider whose model costs more raises every reservation to cover it", async () => {

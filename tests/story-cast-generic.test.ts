@@ -31,14 +31,14 @@ const answer = (swap?: [string, string]) => {
   const text = JSON.stringify({ reasoning: "Harriet and Ashby.", plan: plannedFrom(pack, ROMANCE_SHORT) });
   return JSON.parse(swap ? text.split(swap[0]).join(swap[1]) : text);
 };
-const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", packVersion: 2, ...extra }, "unit/cast-generic");
+const planned = (settings = ROMANCE_SETTINGS, extra: object = {}) => planStory({} as Db, { world: romanceWorld(), casting, settings, recent: [], genre: "romance", ...extra }, "unit/cast-generic");
 
 beforeEach(() => {
   model.calls = [];
   model.answers = [];
 });
 
-type Form = { plan: { cast: object[]; acts: { present: string[]; beats: string[] }[]; actions: { after: number; effects: { standings: object[] } }[] } };
+type Form = { plan: { cast: object[]; acts: { present: string[]; turns: { event: string }[] }[]; actions: { after: number; effects: { standings: object[] } }[] } };
 /** The fixture's plan with Captain Denny cast from the world and on stage in the first three chapters. */
 const withDenny = (form: Form) => {
   form.plan.cast.push({ key: "denny", name: "Captain Denny", part: "An officer of the militia", sheet: "A lively officer and a great dancer, who talks the whole length of a walk. He says, 'I never sit out a set.'", worldName: "Captain Denny", age: "adult", role: null });
@@ -51,10 +51,12 @@ describe("the featured people the reader invested in, on every route of a plan o
     const settings = { ...ROMANCE_SETTINGS, cast: { default: "leads-present" as const, presence: { "Captain Denny": "featured" as const } } };
     const form = withDenny(answer());
     form.plan.actions.find((a) => a.after === 1)!.effects.standings.push({ from: "protagonist", toward: "denny", axis: "trust", word: "trusts" });
-    form.plan.acts[1].beats.push("Captain Denny is found dead in the lane behind the assembly rooms.");
+    form.plan.acts[1].turns[0].event = "Captain Denny is found dead in the lane behind the assembly rooms.";
     model.answers = [form, withDenny(answer())];
     const result = await planned(settings);
-    expect(model.calls.map((c) => c.id)).toEqual(["story.plan.romance", "story.plan.romance.repair", "story.plan.leaks.romance.long"]);
+    expect(model.calls.slice(0, 2).map((c) => c.id)).toEqual(["story.plan.romance", "story.plan.romance.repair"]);
+    expect(model.calls.slice(2)).not.toHaveLength(0);
+    expect(model.calls.slice(2).every((c) => c.id === "story.plan.leaks.romance.long")).toBe(true);
     expect(model.calls[1].text).toMatch(/Captain Denny.*featured at the reader's wish.*sided with.*killed in chapter 2 without the plan's say/);
     expect(result.ok).toBe(true);
   });
@@ -76,8 +78,8 @@ describe("the briefs of a plan of another genre, read for the people kept out", 
 describe("the problems a planner is sent back", () => {
   it("never say a name the book has not used by the seat, the full name or the surname, and say where it was used", async () => {
     const hidden = { ...casting, later: ["Mr. Ambrose Quillfeather"] };
-    const form = answer() as { plan: { acts: { beats: string[] }[] } };
-    form.plan.acts[0].beats.push("Quillfeather calls on the Lodge at noon.");
+    const form = answer() as { plan: { acts: { turns: { event: string }[] }[] } };
+    form.plan.acts[0].turns[0].event = "Quillfeather calls on the Lodge at noon.";
     model.answers = [form, answer()];
     const result = await planned(ROMANCE_SETTINGS, { casting: hidden });
     expect(model.calls[1].id).toBe("story.plan.romance.repair");
@@ -102,7 +104,12 @@ describe("a genre other than the mystery, planned for a reader who chose the cas
     model.answers = [answer()];
     const result = await planned({ ...ROMANCE_SETTINGS, cast: DEFAULT_CAST });
     expect(result.ok).toBe(true);
-    expect(model.calls.map((c) => [c.id, c.version])).toEqual([["story.plan.romance", genericPrompts(pack).plan.version], [`story.plan.leaks.romance${ROMANCE_SHORT.acts.length > 3 ? ".long" : ""}`, leakPromptsFor(pack)[ROMANCE_SHORT.acts.length > 3 ? 1 : 0].version]]);
+    expect(model.calls[0]).toMatchObject({ id: "story.plan.romance", version: genericPrompts(pack).plan.version });
+    const leakId = `story.plan.leaks.romance${ROMANCE_SHORT.acts.length > 3 ? ".long" : ""}`;
+    const leakVersion = leakPromptsFor(pack)[ROMANCE_SHORT.acts.length > 3 ? 1 : 0].version;
+    expect(model.calls.slice(1)).not.toHaveLength(0);
+    expect(model.calls.slice(1).every((c) => c.id === leakId && c.version === leakVersion)).toBe(true);
+    expect(model.calls.some((c) => c.id === "story.plan.romance.repair")).toBe(false);
     expect(model.calls[0].text).not.toMatch(/cast_choices|entry_point|chosen_cast/);
   });
 

@@ -21,7 +21,7 @@ import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
 
 const models = vi.hoisted(() => ({ primary: null as unknown }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 // The writer's polish and checks have no answer here; the chronicler's call is the real one, over a scripted model.
 vi.mock("@/src/llm/call", async (original) => {

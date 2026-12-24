@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { YourBooksLink } from "@/components/YourBooksLink";
+import { TitleTags } from "@/components/TitleTags";
 import { GENRES } from "@/lib/catalogue";
 import { AGES, coverOf, defaultsLine } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
@@ -127,6 +128,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
           </article>
         </div>
         <div className={styles.open}>
+          <TitleTags tags={found.tags} rating={found.rating} className={styles.tags} />
           <p className={styles.terms}>{defaultsLine(t)}</p>
           <div className={styles.actions}>
             {signedOut ? (
@@ -140,7 +142,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                   </Link>
                 ) : null}
                 <Link href={`/sign-in?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
-                  Sign in
+                  Sign in to open the book
                 </Link>
               </>
             ) : (

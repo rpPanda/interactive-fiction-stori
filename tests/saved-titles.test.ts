@@ -1,25 +1,54 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Shelf } from "@/components/Shelf";
+import { begunSavedPlanIds, SavedForLaterSection } from "@/app/books/Books";
 import { eraseAccount } from "@/scripts/delete-account";
 import { DEFAULT_DATABASE_URL } from "@/src/db";
-import { DIRTY_KEY, MAX_SAVED_VALUE_BYTES, OWNER_KEY, SAVED_PREFIX, byteLength, keyKind, shouldTakeServer } from "@/src/library/keys";
+import { DIRTY_KEY, MAX_SAVED_VALUE_BYTES, OWNER_KEY, SAVED_PREFIX, byteLength, isSyncedKey, keyKind } from "@/src/library/keys";
+import type { Edition, SavedTitle } from "@/lib/edition";
 import { createTestDb } from "./test-db";
 
 const session = vi.hoisted(() => ({
   user: null as { id: string; email: string; name: string; role: "reader" | "author" | "superadmin" } | null,
 }));
 const browserSession = vi.hoisted(() => ({ userId: null as string | null, pending: false }));
+const viewer = vi.hoisted(() => ({ readerId: null as string | null, isAdmin: false, linkKeys: [] as string[] }));
+const titleLookup = vi.hoisted(() => ({
+  title: null as null | {
+    slug: string;
+    title: string;
+    world: {
+      name: string;
+      gate: { owner_id: string | null; visibility: "private" | "unlisted" | "public"; share_key: string | null; removed_at: Date | null };
+    };
+  },
+  calls: [] as string[],
+}));
 
 vi.mock("@/src/auth/session", () => ({ getSessionUser: async () => session.user }));
+vi.mock("@/src/auth/access", async (original) => ({
+  ...(await original<typeof import("@/src/auth/access")>()),
+  currentViewer: async () => viewer,
+}));
+vi.mock("@/src/story/titles", () => ({
+  titleByPlanId: async (_db: unknown, planId: string) => {
+    titleLookup.calls.push(planId);
+    return titleLookup.title;
+  },
+}));
 vi.mock("@/src/auth/client", () => ({
   authClient: {
     useSession: () => ({
       data: browserSession.userId ? { user: { id: browserSession.userId } } : null,
       isPending: browserSession.pending,
     }),
+    signOut: async () => ({ error: null }),
   },
 }));
-vi.mock("react", () => ({
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
   useMemo: (make: () => unknown) => make(),
   useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
 }));
@@ -52,7 +81,12 @@ function stubLocalStorage() {
     removeItem: (key: string) => void delete items[key],
   };
   for (const [name, value] of Object.entries(methods)) Object.defineProperty(items, name, { value, enumerable: false });
-  vi.stubGlobal("window", { localStorage: items, dispatchEvent: () => true });
+  vi.stubGlobal("window", {
+    localStorage: items,
+    dispatchEvent: () => true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
   return items;
 }
 
@@ -81,6 +115,11 @@ afterAll(async () => {
 beforeEach(async () => {
   await testDb.db.deleteFrom("reader_store").execute();
   localStore = stubLocalStorage();
+  titleLookup.title = null;
+  titleLookup.calls = [];
+  viewer.readerId = "user-a";
+  viewer.isAdmin = false;
+  viewer.linkKeys = [];
   signInAs("user-a");
 });
 
@@ -89,13 +128,88 @@ afterEach(() => {
 });
 
 describe("saved titles", () => {
-  it("stores under the plan ID, syncs and pulls only for its account, and keeps dirty last-write-wins semantics", async () => {
+  it("offers Save only on the signed-in Tonight shelf, not on a sample shelf", () => {
+    const title = titleFor();
+    const card = {
+      ...title,
+      hook: "A ledger goes missing.",
+      question: "Who took it?",
+      genre: "mystery" as const,
+      cover: { src: null, alt: "A blank cover" },
+      href: `/t/${title.slug}`,
+      kind: "Mystery · A Kept World",
+      note: null,
+    };
+    const shelf = (save: boolean) => renderToStaticMarkup(
+      createElement(Shelf, { titles: [card], label: "Tonight’s titles", save }),
+    );
+    localStore[OWNER_KEY] = "user-a";
+
+    expect(shelf(true)).toContain(`aria-label="Save for later: ${title.title}"`);
+    expect(shelf(false)).not.toContain("Save for later");
+
+    signInAs(null);
+    expect(shelf(true)).not.toContain("Save for later");
+  });
+
+  it("lists an available saved title with Open, and an unavailable one with Remove only", () => {
+    const availableId = randomUUID();
+    const unavailableId = randomUUID();
+    const saved: [string, SavedTitle][] = [
+      [availableId, { slug: "old-open-door", title: "The Open Door", world: "A Kept World", savedAt: 1 }],
+      [unavailableId, { slug: "gone-door", title: "The Gone Door", world: "A Kept World", savedAt: 2 }],
+    ];
+    const html = renderToStaticMarkup(createElement(SavedForLaterSection, {
+      saved,
+      statusByPlanId: {
+        [availableId]: { ok: true, title: { slug: "current-open-door", title: "The Open Door", world: "A Kept World" } },
+        [unavailableId]: { ok: true, title: null },
+      },
+    }));
+
+    expect(html).toContain("Saved titles stay in this browser and are cleared when you sign out or switch accounts.");
+    expect(html).toContain('href="/t/current-open-door">Open</a>');
+    expect(html).not.toContain('href="/t/gone-door"');
+    expect(html).toContain("No longer on the shelf");
+    expect(html.match(/>Remove<\/button>/g)).toHaveLength(2);
+  });
+
+  it("checks a saved title's current access, and refuses another account's status request", async () => {
+    const planId = randomUUID();
+    titleLookup.title = {
+      slug: `the-open-door-${planId.slice(0, 8)}`,
+      title: "The Open Door",
+      world: {
+        name: "A Kept World",
+        gate: { owner_id: "user-b", visibility: "public", share_key: null, removed_at: null },
+      },
+    };
+    expect(await actions.savedTitleStatus("user-a", planId)).toEqual({
+      ok: true,
+      title: { slug: titleLookup.title.slug, title: "The Open Door", world: "A Kept World" },
+    });
+
+    titleLookup.title.world.gate.visibility = "private";
+    expect(await actions.savedTitleStatus("user-a", planId)).toEqual({ ok: true, title: null });
+    expect(await actions.savedTitleStatus("user-b", planId)).toMatchObject({ ok: false, reason: "wrong-user" });
+    expect(titleLookup.calls).toEqual([planId, planId]);
+  });
+
+  it("does not check a saved title after sign-out", async () => {
+    signInAs(null);
+
+    expect(await actions.savedTitleStatus("user-a", randomUUID())).toMatchObject({ ok: false });
+    expect(titleLookup.calls).toEqual([]);
+  });
+
+  it("keeps saved titles in this browser outside account sync", async () => {
     const title = titleFor();
     const key = keyFor(title.planId);
     localStore[OWNER_KEY] = "user-a";
 
     expect(saveTitle(title)).toBe(true);
     expect(keyKind(key)).toBe("saved");
+    expect(isSyncedKey(key)).toBe(false);
     const stored = JSON.parse(localStore[key]) as { slug: string; title: string; world: string; savedAt: number };
     expect(stored).toEqual({
       slug: title.slug,
@@ -104,18 +218,33 @@ describe("saved titles", () => {
       savedAt: expect.any(Number),
     });
     expect(byteLength(localStore[key])).toBeLessThanOrEqual(MAX_SAVED_VALUE_BYTES);
-    expect(JSON.parse(localStore[DIRTY_KEY])).toContain(key);
+    expect(localStore[DIRTY_KEY]).toBeUndefined();
     expect(useSaved()).toEqual([[title.planId, stored]]);
 
-    expect(shouldTakeServer(key, "local", "server", "local")).toBe(true);
-    expect(shouldTakeServer(key, "changed-local", "server", "old-push")).toBe(false);
-
-    expect(await actions.pushLibrary("user-a", [{ key, value: localStore[key] }])).toEqual({ ok: true });
-    expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: [{ key, value: localStore[key] }] });
+    expect(await actions.pushLibrary("user-a", [{ key, value: localStore[key] }])).toMatchObject({ ok: false });
+    expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: [] });
 
     signInAs("user-b");
     expect(useSaved()).toEqual([]);
     expect(await actions.pullLibrary("user-b")).toMatchObject({ ok: true, entries: [] });
+  });
+
+  it("clears local saves when a different account signs in", async () => {
+    const title = titleFor();
+    const key = keyFor(title.planId);
+    localStore[OWNER_KEY] = "user-a";
+    expect(saveTitle(title)).toBe(true);
+    signInAs("user-b");
+
+    const { startLibrarySync } = await import("@/lib/library-sync");
+    const stop = startLibrarySync("user-b");
+    try {
+      await vi.waitFor(() => expect(localStore[OWNER_KEY]).toBe("user-b"));
+      expect(localStore[key]).toBeUndefined();
+      expect(useSaved()).toEqual([]);
+    } finally {
+      stop();
+    }
   });
 
   it("stores locally without marking dirty when no account marker exists", () => {
@@ -125,62 +254,85 @@ describe("saved titles", () => {
     expect(localStore[DIRTY_KEY]).toBeUndefined();
   });
 
-  it("refuses malformed and over-1 KB records without accepting any part of the push", async () => {
-    const malformed = JSON.stringify({ slug: "open-door", title: "The Open Door", world: "A Kept World", savedAt: "now" });
-    const oversized = JSON.stringify({
-      slug: "s".repeat(160),
-      title: "t".repeat(256),
-      world: "界".repeat(256),
-      savedAt: Date.now(),
-    });
-    expect(byteLength(oversized)).toBeGreaterThan(MAX_SAVED_VALUE_BYTES);
-
-    for (const value of [malformed, oversized]) {
-      const result = await actions.pushLibrary("user-a", [
-        { key: keyFor(randomUUID()), value },
-        { key: "eoo:current", value: "a-title" },
-      ]);
-      expect(result).toMatchObject({ ok: false });
-      expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: [] });
-    }
+  it("refuses local records that exceed the saved-title limits", () => {
+    const title = titleFor();
+    expect(saveTitle({ ...title, title: "t".repeat(257) })).toBe(false);
+    const oversized = { ...title, slug: "s".repeat(160), title: "t".repeat(256), world: { name: "界".repeat(256) } };
+    expect(byteLength(JSON.stringify({ slug: oversized.slug, title: oversized.title, world: oversized.world.name, savedAt: Date.now() }))).toBeGreaterThan(MAX_SAVED_VALUE_BYTES);
+    expect(saveTitle(oversized)).toBe(false);
   });
 
-  it("does not remove a saved title when a later push does not carry it", async () => {
+  it("does not surface or modify a legacy server save row", async () => {
     const title = titleFor();
     const key = keyFor(title.planId);
     const value = JSON.stringify({ slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() });
 
-    expect(await actions.pushLibrary("user-a", [{ key, value }])).toEqual({ ok: true });
+    await testDb.db.insertInto("reader_store").values({ user_id: "user-a", key, value, read_at: null }).execute();
+    expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: [] });
     expect(await actions.pushLibrary("user-a", [{ key: "eoo:current", value: "another-title" }])).toEqual({ ok: true });
-    expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: expect.arrayContaining([{ key, value }]) });
+    expect(await actions.forgetLibraryKey("user-a", key)).toMatchObject({ ok: false });
+    expect(await testDb.db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", "user-a").where("key", "=", key).execute()).toEqual([{ key, value }]);
   });
 
-  it("unsaves locally and uses forgetLibraryKey for the account copy", async () => {
+  it("unsaves locally without deleting a legacy server row", async () => {
     const title = titleFor();
     const key = keyFor(title.planId);
     localStore[OWNER_KEY] = "user-a";
     expect(saveTitle(title)).toBe(true);
-    expect(await actions.pushLibrary("user-a", [{ key, value: localStore[key] }])).toEqual({ ok: true });
+    const value = JSON.stringify({ slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() });
+    await testDb.db.insertInto("reader_store").values({ user_id: "user-a", key, value, read_at: null }).execute();
 
     unsaveTitle(title.planId);
     expect(localStore[key]).toBeUndefined();
-    expect(JSON.parse(localStore[DIRTY_KEY] ?? "[]")).not.toContain(key);
-    await vi.waitFor(async () => {
-      expect(await actions.pullLibrary("user-a")).toMatchObject({ ok: true, entries: [] });
-    });
+    expect(localStore[DIRTY_KEY]).toBeUndefined();
+    expect(await testDb.db.selectFrom("reader_store").select("key").where("user_id", "=", "user-a").where("key", "=", key).execute()).toEqual([{ key }]);
   });
 
-  it("removes saved titles through P1-03 account erasure without affecting another account", async () => {
+  it("clears local saves on sign-out without forgetting legacy server rows", async () => {
+    const title = titleFor();
+    const key = keyFor(title.planId);
+    localStore[OWNER_KEY] = "user-a";
+    expect(saveTitle(title)).toBe(true);
+    await testDb.db.insertInto("reader_store").values({
+      user_id: "user-a",
+      key,
+      value: JSON.stringify({ slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() }),
+      read_at: null,
+    }).execute();
+
+    const { signOutClearing } = await import("@/lib/library-sync");
+    await signOutClearing();
+    expect(localStore[key]).toBeUndefined();
+    expect(await testDb.db.selectFrom("reader_store").select("key").where("user_id", "=", "user-a").where("key", "=", key).execute()).toEqual([{ key }]);
+  });
+
+  it("removes a begun title from the saved list and keeps one without an edition", () => {
+    const begun = titleFor();
+    const notBegun = titleFor();
+    const saved: [string, SavedTitle][] = [
+      [begun.planId, { slug: begun.slug, title: begun.title, world: begun.world.name, savedAt: 1 }],
+      [notBegun.planId, { slug: notBegun.slug, title: notBegun.title, world: notBegun.world.name, savedAt: 2 }],
+    ];
+    const records: [string, Edition][] = [[`${begun.slug}#1`, {}]];
+
+    expect(begunSavedPlanIds(saved, records)).toEqual([begun.planId]);
+  });
+
+  it("account erasure removes legacy server saves, not a browser's local save", async () => {
     const title = titleFor();
     const key = keyFor(title.planId);
     const value = JSON.stringify({ slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() });
 
-    expect(await actions.pushLibrary("user-a", [{ key, value }])).toEqual({ ok: true });
-    signInAs("user-b");
-    expect(await actions.pushLibrary("user-b", [{ key, value }])).toEqual({ ok: true });
+    localStore[OWNER_KEY] = "user-a";
+    expect(saveTitle(title)).toBe(true);
+    await testDb.db.insertInto("reader_store").values([
+      { user_id: "user-a", key, value, read_at: null },
+      { user_id: "user-b", key, value, read_at: null },
+    ]).execute();
 
     expect(await eraseAccount(testDb.db, "user-a@example.test")).toMatchObject({ status: "deleted" });
     const rows = await testDb.db.selectFrom("reader_store").select(["user_id", "key"]).where("key", "=", key).execute();
     expect(rows).toEqual([{ user_id: "user-b", key }]);
+    expect(localStore[key]).toBeDefined();
   });
 });

@@ -29,7 +29,7 @@ vi.mock("@/src/story/planner", async (original) => ({
 const mail = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/src/cloudflare/env", () => ({ cloudflareEnv: () => ({ EMAIL: { send: mail.send } }) }));
 vi.mock("@/src/llm/call", () => ({ callStructured: vi.fn(async () => ({ ok: false, error: "stubbed", attemptIds: [] })) }));
-vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}) }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), namedChoice: () => ({}), roleChoice: () => ({}) }));
 const writer = vi.hoisted(() => ({ chapters: 0, fail: false }));
 vi.mock("@/src/story/telling/write", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/write")>()),

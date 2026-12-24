@@ -7,7 +7,7 @@ import { loadGoldenSet, selectCases, setProblems } from "@/eval/runner/golden";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { readIntentions } from "@/src/story/intentions";
-import type { PartOutput } from "@/src/story/planner-long";
+import type { PartOutputWithTurns } from "@/src/story/planner-long";
 import { createTestDb } from "./test-db";
 
 // The model of every call of the target is the scripted one: the agent plans from the fixture's own part, as an ideal answer.
@@ -32,7 +32,7 @@ function openingsIn(prompt: string) {
 }
 
 /** The fixture's part n as the agent would write it: its choices' keys begin with the part's prefix, and the last choice's labels say who they name. */
-function answerOf(index: number): { part: PartOutput; beats: [] } {
+function answerOf(index: number): { part: PartOutputWithTurns; beats: [] } {
   const part = structuredClone(evalStory().planned[index]);
   const prefix = `p${index + 1}-`;
   part.actions = part.actions.map((a) => ({ ...a, key: `${prefix}${a.key}`, label: a.label.replace("takes her doubts of Mr. Lisle to Mr. Farrant", "names Mr. Lisle to Mr. Farrant") }));

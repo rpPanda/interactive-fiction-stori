@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { checkKit, checkKitForSave, checkLookForSave, isKit, kitFromLook, kitTexts, VARIABLES, type Kit } from "@/lib/kit";
 import { checkLook } from "@/lib/look";
 import { scanText } from "@/src/safety/scan";
+import { checkTags } from "@/src/story/tags";
 import {
   ANCHOR_ASPECT,
   AXES,
@@ -591,6 +592,9 @@ function applyWithFloor(state: WorldState, op: Operation, saveFloor: boolean): W
       const { planId, desk } = body;
       const kept = desk && (desk.status || desk.copy || desk.tags) ? desk : undefined;
       if (kept?.copy) checkText(kept.copy.blurb, kept.copy.stakes);
+      if (kept?.tags && (!state.rating || !checkTags(kept.tags, state.rating))) {
+        throw new OperationRejected("those tags do not fit the world's rating and tag rules");
+      }
       if (same(state.desk?.[planId], kept)) throw new OperationRejected("nothing changed");
       const after = next({});
       const rest = { ...(state.desk ?? {}) };

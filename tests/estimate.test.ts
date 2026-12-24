@@ -68,9 +68,10 @@ describe("what a new story and a new world cost", () => {
     expect(storyEstimateUsd(astra)).toBeGreaterThan(storyEstimateUsd(luna)!);
 
     const site = siteDefaultModels();
-    expect(site).toEqual(presetModels("openai", "thrifty"));
+    const sitePreset = { ...presetModels("openai", "thrifty"), prose: "claude-haiku-5-5" };
+    expect(site).toEqual(sitePreset);
     expect(storyEstimateUsd(site)).toBe(
-      storyEstimateUsd(presetModels("openai", "thrifty")),
+      storyEstimateUsd(sitePreset),
     );
     expect(
       worldEstimateUsd(presetModels("openai", "thrifty"))! /

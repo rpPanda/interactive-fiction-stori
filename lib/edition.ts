@@ -17,9 +17,10 @@ import {
   SAVED_PREFIX,
   TEXT_STEP_KEY,
   byteLength,
+  keyKind,
 } from "@/src/library/keys";
 import type { CastSettings } from "@/src/story/cast-policy";
-import type { NarrationTerms } from "@/src/story/terms";
+import type { NarrationTerms, ProtagonistPronounPreference } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
 import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "./comfort-cookie";
 import type { TextStep } from "./reading-kit";
@@ -32,6 +33,7 @@ export type Edition = {
   tone?: Tone;
   length?: Length;
   canon?: Canon;
+  protagonistPronouns?: ProtagonistPronounPreference;
   narration?: NarrationTerms; // how the reader asked to have it told: person, tense, teller and author (only what they changed)
   genre?: string; // the genre pack the title was planned in, for its cover's band in Your books
   number?: number;
@@ -243,20 +245,15 @@ export function saveTitle(title: { planId: string; slug: string; title: string; 
   const key = SAVED_PREFIX + title.planId;
   const saved: SavedTitle = { slug: title.slug, title: title.title, world: title.world.name, savedAt: Date.now() };
   const value = JSON.stringify(saved);
-  if (!isSyncedKey(key) || !isSavedTitle(saved) || byteLength(value) > MAX_SAVED_VALUE_BYTES) return false;
+  if (keyKind(key) !== "saved" || !isSavedTitle(saved) || byteLength(value) > MAX_SAVED_VALUE_BYTES) return false;
   return write(key, value);
 }
 
-/** Removes this title here and, for an account-owned browser, from its server library too. */
+/** Removes this title from this device. Saved-title keys are not part of the account sync. */
 export function unsaveTitle(planId: string) {
   const key = SAVED_PREFIX + planId;
-  if (!isSyncedKey(key)) return;
+  if (keyKind(key) !== "saved") return;
   removeLocal(key);
-  const owner = read(OWNER_KEY);
-  if (owner) {
-    dropDirty([key]);
-    forgetLibraryKey(owner, key).catch(() => {});
-  }
 }
 
 /** Removes an edition record, as when a title asked for turns into its own edition. */
@@ -326,11 +323,11 @@ export function beginNewEdition(slug: string): number | null {
     const copy = JSON.stringify(earlier);
     if (!write(key, copy) || read(key) !== copy) return null;
   }
-  const { name, background, want, flaw, tone, length, canon, narration, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
+  const { name, background, want, flaw, tone, length, canon, protagonistPronouns, narration, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), narration, title, hook, question, world, telling, genre };
+  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), protagonistPronouns, narration, title, hook, question, world, telling, genre };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
@@ -355,7 +352,7 @@ type Opening = {
 };
 
 /** The terms a reader sets on Your edition; left out, they are the title's own defaults. */
-type OpenTerms = { name?: string; tone?: Tone; canon?: Canon; narration?: NarrationTerms };
+type OpenTerms = { name?: string; tone?: Tone; canon?: Canon; protagonistPronouns?: ProtagonistPronounPreference | null; narration?: NarrationTerms };
 
 /**
  * Opens the book on the title's defaults: its own length, close to the books, the title's tone, printed for "a reader"
@@ -365,6 +362,8 @@ type OpenTerms = { name?: string; tone?: Tone; canon?: Canon; narration?: Narrat
 export function openBook(t: Opening, terms: OpenTerms = {}) {
   const was = readEdition(t.slug);
   if (was?.storyId) return was;
+  const protagonistPronouns =
+    terms.protagonistPronouns === undefined ? was?.protagonistPronouns : (terms.protagonistPronouns ?? undefined);
   const next = saveEdition(t.slug, {
     title: t.title,
     hook: t.hook,
@@ -378,6 +377,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     tone: terms.tone ?? was?.tone ?? t.tone,
     length: t.length ?? "short",
     canon: terms.canon ?? unbegunCanon(was?.canon) ?? t.canon,
+    protagonistPronouns,
     ...(terms.narration ? { narration: terms.narration } : {}),
     set: true,
   });
@@ -482,7 +482,7 @@ export function useSaved(): [string, SavedTitle][] | undefined {
 function allSavedRaw() {
   try {
     const keys = Object.keys(window.localStorage)
-      .filter((key) => key.startsWith(SAVED_PREFIX) && isSyncedKey(key))
+      .filter((key) => key.startsWith(SAVED_PREFIX) && keyKind(key) === "saved")
       .sort();
     return keys.map((key) => `${key.slice(SAVED_PREFIX.length)}\t${window.localStorage.getItem(key)}`).join("\n");
   } catch {

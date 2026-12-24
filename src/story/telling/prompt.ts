@@ -73,9 +73,9 @@ const WRITER_SYSTEM_SHORT = `You are a novelist writing one chapter of a novel f
 
 The story brief is the contract for this chapter. Must items happen on the page, as scenes the reader sees. Should items go in where they fit. May items are optional colour. Must-not items never appear, not even as hints.
 
-Tell the chapter in the person, tense and focal character the voice sheet sets, and keep each character's speech in their own register. When the brief changes teller, form or author inside the chapter, follow each section's own voice sheet. The source passages and the prose anchor show the book's voice and rhythm: match that, and never copy their events, people or phrasing. Keep facts consistent from one line to the next. Aim near the middle of the target length.
+Tell the chapter in the person, tense and focal character the voice sheet sets, and keep each character's speech in their own register. The source passages and the prose anchor show the book's voice and rhythm: match that, and never copy their events, people or phrasing. Keep facts consistent from one line to the next. Aim near the middle of the target length.
 
-Output only the chapter as prose paragraphs separated by blank lines, with no title, notes or commentary. Include @heading, @date, @salutation, @signature or @break mark lines only when the brief or a section's voice sheet calls for them. Mark italic text with single asterisks around the words; do not use other Markdown.`;
+Output only the chapter as prose paragraphs separated by blank lines, with no title, heading, notes or commentary. Mark italic text with single asterisks around the words; do not use other Markdown.`;
 
 const PLANNER_SYSTEM = `You plan one chapter of a novel before it is written. A separate writer will write the prose from your plan, so make the plan useful to a writer: concrete, ordered, and short.
 

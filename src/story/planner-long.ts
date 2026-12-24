@@ -521,7 +521,10 @@ const LUNA = { input: 0.1, output: 0.5 };
 const BRIEF_BYTES = 3_000;
 const LEAK_FIXED_BYTES = 30_000;
 
-/** The most a plan can cost in dollars at its caps, for the reservation made before it starts: a short plan's two requests, or a longer plan's spine, parts and repair round, and the spoiler batches. */
+/** The most parts planned again for a spoiler found only after the repair round; a plan that gives itself away in more is refused. */
+const SPOILER_PARTS = 2;
+
+/** The most a plan can cost in dollars at its caps, for the reservation made before it starts: a short plan's two requests, or a longer plan's spine, parts, repair round and spoiler round, and the spoiler batches. */
 export function planCost(length: Length): number {
   const request = (outputCap: number) => (PLAN_INPUT_CAP * TERRA.input + outputCap * TERRA.output) / 1e6;
   const leak = (LEAK_INPUT_CAP * LUNA.input + LEAK_OUTPUT_CAP * LUNA.output) / 1e6;
@@ -533,10 +536,10 @@ export function planCost(length: Length): number {
   // of the length the most chapters make with the fewest parts); and in each round one call cut off and asked again at the raised cap.
   const spine = spineOutputCap(length);
   const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
-  const calls = 2 * request(spine) + 2 * PART_COUNT[length].max * request(part);
+  const calls = 2 * request(spine) + (2 * PART_COUNT[length].max + SPOILER_PARTS) * request(part);
   const asksAgain = 2 * request(raisedOutputCap(Math.max(spine, part)));
   // Each check is a round, each batch two attempts; and the cover is checked alone before any part, before and after a spine re-ask, two attempts each.
-  return calls + asksAgain + 2 * 2 * batches * leak + 2 * 2 * leak;
+  return calls + asksAgain + 3 * 2 * batches * leak + 2 * 2 * leak;
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */
@@ -1052,8 +1055,9 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       for (const [i, ps] of found.byPart) byPart.get(i)!.push(...ps);
     };
     // A part that did not answer has nothing to check; asking it again comes first.
-    if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart };
+    if (outputs.some((o) => !o)) return { plan: null, spine: spineFound, byPart, spoilers: false };
     const plan = form.assemble(spine, outputs, casting, settings, length);
+    let spoilers = false;
     outputs.forEach((o, i) => byPart.get(i)!.push(...form.partProblems(spine, i, o!)));
     const whole = [...(deps.routeProblems ?? defaultRouteProblems)(plan, checkSettings), ...castSheetProblems(plan), ...castProblems(plan, casting, castRulesOf(given, form.pack)), ...form.castProblems(plan, casting)];
     merge(attributeProblems(whole, plan, spans, form.terms));
@@ -1061,8 +1065,9 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
       const leaks = await modelLeaks(db, plan, checkSettings, unit, deps.briefsOf);
       callIds.push(...leaks.callIds);
       merge(attributeProblems(leaks.problems, plan, spans, form.terms));
+      spoilers = leaks.problems.length > 0;
     }
-    return { plan, spine: spineFound, byPart };
+    return { plan, spine: spineFound, byPart, spoilers };
   };
   const everything = (r: { spine: string[]; byPart: Map<number, string[]> }) => [...r.spine, ...[...r.byPart.values()].flat()];
   const withProblems = (r: { byPart: Map<number, string[]> }) => [...r.byPart].filter(([, ps]) => ps.length).map(([i]) => i);
@@ -1076,7 +1081,13 @@ async function runLong<S extends { parts: { from: number; to: number }[] }, O ex
   if (seen.spine.length) return fail(everything(seen));
 
   const again = await planParts(withProblems(seen), round.outputs, seen.byPart);
+  const spoiledBefore = seen.spoilers;
   seen = await examine(again.outputs, again.errors);
+  // The briefs are read for spoilers only once nothing else is wrong, which may be after the repair: a spoiler first found then has had no repair yet.
+  if (seen.spoilers && !spoiledBefore && !seen.spine.length && withProblems(seen).length <= SPOILER_PARTS) {
+    const last = await planParts(withProblems(seen), again.outputs, seen.byPart);
+    seen = await examine(last.outputs, last.errors);
+  }
   if (seen.plan && !everything(seen).length) return { ok: true, plan: seen.plan, callIds };
   return fail(everything(seen));
 }

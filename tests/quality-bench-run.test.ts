@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
+import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
@@ -24,7 +25,7 @@ import { storyView } from "@/src/story/view";
 import { runBenchStories } from "@/eval/story-quality/bench/run";
 
 const runCommand = promisify(execFile);
-const privateRoot = path.join(os.homedir(), ".opencode", "plan", "story-quality");
+let privateRoot: string;
 const tempDirs: string[] = [];
 
 let db: Db;
@@ -35,10 +36,13 @@ beforeAll(async () => {
   ({ db, drop } = await createTestDb());
   worldId = randomUUID();
   await db.insertInto("world").values({ id: worldId, name: "Quality bench test world" }).execute();
-  await mkdir(privateRoot, { recursive: true });
+  privateRoot = await mkdtemp(path.join(os.tmpdir(), "quality-bench-test-"));
 });
 
-afterAll(async () => drop());
+afterAll(async () => {
+  await drop();
+  await rm(privateRoot, { recursive: true, force: true });
+});
 
 afterEach(async () => {
   vi.clearAllMocks();
@@ -56,8 +60,24 @@ async function setupStory(route: string[]) {
     `${JSON.stringify({ id: storyId, world: worldId, plan: PLAN, settings: SETTINGS, route }, null, 2)}\n`,
   );
   vi.mocked(startStory).mockResolvedValue(storyId);
-  vi.mocked(keepWriting).mockResolvedValue(undefined);
   const made: string[] = [];
+  vi.mocked(keepWriting).mockImplementation(async (_db, id) => {
+    const number = made.length + 1;
+    const branch = number === 1 ? "" : made[number - 2];
+    await db
+      .insertInto("story_chapter")
+      .values({
+        story_id: id,
+        number,
+        branch: branch!,
+        brief: "{}",
+        title: `Chapter ${number}`,
+        paragraphs: "[]",
+        complete: true,
+        first_visible_at: sql<Date>`clock_timestamp()`,
+      })
+      .execute();
+  });
   vi.mocked(makeChoice).mockImplementation(async (_db, _id, action) => {
     made.push(action);
     return undefined as never;
@@ -95,11 +115,102 @@ describe("quality bench story runner", () => {
     const { directory, sourcePath, made } = await setupStory(["follow-ned", "accuse-hurd"]);
     const outputDirectory = path.join(directory, "run");
 
-    const records = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
+    const { stories, spentUsd } = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
 
     expect(made).toEqual(["follow-ned", "accuse-hurd"]);
-    expect(records[0]).toMatchObject({ chaptersFinished: 3, failure: null });
-    expect(JSON.parse(await readFile(path.join(outputDirectory, "run.json"), "utf8"))).toEqual(records);
+    expect(stories[0]).toMatchObject({ storyId: path.basename(sourcePath, ".json"), dbStoryId: path.basename(sourcePath, ".json"), world: worldId, chaptersFinished: 3, failure: null });
+    expect(spentUsd).toBe(0);
+    expect(JSON.parse(await readFile(path.join(outputDirectory, "run.json"), "utf8"))).toEqual(stories);
+    const page = await readFile(path.join(outputDirectory, `${path.basename(sourcePath, ".json")}.md`), "utf8");
+    expect(page).toContain("# Story A");
+    expect(page).toContain("## Chapter 1");
+    expect(page).toContain("## Ending");
+  });
+
+  it("measures first visibility from the database start and choice clocks, clamps negatives, and gives prewritten chapters zero", async () => {
+    const { directory, sourcePath, made } = await setupStory([]);
+    const outputDirectory = path.join(directory, "run");
+    const storyId = path.basename(sourcePath, ".json");
+    await db
+      .insertInto("story_chapter")
+      .values({
+        story_id: storyId,
+        number: 1,
+        branch: "",
+        brief: "{}",
+        title: "Prewritten chapter",
+        paragraphs: "[]",
+        complete: true,
+        first_visible_at: new Date("2020-01-01T00:00:00.000Z"),
+      })
+      .execute();
+    vi.mocked(keepWriting).mockImplementation(async (_db, id) => {
+      const number = made.length + 1;
+      if (number === 1) return;
+      const branch = made[number - 2];
+      const firstVisible = number === 2
+        ? sql<Date>`clock_timestamp() + interval '2 seconds'`
+        : sql<Date>`clock_timestamp() - interval '10 seconds'`;
+      await db
+        .insertInto("story_chapter")
+        .values({
+          story_id: id,
+          number,
+          branch: branch!,
+          brief: "{}",
+          title: `Chapter ${number}`,
+          paragraphs: "[]",
+          complete: true,
+          first_visible_at: firstVisible,
+        })
+        .execute();
+    });
+
+    const { stories } = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
+    const [prewritten, afterChoice, futureTimestamp] = stories[0].seconds;
+
+    expect(prewritten).toBe(0);
+    expect(afterChoice).toBeGreaterThan(1.5);
+    expect(afterChoice).toBeLessThan(5);
+    expect(futureTimestamp).toBe(0);
+  });
+
+  it("ignores a failed sibling branch when the chosen chapter is complete and the view is healthy", async () => {
+    const { directory, sourcePath, storyId } = await setupStory(["follow-ned", "accuse-hurd"]);
+    const outputDirectory = path.join(directory, "run");
+    vi.mocked(keepWriting).mockImplementationOnce(async (_db, id) => {
+      await db
+        .insertInto("story_chapter")
+        .values({
+          story_id: id,
+          number: 1,
+          branch: "",
+          brief: "{}",
+          title: "Chapter 1",
+          paragraphs: "[]",
+          complete: true,
+          first_visible_at: sql<Date>`clock_timestamp()`,
+        })
+        .execute();
+      await db
+        .insertInto("story_chapter")
+        .values({
+          story_id: id,
+          number: 2,
+          branch: "search-room",
+          brief: "{}",
+          title: "Failed sibling",
+          paragraphs: "[]",
+          complete: false,
+          error: "failed sibling branch",
+        })
+        .execute();
+      throw new Error("one unchosen branch failed");
+    });
+
+    const { stories } = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
+
+    expect(stories[0]).toMatchObject({ dbStoryId: storyId, chaptersFinished: 3, failure: null });
   });
 
   it("takes first choices and saves the route back to an initially empty story file", async () => {
@@ -130,6 +241,11 @@ describe("quality bench story runner", () => {
     );
 
     expect(refused?.stderr).toMatch(/--max-usd is required/);
+    const refusedPlan = await runCommand("npx", ["tsx", "scripts/quality-bench.ts", "plan", "--world", worldId], { cwd: process.cwd(), env }).then(
+      () => null,
+      (error: { stderr: string }) => error,
+    );
+    expect(refusedPlan?.stderr).toMatch(/--max-usd is required/);
   });
 
   it("reports the failed chapter's stored reason", async () => {
@@ -151,10 +267,10 @@ describe("quality bench story runner", () => {
     vi.mocked(keepWriting).mockRejectedValue(new Error("chapter write failed"));
     vi.mocked(storyView).mockResolvedValue({ chapters: [], ending: null, failed: true } as unknown as ReaderStory);
 
-    const records = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
+    const { stories } = await runBenchStories(db, [sourcePath], { maxUsd: 1, outputDirectory });
 
-    expect(records[0].failure).toContain("chapter 1");
-    expect(records[0].failure).toContain("chapter editor rejected the prose");
+    expect(stories[0].failure).toContain("chapter 1");
+    expect(stories[0].failure).toContain("chapter editor rejected the prose");
     expect(JSON.parse(await readFile(path.join(outputDirectory, "run.json"), "utf8"))[0].failure).toContain("chapter editor rejected the prose");
   });
 });

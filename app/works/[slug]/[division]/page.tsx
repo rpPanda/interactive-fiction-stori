@@ -16,6 +16,9 @@ import rd from "./division.module.css";
 
 export const metadata: Metadata = { title: "Source text" };
 
+// The frame depends on who opens the text, so the page settles that before any of it streams.
+export const instant = false;
+
 type Props = {
   params: Promise<{ slug: string; division: string }>;
   searchParams: Promise<{ world?: string; entity?: string }>;

@@ -12,7 +12,7 @@ import type { Brief } from "@/src/story/brief";
 import { inputCapFor, LONGEST_CHAPTER_WORDS } from "@/src/story/chapter-size";
 import type { StoryPlan } from "@/src/story/plan";
 import type { Settings, StoryState } from "@/src/story/state";
-import { proseForExactMatch } from "@/src/story/text-match";
+import { proseForExactMatch, quoteIn, words } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 
 /** In bytes, for a route of the reference length (chapter-size.ts); the route's bytes beyond it are added to the cap. */
@@ -131,7 +131,13 @@ export const CONSISTENCY_CAPS = { maxOutputTokens: CONSISTENCY_OUTPUT_CAP, maxIn
 
 /** Text as the model copies it: emphasis marks dropped, so a quote from the model is compared as the prose it was copied from. */
 const plain = (text: string) => proseForExactMatch(text).trim();
-const holds = (text: string, quote: string) => quote.length > 0 && text.includes(quote);
+const firstIn = (texts: string[], quote: string) => quoteIn(texts, quote).at(0) ?? -1;
+/** Two quotes of the same words, one within the other, are no clash. */
+const sameWords = (a: string, b: string) => {
+  const x = ` ${words(a).join(" ")} `;
+  const y = ` ${words(b).join(" ")} `;
+  return x.includes(y) || y.includes(x);
+};
 const kindLabel = (kind: string) => kind.replace(/_/g, " ");
 
 /**
@@ -152,19 +158,20 @@ export async function consistencyCheck(db: Db, route: Route, paragraphs: string[
       console.error(`consistency check of ${unit} could not be made: ${result.error}`);
       return null;
     }
-    const text = plain(paragraphs.join("\n\n"));
-    const shown = plain([route.earlier, text, ...factsOf(route)].join("\n\n"));
-    const hidden = plain(route.untaken.join("\n\n"));
+    const chapter = paragraphs.map(plain);
+    const shown = [...route.earlier.split("\n\n"), ...chapter, ...factsOf(route)].map(plain);
+    const hidden = route.untaken.map(plain);
     const found: EarlierFinding[] = [];
     for (const f of result.output.findings.slice(0, MAX_FINDINGS)) {
       let quote = plain(f.quote);
       let earlier = plain(f.earlier);
-      if (!holds(text, quote)) continue;
-      // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must come second.
-      if (holds(text, earlier) && text.indexOf(earlier) > text.indexOf(quote)) [quote, earlier] = [earlier, quote];
-      if (quote === earlier || quote.includes(earlier) || earlier.includes(quote)) continue;
-      if (holds(shown, earlier)) found.push({ kind: "earlier", quote, earlier, explanation: `A ${kindLabel(f.kind)} clash with the story so far.` });
-      else if (holds(hidden, earlier)) console.error(`${unit}: a ${kindLabel(f.kind)} clash with an outcome the reader did not take is logged, not repaired`);
+      const at = firstIn(chapter, quote);
+      if (at < 0) continue;
+      // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must come from an earlier paragraph.
+      if (firstIn(chapter, earlier) > at) [quote, earlier] = [earlier, quote];
+      if (sameWords(quote, earlier)) continue;
+      if (quoteIn(shown, earlier).length) found.push({ kind: "earlier", quote, earlier, explanation: `A ${kindLabel(f.kind)} clash with the story so far.` });
+      else if (quoteIn(hidden, earlier).length) console.error(`${unit}: a ${kindLabel(f.kind)} clash with an outcome the reader did not take is logged, not repaired`);
     }
     return found;
   } catch (e) {

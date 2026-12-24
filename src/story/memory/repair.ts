@@ -6,7 +6,7 @@ import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { directorOf, type Finding, type StoryState } from "@/src/story/state";
-import { proseForExactMatch } from "@/src/story/text-match";
+import { quoteIn } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 import { consistencyCheck, type EarlierFinding, type Route } from "@/src/story/telling/gate";
 import { parseMark } from "@/src/story/telling/typeset";
@@ -65,14 +65,15 @@ export async function repairChapter(
   unit: string,
   signal?: AbortSignal,
 ): Promise<string[] | null> {
+  const located = findings.map((f) => ({ f, at: quoteIn(paragraphs, f.quote) }));
   const flagged = paragraphs
     .map((p, index) => ({
       index,
       findings: marked(p)
         ? []
-        : findings
-            .filter((f) => proseForExactMatch(p).includes(proseForExactMatch(f.quote)))
-            .map((f) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
+        : located
+            .filter((l) => l.at.includes(index))
+            .map(({ f }) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
     }))
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;

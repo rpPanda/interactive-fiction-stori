@@ -46,6 +46,8 @@ const choice = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider:
 
 const CHAPTER = ["The ferryman came up the slip with his face open to the bone.", "Hester went down the stair for the constable."];
 const REPAIRED = "Hester went up the stair for the constable.";
+const SPOKEN = `"Hester went down the stair," said the constable, "for the lamp."`;
+const SPOKEN_REPAIRED = `"Hester went up the stair," said the constable, "for the lamp."`;
 const none = { found: false, paragraph: 0, quote: "" };
 const verdict = () => ({ reasoning: "Read it.", rating: none, minorRomance: none, secret: none });
 
@@ -130,6 +132,19 @@ describe("the consistency gate of a chapter after the first", () => {
 
     expect(ids()).not.toContain("story.memory.repair");
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+  });
+
+  it("keeps a finding whose quote leaves out the speaker, and flags the paragraph of that speech", async () => {
+    models.primary = choice(writer([CHAPTER[0], SPOKEN].join("\n\n")));
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [{ findings: [{ kind: "person_and_place", quote: "Hester went down the stair for the lamp", earlier: place, explanation: "She is not on the stair at that hour." }] }];
+    answers.repair = [{ reasoning: "Moved her.", paragraphs: [{ index: 1, text: SPOKEN_REPAIRED }] }];
+    answers.check = [verdict()];
+
+    await writeChapter(db, { storyId, number: 2, branch: "" });
+
+    expect(vi.mocked(callStructured).mock.calls.find((c) => (c[1] as { id: string }).id === "story.memory.repair")?.[2]).toMatchObject({ flagged: [{ index: 1 }] });
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], SPOKEN_REPAIRED] });
   });
 
   it("does not check a first chapter: it streams live, with no consistency check, no edit and no hold", async () => {

@@ -9,7 +9,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { proseForExactMatch } from "@/src/story/text-match";
+import { inOrder, proseForExactMatch, words } from "@/src/story/text-match";
 import type { Rating } from "@/src/world/operations";
 import { leadAgeOf } from "@/src/story/casting";
 import { genreHasAdultOnlyRoles } from "@/src/story/genres";
@@ -129,8 +129,6 @@ export interface Issue {
 }
 
 const squash = (text: string) => proseForExactMatch(text).toLowerCase().replace(/[“”"]/g, '"').replace(/[‘’']/g, "'").replace(/\s+/g, " ").trim();
-/** A text's words. A chapter is typeset with curly marks and a plan is not, so both are read with straight ones; a mark inside a word is its apostrophe, and one around it is a quotation's. */
-const words = (text: string) => text.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
 const RUN = 8;
 
 /** The first eight words in a row a paragraph repeats from what the story keeps for its end, or null: code's half of the spoiler check, as headless.ts copiedSecrets reads briefs. Texts shorter than a run are names and phrases, which a chapter says all the time, so they are the model's to judge. */
@@ -139,22 +137,6 @@ export function copiedRun(secrets: string[], paragraph: string): string | null {
   const runs = new Set(secrets.flatMap((t) => (words(t).length >= RUN ? words(t).flatMap((_, i, w) => (i + RUN <= w.length ? [w.slice(i, i + RUN).join(" ")] : [])) : [])));
   for (let i = 0; i + RUN <= heard.length; i++) if (runs.has(heard.slice(i, i + RUN).join(" "))) return heard.slice(i, i + RUN).join(" ");
   return null;
-}
-
-/** The words a "said Margaret" may put in the middle of a line of speech, and the fewest words of a quote that are not found so by chance. */
-const TAG_WORDS = 12;
-const QUOTE_WORDS = 4;
-
-/** Whether a paragraph has every word of a quote, in the quote's order and close together. */
-function inOrder(quote: string, paragraph: string): boolean {
-  const wanted = words(quote);
-  const there = words(paragraph);
-  if (wanted.length < QUOTE_WORDS) return false;
-  return there.some((_, start) => {
-    let at = 0;
-    for (let i = start; i < there.length && i < start + wanted.length + TAG_WORDS && at < wanted.length; i++) if (there[i] === wanted[at]) at++;
-    return at === wanted.length;
-  });
 }
 
 /** Where in the chapter a finding's words are: the paragraph the model named if the words are there, else the first that has them; null if nowhere. */

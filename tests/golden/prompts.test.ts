@@ -1,16 +1,16 @@
 // The planners' and checkers' prompts are what they were before the port: the same id, version and text for the mystery
 // genre, now built from packs/genre/mystery@1. Each hash is of a prompt as the old engine (a08986a) wrote it: the system
 // text, and a render over the sample input below. A change to any of them is a prompt change, which bumps its version.
-// The spoiler check's two (leaks, leaksLong) are the exception: their text was changed on 10 December 2026 (versions 10 and 4, from
-// 7 and 1), and the hashes are of that text. So are the spine (version 90, from 6) and the part and its repair (version 4, from 3),
-// reworded on 19 December 2026 so that the cover, the cast's parts and the early beats keep the answer out.
+// The spoiler check's four mystery prompts were reworded on 24 December 2026 to allow last-choice labels that do not give away the
+// culprit (versions 12 and 6, and 13 and 7 with tellings). So are the spine (version 90, from 6) and the part and its repair (version
+// 4, from 3), reworded on 19 December 2026 so that the cover, the cast's parts and the early beats keep the answer out.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { getPack } from "@/src/packs";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { plannerPrompt, repairPrompt } from "@/src/story/planner";
 import { spinePrompt, partPrompt, partRepairPrompt } from "@/src/story/planner-long";
-import { leakPrompt, leakLongPrompt } from "@/src/story/leaks";
+import { leakPrompt, leakLongPrompt, leakTellingPrompt, leakTellingLongPrompt } from "@/src/story/leaks";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
 import { coverPromptFor } from "@/src/story/cover";
 import { gradePrompt } from "@/src/story/grade";
@@ -36,6 +36,8 @@ const prompts: Record<string, unknown[]> = {
   partRepair: [partRepairPrompt.id, partRepairPrompt.version, partRepairPrompt.system],
   leaks: [leakPrompt.id, leakPrompt.version, leakPrompt.system, (leakPrompt.render as (i: never) => string)(leakInput({ solution }))],
   leaksLong: [leakLongPrompt.id, leakLongPrompt.version, leakLongPrompt.system],
+  leaksTelling: [leakTellingPrompt.id, leakTellingPrompt.version, leakTellingPrompt.system, (leakTellingPrompt.render as (i: never) => string)(leakInput({ solution }))],
+  leaksLongTelling: [leakTellingLongPrompt.id, leakTellingLongPrompt.version, leakTellingLongPrompt.system],
   choices: [choices.id, choices.version, choices.system, choices.render({ hero: "H", tone: "t", count: 2, actions: [], chapter: "c" } as never)],
   title: [title.id, title.version, title.system, title.render({ brief } as never)],
   cover: [cover.id, cover.version, cover.system],
@@ -75,14 +77,25 @@ const expected: Record<string, unknown[]> = {
   ],
   "leaks": [
     "9977cd7833396279",
-    10,
-    "99c4d539c13a2396",
+    12,
+    "b153ee9c22f774bb",
     "1d19016505d76629"
   ],
   "leaksLong": [
     "8299a637bb48bd7e",
-    4,
-    "5c408a1de3adafd9"
+    6,
+    "60e35293978f8b40"
+  ],
+  "leaksTelling": [
+    "9977cd7833396279",
+    13,
+    "9295e65d5c1eb908",
+    "1d19016505d76629"
+  ],
+  "leaksLongTelling": [
+    "8299a637bb48bd7e",
+    7,
+    "6e70b43f9109784b"
   ],
   "choices": [
     "f0ee4bca9378c6c4",

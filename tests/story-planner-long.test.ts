@@ -217,6 +217,11 @@ const brief = (n: number, words: number): Brief => ({
   hook: "",
   targetWords: 100,
 });
+const largeBriefs = (count: number) => Array.from({ length: count }, (_, i) => brief(i + 1, 6_000));
+const leakAnswer = (input: { briefs: Brief[] }, sheetsLeak: boolean, leakingChapter?: number) => ({
+  briefs: input.briefs.map((b, index) => ({ index, reasoning: "reason", leaks: b.chapter.number === leakingChapter, quote: "q" })),
+  sheets: { reasoning: "reason", leaks: sheetsLeak, quote: "q" },
+});
 
 describe("batching briefs for the spoiler check", () => {
   it("splits by size in order, puts a brief too big for any batch alone, and keeps every brief once", () => {
@@ -231,6 +236,54 @@ describe("batching briefs for the spoiler check", () => {
 });
 
 describe("the spoiler check over batches", () => {
+  it("uses the majority of successful batches for the shared sheets", async () => {
+    const plan = assembleLong(makeSpine(), outputs(makeSpine()), casting, settings, "medium");
+    model.calls = [];
+    model.answer = (_id, given) => {
+      const input = given as { briefs: Brief[] };
+      const chapter = input.briefs[0].chapter.number;
+      return leakAnswer(input, chapter < 3, chapter === 2 ? 2 : undefined);
+    };
+
+    const result = await modelLeaks({} as Db, plan, settings, "u", () => largeBriefs(3));
+
+    expect(model.calls).toHaveLength(3);
+    expect(result.problems.filter((p) => p.startsWith("the cast sheets"))).toHaveLength(1);
+    expect(result.problems.filter((p) => p.startsWith("the brief for chapter 2"))).toHaveLength(1);
+  });
+
+  it.each([false, true])("uses the public-text check to decide a tie (leaks: %s)", async (tieLeaks) => {
+    const plan = assembleLong(makeSpine(), outputs(makeSpine()), casting, settings, "medium");
+    const sent: { briefs: Brief[] }[] = [];
+    model.calls = [];
+    model.answer = (_id, given) => {
+      const input = given as { briefs: Brief[] };
+      sent.push(input);
+      if (!input.briefs.length) return leakAnswer(input, tieLeaks);
+      return leakAnswer(input, input.briefs[0].chapter.number === 1);
+    };
+
+    const result = await modelLeaks({} as Db, plan, settings, "u", () => largeBriefs(2));
+
+    expect(sent.map((input) => input.briefs.length)).toEqual([1, 1, 0]);
+    expect(result.problems.some((p) => p.startsWith("the cast sheets"))).toBe(tieLeaks);
+  });
+
+  it("fails closed when the public-text tie-break cannot be made", async () => {
+    const plan = assembleLong(makeSpine(), outputs(makeSpine()), casting, settings, "medium");
+    model.calls = [];
+    model.answer = (_id, given) => {
+      const input = given as { briefs: Brief[] };
+      if (!input.briefs.length) return null;
+      return leakAnswer(input, input.briefs[0].chapter.number === 1);
+    };
+
+    const result = await modelLeaks({} as Db, plan, settings, "u", () => largeBriefs(2));
+
+    expect(result.problems).toContain("the spoiler check failed: stubbed");
+    expect(model.calls).toHaveLength(3);
+  });
+
   it("sends each batch the same sheets, runs them together, reports a sheet leak once and fails closed on a batch that fails", async () => {
     const spine = makeSpine();
     const plan = assembleLong(spine, outputs(spine), casting, settings, "medium");
@@ -365,15 +418,15 @@ describe("planning a long story", () => {
   it("states the most a plan can cost at its caps", () => {
     const call = (PLAN_INPUT_CAP * 1 + PLAN_OUTPUT_CAP * 5) / 1e6;
     const leak = (LEAK_INPUT_CAP * 0.1 + LEAK_OUTPUT_CAP * 0.5) / 1e6;
-    expect(planCost("short")).toBeCloseTo(2 * call + 4 * leak, 6);
+    expect(planCost("short")).toBeCloseTo(2 * call + 6 * leak, 6);
     // The spine and every part (three acts of a medium story, five of a novel), twice (the repair round), each at the cap of its
     // length (a part of the most chapters over the fewest parts); a call cut off in each round asked again at the raised cap; and the
     // spoiler batches, two attempts in each round: the medium's 19 briefs take 2 batches, the novel's 37 take 4.
     const asked = (cap: number) => (PLAN_INPUT_CAP * 1 + cap * 5) / 1e6;
     const medium = { spine: spineOutputCap("medium"), part: partOutputCap(Math.ceil(8 / 2)) };
     const novel = { spine: spineOutputCap("novel"), part: partOutputCap(Math.ceil(14 / 4)) };
-    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak + 2 * 2 * leak, 6);
-    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak + 2 * 2 * leak, 6);
+    expect(planCost("medium")).toBeCloseTo(2 * asked(medium.spine) + 6 * asked(medium.part) + 2 * asked(raisedOutputCap(Math.max(medium.spine, medium.part))) + 2 * 2 * 2 * leak + 2 * leak + 2 * 2 * leak, 6);
+    expect(planCost("novel")).toBeCloseTo(2 * asked(novel.spine) + 10 * asked(novel.part) + 2 * asked(raisedOutputCap(Math.max(novel.spine, novel.part))) + 2 * 2 * 4 * leak + 2 * leak + 2 * 2 * leak, 6);
     // Within what the site's default daily limit ($5) can admit, as a plan always was.
     expect(planCost("novel")).toBeLessThan(5);
   });

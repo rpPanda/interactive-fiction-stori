@@ -62,7 +62,7 @@ Examples (each brief's chapter number matters):
 - Chapter 1: "The cook says she saw someone in a grey coat on the stair", and only Mr. Grey (who took it) wears grey: leaks, it singles him out.
 - Chapter 1: "A stranger in a dark cloak stands in the lane, watching the shop door", and the brief says nothing of what he has to do with the theft: no leak, it shows a person and tells the reader nothing of who did it, why or how.
 
-The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too, and leak by the same test: "Mara accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question, and say who is in trouble and who threatens them, but must not answer it or point at the culprit. Give one verdict on all the sheets, the action wording and the cover together.
+The cast sheets are given to the writer for every chapter, whatever happens, so they are public: a sheet leaks when it states or plainly implies who did it, why or how (who has the thing, who is in debt to whom, who did what in secret), beyond how the person looks, speaks and what they want. The action labels are shown to the reader before they choose, so they are public too. At the last choice, each suspect may have a label that names, accuses or confronts them; that is not a leak by itself. A label leaks when it says or implies who really did it, why or how: "Mara accuses the clerk of stealing it to pay his debts" gives it away. So is the cover (title, hook, question, stakes, blurb and the viewpoint character's line), which readers see before the first page: it may set the question, and say who is in trouble and who threatens them, but must not answer it or point at the culprit. Give one verdict on all the sheets, the action wording and the cover together.
 
 For every brief, reason first (in one or two sentences: which of the tests above it meets, if any), then decide. Quote the words that give it away.`;
 
@@ -100,11 +100,12 @@ Check every brief, the cast sheets, the actions and the cover.`;
  * The mystery's versions are written out, and a version is never reused for another text: story.plan.leaks ran as 7 (8 with the note
  * for tellings) and story.plan.leaks.long as 1 (2) until chapter 1's rule became "single out the culprit" from "single anyone out":
  * the first paid run on luna flagged a stranger watching a door, whom the brief tied to nothing, in 22 of the 30 runs that had one. The
- * examples' names were then made invented: the numbers are 10 and 4, and 11 and 5 with the note for tellings.
+ * invented examples then ran at 10 and 4, and 11 and 5 with the note for tellings. Since a last choice's label may name a suspect (24 December 2026)
+ * they are 12 and 6, and 13 and 7 with the note for tellings.
  */
 export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
   id: "story.plan.leaks",
-  version: 10,
+  version: 12,
   system: SYSTEM,
   schemaName: "brief_leaks",
   schema: LeakOutput,
@@ -112,7 +113,7 @@ export const leakPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = {
 };
 
 /** The same check for a story of many chapters. */
-export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 4, system: SYSTEM + LONG_NOTE };
+export const leakLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, id: "story.plan.leaks.long", version: 6, system: SYSTEM + LONG_NOTE };
 
 /**
  * What a plan told in sections or with misreadings adds to the check (C4, C5): a misreading is not a leak, the answer in a
@@ -125,8 +126,8 @@ A brief may hold sections: a chapter told in turns by different tellers (a diary
 const TELLING_NOTE = tellingNote("culprit, motive or means", "who did it, why or how, or that someone will be found guilty");
 
 /** The same checks for a plan told in sections or with misreadings; a plan with neither is checked by the prompts above, as it always was. */
-export const leakTellingPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, version: 11, system: SYSTEM + TELLING_NOTE };
-export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakLongPrompt, version: 5, system: SYSTEM + LONG_NOTE + TELLING_NOTE };
+export const leakTellingPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakPrompt, version: 13, system: SYSTEM + TELLING_NOTE };
+export const leakTellingLongPrompt: PromptModule<LeakInput, z.infer<typeof LeakOutput>> = { ...leakLongPrompt, version: 7, system: SYSTEM + LONG_NOTE + TELLING_NOTE };
 
 /** In bytes, as tokenBound measures: the briefs of a plan's early chapters and its solution. */
 export const LEAK_INPUT_CAP = 60_000;
@@ -212,7 +213,7 @@ const genericLeakTellingPrompts = new Map<GenrePack, [LeakPrompt, LeakPrompt]>()
 /**
  * The spoiler check for a genre that is not the mystery: its own prompts (story.plan.leaks.<genre> and .long), built from the
  * pack's noun, what it withholds, its spoiler rules and its examples, at the version their text derives. The mystery's are
- * leakPrompt and leakLongPrompt, unchanged.
+ * leakPrompt and leakLongPrompt, written out above.
  */
 export function leakPromptsFor(pack: GenrePack): [LeakPrompt, LeakPrompt] {
   let prompts = genericLeakPrompts.get(pack);
@@ -259,10 +260,21 @@ export async function modelLeaks(db: Db, plan: StoryPlan, settings: Settings, un
   const room = LEAK_INPUT_CAP - tokenBound(prompt.system, prompt.render(leakInput(plan, [])), JSON.stringify(z.toJSONSchema(prompt.schema)));
   const batches = batchBriefs(briefs, room);
   const results = await Promise.all((batches.length ? batches : [[]]).map((batch) => check(db, plan, batch, unit, signal)));
-  // Every batch is sent the same sheets and cover, so their verdict is reported once.
-  const problems = [...new Set(results.flatMap((r) => r.problems))];
-  const sheets = problems.filter((p) => p.startsWith(SHEETS_PROBLEM));
-  return { problems: problems.filter((p) => !sheets.includes(p)).concat(sheets.slice(0, 1)), callIds: results.flatMap((r) => r.callIds) };
+  const isSheets = (p: string) => p.startsWith(SHEETS_PROBLEM);
+  // Every batch is sent the same sheets, actions and cover, so the majority of their verdicts on them holds and is reported once; a
+  // tie is settled by one more reading of that text alone. A verdict on a brief, and a check that failed, always stands.
+  const flags = results.flatMap((r) => r.problems.filter(isSheets));
+  const clears = results.filter((r) => !r.failed).length - flags.length;
+  const problems = results.flatMap((r) => r.problems.filter((p) => !isSheets(p)));
+  const callIds = results.flatMap((r) => r.callIds);
+  if (flags.length && flags.length === clears) {
+    const last = await coverLeaks(db, plan, unit, signal);
+    problems.push(...last.problems);
+    callIds.push(...last.callIds);
+  } else if (flags.length > clears) {
+    problems.push(flags[0]);
+  }
+  return { problems: [...new Set(problems)], callIds };
 }
 
 /** The same check for the plan's public text alone (cast sheets, action wording and cover), for a cover written after the plan was checked. */

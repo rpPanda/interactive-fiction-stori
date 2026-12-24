@@ -174,7 +174,10 @@ describe("what the checks add to a reservation", () => {
     else if (haikuAsDefaultFallback) process.env.ANTHROPIC_API_KEY = "test-key";
     vi.resetModules();
     try {
-      return await import("@/src/story/service");
+      const service = await import("@/src/story/service");
+      const { RUN_OVERSHOOT_USD } = await import("@/src/story/showrunner");
+      const { ACT_LIMITS } = await import("@/src/story/showrunner/acts");
+      return { ...service, RUN_OVERSHOOT_USD, ACT_LIMITS };
     } finally {
       for (const [name, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[name];
@@ -182,6 +185,15 @@ describe("what the checks add to a reservation", () => {
       }
     }
   }
+
+  it("reserves one public-text tie-break in each model-leak round", async () => {
+    const { COST, ACT_USD, RESERVE_PARTS, RUN_OVERSHOOT_USD, ACT_LIMITS } = await reservesWith(null);
+    const { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } = await import("@/src/story/leaks");
+    const leak = usd(luna, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP);
+
+    expect(COST.plan).toBeCloseTo(2 * RESERVE_PARTS.planRequest + 6 * leak, 10);
+    expect(ACT_USD).toBeCloseTo(ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * RESERVE_PARTS.planRequest + 6 * leak, 10);
+  });
 
   it("covers the worst case: every attempt of the fixed-facts check, and every reading and the repair of every chapter in hand, at the dearer writer", async () => {
     const { COST, RESERVE_PARTS, planReserve } = await reservesWith(null);

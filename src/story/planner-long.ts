@@ -525,7 +525,7 @@ const LEAK_FIXED_BYTES = 30_000;
 export function planCost(length: Length): number {
   const request = (outputCap: number) => (PLAN_INPUT_CAP * TERRA.input + outputCap * TERRA.output) / 1e6;
   const leak = (LEAK_INPUT_CAP * LUNA.input + LEAK_OUTPUT_CAP * LUNA.output) / 1e6;
-  if (length === "short") return 2 * request(PLAN_OUTPUT_CAP) + 2 * 2 * leak;
+  if (length === "short") return 2 * request(PLAN_OUTPUT_CAP) + 2 * 3 * leak;
   // Briefs before the last chapter: the first, and three offers after each chapter from the second to the one before last.
   const briefs = 1 + 3 * (LENGTH_CHAPTERS[length].max - 2);
   const batches = Math.ceil((briefs * BRIEF_BYTES) / (LEAK_INPUT_CAP - LEAK_FIXED_BYTES));
@@ -535,8 +535,8 @@ export function planCost(length: Length): number {
   const part = partOutputCap(Math.ceil(LENGTH_CHAPTERS[length].max / PART_COUNT[length].min));
   const calls = 2 * request(spine) + 2 * PART_COUNT[length].max * request(part);
   const asksAgain = 2 * request(raisedOutputCap(Math.max(spine, part)));
-  // Each check is a round, each batch two attempts; and the cover is checked alone before any part, before and after a spine re-ask, two attempts each.
-  return calls + asksAgain + 2 * 2 * batches * leak + 2 * 2 * leak;
+  // Each check is a round, each batch two attempts plus one possible tie-break; and the cover is checked alone before any part, before and after a spine re-ask, two attempts each.
+  return calls + asksAgain + 2 * 2 * batches * leak + 2 * leak + 2 * 2 * leak;
 }
 
 /** Problems with a spine that no part call can fix, or that would waste the part calls: found before they are paid for. */

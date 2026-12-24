@@ -12,10 +12,12 @@ import { standingWords } from "@/src/world/describe";
 import { currentState, editingEnabled } from "@/src/world/edits";
 import { recordToken } from "@/src/world/reducer";
 import { ActionForm, Editable } from "../../edit-form";
+import { RovingList } from "../../grid-keys";
 import { LastEdit } from "../../last-edit";
 import { AskBar } from "../../ask";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
+import { cut } from "../../wording";
 
 export const metadata: Metadata = { title: "Timeline" };
 
@@ -27,7 +29,7 @@ export default function TimelinePage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -73,14 +75,14 @@ async function Timeline({ params, searchParams }: Props) {
             {" "}
             {!e.placed
               ? "Told later; not yet placed in the story."
-              : `Told later; happened ${e.after ? `after \u201c${(summaryOf.get(e.after) ?? "another event").slice(0, 80)}\u201d` : "before the book begins"}.`}
+              : `Told later; happened ${e.after ? `after \u201c${cut(summaryOf.get(e.after) ?? "another event", 80)}\u201d` : "before the book begins"}.`}
           </span>
         ) : null}
         {withPart ? <span className={s.meta}> \u00b7 {title(e.column)}</span> : null}
       </p>
       {dependencies[e.id]?.length ? (
         <p className={s.meta}>
-          Could not happen without: {dependencies[e.id].map((d) => `\u201c${(summaryOf.get(d) ?? "an event").slice(0, 70)}\u201d`).join("; ")}
+          Could not happen without: {dependencies[e.id].map((d) => `\u201c${cut(summaryOf.get(d) ?? "an event", 70)}\u201d`).join("; ")}
         </p>
       ) : null}
       <p className={s.meta}>
@@ -123,7 +125,7 @@ async function Timeline({ params, searchParams }: Props) {
                     .filter((o) => o.id !== e.id)
                     .map((o) => (
                       <option key={o.id} value={o.id}>
-                        {title(o.column)}: {o.summary.slice(0, 90)}
+                        {title(o.column)}: {cut(o.summary, 90)}
                       </option>
                     ))}
                 </select>
@@ -151,7 +153,7 @@ async function Timeline({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="workings" />
       {editing ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Timeline</h1>
@@ -182,7 +184,7 @@ async function Timeline({ params, searchParams }: Props) {
 
         {events.length === 0 ? (
           <p className={s.meta}>
-            No events yet. Run <code>npm run facts -- --world {worldId}</code> to find them in the book.
+            No events have been found in the book yet.
           </p>
         ) : null}
         <nav className={s.tabs} aria-label="Order">
@@ -193,26 +195,28 @@ async function Timeline({ params, searchParams }: Props) {
             In story order
           </Link>
         </nav>
-        {story ? (
-          <section className={s.section} aria-label="Events in story order">
-            <p className={s.meta}>Events the book tells after the fact are moved to where they happened. Facts still date from the {unit} that states them.</p>
-            <ol className={s.lines}>{storyOrder(events).map((e) => eventLine(e, true))}</ol>
-          </section>
-        ) : (
-          [...byColumn].map(([i, list]) => (
-            <section key={columns[i].id} className={s.section} aria-labelledby={`events-${i}`}>
-              <div className={s.panelHead}>
-                <h2 id={`events-${i}`} className={s.heading}>
-                  {title(i)}
-                </h2>
-                <Link href={here(i)} className={s.link}>
-                  The world after this {unit}
-                </Link>
-              </div>
-              <ol className={s.lines}>{list.map((e) => eventLine(e, false))}</ol>
+        <RovingList>
+          {story ? (
+            <section className={s.section} aria-label="Events in story order">
+              <p className={s.meta}>Events the book tells after the fact are moved to where they happened. Facts still date from the {unit} that states them.</p>
+              <ol className={s.lines}>{storyOrder(events).map((e) => eventLine(e, true))}</ol>
             </section>
-          ))
-        )}
+          ) : (
+            [...byColumn].map(([i, list]) => (
+              <section key={columns[i].id} className={s.section} aria-labelledby={`events-${i}`}>
+                <div className={s.panelHead}>
+                  <h2 id={`events-${i}`} className={s.heading}>
+                    {title(i)}
+                  </h2>
+                  <Link href={here(i)} className={s.link}>
+                    The world after this {unit}
+                  </Link>
+                </div>
+                <ol className={s.lines}>{list.map((e) => eventLine(e, false))}</ol>
+              </section>
+            ))
+          )}
+        </RovingList>
       </main>
     </>
   );

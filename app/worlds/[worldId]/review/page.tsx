@@ -41,7 +41,7 @@ export default function ReviewPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -82,7 +82,7 @@ async function Review({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="workings" />
       {editing ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={query.edited} /> : null}
         <div>
           <h1 className={s.title}>Review</h1>

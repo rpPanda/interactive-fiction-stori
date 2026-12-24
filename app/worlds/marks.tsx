@@ -50,7 +50,7 @@ export function Tick({ label = "Checked" }: { label?: string }) {
 
 export function Legend({ statuses, unit, counting = "Mentions" }: { statuses: Status[]; unit: string; counting?: string }) {
   return (
-    <div className={s.legend} aria-label="Key">
+    <div className={s.legend} role="group" aria-label="Key">
       <span>
         {counting} per {unit}:
       </span>

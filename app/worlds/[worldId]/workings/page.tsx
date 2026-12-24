@@ -29,7 +29,7 @@ export default function WorkingsPage({ params }: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -47,7 +47,7 @@ async function Workings({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="workings" />
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>Workings</h1>
           <p className={s.lede}>The builder’s own pages, for the people who run ifstori. An author doesn’t need them to bring a book to a story.</p>

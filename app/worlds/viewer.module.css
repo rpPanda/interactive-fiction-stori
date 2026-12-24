@@ -5,9 +5,9 @@
   --wash: #dfe1dc;
   --rule: #b3b5af;
   --ink-hover: #2a2a2a;
-  --ink-step-1: color-mix(in srgb, var(--ink) 30%, var(--proof));
-  --ink-step-2: color-mix(in srgb, var(--ink) 46%, var(--proof));
-  --ink-step-3: color-mix(in srgb, var(--ink) 74%, var(--proof));
+  --ink-step-1: color-mix(in srgb, var(--ink) 48%, var(--proof));
+  --ink-step-2: color-mix(in srgb, var(--ink) 64%, var(--proof));
+  --ink-step-3: color-mix(in srgb, var(--ink) 80%, var(--proof));
   --ink-step-4: var(--ink);
   --name-col: 15rem;
   --gutter-col: 3.25rem;
@@ -626,6 +626,10 @@
   color: var(--ink-2);
 }
 
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
 .num {
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -689,6 +693,13 @@
 
 .details[open] summary::after {
   transform: rotate(90deg) scaleX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .details summary::before,
+  .details summary::after {
+    transition: none;
+  }
 }
 
 .details summary span {
@@ -782,7 +793,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0;
+  padding: 0 0.75rem;
+  margin: 0 -0.75rem;
   border: 0;
   background: none;
   color: var(--ink);

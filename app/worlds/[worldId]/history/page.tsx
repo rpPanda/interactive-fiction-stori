@@ -10,6 +10,7 @@ import { AskBar } from "../../ask";
 import { ActionForm } from "../../edit-form";
 import { Masthead } from "../../room";
 import s from "../../viewer.module.css";
+import { editSource } from "../../wording";
 
 export const metadata: Metadata = { title: "History" };
 
@@ -21,7 +22,7 @@ export default function HistoryPage({ params }: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -31,16 +32,6 @@ export default function HistoryPage({ params }: Props) {
 }
 
 const when = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-/** Where an edit came from, in words: a form, something the author asked for, an answer, or work done outside these pages. */
-function source(actor: string, instruction: string | undefined): string {
-  if (instruction) return `From what you asked: \u201c${instruction}\u201d`;
-  if (actor === "builder:form") return "Changed on these pages";
-  if (actor === "builder:instruction") return "From something you asked for";
-  if (actor === "builder:review") return "An answer under Questions";
-  if (actor.startsWith("curator:")) return "From a review of the world";
-  return "Changed outside these pages";
-}
 
 async function History({ params }: Props) {
   await connection();
@@ -55,7 +46,7 @@ async function History({ params }: Props) {
     <>
       <Masthead world={world} current="history" />
       {editing ? <AskBar worldId={worldId} author /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         <div>
           <h1 className={s.title}>History</h1>
           <p className={s.lede}>
@@ -73,7 +64,7 @@ async function History({ params }: Props) {
                     <strong>{describeOperation(e.op.body, e.names, {}, e.interactions)}</strong>
                   </p>
                   <p className={s.meta}>
-                    {source(e.op.actor, instructions.get(e.op.seq))} · {when(e.at)}
+                    {editSource(e.op.actor, instructions.get(e.op.seq))} · {when(e.at)}
                   </p>
                 </div>
                 <div className={s.decision}>

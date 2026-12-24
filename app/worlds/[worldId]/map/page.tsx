@@ -30,7 +30,7 @@ export default function WorldPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.mapPage}`}>
+          <main id="main" className={`${s.page} ${s.mapPage}`}>
             <ChartSkeleton />
           </main>
         </>
@@ -79,16 +79,14 @@ async function World({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={map.world} books={books} current={kind === "place" && !pairs ? "places" : "people"} heading />
+      <Masthead world={map.world} books={books} current={kind === "place" && !pairs ? "places" : "people"} />
       {editingEnabled() ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.mapPage}`}>
+      <main id="main" className={`${s.page} ${s.mapPage}`}>
+        <h1 className={s.title}>Map</h1>
         {total === 0 ? (
           <section className={s.section}>
             <h2 className={s.heading}>No entities yet</h2>
-            <p className={s.lede}>
-              The survey has not run for this world. Run <code>npm run survey -- --work {map.works[0]?.slug ?? "<work>"}</code> to build its
-              cast and places from the book.
-            </p>
+            <p className={s.lede}>The cast and places of this world have not been found in its book yet.</p>
           </section>
         ) : (
           <>
@@ -131,9 +129,7 @@ async function World({ params, searchParams }: Props) {
                   counts={["interaction", "interactions"]}
                 />
               ) : (
-                <p className={s.lede}>
-                  No relationships yet. Run <code>npm run relationships -- --world {worldId}</code> to find them in the book.
-                </p>
+                <p className={s.lede}>No relationships have been found in the book yet.</p>
               )
             ) : map.rows.length + map.namedOnce.length === 0 ? (
               <p className={s.lede}>No {kindLabel.toLowerCase()} in this world.</p>

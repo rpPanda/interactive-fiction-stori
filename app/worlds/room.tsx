@@ -6,7 +6,7 @@ import { openQuestions } from "@/src/viewer/author";
 import { viewerDb } from "@/src/viewer/queries";
 import s from "./viewer.module.css";
 
-/** The imprint's stacked "1/1" mark, drawn as in brand/. */
+/** The house mark, drawn as in brand/mark.svg. */
 function HouseMark() {
   return (
     <svg viewBox="0 0 82 100" aria-hidden="true" focusable="false">
@@ -25,8 +25,6 @@ type Props = {
   /** A short line about where the world stands, beside its name. */
   note?: string;
   current?: Tab;
-  /** The world's name is this page's own heading, in the masthead. */
-  heading?: boolean;
   /** A book being brought in or read: where there is no world yet, its title and how far it has got stand in the world's place. */
   book?: { title: string; status: string };
   /** The way back to the list of worlds, at the right, on the pages of bringing a book in. */
@@ -60,8 +58,8 @@ async function QuestionCount({ worldId }: { worldId: string }) {
   return open ? <span>{open}</span> : null;
 }
 
-/** On a page that is the world's own, the world's name is the heading; elsewhere it links back to the overview. */
-export function Masthead({ world, books, note, current, heading, book, yourWorlds, house = { href: "/worlds", label: "World builder" } }: Props) {
+/** On the overview the world's name is plain; elsewhere it links back to the overview. */
+export function Masthead({ world, books, note, current, book, yourWorlds, house = { href: "/worlds", label: "World builder" } }: Props) {
   return (
     <header className={s.masthead}>
       <Link href={house.href} className={s.house}>
@@ -70,11 +68,7 @@ export function Masthead({ world, books, note, current, heading, book, yourWorld
       </Link>
       {world ? (
         <div className={s.where}>
-          {heading ? (
-            <h1>
-              <strong>{world.name}</strong>
-            </h1>
-          ) : current === "overview" ? (
+          {current === "overview" ? (
             <strong>{world.name}</strong>
           ) : (
             <strong>

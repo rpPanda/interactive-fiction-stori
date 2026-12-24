@@ -24,7 +24,7 @@ export default function ProposalsPage({ params, searchParams }: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={`${s.page} ${s.measure}`} />
+          <main id="main" className={`${s.page} ${s.measure}`} />
         </>
       }
     >
@@ -54,7 +54,7 @@ async function Proposals({ params, searchParams }: Props) {
     <>
       <Masthead world={world} current="proposals" />
       {editing ? <AskBar worldId={worldId} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editing ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         <div>
           <h1 className={s.title}>Proposals</h1>

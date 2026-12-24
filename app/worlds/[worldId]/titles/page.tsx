@@ -27,7 +27,7 @@ export default function TitlesPage(props: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={a.page} />
+          <main id="main" className={a.page} />
         </>
       }
     >
@@ -54,7 +54,7 @@ async function Titles({ params }: Props) {
   return (
     <>
       <Masthead world={world} current="ready" note="Title desk" />
-      <main className={a.page}>
+      <main id="main" className={a.page}>
         <div className={a.intro}>
           <h1 className={a.title}>Title desk</h1>
           <p className={a.lede}>

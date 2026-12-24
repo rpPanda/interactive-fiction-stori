@@ -20,6 +20,7 @@ import { Legend, StatusMark } from "../../../marks";
 import { Prose } from "../../../prose";
 import { Masthead } from "../../../room";
 import s from "../../../viewer.module.css";
+import { editSource } from "../../../wording";
 
 export const metadata: Metadata = { title: "Entity" };
 
@@ -33,7 +34,7 @@ export default function EntityPage({ params, searchParams }: Props) {
       fallback={
         <>
           <Masthead />
-          <main className={s.page}>
+          <main id="main" className={s.page}>
             <ChartSkeleton />
           </main>
         </>
@@ -71,9 +72,9 @@ async function Entity({ params, searchParams }: Props) {
 
   return (
     <>
-      <Masthead world={world} current={entity.kind === "place" ? "places" : "people"} />
+      <Masthead world={world} current={entity.kind === "place" ? "places" : entity.kind === "character" ? "people" : undefined} />
       {editingEnabled() ? <AskBar worldId={worldId} entity={{ id: entityId, name: entity.name }} /> : null}
-      <main className={`${s.page} ${s.measure}`}>
+      <main id="main" className={`${s.page} ${s.measure}`}>
         {editingEnabled() ? <LastEdit worldId={worldId} seq={(await searchParams).edited} /> : null}
         {editing ? (
           <div className={s.head}>
@@ -147,7 +148,7 @@ async function Entity({ params, searchParams }: Props) {
             <>
               <dt>Status</dt>
               <dd>
-                {entity.status}
+                {entity.status === "merged" ? "Joined" : "Left out"}
                 {merged ? (
                   <>
                     {" into "}
@@ -161,10 +162,8 @@ async function Entity({ params, searchParams }: Props) {
           ) : null}
           {origin ? (
             <>
-              <dt>Added by</dt>
-              <dd>
-                The {origin.actor} ({origin.layer} layer), operation {String(origin.seq)}
-              </dd>
+              <dt>Where it came from</dt>
+              <dd>{editSource(origin.actor)}</dd>
             </>
           ) : null}
         </dl>
@@ -202,7 +201,7 @@ async function Entity({ params, searchParams }: Props) {
               <Editable
                 fields={ids}
                 intent="merge"
-                label="Merge…"
+                label="Join them"
                 save="Preview"
                 className={s.ledgerEdit}
                 view={<p>Merge into another {entity.kind}: its names and mentions move there.</p>}
@@ -220,7 +219,7 @@ async function Entity({ params, searchParams }: Props) {
               <Editable
                 fields={ids}
                 intent="split"
-                label="Split…"
+                label="Separate"
                 save="Preview"
                 className={s.ledgerEdit}
                 view={<p>Split some of its names off into a new {entity.kind}.</p>}
@@ -248,7 +247,7 @@ async function Entity({ params, searchParams }: Props) {
                 <Editable
                   fields={ids}
                   intent="persona"
-                  label={wornBy ? "Change…" : "A disguise…"}
+                  label={wornBy ? "Change" : "Say who"}
                   save="Save"
                   className={s.ledgerEdit}
                   view={
@@ -268,8 +267,8 @@ async function Entity({ params, searchParams }: Props) {
               <Editable
                 fields={ids}
                 intent="retire"
-                label="Retire…"
-                save="Retire"
+                label="Leave it out"
+                save="Leave out"
                 className={s.ledgerEdit}
                 view={<p>Retire it: it leaves the map and stops counting mentions. It can be restored.</p>}
               >
@@ -283,7 +282,7 @@ async function Entity({ params, searchParams }: Props) {
         ) : null}
         {editingEnabled() && entity.status === "retired" ? (
           <ActionForm fields={ids} className={s.addRow}>
-            <p>Retired. It is off the map and counts no mentions.</p>
+            <p>Left out. It is off the map and counts no mentions.</p>
             <button type="submit" name="intent" value="restore" className={s.button}>
               Restore
             </button>

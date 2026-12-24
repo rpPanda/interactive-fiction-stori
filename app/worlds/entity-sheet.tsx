@@ -6,6 +6,7 @@ import { SHEET_FIELDS, type SheetSnapshot } from "@/src/world/operations";
 import { snapshotToken } from "@/src/world/reducer";
 import { Editable } from "./edit-form";
 import s from "./viewer.module.css";
+import { cut } from "./wording";
 
 /** An entity's sheet, field by field, each with the passages it rests on and edited in place. */
 export async function EntitySheet({ worldId, entityId, kind, unit, editing }: { worldId: string; entityId: string; kind: string; unit: string; editing: boolean }) {
@@ -50,7 +51,7 @@ export async function EntitySheet({ worldId, entityId, kind, unit, editing }: { 
                   <ol className={s.samples}>
                     {line.passages.map((a) => (
                       <li key={a}>
-                        <blockquote>{(texts.get(a) ?? "").slice(0, 320)}</blockquote>
+                        <blockquote>{cut(texts.get(a) ?? "", 320)}</blockquote>
                         <Link href={passageHref(a)} className={s.link}>
                           {passageLabel(a, unit, false)}
                         </Link>

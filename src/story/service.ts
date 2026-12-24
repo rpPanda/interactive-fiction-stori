@@ -158,7 +158,7 @@ const SCENES_WRITE_USD = SCENES_AT_MOST * Math.max(SCENE_WRITER_USD, SCENE_FALLB
 const READING_USD = requestUsd("small", CHECK_AT_LONGEST.input, CHECK_AT_LONGEST.reading);
 /** A chapter held before release: its readings (the first, and the one after its repair) and its one repair, at their caps, every attempt. A live chapter has the first reading alone, which this covers. */
 const OUTPUT_CHECK_USD = CHAPTER_READINGS * READING_USD + CHAPTER_REPAIRS * requestUsd("small", CHECK_AT_LONGEST.input, CHECK_AT_LONGEST.repair);
-/** A held chapter's one developmental reading and, only if it has notes, one revision, both at the prose role's caps. */
+/** A prepared first chapter's one developmental reading and, only if it has notes, one revision, both at the prose role's caps. */
 const DEVELOPMENTAL_USD =
   primaryUsd("prose", DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP) +
   primaryUsd("prose", DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP);
@@ -186,12 +186,13 @@ export const RESERVE_PARTS = {
   world: WORLD_USD,
 };
 /**
- * A chapter after the first is checked before it is released (repairBeforeRelease, gate.ts): the ledger's contradiction checks and the
- * consistency check, and the one repair, every attempt by its route, and the ledger check's embedding requests. The consistency check is
- * one call (gate.ts sets noRetry) and reads the chapter and the ones before it on its route, at its largest.
+ * A chapter is checked before it is released (repairBeforeRelease, memory/repair.ts): the ledger's contradiction checks, the ledger check's
+ * embedding requests, and the one repair, every attempt by its route.
  */
+const LEDGER_USD = (CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + 2 * EMBED_MAX_USD + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens);
+/** A chapter after the first also gets the consistency check (gate.ts): one call (noRetry) reading the chapter and the ones before it on its route, at its largest. */
 const CONSISTENCY_USD = primaryUsd("small", CONSISTENCY_CAPS.maxInputTokens, CONSISTENCY_CAPS.maxOutputTokens);
-const LIVE_USD = (CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + 2 * EMBED_MAX_USD + CONSISTENCY_USD + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens);
+const LIVE_USD = LEDGER_USD + CONSISTENCY_USD;
 /** A chapter's one polish call at both caps, one attempt, on the prose role's model. */
 const POLISH_USD = primaryUsd("prose", POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
 /** A chapter in scenes is polished as each scene ends: at most one call a scene, on the prose role's model. */
@@ -199,13 +200,19 @@ const SCENES_POLISH_USD = SCENES_AT_MOST * POLISH_USD;
 /** The choices' wording after the longest chapter (its window, choices.ts), and a title, on the small model, two attempts each. */
 const PREPARE_USD = 2 * (primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, CHOICES_CAPS_AT_MOST.maxOutputTokens) + primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, 2_000));
 /**
- * One chapter as a writer run writes it: its writer's attempts at their caps, a polish, the held-only developmental review and revision,
- * the output check with its repair, and the contradiction checks and repair of the live gate. The chapter the reader is on is reserved as
- * one of these (CURRENT_USD adds the preparation and the memory); a chapter behind a choice is reserved once the reader has chosen it.
+ * One chapter as a writer run writes it: its writer's attempts at their caps, a polish, the editor, the output check with its repair, and the
+ * contradiction checks and repair of the live gate. The chapter the reader is on is reserved as one of these (CURRENT_USD adds the preparation
+ * and the memory); a chapter behind a choice is reserved once the reader has chosen it.
  */
-const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LIVE_USD;
+const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + EDIT_USD + OUTPUT_CHECK_USD + LIVE_USD;
 /** The current chapter of a run: a chapter of the same kind (it may be one held and written again through the gate), and the preparation and the memory of what was read. */
 const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing) + PREPARE_USD + MEMORY_USD;
+/**
+ * A first chapter written ahead of any reader (writeAhead, held whole): its writer's attempts, a polish, the editor, the developmental review and
+ * one revision, the output check with its repair, the ledger check with its repair (no consistency check: there is no earlier chapter), and the
+ * offer's preparation.
+ */
+const PREPARED_FIRST_USD = CHAPTER_WRITE_USD + POLISH_USD + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LEDGER_USD + PREPARE_USD;
 export const COST = {
   /** What a writer run reserves to write the chapter the reader is on, and to remember what they have read. */
   write: CURRENT_USD(CHAPTER_WRITE_USD, POLISH_USD),
@@ -217,10 +224,12 @@ export const COST = {
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests, each held as PLAN_REQUEST_USD gives it, and their spoiler checks on Luna at their caps. */
   plan: 2 * PLAN_REQUEST_USD + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
-  /** A title's first whole chapter and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
+  /** A reader's or an author's first whole chapter, streamed live, and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
   first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
-  /** The same first chapter and offer for a title explicitly started in scene-by-scene form. */
+  /** The same first chapter and offer for a reader's or an author's story explicitly started in scene-by-scene form. */
   firstScenes: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
+  /** A first chapter and offer written ahead for the shelf (writeAhead), held whole: what it reserves to be edited, reviewed and checked. */
+  preparedFirst: PREPARED_FIRST_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };
@@ -446,10 +455,10 @@ export const writeAhead = async (worldId: string, slots?: ShelfSlot[]) => {
   const awaiting = slots ? [...new Set((await Promise.all(slots.map((slot) => titlesAwaitingFirstChapter(db, worldId, slot)))).flat())] : await titlesAwaitingFirstChapter(db, worldId);
   for (const planId of awaiting) {
     await paid(`ahead/${planId}`, 0, async () => {
-      const release = await reserve(COST.first);
+      const release = await reserve(COST.preparedFirst);
       if (!release) return;
       try {
-        await writeFirstChapter(db, planId);
+        await writeFirstChapter(db, planId, { prepared: true });
       } finally {
         await release();
       }

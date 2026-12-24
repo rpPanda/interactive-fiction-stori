@@ -142,6 +142,7 @@ async function planned(settings: object, number: 1 | 2 = 1, plan = PLAN) {
 const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const chapterRetries = (storyId: string, number: number) => db.selectFrom("story_chapter").select(["retries", "retried_at"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const write = (storyId: string, number: 1 | 2 = 1, branch = number === 1 ? "" : NEXT) => writeChapter(db, { storyId, number, branch });
+const writePrepared = (storyId: string) => writeChapter(db, { storyId, number: 1, branch: "" }, { prepared: true });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
 const developmentalCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id === "telling.chapter.developmental.notes");
@@ -260,6 +261,42 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
     expect((checkCalls()[0][2] as { minors: string[] }).minors).toEqual([]);
+  });
+
+  it("uses one developmental revision before the output check, and checks and releases that revision", async () => {
+    const revised = ["The ferryman came up the slip, his face pale and cut.", "Hester looked away, then went down the stair for the constable."];
+    answers.developmental = [{ notes: [{ focus: "purpose", paragraphs: [1], note: "The action does not turn the chapter's purpose." }] }];
+    answers.check = [verdict()];
+    const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: revised.join("\n\n"), ends: "stop" }]);
+    models.primary = choice(model);
+    const storyId = await planned({ outputCheck: true }, 1);
+
+    await writePrepared(storyId);
+
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(revised);
+    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, paragraphs: revised });
+    expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
+  });
+
+  it("keeps the original draft when the developmental review fails or its revision is invalid", async () => {
+    const failedReview = await planned({ outputCheck: true }, 1);
+    answers.check = [verdict()];
+    await writePrepared(failedReview);
+    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
+    expect(await chapter(failedReview)).toMatchObject({ complete: true, paragraphs: CLEAN });
+
+    vi.mocked(callStructured).mockClear();
+    answers.developmental = [{ notes: [{ focus: "motive", paragraphs: [1], note: "The choice has no legible motive." }] }];
+    answers.check = [verdict()];
+    const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: "Too short.", ends: "stop" }]);
+    models.primary = choice(model);
+    const invalidRevision = await planned({ outputCheck: true }, 1);
+    await writePrepared(invalidRevision);
+
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
+    expect(await chapter(invalidRevision)).toMatchObject({ complete: true, paragraphs: CLEAN });
   });
 
   it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {

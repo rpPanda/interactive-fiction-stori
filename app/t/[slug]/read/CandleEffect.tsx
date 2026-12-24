@@ -41,13 +41,13 @@ export function CandleEffect({ imageSrc, activateRef, onActivationAvailabilityCh
       <div className={styles.candleLayer} style={{ ...layer, background: "var(--wait-ink)", opacity: 0.55 }} />
       {CANDLES.map((candle, index) => {
         const centre = `${candle.x} calc(100% - ${BASE + candle.height + 1}rem)`;
-        const mask = `radial-gradient(circle at ${centre}, #000 3rem, transparent 10rem)`;
+        const mask = `radial-gradient(circle at ${centre}, #000 16rem, transparent 32rem)`;
         return (
           <div key={candle.name} className={styles.candleLayer} style={{ ...layer, opacity: lit[index] ? 1 : 0, transition: fade }}>
             {imageSrc ? (
               <div className={styles.candleLayer} style={{ ...layer, background: `url(${JSON.stringify(imageSrc)}) center / cover`, maskImage: mask, WebkitMaskImage: mask }} />
             ) : null}
-            <div className={styles.candleLayer} style={{ ...layer, background: `radial-gradient(circle at ${centre}, rgb(255 176 82 / 0.6), rgb(255 138 76 / 0.22) 5rem, transparent 12rem)`, mixBlendMode: "screen" }} />
+            <div className={styles.candleLayer} style={{ ...layer, background: `radial-gradient(circle at ${centre}, rgb(255 176 82 / 0.58), rgb(255 138 76 / 0.32) 16rem, transparent 32rem)`, mixBlendMode: "screen" }} />
           </div>
         );
       })}

@@ -54,13 +54,19 @@ function itemsOf(root: HTMLElement | null) {
 export function RovingList({ className, children }: { className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const last = useRef<HTMLElement | null>(null);
+  const lastAt = useRef(0);
 
   function settle(focused?: HTMLElement) {
     const items = itemsOf(ref.current);
     if (focused && items.includes(focused)) last.current = focused;
-    const stop = items.find((el) => el === last.current) ?? items[0];
+    const found = last.current ? items.indexOf(last.current) : -1;
+    const lost = found < 0 && last.current !== null && document.activeElement === document.body;
+    const at = found >= 0 ? found : Math.min(lastAt.current, items.length - 1);
+    const stop = items[at];
     last.current = stop ?? null;
+    lastAt.current = Math.max(at, 0);
     for (const el of items) el.tabIndex = el === stop ? 0 : -1;
+    if (lost) stop?.focus();
   }
 
   useEffect(() => settle());

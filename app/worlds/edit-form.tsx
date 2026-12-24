@@ -44,7 +44,7 @@ function Status({ state, intent, onCancel }: { state: EditResult; intent?: strin
         <input type="hidden" name="confirmOp" value={state.op} />
         <input type="hidden" name="confirmSeq" value={state.seq} />
         <div className={s.actions}>
-          <button type="submit" name="intent" value={intent} className={s.button}>
+          <button type="submit" name="intent" value={intent} className={s.button} autoFocus>
             Confirm
           </button>
           <button type="button" className={s.textButton} onClick={onCancel}>
@@ -119,8 +119,11 @@ export function Editable({
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(raw);
   const editRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const fieldsRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  const previewing = state?.ok === "preview";
+  const wasPreviewing = useRef(false);
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
@@ -130,6 +133,10 @@ export function Editable({
       editRef.current?.focus();
     }
   }, [open]);
+  useEffect(() => {
+    if (wasPreviewing.current && !previewing && open) saveRef.current?.focus();
+    wasPreviewing.current = previewing;
+  }, [previewing, open]);
   if (raw !== seen) {
     setSeen(raw);
     if (raw?.ok === true) setOpen(false);
@@ -143,7 +150,7 @@ export function Editable({
           <div ref={fieldsRef} className={s.fields}>{children}</div>
           {state?.ok === "preview" ? null : (
             <div className={s.actions}>
-              <button type="submit" name="intent" value={intent} className={s.button}>
+              <button ref={saveRef} type="submit" name="intent" value={intent} className={s.button}>
                 {pending ? "Saving…" : save}
               </button>
               <button

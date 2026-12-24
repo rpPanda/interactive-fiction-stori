@@ -49,7 +49,7 @@ export function coverOf(
     hook: t.hook,
     question: t.question,
     genre: t.genre ?? "mystery",
-    cover: t.picture ?? { src: null, alt: t.question ? `Type-only cover: the question “${t.question}” set large on ink.` : "" },
+    cover: t.picture ?? { src: null, alt: "" },
   };
 }
 

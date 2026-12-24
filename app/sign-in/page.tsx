@@ -30,6 +30,7 @@ async function SignIn({ searchParams }: Props) {
   const resetEnabled = passwordResetConfigured();
   const resetSucceeded = reset === "success";
   const titleDestination = target.startsWith("/t/");
+  const verifying = target.startsWith("/email/verify");
 
   return (
     <Stage
@@ -37,6 +38,7 @@ async function SignIn({ searchParams }: Props) {
       heading="Back to your books."
       lede={
         <>
+          {verifying ? <p className={styles.lede}>Sign in to confirm your email address.</p> : null}
           <p className={styles.lede}>
             {siteSigninRequired() ? "While we're in beta, reading takes an account." : "Reading stays open without an account."}{" "}
             <strong>Your editions and reading settings stay with your account on every browser you use.</strong>

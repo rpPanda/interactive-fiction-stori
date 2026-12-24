@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 import { LibrarySync } from "@/components/LibrarySync";
 import "./globals.css";
+import styles from "./layout.module.css";
 
 const frame = Schibsted_Grotesk({
   subsets: ["latin"],
@@ -22,6 +23,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en-GB" className={frame.variable}>
       <body>
+        <a href="#main" className={styles.skip}>
+          Skip to content
+        </a>
         <LibrarySync />
         {children}
       </body>

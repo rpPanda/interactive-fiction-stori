@@ -26,6 +26,7 @@ function Menu() {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signedOutId, setSignedOutId] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -39,9 +40,12 @@ function Menu() {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  const user = data?.user;
+  const known = data?.user;
+  // After a sign-out a failed check keeps the old session, so the account just left is not shown again.
+  const staleSession = known !== undefined && known.id === signedOutId;
+  const user = staleSession ? undefined : known;
   // A failed check (the rate limit, a dropped connection) says nothing about the session: show the reader if it is known, nothing otherwise, never "Sign in".
-  if (isPending || (sessionError && !user)) return <span className={styles.holder} aria-hidden="true" />;
+  if (isPending || (sessionError && !user && !staleSession)) return <span className={styles.holder} aria-hidden="true" />;
 
   if (!user) {
     const here = safeNext(`${pathname}${window.location.search}`);
@@ -60,6 +64,7 @@ function Menu() {
     setError(null);
     try {
       await signOutClearing();
+      setSignedOutId(known?.id ?? null);
       setOpen(false);
       router.refresh();
     } catch (failure) {

@@ -1618,7 +1618,7 @@ function Book({
             <figcaption>{place.name}</figcaption>
           </figure>
         ) : null}
-        <p className={styles.prose} tabIndex={-1} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
+        <p className={styles.prose} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
           {(b.inline ?? [{ text: b.text }]).map((piece, pieceIndex) => {
             const content = nameRuns(fill(piece.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
               run.who ? (
@@ -1918,11 +1918,7 @@ function Book({
             key={ch.number}
             waiting={!allSet}
             ready={shown > 0}
-            onContinue={() => {
-              const choices = choosing ? document.getElementById("reading-choices") : null;
-              if (choices instanceof HTMLElement) choices.focus();
-              else firstProseNode?.focus();
-            }}
+            onContinue={() => document.getElementById("reading-anchor")?.focus({ preventScroll: true })}
           />
         ) : null}
       </section>

@@ -28,7 +28,7 @@ export function WaitingType({
         {kind === "planning"
           ? "A little room while your story takes shape."
           : ready
-            ? "The next words are ready."
+            ? "New words are here."
             : "A little room while the next words are set."}
       </p>
       <div className={styles.typeLine} role="group" aria-label="Letters in the composing line">

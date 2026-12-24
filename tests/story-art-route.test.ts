@@ -41,3 +41,10 @@ describe("shipped story art", () => {
     }
   });
 });
+
+it("leaves story art outside the sign-in gate", async () => {
+  const { config } = await import("@/proxy");
+  const gated = new RegExp(`^${config.matcher[0]}$`);
+  expect(gated.test("/story-art/v1/meryton.webp")).toBe(false);
+  expect(gated.test("/worlds")).toBe(true);
+});

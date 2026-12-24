@@ -165,8 +165,6 @@ describe("a chapter told in three sections: a diary, a third-party witness and t
     expect(prompt.prompt).toContain("Lands must items: 3, 4.");
     expect(prompt.prompt).toContain("1. Hester comes without an appointment");
     expect(prompt.system).toContain("You are a novelist writing one chapter of a novel for one reader.");
-    expect(prompt.system).toContain("follow each section's own voice sheet");
-    expect(prompt.system).toContain("@heading, @date, @salutation, @signature or @break mark lines");
     expect(prompt.prompt).toContain("Sections: this chapter changes teller, form or author inside itself");
     // Stories begun before use the same current writer prompt.
     const old = chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false);

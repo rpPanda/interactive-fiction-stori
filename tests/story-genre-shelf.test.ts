@@ -16,6 +16,7 @@ import { writeChapter } from "@/src/story/telling/write";
 import { eligibleTitles, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import { shelvePlan } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
 // Nothing here may reach a model: planning, the writer and every small call are answered below.
@@ -276,7 +277,7 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(await waitingRequest(db, key)).not.toHaveProperty("protagonistAbout");
   });
 
-  it("refuses to start an adult-only title whose stored lead age is unknown", async () => {
+  it("refuses to start, and does not list, an adult-only title whose stored lead age is unknown", async () => {
     const worldId = await world("Unknown title age world");
     await planAhead(db, worldId, ROMANCE);
     const row = await db.selectFrom("story_plan_pool").select(["id", "plan"]).where("world_id", "=", worldId).executeTakeFirstOrThrow();
@@ -289,7 +290,11 @@ describe("a world's shelf and asks, in each genre it offers", () => {
       },
     };
     await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(unknownLead) }).where("id", "=", row.id).execute();
+    const unstated = await shelvePlan(db, worldId, { ...unknownLead, title: "Age Not Stated" });
+    const stated = await shelvePlan(db, worldId, { ...unknownLead, title: "Age Stated", telling: { ...unknownLead.telling, viewpoints: [{ ...unknownLead.telling.viewpoints[0], about: SHELF_ADULT_ABOUT }] } });
+    expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([stated]);
 
+    expect(await startFromTitle(db, unstated, {}, randomUUID())).toEqual({ none: "age" });
     expect(await startFromTitle(db, row.id, {}, randomUUID())).toEqual({ none: "age" });
     expect((await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", row.id).executeTakeFirstOrThrow()).story_id).toBeNull();
   });

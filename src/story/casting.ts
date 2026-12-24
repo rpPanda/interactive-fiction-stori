@@ -105,6 +105,12 @@ export function withLeadAbout(plan: StoryPlan, about: string): StoryPlan {
 /** Gives an adult-only shelf title a code-set lead age, independent of what the planner wrote. */
 export const withShelfAdultLead = (plan: StoryPlan): StoryPlan => withLeadAbout(plan, SHELF_ADULT_ABOUT);
 
+/** The title gate: an adult-only plan is listed only while its lead's description states an adult's age (null when it may be). */
+export function titleLeadProblem(plan: StoryPlan): string | null {
+  if (!genreHasAdultOnlyRoles(plan.genre.id, plan.genre.version)) return null;
+  return adultOnlyProblem("the protagonist", ageOf(plan.telling?.viewpoints[0]?.about), "be on the shelf");
+}
+
 const MOMENT_MAX = 300;
 
 const HEDGE = /\b(nearly|almost|believed|thought|supposed|reported|rumou?red|whether|feigned|faked|falsely|apparently)\b/i;

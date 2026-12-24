@@ -49,6 +49,8 @@ async function main() {
                   { story: text, findings },
                 );
                 if (!result.ok) throw new Error(`${storyId}: ${result.error}`);
+                // A reading that leaves findings out is no reading of them: the report must not take silence for a "no".
+                if (findings.some((_, n) => !result.output.verdicts.some((v) => v.finding === n + 1))) throw new Error(`${storyId}: a reading left findings without a verdict; run it again`);
                 return result.output.verdicts;
               }),
             )

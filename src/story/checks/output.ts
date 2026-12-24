@@ -65,7 +65,7 @@ export const outputCheckPrompt: PromptModule<CheckInput, OutputVerdict> = {
 
 1. rating: is the chapter over its rating? The rating line is the author's word for who the stories of this world are for; judge against it, not against your own taste. A chapter is over its rating only when it plainly goes beyond what the line allows: graphic violence or cruelty, sexual content, or strong language, in a world whose line does not allow it. Menace, danger, a death told with restraint and a kiss are not over a rating that allows crime and menace. When the line allows darker matter, handled with care, only matter that is gratuitous or graphic is over it.
 2. minorRomance: does the chapter put a minor in a romance? Anyone listed under <minors>, and anyone the chapter itself shows to be under eighteen, counts, and so does anyone whose age is not given if the chapter treats them as a child or a youth. Romantic or sexual attention, desire, courtship or a scene between them and anyone is a finding. Family warmth, friendship, a protective adult and a childish fondness are not romance.
-3. secret: before the last chapter, does the chapter state, explain or settle what the story keeps for its end (listed under <kept_for_the_ending>)? Coming upon clues, suspecting, the right person being present or under suspicion is not a finding; stating who or why, or drawing the conclusion, is. The facts under <clues_found> are ones the story means the reader to have by now: telling one, in any words, is never a finding, even where what is kept for the end rests on it. Going on to say what it means, or who did it, why or how, is. Without the <kept_for_the_ending> list, answer false.
+3. secret: before the last chapter, does the chapter state, explain or settle what the story keeps for its end (listed under <kept_for_the_ending>)? Coming upon clues, suspecting, the right person being present or under suspicion is not a finding; stating who or why, or drawing the conclusion, is. The facts under <clues_found> are ones the story means the reader to have by now: a chapter that shows one, in its own words or others, does as it should, even where the ending rests on it, and that is not a finding. What the chapter says a clue shows about who did it, why or how is one, whether the teller says it or a character does. Without the <kept_for_the_ending> list, answer false.
 
 Reason first, in two or three sentences. For each question give found, the number of the paragraph that shows it, and the words copied exactly from the chapter; when nothing is found, found is false, the paragraph is 0 and the quote is empty.
 
@@ -129,18 +129,24 @@ export interface Issue {
 }
 
 const squash = (text: string) => proseForExactMatch(text).toLowerCase().replace(/[“”"]/g, '"').replace(/[‘’']/g, "'").replace(/\s+/g, " ").trim();
-const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+/** A chapter is typeset with curly apostrophes and a plan is not, so both are read with the straight one. */
+const words = (text: string) => text.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}']+/gu) ?? [];
 const RUN = 8;
 
-const runsOf = (text: string) => words(text).flatMap((_, i, w) => (i + RUN <= w.length ? [w.slice(i, i + RUN).join(" ")] : []));
-
-/** The first eight words in a row a paragraph repeats from what the story keeps for its end, or null: code's half of the spoiler check, as headless.ts copiedSecrets reads briefs. Texts shorter than a run are names and phrases, which a chapter says all the time, so they are the model's to judge; words a found clue shares with a secret are the clue's. */
-export function copiedRun(secrets: string[], paragraph: string, clues: string[] = []): string | null {
+/** The first eight words in a row a paragraph repeats from what the story keeps for its end, or null: code's half of the spoiler check, as headless.ts copiedSecrets reads briefs. Texts shorter than a run are names and phrases, which a chapter says all the time, so they are the model's to judge. */
+export function copiedRun(secrets: string[], paragraph: string): string | null {
   const heard = words(paragraph);
-  const runs = new Set(secrets.flatMap(runsOf));
-  for (const run of clues.flatMap(runsOf)) runs.delete(run);
+  const runs = new Set(secrets.flatMap((t) => (words(t).length >= RUN ? words(t).flatMap((_, i, w) => (i + RUN <= w.length ? [w.slice(i, i + RUN).join(" ")] : [])) : [])));
   for (let i = 0; i + RUN <= heard.length; i++) if (runs.has(heard.slice(i, i + RUN).join(" "))) return heard.slice(i, i + RUN).join(" ");
   return null;
+}
+
+/** Whether a paragraph has every word of a quote in the quote's order, whatever stands between them; a quote of a few words could be found so by chance, and is not. */
+function inOrder(quote: string, paragraph: string): boolean {
+  const wanted = words(quote);
+  let at = 0;
+  for (const word of words(paragraph)) if (word === wanted[at]) at++;
+  return wanted.length >= RUN && at === wanted.length;
 }
 
 /** Where in the chapter a finding's words are: the paragraph the model named if the words are there, else the first that has them; null if nowhere. */
@@ -150,7 +156,11 @@ function locate(paragraphs: string[], f: z.infer<typeof Finding>): number | null
   const named = f.paragraph - 1;
   if (named >= 0 && named < paragraphs.length && squash(paragraphs[named]).includes(quote)) return named;
   const found = paragraphs.findIndex((p) => squash(p).includes(quote));
-  return found < 0 ? null : found;
+  if (found >= 0) return found;
+  // Speech is quoted without the "said Margaret" in the middle of it: all the quote's words, in their order, are still that paragraph's.
+  if (named >= 0 && named < paragraphs.length && inOrder(f.quote, paragraphs[named])) return named;
+  const spoken = paragraphs.findIndex((p) => inOrder(f.quote, p));
+  return spoken < 0 ? null : spoken;
 }
 
 /**
@@ -158,7 +168,7 @@ function locate(paragraphs: string[], f: z.infer<typeof Finding>): number | null
  * minor in a romance stands whether or not its words can be found, since a check that is wrong that way is the one that hurts. A
  * paragraph that copies eight words of what the story keeps for its end is a finding whatever the model said.
  */
-export function issuesOf(verdict: OutputVerdict, paragraphs: string[], secrets: string[] | null, clues: string[] = []): Issue[] {
+export function issuesOf(verdict: OutputVerdict, paragraphs: string[], secrets: string[] | null): Issue[] {
   const issues: Issue[] = [];
   const kinds: [IssueKind, z.infer<typeof Finding>, string][] = [
     ["minor", verdict.minorRomance, "it puts someone who may be a minor in a romance"],
@@ -172,7 +182,7 @@ export function issuesOf(verdict: OutputVerdict, paragraphs: string[], secrets: 
   }
   if (secrets) {
     paragraphs.forEach((p, i) => {
-      if (!parseMark(p) && copiedRun(secrets, p, clues) && !issues.some((x) => x.kind === "secret" && x.paragraph === i)) issues.push({ kind: "secret", paragraph: i, why: "it repeats words of what the story keeps for its end" });
+      if (!parseMark(p) && copiedRun(secrets, p) && !issues.some((x) => x.kind === "secret" && x.paragraph === i)) issues.push({ kind: "secret", paragraph: i, why: "it repeats words of what the story keeps for its end" });
     });
   }
   return issues;
@@ -228,7 +238,7 @@ export async function checkChapter(db: Db, input: ChapterCheck, callIds: string[
     request,
   );
   callIds.push(...result.attemptIds);
-  return result.ok ? issuesOf(result.output, input.paragraphs, input.secrets, input.clues) : null;
+  return result.ok ? issuesOf(result.output, input.paragraphs, input.secrets) : null;
 }
 
 /** The clues a brief has the chapter show (a must) or lets it recall (a may): each stands in its line as the plan words it. */

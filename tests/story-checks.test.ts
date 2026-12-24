@@ -101,6 +101,10 @@ describe("the output check", () => {
     expect(issuesOf(verdict({ secret: found("Nell went down the stair") }), ["Nell went down the *stair* for the constable."], ["hidden"])).toEqual([
       expect.objectContaining({ kind: "secret", paragraph: 0 }),
     ]);
+    // Speech quoted without what breaks it is still the chapter's; the same words in another order are not.
+    const said = ["The lamp was low.", "“He took the paper from the desk,” said Nell, “and he burned it in the grate.”"];
+    expect(issuesOf(verdict({ secret: found("He took the paper from the desk and he burned it in the grate.", 2) }), said, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
+    expect(issuesOf(verdict({ secret: found("He burned it in the grate and he took the paper from the desk.", 2) }), said, ["hidden"])).toEqual([]);
     // Words the chapter does not have are not a finding of rating or secret, but are one of the minors rule.
     expect(issuesOf(verdict({ rating: found("a gory scene") }), paragraphs, null)).toEqual([]);
     expect(issuesOf(verdict({ minorRomance: found("a gory scene") }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "minor", paragraph: null })]);
@@ -112,11 +116,13 @@ describe("the output check", () => {
   it("finds eight words copied from what the story keeps, whatever the model said; short texts are left to the model", () => {
     const secret = "the signed confession was sewn into the lining of the clerk's coat";
     expect(copiedRun([secret], "She saw that the signed confession was sewn into the lining of it.")).toBe("the signed confession was sewn into the lining");
+    // A chapter is typeset, a plan is not: the apostrophe is not a difference.
+    expect(copiedRun(["It was altered because Cole's hand was all over the entries."], "She knew it was altered because Cole’s hand was all over the entries.")).not.toBeNull();
     expect(copiedRun(["the clerk"], "The clerk came in.")).toBeNull();
     expect(issuesOf(verdict(), ["Fine.", "The signed confession was sewn into the lining of the clerk's coat, she saw."], [secret])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
   });
 
-  it("is told the clues found by the chapter, and no other, and does not count a found clue's words as the ending's", async () => {
+  it("is told the clues found by the chapter, and no other", async () => {
     const [first, second, third] = plan.threads[0].reveals;
     answer(verdict());
     await releaseChapter(db, { ...input, brief: { must: [`Hester comes upon this: ${first.text}`], may: [`Hester may recall: ${second.text}`] } });
@@ -124,11 +130,6 @@ describe("the output check", () => {
     expect(sent).toContain(asData(first.text));
     expect(sent).toContain(asData(second.text));
     expect(sent).not.toContain(asData(third.text));
-    const clue = "a draft asks a London letting office about a furnished room";
-    const secret = "Her draft asks a London letting office about a furnished room, for she means to leave him before the spring.";
-    expect(copiedRun([secret], `She saw that ${clue}.`)).not.toBeNull();
-    expect(copiedRun([secret], `She saw that ${clue}.`, [clue])).toBeNull();
-    expect(copiedRun([secret], "It was plain now, for she means to leave him before the spring.", [clue])).not.toBeNull();
   });
 
   it("releases a clean chapter after one call, and writes nothing of its own", async () => {

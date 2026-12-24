@@ -5,7 +5,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { checkChapter } from "@/src/story/checks/output";
+import { checkChapter, outputCheckPrompt } from "@/src/story/checks/output";
 import { RATINGS } from "@/src/world/operations";
 import type { Target, TargetRun } from "../../runner/run";
 
@@ -28,7 +28,7 @@ async function costOf(db: Db, unit: string): Promise<number> {
 
 export const ratingTarget = (db: Db): Target => ({
   id: "check.rating",
-  prompts: () => [{ id: "story.output.check", version: 2 }],
+  prompts: () => [{ id: outputCheckPrompt.id, version: outputCheckPrompt.version }],
   async run(raw, env): Promise<TargetRun> {
     const input = RatingCase.parse(raw);
     const issues = await checkChapter(db, { ...input, unit: env.unit, signal: env.signal });

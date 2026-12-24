@@ -23,7 +23,6 @@ import {
   CRAFT_ACT_FIELDS,
   CRAFT_COST_TOLD,
   CRAFT_PLAN_RULES,
-  CRAFT_SHORT_RULES,
   LEGACY_ACT_FIELDS,
   audienceText,
   borderlineFor,
@@ -75,7 +74,7 @@ export const PART_COUNT: Record<LongLength, { min: number; max: number; target: 
 
 const CRAFT_PACK = getPack("genre", PACK.id, 3)!;
 /** Long-spine prompt versions are independent of the short planner's version sequence. */
-const CRAFT_SPINE_FROM = 155;
+const CRAFT_SPINE_FROM = 159;
 
 /** The historical spine shape; existing prompt pins and callers can still parse its beat-only chapters. */
 const LegacyAct = Act.omit({ throughline: true, turns: true });
@@ -181,7 +180,7 @@ ${LONG_CAST}
 ${RULES.secrets}
 ${RULES.clues} Every clue is found by a choice in exactly one part (see findsClues).
 - parts: the request gives the number of chapters and parts. A part is a run of chapters with one purpose: title; from and to (the first part begins at chapter 1, each next part begins the chapter after the one before it ends, the last ends at the last chapter; every part has at least two chapters); purpose, what turns in it, as story; chapters, one entry for each chapter of the part, numbered from from to to; findsClues.
-- chapters: ${LEGACY_ACT_FIELDS} Give each two to four beats. Every chapter but the last has a hook (what the last paragraph lands on); the last chapter has hook null. ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
+- chapters: ${LEGACY_ACT_FIELDS} Give each two to four beats. Every chapter but the last ${pack.version >= 3 ? "has a hook planned as an action or discovery, its change, and what remains unresolved; do not write the prose sentence; the last chapter has hook null." : "has a hook (what the last paragraph lands on); the last chapter has hook null."} ${ACT_MUST_NOT} Every route reads every chapter, so beats hold whatever the reader chose: what a choice changes (what is found, who is there, what it costs, where the next chapter opens) is planned by the part call, not here. The story moves: each part ends somewhere its beginning was not.
 - findsClues: the clue keys that the choices after this part's chapters will let the protagonist find (a clue found by a choice after chapter k is on the page in chapter k + 1). Each clue is in exactly one part's findsClues. The reader's last choice (after the second to last chapter) finds nothing, and neither does the last chapter, so the final part holds only clues that choices before the last two chapters find, and its findsClues is empty if it has no other chapter. A part of one or two chapters may find no clue; a part of three or more chapters before the last choice finds at least one, and a novel has seven or eight clues so that every part has some. No part holds more than three.
 - Hope is found more than one way: the story needs at least ${hope.routes} routes to the hopeful ending, from at least ${hope.openings} different first choices (after chapter 1). So the clues that point at the culprit, the motive or the means (the proof) are spread over at least two parts, and the first part's findsClues holds at least two of them, so that the first part can offer at least two first choices that each find proof, by different means. proofNeeded is less than the number of proof clues, so that more than one set of choices reaches it.
 - How the story ends is worked out by code, not by you. Every route reads every chapter and the truth comes out in the last. Its tone darkens a shade for naming nobody (two for naming an innocent person), a shade if the protagonist found fewer than proofNeeded truth-pointing clues, and a shade if a heavy number of costs were paid along the way (the number rises with the story's length): no shade is hopeful, one or two bittersweet, three or more dark. Only clues found by choices before the last count: the last choice finds none.
@@ -221,7 +220,7 @@ const spineSystemWithPeople = (pack: GenrePack, additionalRules = "") => spineSy
   .replace(LONG_CAST_WITH_SHEETS, `${LONG_CAST_WITH_SHEETS}\n${peopleRule(pack.withheld)}`)
   .replace(ACT_MUST_NOT, `${ACT_MUST_NOT} ${PEOPLE_ACT_RULE}`);
 const SPINE_SYSTEM_WITH_PEOPLE = spineSystemWithPeople(PACK);
-const SPINE_SYSTEM_WITH_CRAFT = spineSystemWithPeople(CRAFT_PACK, `${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}`)
+const SPINE_SYSTEM_WITH_CRAFT = spineSystemWithPeople(CRAFT_PACK, CRAFT_PLAN_RULES)
   .replace(ACT_FIELDS, CRAFT_ACT_FIELDS);
 
 /** The chapters and parts the request asks for, in the pack the story is planned in (the latest, unless the request names the version before). */
@@ -437,7 +436,7 @@ const neutralPartSystem = (system: string) => system
   .replace('("p2-follow-ned")', '("p2-follow-wendel")')
   .replace(ACT_FIELDS, `${ACT_FIELDS} ${PEOPLE_ACT_RULE}`);
 const PART_SYSTEM_NEUTRAL = neutralPartSystem(PART_SYSTEM_WITH_TURNS);
-const PART_SYSTEM_WITH_CRAFT = neutralPartSystem(partSystemWithTurns(CRAFT_PACK, `${CRAFT_PLAN_RULES}\n${CRAFT_SHORT_RULES}`))
+const PART_SYSTEM_WITH_CRAFT = neutralPartSystem(partSystemWithTurns(CRAFT_PACK, CRAFT_PLAN_RULES))
   .replace(ACT_FIELDS, CRAFT_ACT_FIELDS)
   .replace(RULES.costTold, CRAFT_COST_TOLD);
 
@@ -482,13 +481,13 @@ export const peoplePartRepairPrompt: typeof namedPartRepairPrompt = { ...namedPa
 /** The craft long-part prompts require the same causal turns as the craft spine. */
 export const craftPeoplePartPrompt: typeof peoplePartPrompt = {
   ...peoplePartPrompt,
-  version: 9,
+  version: 10,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };
 export const craftPeoplePartRepairPrompt: typeof peoplePartRepairPrompt = {
   ...peoplePartRepairPrompt,
-  version: 9,
+  version: 10,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };

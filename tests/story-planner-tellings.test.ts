@@ -110,7 +110,7 @@ describe("the mystery planner that may write sections", () => {
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
     const current = shortPlannersOf(getPack("genre", "mystery")!);
-    expect([current.plan.version, current.tellings.version]).toEqual([208, 219]);
+    expect([current.plan.version, current.tellings.version]).toEqual([222, 233]);
     expect(current.tellings.system).toContain("use no more sections than turns");
     expect(current.tellings.system).toContain("assign a distinct turn beat index");
     const released = shortPlannersOf(getPack("genre", "mystery", 2)!);

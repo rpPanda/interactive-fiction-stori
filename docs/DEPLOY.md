@@ -13,22 +13,30 @@ Source: GitHub `origin` is https://github.com/rpPanda/interactive-fiction-stori.
 1. `npx neonctl@latest login`, then create a Neon project (free tier, 0.5 GB). Put its **direct** (not pooled) connection string in `~/.config/ifstori/deploy.env` (chmod 600) as `CLOUD_DATABASE_URL`. That file also holds `BETTER_AUTH_SECRET` (48 random bytes, base64url) and `WORK_SECRET`; the scripts generate those two on first use and never print them.
 2. `npx wrangler login`, then `npm run cloud:setup`. It creates the R2 bucket, the queue and the Hyperdrive config, and writes the Hyperdrive id into `wrangler.jsonc`. Safe to re-run.
 3. `npm run cloud:copy -- --yes` migrates the cloud database, **replaces all its data** with the local database's (local Docker must be up), and prints a row-count table. `--allow-local` is only for a local target.
-4. `npm run cloud:plates` uploads the drawn pictures from `.data/plates` (set `PLATES_DIR` for another folder; `-- --dry-run` lists first).
+4. `npm run cloud:plates` uploads the drawn pictures from `.data/plates` (set `PLATES_DIR` for another folder; `-- --dry-run` lists first). `npm run cloud:story-art` previews the shipped story illustrations from `.data/story-art`; pass `-- --confirm` to upload them to `PLATES` under `story-art/v1/`.
 5. `export OPENAI_API_KEY=… ANTHROPIC_API_KEY=…`, then `npm run cloud:secrets` sets all five secrets (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `BETTER_AUTH_SECRET`, `WORK_SECRET`, `KEY_ENCRYPTION_KEY`). Values are never printed.
 
 ## Deploy
 
 Run from a checkout whose gates pass (`npm run typecheck`, `npm run lint`, `npm test`). Then:
 
-1. Migrate the cloud database with the cloud's own connection string. The script prints the migrations it applied, or "database is up to date" when there are none to apply:
+1. Upload the shipped story illustrations before deploying code that serves them from R2:
+
+   ```
+   npm run cloud:story-art
+   npm run cloud:story-art -- --confirm
+   ```
+
+   The first command is a dry run. Confirm the listed files, run the second, and only then deploy. The old deployment still serves its bundled static assets until the new Worker is deployed; the new route reads the already-uploaded R2 objects. A story-art version is immutable: if any image changes, bump `STORY_ART_VERSION` in `lib/story-art.ts` before uploading, so it is written to a new R2 key and gets a new long-cache address. Keep earlier version keys in R2.
+2. Migrate the cloud database with the cloud's own connection string. The script prints the migrations it applied, or "database is up to date" when there are none to apply:
 
    ```
    bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npm run db:migrate'
    ```
 
    Migrations are forward-only. Keep each one additive where you can, so the Worker still running before the deploy can read the schema.
-2. `npm run deploy` builds with OpenNext and uploads the Worker and its static assets. It does not touch the database, R2 or secrets.
-3. Check the site, then `npx wrangler tail` for the consumer's log.
+3. `npm run deploy` builds with OpenNext and uploads the Worker and its static assets. It does not touch the database, R2 or secrets.
+4. Check the site, then `npx wrangler tail` for the consumer's log.
 
 `npm run cf:build` adds `keepNames: true` because the pinned adapter lets Satori's `sc` collide with Next's PPR resume component; 1.21.1 still lacks the fix and requires Next 16.5.2. After deploy, `curl -s https://ifstori.website/sign-in | grep -c '\$RX('` must print `0`. Remove the patch when a compatible OpenNext release preserves names and passes the local PPR preview.
 
@@ -64,7 +72,7 @@ Record a custodian and a recovery method for each row. Never record a value.
 | Neon database `neondb`, branch `production`, with accounts and sessions | DEPLOY.md, "What this is"; schema in `db/migrations/` | Owner | History retention 21,600 seconds (6 hours); organization plan `free` / project subscription `free_v3`; production compute active read/write at 0.25–2 CU, pooler disabled, `suspend_timeout_seconds=0` (global default). Limits: 10 branches and 1 GiB logical size per branch. The drill took 3.136 s for the create response and 118.224 s to the first successful query (operator-observed, not provider readiness). Traffic cutover was not tested. | 2026-12-17 |
 | Independent database snapshot | None in git. `scripts/cloud-copy.ts` loads the local database into the cloud; it is not a backup. Neon PIT history is not an independent snapshot. | **Open question for owner:** does an independent snapshot exist, and who holds it? | **UNVERIFIED:** no independent snapshot location or recovery method was verified. | 2026-12-17 |
 | R2 bucket `ifstori-plates` (drawn pictures and rating records) | `wrangler.jsonc` binding `PLATES`; local copy `.data/plates` (git-ignored) | Owner (Cloudflare account) | Wrangler reports 28 objects / 25.7 MB, Standard storage in APAC, and only an enabled 7-day incomplete-multipart-abort rule. Versioning, object restore and an independent copy are **UNVERIFIED**; tracked public assets can be redeployed, but this does not restore drawn R2 art. | 2026-12-17 |
-| Shipped covers and place pictures | Tracked: `public/covers/`, `public/plates/` | Owner / repository maintainer | Rebuild and deploy from the checkout containing the tracked assets. | 2026-12-17 |
+| Shipped story covers and place pictures | `PLATES` keys `story-art/v1/<name>.webp`; local source `.data/story-art` (git-ignored) | Owner / repository maintainer | `npm run dev` reads the local source. For release, run the dry-run uploader then its `--confirm` form before deploy. The prior tracked images remain recoverable from the pre-move Git revision; a copy outside Git and R2 is **UNVERIFIED**. | 2026-12-24 |
 | Master images behind shipped pictures | `.gitignore`: `/.impeccable/assets/` | **Open question for owner:** who holds the source images and where? | **UNVERIFIED:** source files are not in git; no independent copy was checked. | 2026-12-17 |
 | Deployment configuration | `wrangler.jsonc` | Owner (Cloudflare account) | Review and redeploy the checked-in configuration; `npm run cloud:setup` may rewrite the Hyperdrive id and was not run. | 2026-12-17 |
 | Worker `ifstori` deployments and versions | `wrangler.jsonc`; DEPLOY.md, "Deploy" and "Rolling back" | Owner (Cloudflare account) | Wrangler reports deployment `8890c1d7-6061-42d2-ae30-4702e6f2683b` at 100% on version 40 (`5fb70644-74d3-471e-a8c7-249ca92a0d69`), created 2026-12-17 10:33:06Z. Version list showed 31–40. Rollback changes code, not data; no deploy or rollback was run. | 2026-12-17 |

@@ -557,13 +557,19 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(hasLocalMatch(patterns, `/t/${listedSlug}/cover.png?w=1`)).toBe(false);
     expect(hasLocalMatch(patterns, "/t/x/cover.png/")).toBe(false);
     expect(hasLocalMatch(patterns, `/plates/${w.worldId}/${randomUUID()}.webp?v=abc-1`)).toBe(true);
-    expect(hasLocalMatch(patterns, "/plates/baker-street.webp")).toBe(true);
-    expect(hasLocalMatch(patterns, "/covers/lamplighters-ledger.webp")).toBe(true);
+    expect(hasLocalMatch(patterns, "/plates/baker-street.webp")).toBe(false);
+    expect(hasLocalMatch(patterns, "/story-art/v1/lamplighters-ledger.webp")).toBe(true);
+    expect(hasLocalMatch(patterns, "/story-art/v1/lamplighters-ledger.webp?new=1")).toBe(false);
   });
 
   it("reads a cover picture's size from its header, and refuses one too big to draw", () => {
-    const sample = new Uint8Array(readFileSync("public/plates/baker-street.webp"));
-    expect(new DataView(sample.buffer).getUint16(26, true) & 0x3fff).toBe(1536);
+    const sample = new Uint8Array(30);
+    const view = new DataView(sample.buffer);
+    view.setUint32(0, 0x52494646);
+    view.setUint32(8, 0x57454250);
+    sample.set([0x56, 0x50, 0x38, 0x20], 12);
+    view.setUint16(26, 1536, true);
+    view.setUint16(28, 1024, true);
     expect(pictureWithinLimits(sample)).toBe(true);
     const wide = sample.slice();
     wide[26] = 0x00;

@@ -1,6 +1,7 @@
 // Synthetic catalogue. Every title, cover and passage here is a design sample,
 // not output from a built world. Replace with real worlds when they exist.
 import { GENRE_BANDS } from "../src/packs/genres.generated";
+import { storyArtSrc } from "./story-art";
 
 export type Genre = "mystery" | "romance" | "adventure";
 export type Tone = "light" | "wry" | "tense" | "dark";
@@ -95,7 +96,7 @@ const titles: Title[] = [
     thread: "romance",
     world: "holmes",
     cover: {
-      src: "/covers/lamplighters-ledger.webp",
+      src: storyArtSrc("lamplighters-ledger.webp"),
       alt: "A foggy Victorian street at night. Every gas lamp is dark except one, burning outside a black door.",
     },
     question: "Who put out the lamps on Brook Street, and why was one left burning?",
@@ -133,7 +134,7 @@ const titles: Title[] = [
     genre: "romance",
     world: "austen",
     cover: {
-      src: "/covers/winter-engagement.webp",
+      src: storyArtSrc("winter-engagement.webp"),
       alt: "Cut-paper silhouettes of two people in Regency dress facing each other on a snowy garden path, a country house behind them.",
     },
     question: "Will you marry for safety, or wait for someone who actually sees you?",
@@ -172,7 +173,7 @@ const titles: Title[] = [
     genre: "adventure",
     world: "holmes",
     cover: {
-      src: "/covers/below-wapping.webp",
+      src: storyArtSrc("below-wapping.webp"),
       alt: "A small rowing boat slides under the timber piles of a Thames wharf at dawn, warehouses and cranes above.",
     },
     question: "Can you reach what the map marks before the men who drowned its owner?",
@@ -210,7 +211,7 @@ const titles: Title[] = [
     genre: "adventure",
     world: "austen",
     cover: {
-      src: "/covers/peaks-in-december.webp",
+      src: storyArtSrc("peaks-in-december.webp"),
       alt: "Cut-paper silhouette of a rider on a high moorland road in winter, dark rock edges above and a lit window far below.",
     },
     question: "Can you bring Lydia back before the snow shuts the road north?",
@@ -248,7 +249,7 @@ const titles: Title[] = [
     genre: "romance",
     world: "holmes",
     cover: {
-      src: "/covers/a-room-in-baker-street.webp",
+      src: storyArtSrc("a-room-in-baker-street.webp"),
       alt: "A lit first-floor bay window on a London street at dusk, one figure standing in it, snow falling past a gas lamp.",
     },
     question: "Will the two of you say what you feel before the winter lease runs out?",

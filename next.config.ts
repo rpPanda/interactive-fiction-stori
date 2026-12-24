@@ -10,11 +10,9 @@ const nextConfig: NextConfig = {
   // A book is uploaded through a server action: the largest file we read (5 MB) and the form around it.
   experimental: { serverActions: { bodySizeLimit: "5.5mb" } },
   images: {
-    // The only local paths the optimizer serves: drawn place pictures (versioned by a query, which changes whenever the picture or
-    // its rating does, so any query is taken), and the sample pictures, unversioned. The optimizer keeps what it makes for at least
-    // four hours and sends it as public, so nothing else may reach it: a cover (/t/<slug>/cover.png) stops being served when its
-    // title is withdrawn, and an optimised copy would outlive that.
-    localPatterns: [{ pathname: "/plates/*/*.webp" }, { pathname: "/plates/*.webp", search: "" }, { pathname: "/covers/*.webp", search: "" }],
+    // Only generated plates and versioned public story art are safe for the optimizer's public, four-hour cache. Never admit a
+    // title cover (/t/<slug>/cover.png), which stops being served when its title is withdrawn.
+    localPatterns: [{ pathname: "/plates/*/*.webp" }, { pathname: "/story-art/*/*.webp", search: "" }],
   },
   async redirects() {
     // The synthetic titles live under /samples; their old addresses, with any query, land there.

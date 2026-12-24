@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_IMAGE_STYLE } from "@/lib/kit-vocab";
+import { STORY_ART_FILES, STORY_ART_VERSION, type StoryArtFile } from "@/lib/story-art";
 import { PIECE_KINDS } from "@/lib/plate-prompt";
 import { cloudflareEnv, type R2Bucket } from "@/src/cloudflare/env";
 import type { PictureKind } from "@/src/packs/image";
@@ -41,6 +42,20 @@ export function parsePlateName(name: string): { place: string; kind: PictureKind
 
 /** The directory pictures are kept in: PLATES_DIR, else .data/plates under the working directory. */
 export const platesDir = () => process.env.PLATES_DIR ?? path.join(process.cwd(), ".data", "plates");
+
+/** Shipped story illustrations stay on disk for local development and use the same bucket in Cloudflare. */
+export const storyArtDir = () => process.env.STORY_ART_DIR ?? path.join(process.cwd(), ".data", "story-art");
+
+export async function readStoryArt(version: string, name: string): Promise<Uint8Array | null> {
+  if (!/^v[1-9]\d*$/.test(version) || !STORY_ART_FILES.includes(name as StoryArtFile)) return null;
+  const bucket = cloudflareEnv()?.PLATES;
+  if (bucket) {
+    const object = await bucket.get(`story-art/${version}/${name}`);
+    return object ? new Uint8Array(await object.arrayBuffer()) : null;
+  }
+  if (version !== STORY_ART_VERSION || (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test")) return null;
+  return readFile(path.join(storyArtDir(), name)).catch(() => null);
+}
 
 /**
  * The picture's path inside the store: `<world>/<place>.webp` for the legacy style (also when none is named),

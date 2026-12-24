@@ -19,8 +19,9 @@ interface QueueBatch {
   messages: readonly QueueMessage[];
 }
 
-// A drawn place picture: /plates/<world>/<place>.webp. The pictures that ship in public/ have one segment and are static assets.
+// Generated plates and versioned public story art need the Worker route as image origin, not static ASSETS.
 const DRAWN_PLATE = /^\/plates\/[^/?#]+\/[^/?#]+\.webp(\?[^#]*)?$/;
+const STORY_ART = /^\/story-art\/v[1-9]\d*\/[a-z0-9-]+\.webp$/;
 // What Next's optimizer sends for an image whose origin sets no lifetime (minimumCacheTTL, 4 hours).
 const PLATE_CACHE_CONTROL = "public, max-age=14400, must-revalidate";
 
@@ -32,9 +33,9 @@ function pointAtHyperdrive(env: Env) {
 }
 
 /**
- * OpenNext's image handler reads local images from static assets only; a drawn plate comes from the /plates route, so its bytes
- * are fetched through this worker (with the visitor's cookie) and handed to the handler as if they were the asset. A picture
- * that cannot be resized is sent as it is.
+ * OpenNext's image handler reads local images from static assets only; a generated plate or story-art picture comes from an app
+ * route, so its bytes are fetched through this worker (with the visitor's cookie) and handed to the handler as if they were an
+ * asset. A picture that cannot be resized is sent as it is.
  */
 async function optimizePlate(request: Request, env: Env, ctx: Context): Promise<Response> {
   const url = new URL(request.url);
@@ -76,7 +77,7 @@ const worker = {
     }
     if (url.pathname === "/_next/image") {
       const sources = url.searchParams.getAll("url");
-      if (sources.length === 1 && DRAWN_PLATE.test(sources[0])) return optimizePlate(request, env, ctx);
+      if (sources.length === 1 && (DRAWN_PLATE.test(sources[0]) || STORY_ART.test(sources[0]))) return optimizePlate(request, env, ctx);
     }
     return openNext.fetch(request, env, ctx);
   },

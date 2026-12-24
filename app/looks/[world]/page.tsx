@@ -40,7 +40,7 @@ export default async function LookPage({ params }: PageProps<"/looks/[world]">) 
   const id = (await params).world;
   if (!isCatalogueWorld(id) && !UUID.test(id)) notFound();
   return (
-    <Suspense fallback={<main className={styles.layout} />}>
+    <Suspense fallback={<main id="main" className={styles.layout} />}>
       <Editor id={id} />
     </Suspense>
   );
@@ -56,7 +56,7 @@ async function Editor({ id }: { id: string }) {
         <Masthead aside={<Link href="/" className="textlink">Tonight’s titles</Link>}>
           <span>Kit editor</span>
         </Masthead>
-        <main className={styles.layout}>
+        <main id="main" className={styles.layout}>
           <p className={styles.lede}>No world has been built from this book here yet, so there is nowhere to keep a kit.</p>
         </main>
       </>

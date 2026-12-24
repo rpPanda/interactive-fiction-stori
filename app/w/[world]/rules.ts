@@ -7,6 +7,8 @@ import { NarrationTerms, type Length } from "@/src/story/terms";
 export const SLOW_AFTER_MS = 5 * 60 * 1000;
 const SLOW_AFTER_BY_LENGTH: Record<Length, number> = { short: SLOW_AFTER_MS, medium: 15 * 60 * 1000, novel: 20 * 60 * 1000 };
 export const POLL_MS = 4000;
+/** Each poll that finds the title still planned waits twice as long as the last, up to this. */
+export const POLL_MAX_MS = 30_000;
 
 export type AskPhase = "planning" | "slow" | "ready" | "failed";
 

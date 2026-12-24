@@ -299,7 +299,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
   }
 
   return (
-    <main className={styles.layout}>
+    <main id="main" className={styles.layout}>
       <div className={styles.controls}>
         <h1 className={styles.heading}>The kit of {worldName}</h1>
         <p className={styles.lede}>

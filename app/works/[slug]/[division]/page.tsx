@@ -2,20 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { Masthead } from "@/components/Masthead";
 import { authorizeAuthor, authorizeWork, authorizeWorld } from "@/src/auth/access";
 import { namesPattern } from "@/src/viewer/highlight";
 import { entityForms } from "@/src/viewer/map";
 import { getDivisionBody, getDivisionHead, UUID, viewerDb } from "@/src/viewer/queries";
 import { Prose } from "../../../worlds/prose";
-import { Masthead } from "../../../worlds/room";
+import { Masthead as BuilderMasthead, Room } from "../../../worlds/room";
 import s from "../../../worlds/viewer.module.css";
 import { ScrollToHash } from "./scroll-to-hash";
+import rd from "./division.module.css";
 
 export const metadata: Metadata = { title: "Source text" };
-
-/** A public-domain book's text is for any reader; its masthead leads to the builder only for those who may build. */
-const HOME = { href: "/", label: "ifstori" };
 
 type Props = {
   params: Promise<{ slug: string; division: string }>;
@@ -27,8 +26,8 @@ export default function DivisionPage(props: Props) {
     <Suspense
       fallback={
         <>
-          <Masthead house={HOME} />
-          <main className={`${s.page} ${s.sourcePage}`}>
+          <Masthead />
+          <main id="main" className={`${s.page} ${s.sourcePage}`}>
             <p className={s.meta}>Opening the text…</p>
           </main>
         </>
@@ -62,10 +61,13 @@ async function Division({ params, searchParams }: Props) {
   const keep = world && known ? `?world=${world.id}&entity=${known.entity.id}` : "";
   const link = (d: { address: string }) => `/works/${d.address.split("/")[0]}/${d.address.split("/")[1]}${keep}`;
 
+  // A reader gets the reader's own frame. A builder keeps the builder room, with the world's links when the page opens from a world.
+  const author = await authorizeAuthor();
+  const Frame = author.ok ? Room : Fragment;
   return (
-    <>
-      <Masthead world={world ?? undefined} house={(await authorizeAuthor()).ok ? undefined : HOME} />
-      <main className={`${s.page} ${s.sourcePage}`}>
+    <Frame>
+      {author.ok ? <BuilderMasthead world={world ?? undefined} /> : <Masthead />}
+      <main id="main" className={`${s.page} ${s.sourcePage}`}>
         <div>
           <h1 className={s.title}>{division.label}</h1>
           <p className={s.meta}>{division.work_title}</p>
@@ -106,14 +108,14 @@ async function Division({ params, searchParams }: Props) {
         </article>
         <nav className={s.pager} aria-label="Neighbouring parts">
           {previous ? (
-            <Link href={link(previous)} className={s.link}>
+            <Link href={link(previous)} className={`${s.link} ${rd.neighbour}`}>
               Previous: {previous.label}
             </Link>
           ) : (
             <span />
           )}
           {next ? (
-            <Link href={link(next)} className={s.link}>
+            <Link href={link(next)} className={`${s.link} ${rd.neighbour}`}>
               Next: {next.label}
             </Link>
           ) : (
@@ -122,6 +124,6 @@ async function Division({ params, searchParams }: Props) {
         </nav>
         <ScrollToHash />
       </main>
-    </>
+    </Frame>
   );
 }

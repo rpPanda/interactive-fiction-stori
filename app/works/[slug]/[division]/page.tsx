@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Fragment, Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Masthead } from "@/components/Masthead";
 import { authorizeAuthor, authorizeWork, authorizeWorld } from "@/src/auth/access";
 import { namesPattern } from "@/src/viewer/highlight";
@@ -21,24 +21,25 @@ type Props = {
   searchParams: Promise<{ world?: string; entity?: string }>;
 };
 
-export default function DivisionPage(props: Props) {
+export default async function DivisionPage(props: Props) {
+  await connection();
+  const builder = (await authorizeAuthor()).ok;
   return (
     <Suspense
       fallback={
-        <>
-          <Masthead />
+        <Frame builder={builder}>
           <main id="main" className={`${s.page} ${s.sourcePage}`}>
             <p className={s.meta}>Opening the text…</p>
           </main>
-        </>
+        </Frame>
       }
     >
-      <Division {...props} />
+      <Division {...props} builder={builder} />
     </Suspense>
   );
 }
 
-async function Division({ params, searchParams }: Props) {
+async function Division({ params, searchParams, builder }: Props & { builder: boolean }) {
   await connection();
   const { slug, division: path } = await params;
   const query = await searchParams;
@@ -61,12 +62,8 @@ async function Division({ params, searchParams }: Props) {
   const keep = world && known ? `?world=${world.id}&entity=${known.entity.id}` : "";
   const link = (d: { address: string }) => `/works/${d.address.split("/")[0]}/${d.address.split("/")[1]}${keep}`;
 
-  // A reader gets the reader's own frame. A builder keeps the builder room, with the world's links when the page opens from a world.
-  const author = await authorizeAuthor();
-  const Frame = author.ok ? Room : Fragment;
   return (
-    <Frame>
-      {author.ok ? <BuilderMasthead world={world ?? undefined} /> : <Masthead />}
+    <Frame builder={builder} world={world ?? undefined}>
       <main id="main" className={`${s.page} ${s.sourcePage}`}>
         <div>
           <h1 className={s.title}>{division.label}</h1>
@@ -125,5 +122,23 @@ async function Division({ params, searchParams }: Props) {
         <ScrollToHash />
       </main>
     </Frame>
+  );
+}
+
+/** A reader gets the reader's own frame. A builder keeps the builder room, with the world's links when the page opens from one. */
+function Frame({ builder, world, children }: { builder: boolean; world?: { id: string; name: string }; children: ReactNode }) {
+  if (!builder) {
+    return (
+      <>
+        <Masthead />
+        {children}
+      </>
+    );
+  }
+  return (
+    <Room>
+      <BuilderMasthead world={world} />
+      {children}
+    </Room>
   );
 }

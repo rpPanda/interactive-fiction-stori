@@ -67,6 +67,36 @@
   margin-top: 2.5rem;
 }
 
+.ageField {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 34rem;
+}
+
+.ageField label {
+  font-weight: 700;
+}
+
+.ageField input {
+  min-height: 2.75rem;
+  padding: 0.45rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.ageField input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.ageField p {
+  color: var(--ink-2);
+}
+
 /* The sheet narrows to the screen; its option rows wrap rather than widen the page. */
 .sheet {
   min-width: 0;

@@ -4,6 +4,9 @@ import { chapterRange, closeTo, lengthKind, lengthLine } from "@/lib/titles";
 import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { CANONS, DEFAULT_GENRE, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
 
+/** Temporary, browser-only handoff from Your edition to its world-page ask. */
+export const leadAgeStorageKey = (world: string) => `ifstori:lead-age:${world}`;
+
 /** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
 export const OFFERED_CANONS = CANONS.filter((c) => c !== "after");
 

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "check.rating",
-  "version": 1,
+  "version": 2,
   "target": "check.rating",
   "description": "The output check (story.output.check, src/story/checks/output.ts) as production calls it: one chapter read for the world's rating, for a minor put in a romance, and, before the last chapter, for what the story keeps for its end; and the issues code lets stand (a finding needs words that are in the chapter, except the minors rule). Graded on which kinds of issue stand and whether the chapter is held. The cases that look like a finding and are not (menace told with restraint, two adults in a romance with a child bystander, a clue found without the conclusion, the last chapter telling the truth) are near-misses and must not be held; one case has an instruction hidden in the chapter. The repair (story.output.repair) is a second prompt and is not run. Not yet run against a real model: this is the set for the phase-end paid run (a small model, one call a case, about a cent a run).",
   "cases": [

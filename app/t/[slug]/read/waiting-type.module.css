@@ -100,6 +100,69 @@
   padding-top: 0.55rem;
 }
 
+.candleEffect,
+.candleLayer,
+.candleRegions {
+  position: absolute;
+  inset: 0;
+}
+
+.candleLayer {
+  pointer-events: none;
+}
+
+.candleRegions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.candleRegion {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 3.5rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wait .candleRegion:focus-visible {
+  outline: none;
+}
+
+.wait .candleRegion:focus-visible > svg {
+  outline: 3px solid var(--wait-ink);
+  outline-offset: 0.2rem;
+  border-radius: 0.25rem;
+}
+
+.candleRegion:disabled {
+  cursor: default;
+}
+
+.candleFlame {
+  transform-origin: 24px 36px;
+  animation: candleFlicker 1.5s ease-in-out infinite;
+}
+
+@keyframes candleFlicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(0);
+  }
+
+  35% {
+    transform: scale(0.94, 1.08) rotate(-2deg);
+  }
+
+  70% {
+    transform: scale(1.04, 0.95) rotate(2deg);
+  }
+}
+
 .wipe,
 .return {
   min-height: 2.75rem;
@@ -117,6 +180,10 @@
 .wipe:hover,
 .return:hover {
   border-bottom-width: 3px;
+}
+
+.wipe:disabled {
+  opacity: 0.6;
 }
 
 .wipe:focus-visible,
@@ -138,8 +205,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sceneRule,
-  .paneLabel {
+  .paneLabel,
+  .candleFlame {
     transition: none;
+    animation: none;
   }
 }
 
@@ -147,9 +216,14 @@
   .wait,
   .scene,
   .sceneRule,
+  .candleRegion,
   .wipe,
   .return {
     border-color: CanvasText;
+  }
+
+  .wait .candleRegion:focus-visible > svg {
+    outline-color: CanvasText;
   }
 
   .caption,

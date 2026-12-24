@@ -7,8 +7,10 @@ import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import { defaultCanon, onShelf } from "@/src/world/controls";
 import { controlsFor, deskOf } from "@/src/world/controls-read";
+import { slugWords, WORLD_ADDRESS_LOCK } from "@/src/world/address";
+import { withAdvisoryLock } from "@/src/db/lock";
 import type { Rating, TitleDesk, WorldControls } from "@/src/world/operations";
-import { readyWorlds } from "@/src/world/ready";
+import { assignAddressesInTransaction, readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
@@ -75,19 +77,6 @@ export interface ShelfWorld {
   setting: string | null;
 }
 
-const slugWords = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/, "");
-
-const baseSlug = (name: string) => slugWords(name) || "world";
-
 export const titleSlug = (title: string, planId: string) => `${slugWords(title) || "story"}-${planId.replace(/-/g, "").slice(0, 8)}`;
 
 export interface Row {
@@ -141,23 +130,29 @@ export type PublicTitle = Omit<Title, "world"> & { world: { id: string; name: st
 export const publicTitle = ({ world, ...rest }: Title): PublicTitle => ({ ...rest, world: { id: world.id, name: world.name, slug: world.slug } });
 
 type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number] & {
-  /** The world's address word for /w/[world]: see readySlugged. */
-  slug?: string;
+  /** Stable address word for /w/[world], stored independently of the display name. */
+  slug: string;
 };
 
 /**
- * The ready worlds with their address words, for /w/[world]: a world's name slugified (`the-adventures-of-sherlock-holmes`).
- * Worlds are taken oldest ready first, so the first to hold a slug keeps it; a later world whose name slugs the same
- * gets a short id suffix. This is the one place a world's slug is made: every link to a world takes it from here.
+ * Backfills missing addresses for ready worlds in their original ready order. Existing addresses on any world remain
+ * reserved, including worlds that are not currently ready.
  */
-export async function readySlugged(db: Db): Promise<(ReadyWorld & { slug: string })[]> {
-  const taken = new Set<string>();
-  return (await readyWorlds(db)).map((w) => {
-    const base = baseSlug(w.name);
-    const slug = taken.has(base) ? `${base}-${w.id.replace(/-/g, "").slice(0, 8)}` : base;
-    taken.add(slug);
-    return { ...w, slug };
-  });
+export async function assignAddresses(db: Db): Promise<void> {
+  await withAdvisoryLock(db, WORLD_ADDRESS_LOCK, { wait: true }, assignAddressesInTransaction);
+}
+
+/**
+ * Ready worlds with their stored address words for /w/[world]. Backfill runs only when at least one ready world has no
+ * address, so normal reads do not take the assignment lock or do the extra query.
+ */
+export async function readySlugged(db: Db): Promise<ReadyWorld[]> {
+  let worlds = await readyWorlds(db);
+  if (worlds.some((world) => world.address === null)) {
+    await assignAddresses(db);
+    worlds = await readyWorlds(db);
+  }
+  return worlds.flatMap((world) => (world.address === null ? [] : [{ ...world, slug: world.address }]));
 }
 
 /** A ready world's address word, or null if it is not ready. */
@@ -228,7 +223,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   return {
     slug: titleSlug(plan.title, row.id),
     planId: row.id,
-    world: { id: world.id, name: world.name, slug: world.slug ?? baseSlug(world.name), gate: gateOf(world) },
+    world: { id: world.id, name: world.name, slug: world.slug, gate: gateOf(world) },
     book: source?.book ?? null,
     author: source?.author ?? null,
     title: displayCopy(plan.title),
@@ -295,9 +290,9 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders =
  */
 export async function eligibleTitles(db: Db, worldId: string, slot?: ShelfSlot): Promise<number> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
-  const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
+  const named = world ? null : await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
-  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot, false);
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot, false);
   return listed.length + (await titlesAwaitingFirstChapter(db, worldId, slot)).length;
 }
 
@@ -344,9 +339,9 @@ export interface DeskRow {
  */
 export async function deskTitles(db: Db, worldId: string): Promise<DeskRow[]> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
-  const named = world ? null : await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirst();
+  const named = world ? null : await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return [];
-  const here = world ?? { id: worldId, name: named!.name, slug: baseSlug(named!.name), rating: "teens" as Rating, readyAt: new Date(0), owner_id: null, visibility: "private" as const, share_key: null, removed_at: null };
+  const here = world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", rating: "teens" as Rating, readyAt: new Date(0), owner_id: null, visibility: "private" as const, share_key: null, removed_at: null };
   const all = await db
     .selectFrom("story_plan_pool")
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])

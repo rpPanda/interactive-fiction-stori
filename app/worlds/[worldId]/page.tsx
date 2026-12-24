@@ -11,9 +11,10 @@ import { checkedEntities, mainPeople } from "@/src/viewer/people";
 import { getProfile, listEntities, UUID, viewerDb } from "@/src/viewer/queries";
 import { editingEnabled } from "@/src/world/edits";
 import { VOICE_LABEL } from "@/src/world/describe";
-import { RATING_LABEL } from "@/src/world/operations";
+import { NAME_MAX, RATING_LABEL } from "@/src/world/operations";
 import { readiness } from "@/src/world/ready";
 import { ChartSkeleton, PresenceChart } from "../chart";
+import { Editable } from "../edit-form";
 import { Masthead } from "../room";
 import { SayItForm } from "../ready-forms";
 import a from "../author.module.css";
@@ -90,7 +91,16 @@ async function Overview({ params }: Props) {
       <main className={a.page}>
         <div className={a.top}>
           <div className={a.intro}>
-            <h1 className={a.title}>{world.name}</h1>
+            {editing ? (
+              <Editable fields={{ worldId }} intent="rename" label="Rename world" view={<h1 className={a.title}>{world.name}</h1>}>
+                <label className={s.field}>
+                  <span>World name</span>
+                  <input className={s.input} name="name" type="text" defaultValue={world.name} maxLength={NAME_MAX} autoComplete="off" required />
+                </label>
+              </Editable>
+            ) : (
+              <h1 className={a.title}>{world.name}</h1>
+            )}
             <p className={a.meta}>
               {[
                 front.map((w) => w.author).filter(Boolean).join(", "),

@@ -20,7 +20,7 @@ import { SeedOutput, seedPrompt } from "@/src/builder/seeds/prompt";
 import { judgeStandings, majorDirections } from "@/src/builder/standings/run";
 import { namesIn } from "@/src/builder/seeds/names";
 import { loadCastingMaterial } from "@/src/story/casting";
-import { planAhead } from "@/src/story/pool";
+import { planAhead, planFitsPublication, retireStaleTitles } from "@/src/story/pool";
 import { checkPlan } from "@/src/story/plan";
 import { castRulesOf, hintText } from "@/src/story/planner";
 import { MYSTERY_FORM, PartOutput, Spine } from "@/src/story/planner-long";
@@ -30,7 +30,7 @@ import { beatProblems } from "@/src/story/showrunner/beats";
 import { checkPart, type ShowrunnerAnswer } from "@/src/story/showrunner/checks";
 import { withWorldBeats, worldBeatsText, worldSituationBeats } from "@/src/story/showrunner/situations";
 import { nextPrompt } from "@/src/story/chronicler/next-read";
-import { currentState, applyEdits } from "@/src/world/edits";
+import { currentState, applyEdits, editHistory } from "@/src/world/edits";
 import { appendOperations } from "@/src/world/log";
 import { markReady, setRating } from "@/src/world/ready";
 import { approvedSeeds, approvedSituations } from "@/src/world/material";
@@ -44,6 +44,7 @@ import { loadGoldenSet } from "@/eval/runner/golden";
 import { show } from "./show-page";
 import { createTestDb } from "./test-db";
 import { buildWorld, para, part } from "./world-fixture";
+import { shelvePlan } from "./shelf-fixture";
 
 type TestReader = { id: string; kind: "user"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
 
@@ -320,6 +321,16 @@ describe("the Material page and who may act on it", () => {
     const { edit } = await import("@/app/worlds/actions");
     return edit(null, form({ worldId, intent: name, ...fields })).catch((e: Error) => ({ redirected: e.message }));
   };
+  const ownedReadyWorld = async (name: string) => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name, owner_id: ids.A }).execute();
+    const source = await db.selectFrom("world_source").select("work_id").where("world_id", "=", worlds.copy).executeTakeFirstOrThrow();
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: source.work_id, publication_order: 1, in_world_order: 1 }).execute();
+    expect((await applyEdits(db, worldId, [{ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" }], actor)).rejected).toEqual([]);
+    await setRating(db, worldId, "teens", actor);
+    await markReady(db, worldId, actor);
+    return worldId;
+  };
   const ops = async (worldId: string) => (await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).orderBy("seq").execute()).map((o) => o.payload as OperationBody);
   const situationOf = async (worldId: string) => Object.entries((await stored(worldId)).situations ?? {})[0];
   let address = "";
@@ -394,6 +405,88 @@ describe("the Material page and who may act on it", () => {
     expect((await situationOf(worlds.house))[1].status).toBe("approved");
     expect(await intent(user(ids.ADM, { isSuperadmin: true }), worlds.house, "undo", { seq: String(seq) })).toMatchObject({ ok: true });
     expect((await situationOf(worlds.house))[1].status).toBe("proposed");
+  });
+
+  it("renames a world through the shared form, keeps its address, and undoes the logged name once", async () => {
+    const worldId = await ownedReadyWorld("Before the rename");
+    const address = (await db.selectFrom("world").select("address").where("id", "=", worldId).executeTakeFirstOrThrow()).address;
+    const before = await stored(worldId);
+    expect(await intent(user(ids.A), worldId, "rename", { name: "A New Display Name" })).toMatchObject({
+      ok: true,
+      message: "Renamed the world from Before the rename to A New Display Name",
+    });
+    expect(await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirstOrThrow()).toEqual({
+      name: "A New Display Name",
+      address,
+    });
+    const renamed = await stored(worldId);
+    expect(renamed).toMatchObject({ ...before, seq: before.seq + 1 });
+
+    const rename = await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).where("kind", "=", "world.rename").executeTakeFirstOrThrow();
+    const renameSeq = Number(rename.seq);
+    expect(rename.payload).toMatchObject({ kind: "world.rename", from: "Before the rename", to: "A New Display Name" });
+    expect((await editHistory(db, worldId)).entries.find((entry) => entry.op.seq === renameSeq)).toMatchObject({ blocked: null, undoneBy: null });
+
+    expect(await intent(user(ids.A), worldId, "undo", { seq: String(renameSeq) })).toMatchObject({ ok: true, undoSeq: null, message: "Undid the world rename" });
+    expect(await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirstOrThrow()).toEqual({
+      name: "Before the rename",
+      address,
+    });
+    const undo = await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).where("kind", "=", "world.rename.undo").executeTakeFirstOrThrow();
+    expect(undo.payload).toEqual({ kind: "world.rename.undo", seq: renameSeq });
+    expect((await editHistory(db, worldId)).entries.find((entry) => entry.op.seq === renameSeq)).toMatchObject({ undoneBy: Number(undo.seq), blocked: "already undone" });
+
+    const beforeSecondUndo = await db.selectFrom("operation").select((eb) => eb.fn.countAll<string>().as("count")).where("world_id", "=", worldId).executeTakeFirstOrThrow();
+    expect(await intent(user(ids.A), worldId, "undo", { seq: String(renameSeq) })).toMatchObject({ ok: false });
+    const afterSecondUndo = await db.selectFrom("operation").select((eb) => eb.fn.countAll<string>().as("count")).where("world_id", "=", worldId).executeTakeFirstOrThrow();
+    expect(afterSecondUndo.count).toBe(beforeSecondUndo.count);
+
+    expect(await intent(user(ids.A), worldId, "rename", { name: "One More Name" })).toMatchObject({ ok: true });
+    const secondRename = await db.selectFrom("operation").select("seq").where("world_id", "=", worldId).where("kind", "=", "world.rename").orderBy("seq", "desc").executeTakeFirstOrThrow();
+    expect(await intent(user(ids.A), worldId, "rename", { name: "A Later Name" })).toMatchObject({ ok: true });
+    expect(await intent(user(ids.A), worldId, "undo", { seq: String(secondRename.seq) })).toMatchObject({ ok: false, error: expect.stringContaining("name has changed") });
+    expect((await db.selectFrom("world").select("address").where("id", "=", worldId).executeTakeFirstOrThrow()).address).toBe(address);
+  });
+
+  it("refuses invalid names, another author, and a world taken down by an administrator", async () => {
+    const worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: "Keep this name", owner_id: ids.A }).execute();
+    const before = await ops(worldId);
+    const invalid = await intent(user(ids.A), worldId, "rename", { name: "—" });
+    expect(invalid).toMatchObject({ ok: false, error: expect.stringContaining("letter or number") });
+    expect(await intent(user(ids.A), worldId, "rename", { name: "" })).toMatchObject({ ok: false });
+    expect(await intent(user(ids.A), worldId, "rename", { name: "x".repeat(121) })).toMatchObject({ ok: false });
+    expect(await intent(user(ids.B), worldId, "rename", { name: "Not yours" })).toMatchObject({ ok: false });
+    await db.updateTable("world").set({ removed_at: new Date() }).where("id", "=", worldId).execute();
+    expect(await intent(user(ids.A), worldId, "rename", { name: "Taken down" })).toMatchObject({
+      ok: false,
+      error: "This world is taken down and cannot be renamed.",
+    });
+    expect(await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirstOrThrow()).toEqual({ name: "Keep this name" });
+    expect(await ops(worldId)).toEqual(before);
+  });
+
+  it("keeps one prepared title fitting through rename and undo without replanning or replacing it", async () => {
+    const worldId = await ownedReadyWorld("Prepared title world");
+    const published = await applyEdits(db, worldId, [{ kind: "version.publish", label: "Before rename" }], actor);
+    expect(published.rejected).toEqual([]);
+    const pin = published.applied[0].seq;
+    const planId = await shelvePlan(db, worldId, PLAN_OF_SPINE);
+    await db.updateTable("story_plan_pool").set({ world_seq: String(pin) }).where("id", "=", planId).execute();
+    const prepared = await db.selectFrom("story_plan_pool").select(["id", "plan", "story_id", "world_seq", "taken_at"]).where("id", "=", planId).executeTakeFirstOrThrow();
+    expect(await planFitsPublication(db, worldId, prepared.world_seq)).toBe(true);
+
+    expect(await intent(user(ids.A), worldId, "rename", { name: "Prepared title world renamed" })).toMatchObject({ ok: true });
+    const rename = await db.selectFrom("operation").select("seq").where("world_id", "=", worldId).where("kind", "=", "world.rename").executeTakeFirstOrThrow();
+    expect(await intent(user(ids.A), worldId, "undo", { seq: String(rename.seq) })).toMatchObject({ ok: true });
+    const republished = await applyEdits(db, worldId, [{ kind: "version.publish", label: "After rename undo" }], actor);
+    expect(republished.rejected).toEqual([]);
+
+    expect(await planFitsPublication(db, worldId, prepared.world_seq)).toBe(true);
+    expect(await retireStaleTitles(db, worldId)).toBe(0);
+    const remains = await db.selectFrom("story_plan_pool").select(["id", "plan", "story_id", "world_seq", "taken_at"]).where("world_id", "=", worldId).execute();
+    expect(remains).toEqual([prepared]);
+    expect(mocked.seen).toEqual([]);
   });
 });
 

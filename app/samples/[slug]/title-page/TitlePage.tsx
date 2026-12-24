@@ -156,7 +156,7 @@ export function TitlePage({ title: t }: { title: Title }) {
 
         <p className={styles.settingNote} role="status">
           {done < STEPS.length
-            ? `Your edition is being set. This can take a few minutes. ${STEPS[done].label}.`
+            ? `Your edition is being prepared. ${STEPS[done].label}.`
             : "Your edition is set and ready to open."}
         </p>
 

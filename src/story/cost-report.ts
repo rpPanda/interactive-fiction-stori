@@ -502,8 +502,12 @@ export function formatCostReport(report: CostReport): string {
   ];
   for (const length of ["short", "medium", "novel"] as const) {
     const row = report.readerObservedLengths[length];
+    const spendPerFinish =
+      length === "short" && row.readerObservedFinishes === 0
+        ? "no finished short in this window"
+        : usd(row.usdPerFinishMicros);
     lines.push(
-      `  ${length} | ${row.starts} | ${row.readerObservedFinishes} | ${row.withoutFinishedMilestone} | ${usd(row.knownUsdMicros)} | ${usd(row.usdPerStartMicros)} | ${usd(row.usdPerFinishMicros)} | ${row.unpricedCalls}`,
+      `  ${length} | ${row.starts} | ${row.readerObservedFinishes} | ${row.withoutFinishedMilestone} | ${usd(row.knownUsdMicros)} | ${usd(row.usdPerStartMicros)} | ${spendPerFinish} | ${row.unpricedCalls}`,
     );
   }
   if (report.unclassifiedStarts.readerObserved) {

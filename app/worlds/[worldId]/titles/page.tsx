@@ -36,7 +36,7 @@ export default function TitlesPage(props: Props) {
   );
 }
 
-const STATE_WORD: Record<DeskRow["state"], string> = { listed: "On the shelf", unlisted: "Taken off the shelf", approval: "Waiting for your approval", writing: "Being written", failed: "Failed" };
+export const STATE_WORD: Record<DeskRow["state"], string> = { listed: "On the shelf", unlisted: "Taken off the shelf", approval: "Waiting for your approval", writing: "Being prepared", failed: "Failed" };
 
 async function Titles({ params }: Props) {
   await connection();

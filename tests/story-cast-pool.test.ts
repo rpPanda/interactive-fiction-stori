@@ -178,7 +178,7 @@ describe("the edition page's way to a custom book", () => {
     expect(askHref("holmes-london", "medium")).toBe("/w/holmes-london?ask=medium");
     expect(startCastOf("{not json", undefined)).toEqual({});
     expect(startCastOf(JSON.stringify({ default: "everyone", presence: {} }), "")).toEqual({});
-    expect(castNote("short")).toBe("This cast and way in are set for you alone, in a few minutes, and then wait on your shelf.");
+    expect(castNote()).toBe("This cast and way in are set for you alone, and then wait on your shelf.");
   });
 
   it("prints what the reader chose as one line, and nothing for the default", () => {

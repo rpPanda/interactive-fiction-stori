@@ -15,7 +15,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
 import { askForTitle } from "@/src/story/ask";
-import { eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleByPlanId, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { assignAddresses, eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleByPlanId, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { appendInTransaction } from "@/src/world/log";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
@@ -185,6 +185,48 @@ describe("titles", () => {
     await shelve(second, shelved("In the second"));
     expect((await titlesInWorld(db, second))[0].world.slug).toBe(slugSecond);
     expect(await worldSlug(db, randomUUID())).toBeNull();
+  });
+
+  it("backfills ready-world addresses in their old order and changes nothing on a second run", async () => {
+    const first = await worldWith("Backfill twins", true);
+    const second = await worldWith("Backfill twins!", true);
+    const before = await db.selectFrom("world").select(["id", "address"]).where("id", "in", [first, second]).orderBy("id").execute();
+    expect(before.every((world) => world.address !== null)).toBe(true);
+    expect(before).toContainEqual({ id: first, address: "backfill-twins" });
+    expect(before).toContainEqual({ id: second, address: `backfill-twins-${second.replace(/-/g, "").slice(0, 8)}` });
+
+    await db.updateTable("world").set({ address: null }).where("id", "in", [first, second]).execute();
+    await assignAddresses(db);
+    const once = await db.selectFrom("world").select(["id", "address"]).where("id", "in", [first, second]).orderBy("id").execute();
+    expect(once).toEqual(before);
+
+    await assignAddresses(db);
+    const twice = await db.selectFrom("world").select(["id", "address"]).where("id", "in", [first, second]).orderBy("id").execute();
+    expect(twice).toEqual(once);
+  });
+
+  it("backfills older ready worlds before a newly ready world can claim their address", async () => {
+    const older = await worldWith("Legacy address twin", true);
+    await db.updateTable("world").set({ address: null }).where("id", "=", older).execute();
+
+    const newer = await worldWith("Legacy address twin", true);
+    expect(await worldSlug(db, older)).toBe("legacy-address-twin");
+    expect(await worldSlug(db, newer)).toBe(`legacy-address-twin-${newer.replace(/-/g, "").slice(0, 8)}`);
+  });
+
+  it("keeps an unready world's address reserved and preserves an address when it is ready again", async () => {
+    const held = await worldWith("Held address", true);
+    const heldAddress = (await db.selectFrom("world").select("address").where("id", "=", held).executeTakeFirstOrThrow()).address;
+    await unmarkReady(db, held, actor);
+
+    const newcomer = await worldWith("Held address", true);
+    const newcomerAddress = `held-address-${newcomer.replace(/-/g, "").slice(0, 8)}`;
+    expect(await worldSlug(db, newcomer)).toBe(newcomerAddress);
+    expect((await db.selectFrom("world").select("address").where("id", "=", held).executeTakeFirstOrThrow()).address).toBe(heldAddress);
+
+    await unmarkReady(db, newcomer, actor);
+    await markReady(db, newcomer, actor);
+    expect((await db.selectFrom("world").select("address").where("id", "=", newcomer).executeTakeFirstOrThrow()).address).toBe(newcomerAddress);
   });
 
   it("finds a title whose raw title has the placeholder by the slug it is listed under", async () => {

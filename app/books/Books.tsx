@@ -198,7 +198,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
           shelf.asked.length ? (
             <section aria-labelledby="planning">
               <h2 className={styles.shelfHeading} id="planning">
-                Being planned <span>{shelf.asked.length}</span>
+                Being prepared <span>{shelf.asked.length}</span>
               </h2>
               <ul className={styles.books}>
                 {shelf.asked.map((a) => (
@@ -452,7 +452,7 @@ function AskedRow({ ask, now, failed, notice }: { ask: Asked; now: number; faile
   const slow = askPhase(undefined, ask.at, now, ask.length) === "slow";
   const blank: CoverTitle = {
     slug: `ask-${ask.key}`,
-    title: "Being planned",
+    title: "Being prepared",
     hook: "",
     genre: knownGenre(ask.genre),
     question: "",
@@ -467,7 +467,7 @@ function AskedRow({ ask, now, failed, notice }: { ask: Asked; now: number; faile
         <h3 className={styles.t}>A new title in {ask.world}</h3>
         <p className={styles.ed}>Asked {whenLine(ask.at, now)}</p>
         <p className={styles.where} role={failed ? "status" : undefined}>
-          {failed ?? (slow ? "This is taking longer than usual." : `Being planned for you, in ${planningTime(ask.length ?? "short")}.`)}
+          {failed ?? (slow ? "This is taking longer than usual." : "Being prepared for you.")}
         </p>
         <p className={styles.when}>{failed ? "You can remove it here or return to The worlds to ask again." : "It will open here when it is ready."}</p>
       </div>

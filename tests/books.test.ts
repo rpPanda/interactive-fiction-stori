@@ -15,7 +15,7 @@ describe("Your books section order", () => {
     const html = renderToStaticMarkup(
       createElement(BookSections, {
         reading: section("reading", "Reading now"),
-        planning: section("planning", "Being planned"),
+        planning: section("planning", "Being prepared"),
         ready: section("ready", "Ready for you"),
         saved: section("saved", "Saved for later"),
         finished: section("finished", "Finished"),

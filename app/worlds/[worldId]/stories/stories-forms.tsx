@@ -15,13 +15,13 @@ function Problem({ error, lead }: { error: string | undefined; lead: string }) {
   ) : null;
 }
 
-export function StoryAsk({ worldId, genres, tones, time }: { worldId: string; genres: Option[]; tones: Option[]; time: string }) {
+export function StoryAsk({ worldId, genres, tones }: { worldId: string; genres: Option[]; tones: Option[] }) {
   const [state, action, pending] = useActionState(requestAuthorStoryAction, null);
   // A new request gets a new form, so a story asked for is not asked for again by a second press.
-  return <AskFields key={state?.ok ? state.id : "fresh"} worldId={worldId} genres={genres} tones={tones} time={time} state={state} action={action} pending={pending} />;
+  return <AskFields key={state?.ok ? state.id : "fresh"} worldId={worldId} genres={genres} tones={tones} state={state} action={action} pending={pending} />;
 }
 
-function AskFields({ worldId, genres, tones, time, state, action, pending }: { worldId: string; genres: Option[]; tones: Option[]; time: string; state: AuthorStoryResult; action: (payload: FormData) => void; pending: boolean }) {
+function AskFields({ worldId, genres, tones, state, action, pending }: { worldId: string; genres: Option[]; tones: Option[]; state: AuthorStoryResult; action: (payload: FormData) => void; pending: boolean }) {
   const [premise, setPremise] = useState("");
   const [requestKey] = useState(() => crypto.randomUUID());
   return (
@@ -61,7 +61,7 @@ function AskFields({ worldId, genres, tones, time, state, action, pending }: { w
         <button type="submit" className={a.button} disabled={pending}>
           {pending ? "Asking…" : "Ask for a story"}
         </button>
-        <p className={a.hint}>A short story takes {time} to plan, then is written. It is paid for with your own key, or the site&apos;s keys if you have been given them.</p>
+        <p className={a.hint}>A short story is planned, then written. It is paid for with your own key, or the site&apos;s keys if you have been given them.</p>
       </div>
       {state?.ok ? (
         <p className={a.hint} role="status">

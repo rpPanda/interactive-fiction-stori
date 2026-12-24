@@ -3,11 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { createStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { applyEdits } from "@/src/world/edits";
 import { loadOperations } from "@/src/world/log";
+import { markReady } from "@/src/world/ready";
 import { publishRefusal, replay } from "@/src/world/reducer";
 import { pinFor, publishedVersions, snapshotAt } from "@/src/world/snapshot";
 import { show } from "./show-page";
@@ -208,5 +210,16 @@ describe("the Ready page", () => {
     // The last thing done was a rollback to the first version, so its name is the one in use and the draft is ahead of it.
     expect(page.replace(/\s+/g, " ")).toContain("You have changed Quell since “First read-through” ; no new story reads those changes until you publish.");
     expect(page).not.toContain("Nothing is published yet");
+    expect(page).not.toContain("without a wait");
+  });
+
+  it("says the first stories are being prepared, and no longer gives about 3 minutes", async () => {
+    mocked.reader = user("owner");
+    const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+    await applyEdits(db, world.worldId, [{ kind: "look.set", look, source: "published" }], "owner");
+    await markReady(db, world.worldId, "owner");
+    const page = await show(() => import("@/app/worlds/[worldId]/ready/page"), { params: Promise.resolve({ worldId: world.worldId }), searchParams: Promise.resolve({}) });
+    expect(page).toContain("Its first stories are being prepared. You can begin now");
+    expect(page).not.toContain("about 3 minutes");
   });
 });

@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@/src/db";
 import { loadColumns } from "@/src/viewer/map";
-import { CORE_LINKS, OperationBody, QUOTE_MAX } from "./operations";
+import { CORE_LINKS, NOT_CONTENT, OperationBody, QUOTE_MAX } from "./operations";
 import { apply, OperationRejected, type WorldState } from "./reducer";
 import { pinFor, snapshotAt, type WorldSnapshot } from "./snapshot";
 
@@ -320,9 +320,6 @@ export function stableId(...parts: string[]): string {
   const hex = h.subarray(0, 16).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
-
-/** The operations of a world's log that change nothing a story reads. */
-const NOT_CONTENT = ["world.ready", "world.unready", "world.discovery.set", "version.publish"];
 
 /** Whether the world's log holds a change a story reads between two seqs, in either order. */
 async function contentBetween(db: Db, worldId: string, a: number, b: number): Promise<boolean> {

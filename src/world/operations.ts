@@ -8,6 +8,8 @@ import { StoryTagsSchema } from "@/src/story/tags";
 export const OPERATION_SCHEMA_VERSION = 1;
 export const ENTITY_KINDS = ["character", "place", "faction", "item"] as const;
 export const NAME_MAX = 120;
+/** Kinds that leave story material unchanged; prepared-title and reader-world checks share this policy. */
+export const NOT_CONTENT = ["world.ready", "world.unready", "world.discovery.set", "world.rename", "world.rename.undo", "version.publish"] as const;
 export const DESCRIPTION_MAX = 200;
 /** A profile line, a voice aspect or a device: a few sentences. */
 export const TEXT_MAX = 800;
@@ -69,7 +71,7 @@ export const LINK_NAME = /^[a-z][a-z_]{1,39}$/;
 export const KNOWLEDGE_ACTS = ["learns", "reveals", "conceals"] as const;
 export const PARTICIPANTS_MAX = 8;
 
-const name = z
+export const name = z
   .string()
   .trim()
   .min(1)
@@ -530,9 +532,13 @@ export const OperationBody = z.discriminatedUnion("kind", [
   /**
    * Whether search engines may list the world's sample stories (G4), as the author chose it, with the world's eligibility generation
    * (migration 0042) at that moment. A choice whose generation has moved on no longer holds (src/world/ready.ts). Like the three above,
-   * it sits in no batch and no undo, and it changes nothing a story reads (NOT_CONTENT in src/story/pool.ts).
+   * it sits in no batch and no undo, and it changes nothing a story reads (NOT_CONTENT in this module).
    */
   z.object({ kind: z.literal("world.discovery.set"), listed: z.boolean(), generation: z.number().int().nonnegative() }),
+  /** Changes the world's live display name, not the material already prepared stories read. */
+  z.object({ kind: z.literal("world.rename"), from: z.string(), to: name }),
+  /** Records that a world.rename was undone; the name itself lives on the world row. */
+  z.object({ kind: z.literal("world.rename.undo"), seq: z.number().int().positive() }),
   /**
    * Publishes the world as it stands: stories begun from now pin to this operation's seq (pinFor in snapshot.ts). With
    * `of`, the seq of an earlier published version, it publishes that version again, which is how an author rolls back:

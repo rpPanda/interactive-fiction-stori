@@ -255,7 +255,7 @@ async function Admin() {
 
       <p className={a.hint}>
         <Link href="/worlds" className={a.link}>
-          Your worlds
+          All worlds
         </Link>
       </p>
     </main>

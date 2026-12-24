@@ -317,7 +317,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
           ) : length !== t.length || own ? (
             <>
               <p className={styles.askNote} aria-live="polite">
-                {length !== t.length ? planNote(length) : castNote(length)}
+                {length !== t.length ? planNote(length) : castNote()}
               </p>
               <Link
                 href={askHref(t.world.slug, length, { ...(own ? { cast, ...(seat ? { seat } : {}) } : {}) }, { genre: t.genre, narration: narrationTerms({ person, tense, teller, author }, narration) })}

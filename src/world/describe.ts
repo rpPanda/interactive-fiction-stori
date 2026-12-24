@@ -161,6 +161,10 @@ export function describeOperation(
       return "Took the world off the shelf: no new story begins in it until it is marked ready again";
     case "world.discovery.set":
       return body.listed ? "Let search engines list the world's sample stories" : "Took the world's sample stories off what search engines list";
+    case "world.rename":
+      return `Renamed the world from ${body.from} to ${body.to}`;
+    case "world.rename.undo":
+      return "Undid the world rename";
     case "world.controls.set":
       return "Set the world's defaults and limits";
     case "title.desk.set":

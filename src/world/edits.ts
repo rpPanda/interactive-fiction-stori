@@ -253,6 +253,7 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
     op: { id: r.id, seq: Number(r.seq), body: r.payload as OperationBody, layer: r.layer as Operation["layer"], actor: r.actor, proposalId: r.proposal_id },
     at: r.created_at,
   }));
+  const world = await db.selectFrom("world").select("name").where("id", "=", worldId).executeTakeFirstOrThrow();
   let state = replay([]);
   const changes = new Map<number, StateChange[]>();
   const entries: HistoryEntry[] = [];
@@ -274,7 +275,11 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
     }
     entries.push({ op, at, names, interactions, undoneBy: null, blocked: null });
   }
-  const undone = new Map(ops.flatMap(({ op }) => (op.body.kind === "undo" ? [[op.body.seq, op.seq] as const] : [])));
+  const undone = new Map(
+    ops.flatMap(({ op }) =>
+      op.body.kind === "undo" || op.body.kind === "world.rename.undo" ? [[op.body.seq, op.seq] as const] : [],
+    ),
+  );
   const keysOf = (seq: number) => new Set(changes.get(seq)!.map((c) => `${c.part}:${c.key}`));
   for (const entry of entries) {
     const seq = entry.op.seq;
@@ -288,6 +293,10 @@ export async function editHistory(db: Db, worldId: string): Promise<{ entries: H
       continue;
     }
     const mine = changes.get(seq)!;
+    if (entry.op.body.kind === "world.rename") {
+      if (world.name !== entry.op.body.to) entry.blocked = "the world's name has changed since this rename";
+      continue;
+    }
     if (!mine.length) {
       entry.blocked = "it changed nothing";
       continue;
@@ -314,6 +323,10 @@ export async function undoBody(db: Db, worldId: string, seq: number, whole = fal
   if (!target) throw new OperationRejected(`no operation ${seq}`);
   if (target.layer !== "curator") throw new OperationRejected("only builder edits can be undone here");
   if (target.actor === REMERGE_ACTOR && !whole) throw new OperationRejected(REMERGE_WHOLE);
+  if (target.body.kind === "world.rename") {
+    if (ops.some((op) => op.body.kind === "world.rename.undo" && op.body.seq === seq)) throw new OperationRejected("this world rename has already been undone");
+    return { kind: "world.rename.undo", seq };
+  }
   const before = replay(ops.filter((o) => o.seq < seq));
   const changes = diffStates(before, apply(before, target));
   if (!changes.length) throw new OperationRejected(`operation ${seq} changed nothing`);

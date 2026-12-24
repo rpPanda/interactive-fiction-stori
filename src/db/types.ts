@@ -544,6 +544,7 @@ export interface Work {
 }
 
 export interface World {
+  address: string | null;
   archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   eval_run: string | null;

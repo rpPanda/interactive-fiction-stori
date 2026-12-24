@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { makeBlindSet } from "@/eval/story-quality/blind";
 import {
+  confirmedFindings,
   measureContinuity,
+  pooledFindings,
   proseFromStoryMarkdown,
   runContinuityPasses,
   type ContinuityFinding,
@@ -110,6 +112,24 @@ The ending is not a contradiction quote.`);
       eitherPer10kWords: null,
       bothPer10kWords: null,
     });
+  });
+});
+
+describe("contradictions read again", () => {
+  it("pools the findings of several counts, and counts those most readings confirm, a repeat once", () => {
+    const story = "The key was in the blue box. Later, the key was in the drawer. Mara had two sisters. Her only sister wrote.";
+    const key = finding("The key was in the blue box.", "the key was in the drawer.");
+    const sister = finding("Mara had two sisters.", "Her only sister wrote.");
+    const mixed = finding("The key was in the blue box.", "Her only sister wrote.");
+    const findings = pooledFindings(story, [key, sister, finding("was in the blue box.", "the key was in the drawer."), finding("Never said.", "Nor this."), mixed]);
+    expect(findings).toEqual([key, sister, mixed]);
+
+    const verdict = (n: number, contradiction: boolean, sameAs: number | null = null) => ({ finding: n, reasoning: "Read.", contradiction, sameAs });
+    // The first is confirmed by two of three, the second by one (a reading that skips it does not confirm it), the third repeats the first.
+    const readings = [[verdict(1, true), verdict(2, true), verdict(3, true, 1)], [verdict(1, true), verdict(3, true, 1)], [verdict(1, false), verdict(2, false), verdict(3, true)]];
+    expect(confirmedFindings(findings, readings)).toEqual([key]);
+    // A repeat of a finding that does not stand is counted itself.
+    expect(confirmedFindings(findings, readings.map((r) => r.map((v) => (v.finding === 1 ? { ...v, contradiction: false } : v))))).toEqual([mixed]);
   });
 });
 

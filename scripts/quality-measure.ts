@@ -64,7 +64,7 @@ function resolveUserPath(file: string): string {
   return path.resolve(file);
 }
 
-function privatePath(file: string): string {
+export function privatePath(file: string): string {
   const resolved = resolveUserPath(file);
   const relative = path.relative(PRIVATE_ROOT, resolved);
   if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {

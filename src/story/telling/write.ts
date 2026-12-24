@@ -19,8 +19,8 @@
 // while it streams, and it is marked held
 // (story_chapter.gate) before its first word is written. It stays held until the gate releases it, in this order: the
 // whole-chapter continuity edit, the developmental review and one revision (a prepared first chapter only, shelf.ts), the
-// consistency check (the ledger's and gate.ts's, with at most one repair: memory/repair.ts), a second reading of that check
-// that is only logged, then the output check (checks/output.ts) with its own repair or a hold. A draft that fails part way is
+// consistency check (the ledger's and gate.ts's, with at most one repair: memory/repair.ts), then the output check (checks/output.ts)
+// with its own repair or a hold. A draft that fails part way is
 // discarded, not stored; a chapter the gate held back, and one the reader has since reached, are written again through the
 // gate, and none of them is ever released unchecked. A consistency check that cannot be made releases the chapter as written
 // and is logged; the output check still applies to it. A chapter with paragraphs already stored is never moved
@@ -51,9 +51,9 @@ import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
-import { LIVE_REPAIR_MS, readAgain, repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { checksBeforeRelease, repairBeforeRelease } from "@/src/story/memory/repair";
 import { developmentalSendBack } from "./developmental";
-import { consistencyCheck, untakenOutcomes, type Route } from "./gate";
+import { untakenOutcomes, type Route } from "./gate";
 import { chapterContext, voicePassageAddresses } from "./context";
 import { editChapter, floorOf, WORD_FLOOR } from "./edit";
 import { polishChapter } from "./polish";
@@ -289,10 +289,10 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
     const wasHeld = current.gate === "held";
     const stored = (current.paragraphs as string[]).length > 0;
     const prepared = Boolean(options.prepared);
-    const repairing = repairsBeforeRelease(wasHeld ? { ...state, chapter: Math.min(state.chapter, k.number - 1) } : state, k.number, brief);
+    const checking = checksBeforeRelease(wasHeld ? { ...state, chapter: Math.min(state.chapter, k.number - 1) } : state, k.number);
     // A chapter with nothing stored is held whoever is waiting for it: the reader has not seen any of it, so it can still be checked or kept back.
     // A chapter with paragraphs stored and no hold on it is a live chapter, whatever this writer saw of the story: its prefix may have been read, and is resumed.
-    let holding = wasHeld || (!stored && (repairing || Boolean(state.settings?.outputCheck)));
+    let holding = wasHeld || (!stored && (checking || Boolean(state.settings?.outputCheck)));
     if (holding) {
       if (wasHeld) {
         // Held chapters store nothing; a draft that somehow remains is discarded.
@@ -316,9 +316,9 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
     const release = async () => {
       // The one release gate. Nothing of a held chapter has been stored, so it may still be changed, in this order: the
       // whole-chapter continuity edit, the developmental review and one revision (a prepared first chapter only), the
-      // consistency check (the ledger's and gate.ts's) with at most one repair, a second reading that is only logged, then the
-      // output check against the world's rating, the minors rule and what the story keeps for its end, with one repair of the
-      // flagged paragraphs and a second reading (checks/output.ts), else the chapter is held with its reason; then the one fenced write releases it.
+      // consistency check (the ledger's and gate.ts's) with at most one repair, then the output check against the world's rating,
+      // the minors rule and what the story keeps for its end, with one repair of the flagged paragraphs and a second reading
+      // (checks/output.ts), else the chapter is held with its reason. Then the one fenced write releases it.
       if (holding) {
         const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
         if (!held) return;
@@ -336,16 +336,13 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
           if (developmental.sceneStarts) starts = developmental.sceneStarts;
           if (!held) return;
         }
-        if (repairing) {
+        // Both checks read the chapter together, each under its own limit (repair.ts, gate.ts).
+        if (checking) {
           const earlier = k.number > 1 ? ((await storySoFar(db, k.storyId, state.chosen, k.number, k.number)) ?? "") : "";
-          const route: Route = { brief, plan: state.plan!, protagonist: state.settings!.protagonist, earlier, untaken: untakenOutcomes(state, k.number) };
-          const found = await consistencyCheck(db, route, written, `${unit}/consistency`, abort.signal);
+          const route: Route = { number: k.number, brief, plan: state.plan!, protagonist: state.settings!.protagonist, earlier, untaken: untakenOutcomes(state, k) };
+          const checked = await repairBeforeRelease(db, k.storyId, state, written, route, `${unit}/live`, abort.signal);
           if (!held) return;
-          const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
-          written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live, found ?? [])).paragraphs;
-          if (!held) return;
-          await readAgain(db, k.storyId, state, written, route, `${unit}/recheck`, AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]));
-          if (!held) return;
+          written = checked.paragraphs;
         }
         const released = await releaseStoryChapter(db, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), paragraphs: written, unit, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(OUTPUT_CHECK_MS)]) });
         if (!held) return;

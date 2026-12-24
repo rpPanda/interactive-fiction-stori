@@ -12,7 +12,7 @@ import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
-import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { checksBeforeRelease, repairBeforeRelease } from "@/src/story/memory/repair";
 import { takeAction } from "@/src/story/state";
 import { fallbackPick } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
@@ -32,7 +32,7 @@ vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof 
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({
   ...(await original<typeof import("@/src/story/memory/repair")>()),
-  repairsBeforeRelease: vi.fn(() => false),
+  checksBeforeRelease: vi.fn(() => false),
   repairBeforeRelease: vi.fn(),
 }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
@@ -330,7 +330,7 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
   it("goes through the contradiction repair first and the output check after it, with nothing stored before the one write", async () => {
     const order: string[] = [];
     let storedMeanwhile: unknown = "not read";
-    vi.mocked(repairsBeforeRelease).mockReturnValueOnce(true);
+    vi.mocked(checksBeforeRelease).mockReturnValueOnce(true);
     vi.mocked(repairBeforeRelease).mockImplementationOnce(async (_db, id, _state, paragraphs) => {
       order.push("contradiction repair");
       storedMeanwhile = (await chapter(id, 2)).paragraphs;

@@ -18,7 +18,7 @@ import { shortBrief } from "./short-brief";
 const models = vi.hoisted(() => ({ primary: null as unknown }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
-vi.mock("@/src/story/memory/repair", async (original) => ({ ...(await original<typeof import("@/src/story/memory/repair")>()), repairsBeforeRelease: vi.fn(() => true) }));
+vi.mock("@/src/story/memory/repair", async (original) => ({ ...(await original<typeof import("@/src/story/memory/repair")>()), checksBeforeRelease: vi.fn(() => true) }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 vi.mock("@/src/story/telling/edit", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/edit")>()),
@@ -101,16 +101,16 @@ const planted = (place: string) => ({ findings: [{ kind: "person_and_place", quo
 describe("the consistency gate of a reader's chapter", () => {
   it("repairs a planted contradiction before any paragraph is stored, and releases the repaired chapter", async () => {
     const { storyId, place } = await planned({ outputCheck: true });
-    answers.consistency = [planted(place), { findings: [] }];
+    answers.consistency = [planted(place)];
     answers.repair = [{ reasoning: "Moved her.", paragraphs: [{ index: 1, text: REPAIRED }] }];
     answers.check = [verdict()];
 
     await writeChapter(db, { storyId, number: 1, branch: "" });
 
-    // Read by the consistency check before the repair, again after it, and by the output check: nothing is stored at any of them.
-    expect(storedAtCheck).toEqual([[], [], []]);
+    // Read by the consistency check before the repair and by the output check after it: nothing is stored at either.
+    expect(storedAtCheck).toEqual([[], []]);
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], REPAIRED] });
-    expect(ids()).toEqual(["story.gate.consistency", "story.memory.repair", "story.gate.consistency", "story.output.check"]);
+    expect(ids()).toEqual(["story.gate.consistency", "story.memory.repair", "story.output.check"]);
   });
 
   it("drops a finding whose quote is not in the text, so no repair is made", async () => {
@@ -122,24 +122,6 @@ describe("the consistency gate of a reader's chapter", () => {
 
     expect(ids()).not.toContain("story.memory.repair");
     expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
-  });
-
-  it("releases a chapter still flagged after its one repair, and logs the finding with the chapter's unit", async () => {
-    const { storyId, place } = await planned({ outputCheck: true });
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    answers.consistency = [planted(place), { findings: [{ kind: "person_and_place", quote: REPAIRED, earlier: place, explanation: "Still not there." }] }];
-    answers.repair = [{ reasoning: "Moved her.", paragraphs: [{ index: 1, text: REPAIRED }] }];
-    answers.check = [verdict()];
-
-    try {
-      await writeChapter(db, { storyId, number: 1, branch: "" });
-      expect(log).toHaveBeenCalledWith(expect.stringContaining(`story/${storyId}/1/start/recheck`));
-    } finally {
-      log.mockRestore();
-    }
-
-    expect(ids().filter((id) => id === "story.memory.repair")).toHaveLength(1);
-    expect(await chapter(storyId)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], REPAIRED] });
   });
 
   it("runs the developmental review for a prepared first chapter, and not for a reader's chapter", async () => {

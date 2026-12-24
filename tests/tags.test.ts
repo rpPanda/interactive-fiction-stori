@@ -5,6 +5,7 @@ import { DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { strictProblems, strictSchema } from "@/src/llm/strict-schema";
 import { getPack } from "@/src/packs";
 import { StoryPlan } from "@/src/story/plan";
+import { toV2 } from "@/src/story/plan-v2";
 import { PlannerOutputTagged, plannedTags, shortPlannersOf } from "@/src/story/planner";
 import { buildWorld } from "./world-fixture";
 import { createTestDb } from "./test-db";
@@ -258,6 +259,12 @@ describe("tags in planned and stored stories", () => {
     expect(plannedTags(baseTags({ moods: ["Cosy", "Dark"] }), "adults")).toEqual(baseTags({ moods: ["Cosy", "Dark"] }));
     expect(plannedTags(undefined, "adults")).toBeUndefined();
     expect(plannedTags(baseTags(), null)).toBeUndefined();
+  });
+
+  it("a plan with tags can be shown back to the planner for repair", () => {
+    const plan = StoryPlan.parse({ ...PLAN, tags: baseTags() });
+    expect(plan.tags).toEqual(baseTags());
+    expect(() => toV2(plan)).not.toThrow();
   });
 
   it("the tagged short planner's answer schema is in the subset a strict structured call takes", () => {

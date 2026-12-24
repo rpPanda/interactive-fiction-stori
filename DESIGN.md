@@ -164,7 +164,7 @@ Genre bands. **These are provisional**: the owner may change the genre-to-colour
 - **Picture Ground** (#e2e3df): The base a cover's picture panel fades in from.
 
 ### Named Rules
-**The Bands Own The Colour Rule.** Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only.
+**The Bands Own The Colour Rule.** Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only. The account pages (sign-in, sign-up, account, verification, privacy) carry no band or lift either; only the invitation card keeps its band.
 
 **The Pair Rule.** A band colour is always used with its own ink (`--{genre}-ink`). Never put ink text on a band that has a white pair, or the reverse.
 
@@ -208,9 +208,9 @@ These are the sizes the code uses most (rem, at the 16px root). New text takes o
 
 Pages are either a centred single column (max 46rem plus the side pad) for front-matter steps, or a wide measure (max 76rem plus pad). The side pad is one fluid token (clamp(1rem, 4vw, 3rem)) used by the masthead, shelf, columns and colophon alike.
 
-The shelf is a row of three covers at near-paperback scale, each sized from the smaller of about 64 percent of viewport height or a third of the width, with a fluid gap (clamp(1.5rem, 3.2vw, 3.5rem)). A returning reader's book in progress stands before them as a spine-width strip, and is not also offered as a fresh cover. Above the covers, for a reader with no book in this browser, one sentence says what this is (ink 2, the one claim in ink bold). Captions sit below each cover ("Mystery · world", "From about 20 minutes"). Below the shelf, "The worlds": one row per ready world between a 2px ink rule and hairlines, with the world's name, "From <book>, by <author>", two lines of its profile, and at the right how many stories are ready and who they are for; no pictures until the worlds have them. A hairline-topped colophon closes the page; it carries no demonstration states.
+The shelf is a row of three covers at near-paperback scale, each sized from the smaller of about 64 percent of viewport height or a third of the width, with a fluid gap (clamp(1.5rem, 3.2vw, 3.5rem)). A returning reader's book in progress stands before them as a spine-width strip, and is not also offered as a fresh cover. Above the covers, for a reader with no book in this browser, one sentence says what this is (ink 2, the one claim in ink bold). Captions sit below each cover: the genre and world ("Mystery · world"), then the cover's own length, its chapter count or range. Below the shelf, "The worlds": one row per ready world between a 2px ink rule and hairlines, with the world's name, "From <book>, by <author>", two lines of its profile, and at the right how many stories are ready and who they are for; no pictures until the worlds have them. A hairline-topped colophon closes the page; it carries no demonstration states.
 
-Synthetic titles and demonstration states live only under `/samples`: an index of the sample titles and states, a sample front page at `/samples/front`, and each sample's back cover, cast, note, title page and reading page. The reader's pages (`/`, `/t/[slug]`) never show a synthetic title, a "Sample title, synthetic" caption or the reading page's "Other states of this page" panel; the old `/t/<sample>` addresses redirect to `/samples/<sample>`. Until real titles are on the shelf the front page says "No stories are ready tonight."
+Synthetic titles and demonstration states live only under `/samples`: an index of the sample titles and states, a sample front page at `/samples/front`, and each sample's back cover, one edition page at `/samples/<sample>/edition` (the old cast, note and title-page addresses redirect there) and reading page. The reader's pages (`/`, `/t/[slug]`) never show a synthetic title, a "Sample title, synthetic" caption or the reading page's "Other states of this page" panel; the old `/t/<sample>` addresses redirect to `/samples/<sample>`. Until real titles are on the shelf the front page says "No stories are ready tonight."
 
 Below 700px the shelf becomes one cover at about 80 percent of the width in a horizontal scroll-snap row, with the next cover peeking in; the spine strip turns into a horizontal bar. The back cover spread stacks, with the front cover overlapping the back panel's top edge. Option groups drop from four columns to two below 640px. Vertical rhythm is generous and separated by rules rather than boxes: 2.5rem between option groups, 3rem above action rows, 1rem by 2rem gaps between actions.
 
@@ -224,9 +224,9 @@ Touch targets are at least 2.75rem tall (text links) and 3rem (button).
 Flat. Depth is one device: a soft lift under physical objects (covers, spines, the back cover panel).
 
 ### Shadow Vocabulary
-- **Book lift** (`box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55)`): Under a cover, a spine and the back-cover panel only; it lifts a book off the board.
+- **Book lift** (`box-shadow: var(--shadow-cover)`: a 1px contact shadow and a 24px soft shadow, both in ink): Under a cover, a spine and the back-cover panel only; it lifts a book off the board.
 
-On hover a cover rises 0.375rem (transform, 420ms ease-out); there is no change of shadow. Focus is an outline, never a glow: 3px ink at 3px offset (6px on covers), and on a band the outline takes the band's ink. Form fields show focus as a thicker ruled line (an extra 3px ink underline), not a ring.
+On hover a cover rises 0.375rem (transform, 420ms ease-out); there is no change of shadow. Under reduced motion a cover does not rise. Focus is an outline, never a glow: 3px ink at 3px offset (6px on covers), and on a band the outline takes the band's ink. Form fields show focus as a thicker ruled line (an extra 3px ink underline), not a ring.
 
 ### Named Rules
 **The One Lift Rule.** The book lift is the only shadow, and it is only on things that are books.
@@ -240,7 +240,7 @@ Square. Every corner is 0: covers, bands, buttons, options, fields. There are no
 ### Cover (signature)
 A fixed frame at ratio 1 : 1.55 in four stacked parts. A top band in the genre colour holds the mark, "ifstori" in lowercase and the edition number, which is left as a blank ruled line ("No. ____") until the reader opens the title. A thin thread band (about 3.4cqw) appears only when the genre is blended. A dominant picture panel fills the middle. A bottom band in the genre colour holds the title in Extra Bold and a one-line hook.
 
-Stages: **blank** (bands printed, title and hook hidden), **titled** (title and hook arrive on the band colour, rising 0.35em), **developing** (the picture comes up in place from flat desaturated tone over 2.6s, like a print in the developer), **ready**. While a picture is pending the panel darkens slowly (the one live signal, 5.5s alternate). If a picture fails, a type-only cover shows the cover line large in the band colour on ink. Reduced motion turns every stage into a short fade.
+Stages: **blank** (bands printed, title and hook hidden), **titled** (title and hook arrive on the band colour, rising 0.35em), **developing** (the picture comes up in place from flat desaturated tone over 2.6s, like a print in the developer), **ready**. While a picture is pending the panel darkens slowly (the one live signal, 5.5s alternate). If a picture fails, a type-only cover shows the cover line large on ink: in its band colour for mystery (yellow), and in the band's light ink (white) for romance and adventure, which read on ink where their own crimson and ultramarine would not. Reduced motion turns every stage into a short fade.
 
 ### Buttons
 - **Shape:** Square-cornered ink rectangle (0 radius), 3rem tall, padding 0.75rem 1.5rem.
@@ -256,7 +256,7 @@ Radio groups in a four-column grid (two on a phone), each choice a rectangle on 
 Printed blanks: transparent, no box, a 2px ink bottom rule, semibold text, placeholder in a faded ink-2. Focus thickens the rule with an extra 3px ink underline; an invalid field's rule goes to 3px and its message is bold ink. A large variant sets the field in Extra Bold at up to 2.5rem (the reader's name).
 
 ### Navigation (masthead)
-A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line.
+A single thin row: the wordmark at the left, then the page's name or "Tonight's titles" with the date in ink-2 beside it, and one ink-underlined text link at the right. On a title's pages a 0.5rem strip of that title's band colour runs across the top edge. On a phone the middle group wraps to its own line. Each page opens with a skip link to its main content (`id="main"`); unknown addresses and failed pages have their own branded pages.
 
 ### Author screens (the builder room)
 Overview and Ready for a story (`app/worlds/author.module.css`) are on the proof sheet, built from the same ink and rules as the rest of the room; the mockups in `docs/journeys/author/` are the reference. The world's nav reads Overview, Questions, People, Places, The story, Ready for a story, History; it wraps on phones so the last item is never hidden. Done is an inked square, to do an open one; the sign-off sheet is ruled rows, and a required line still to do carries a 2px ink rule above it. A look is shown as a real page set in its own paper, inks and typefaces (smaller than readers see it); choices are printed options, the chosen one inked in. Quality and Report live behind a Workings page, reached from the developer pages, not the author's nav, with Timeline and Material.
@@ -283,7 +283,7 @@ The reader's library, on the board's ground and in the way in's own face. It ope
 The masthead carries "Your books" at the right on the front page, with the count in ink 2 once there is one. On the reading page the running head's way out reads "Your books" once the reader has more than one, "Tonight's titles" before.
 
 ### Your edition
-One page, `/t/[slug]/edition`, replacing the cast, note and title-page screens: the cover standing beside a title page that is still being filled in, with every field already holding its default, so Open the book works at once. The title in Extra Bold, the terms as one printed line in semibold ("A short story of about 20 minutes, close to Doyle's stories, and tense.") with a text link, Change, beside it, and the world in ink-2 beneath. Change opens the terms in place as printed option groups (Length, How close to the books, Mood) under a hairline, and the link goes; only "Short story" is offered until longer stories are planned. A 2px ink rule then sets off How it is told (the story's own line, printed, never editable), and another sets off Printed for, a large printed blank for the reader's name, optional, with the edition number below it as a blank rule ("No. ____ issued when you open it"). On Open the number is stamped on the cover and the page (a 700ms blurred rise), the form locks and is left a beat, then the cover floods as in Opening. On a phone the cover stands above the title at 46vw with its hook dropped, since the hook would be too small to read.
+One page, `/t/[slug]/edition`, replacing the cast, note and title-page screens: the cover standing beside a title page that is still being filled in, with every field already holding its default, so Open the book works at once. The title in Extra Bold, the terms as one printed line in semibold ("A short story of about 20 minutes, close to Doyle's stories, and tense.") with a text link, Change, beside it, and the world in ink-2 beneath. Change opens the terms in place as printed option groups under a hairline, and the link goes. Length, How close to the books and Tone stay open; Person, Tense, pronouns, Told by, Written in and the leading people sit behind More choices. Length offers Short story, Medium and Novel, and a longer story takes longer to plan. A 2px ink rule then sets off How it is told (the story's own line, printed, never editable), and another sets off Printed for, a large printed blank for the reader's name, optional, with the edition number below it as a blank rule ("No. ____ issued when you open it"). On Open the number is stamped on the cover and the page (a 700ms blurred rise), the form locks and is left a beat, then the cover floods as in Opening. On a phone the cover stands above the title at 46vw with its hook dropped, since the hook would be too small to read.
 
 ### Opening (signature motion)
 On Open, the picture panel grows to fill the screen while the top and bottom bands slide away, then the page floods with the cover's band colour (about 950ms grow, flood from 700ms, exponential ease-out) and the opening continues in that colour with ink-on-band text. Reduced motion is a 450ms cross-fade to the band colour.
@@ -310,7 +310,7 @@ On Open, the picture panel grows to fill the screen while the top and bottom ban
 - **Don't** apply the way-in's ground, single face or square forms inside a book; the reading page follows "The reading page" below, dressed by its world's kit.
 
 ### Not canonized (defects the build carries)
-- Several one-off literals sit outside the tokens (cover picture-panel tint #e2e3df, pending-panel tone #6f716c, the ink-hover #2a2a2a), as do some inline swatch colours on options; these are build detail, not rules.
+- Colour literals now sit in tokens in `app/globals.css` (ink tints, ink hover and pressed, the cover shadow, the picture ground). Some inline swatch colours on options remain; these are build detail, not rules.
 - No accessibility standard has been chosen by the owner; contrast and keyboard behaviour of the band pairs (notably white on Romance Crimson and Adventure Ultramarine, ink on Mystery Yellow) have not been audited against one.
 
 ## The world page
@@ -347,12 +347,12 @@ A first viewport of one headline (Display size, three lines), one lede with a si
 **The page and the choice.** A chapter's last page and the next chapter's opening are set on the world page's cool laid paper (`#dde1d6`) with a mystery-yellow bar, between them the three choices as printed options. On the landing, the chosen option settles as an italic told line; the others go quiet.
 
 ### Named Rules
-**The Spread Is Real Text Rule.** The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it). Nothing on this page is a testimonial, a count or a price.
+**The Spread Is Real Text Rule.** The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it; the sample endings carry their own caption). Nothing on this page is a testimonial, a count or a price.
 **The Authors Join By Invitation Rule.** The author section never offers a request form or says that signing up makes someone an author; it says authors join by invitation and points invited people to their link and everyone else to sign in.
 
 ## The builder room
 
-This section belongs to the world builder (`/worlds`, `/works`), an Operate surface where the person building a world checks what was extracted from a book. It is the imprint's back office: the same face, ink, square corners and rules-not-boxes as the way in, on its own ground and at product density. Tokens below are recorded here rather than in the frontmatter, which belongs to the way-in record; values are evidenced in `app/worlds/viewer.module.css`.
+This section belongs to the world builder (`/worlds`, and `/works` for builders), an Operate surface where the person building a world checks what was extracted from a book. It is the imprint's back office: the same face, ink, square corners and rules-not-boxes as the way in, on its own ground and at product density. Readers who open a part of a work (`/works/[slug]/[division]`) see the reader's masthead and page instead. Tokens below are recorded here rather than in the frontmatter, which belongs to the way-in record; values are evidenced in `app/worlds/viewer.module.css`.
 
 ### Colors
 - **Proof** (#ebece8): the builder's ground, the greyboard family lightened so the builder never reads as the reader's shelf.
@@ -423,7 +423,7 @@ Two faces per kit: a heading face (`--head` at `--head-weight` and `--head-track
 **The Kit's Two Faces Rule.** Inside a book, type is the kit's two faces. The imprint's face appears only on the onward covers, which are the imprint's own objects.
 
 ### Layout
-A running head of three parts: the way out ("Tonight's titles") at the left, the book's title (or its world's name, or the chapter's, as the kit's running head says) in italic ink 2 at the centre, the kit's name for the journal ("Journal") at the right; both controls are underlined body text, 2.75rem tall. Below 640px the title takes its own line. Then one centred column (38rem plus the side pad), starting clamp(2.5rem, 12vh, 7rem) down, with prose held to the kit's measure.
+A running head of three parts: the way out ("Tonight's titles", or the samples front in a sample) at the left, the book's title (or its world's name, or the chapter's, as the kit's running head says) in italic ink 2 at the centre, the kit's name for the journal ("Journal") at the right; both controls are underlined body text, 2.75rem tall. Below 640px the title takes its own line. Then one centred column (38rem plus the side pad), starting clamp(2.5rem, 12vh, 7rem) down, with prose held to the kit's measure.
 
 The edition is one page that grows. Chapters already read stay above; each new chapter is set below the last after the kit's chapter close (3.5rem above, 3rem below). Text once shown is never hidden again.
 

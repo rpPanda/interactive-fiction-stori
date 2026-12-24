@@ -111,7 +111,7 @@ New words for the product, flagged rather than settled: **Your books** (the libr
 
 One pass, Impeccable's critique method: Assessment A by an Opus reviewer on every page and state at both widths, Assessment B by the mechanical detector. A scored the set 23 of 36 on Nielsen's heuristics and judged it specific to this product ("reads as a small press, not a game"), with copy as its weakest part. Applied:
 
-- **One fact everywhere.** Captions say "From about 20 minutes", matching the back cover; one edition number per book across pages; the returning reader's book is not also a fresh title on the same shelf.
+- **One fact everywhere.** Captions give the cover's own length (its chapter count or range), matching the back cover; one edition number per book across pages; the returning reader's book is not also a fresh title on the same shelf.
 - **No engine words.** "Canon" became "How close to the books", "Told tense" became "and tense", "Mood" became "Tone", "Rated 12+" became "For 12 and over", "titles ready" became "stories ready".
 - **One threshold, not two.** The back cover opens the book on defaults; Your edition is optional.
 - **The ending ends in a next book, not a menu.** Six onward options became one featured title and quiet links.
@@ -125,7 +125,7 @@ Not applied: the detector's off-scale type sizes (they are the system's own size
 
 1. **Tonight's titles, the same for everyone each night?** With real titles, many readers then share a premise; each edition still differs by its choices. Recommended: yes.
 2. **Spend for a quick first page and real covers:** writing chapter one ahead for each title on the shelf (a chapter costs roughly $0.03 at today's rates) and drawing one picture per place, once per world. Approve?
-3. **Until S3 plans longer stories, may the edition page offer only "Short story"?** Showing Medium and Novel before the engine can plan them would repeat today's dropped terms. Recommended: yes.
+3. **Until S3 plans longer stories, may the edition page offer only "Short story"?** Settled in the design-review batches: Short story, Medium and Novel are all offered, and a longer story takes longer to plan. Showing Medium and Novel before the engine can plan them would repeat today's dropped terms. Recommended: yes.
 4. **Going back to an earlier choice** stays undecided in PRODUCT.md. This design offers "Read it again" (the same edition from the start) and "Begin a new edition", and no rewind. Keep it so for now?
 
 ## What the reading page must change

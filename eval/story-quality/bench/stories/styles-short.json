@@ -923,6 +923,10 @@
     "length": "short",
     "outputCheck": true
   },
-  "route": [],
+  "route": [
+    "speak-mary",
+    "visit-doctor",
+    "confront-mary"
+  ],
   "planningCostUsd": 0.142846675
 }

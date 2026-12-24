@@ -903,6 +903,10 @@
     "length": "short",
     "outputCheck": true
   },
-  "route": [],
+  "route": [
+    "return-paper",
+    "help-catalogue",
+    "private-conversation"
+  ],
   "planningCostUsd": 0.16810052500000003
 }

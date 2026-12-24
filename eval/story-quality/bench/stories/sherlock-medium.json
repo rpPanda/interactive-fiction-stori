@@ -1323,6 +1323,13 @@
     "length": "medium",
     "outputCheck": true
   },
-  "route": [],
+  "route": [
+    "p1-inspect-counterfoils",
+    "p1-borrow-appointment-book",
+    "p2-ask-porter",
+    "p2-ask-cresswell-receipts",
+    "p3-examine-ashes",
+    "p3-name-windibank"
+  ],
   "planningCostUsd": 0.358
 }

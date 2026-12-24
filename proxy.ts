@@ -83,8 +83,8 @@ function hasSession(request: NextRequest): Promise<boolean> {
 }
 
 export const config = {
-  // Everything but the build's own files and the public ones (fonts, covers, the icons, the logo; the sign-in page needs them).
+  // Everything but the build's own files and the public ones (fonts, covers, story art, the icons, the logo; the sign-in page needs them).
   // Plates are left out too: the image optimizer fetches them itself, with none of the visitor's cookies, so a gated plate would
   // never load. The plates route checks the world's rating itself.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-icon\\.png|logo\\.svg|fonts/|covers/|plates/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-icon\\.png|logo\\.svg|fonts/|covers/|story-art/|plates/).*)"],
 };

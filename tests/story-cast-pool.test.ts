@@ -11,6 +11,7 @@ import { castWithAgent } from "@/src/story/casting-agent";
 import { personalise, planAhead, planAsked, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { StoryPlan } from "@/src/story/plan";
+import { toV2 } from "@/src/story/plan-v2";
 import { loadStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { pinFor } from "@/src/world/snapshot";
@@ -199,6 +200,10 @@ describe("a plan given its protagonist's name", () => {
     expect(named?.endings.hopeful).toBe("Miss Wilhelmina Featherstonehaugh goes home.");
     expect(named!.endings.dark.length).toBeLessThanOrEqual(600);
     expect(named!.endings.dark).toMatch(/word then Miss/);
+    // So does a plan stored in the older form, which is read as today's.
+    const stored = toV2(StoryPlan.parse(PLAN));
+    const older = personalise({ ...stored, endings: { ...stored.endings, dark: long } }, "Miss Wilhelmina Featherstonehaugh");
+    expect(older?.endings.dark).toBe(named!.endings.dark);
     // A plan wrong in any other way is still refused.
     expect(personalise({ ...plan, title: "" }, "Ann")).toBeNull();
   });

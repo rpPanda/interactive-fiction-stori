@@ -16,6 +16,7 @@ import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
 import { leadAgeStorageKey } from "@/app/t/[slug]/edition/terms";
+import { WaitingType } from "@/app/t/[slug]/read/WaitingType";
 import type { Length, NarrationTerms } from "@/src/story/terms";
 import { askPhase, POLL_MAX_MS, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
@@ -341,6 +342,7 @@ export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: 
   return (
     <div>
       <Cover title={blankFor(ask.genre)} stage="blank" live heading="p" />
+      <WaitingType kind="planning" ready={false} genre={knownGenre(ask.genre)} storyTitle="A story of your own" />
       <p className={styles.status} role="status">
         {phase === "slow" ? (
           <>

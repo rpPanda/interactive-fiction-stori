@@ -698,7 +698,8 @@ async function rememberHeld(db: Db, storyId: string, number: number, chapter: st
   // Before the last chapter, a fact that repeats a fixed secret is refused: the writer would be handed it.
   const plan = state.plan!;
   const final = state.ending !== null && number === state.chapter;
-  const secret = (text: string) => !final && repeatsSecret(plan, text);
+  // The chapter's words are typeset and the plan's are not: the apostrophe is read the same.
+  const secret = (text: string) => !final && repeatsSecret(plan, text.replace(/[‘’]/g, "'"));
   const facts: Fact[] = [];
   for (const p of output.facts.slice(0, MAX_NEW_FACTS)) {
     // Whose claim it is, or nothing: a fact is settled only on narration that had it from no one, and never recorded from

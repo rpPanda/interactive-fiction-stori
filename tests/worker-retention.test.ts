@@ -4,10 +4,12 @@ const mocks = vi.hoisted(() => ({
   db: { destroy: vi.fn(async () => {}) },
   applyPrivacyRetention: vi.fn(),
   openNextFetch: vi.fn(),
+  handleImageRequest: vi.fn(),
+  runWithCloudflareRequestContext: vi.fn(),
 }));
 vi.mock("../.open-next/worker.js", () => ({ default: { fetch: mocks.openNextFetch } }));
-vi.mock("../.open-next/cloudflare/images.js", () => ({ handleImageRequest: vi.fn() }));
-vi.mock("../.open-next/cloudflare/init.js", () => ({ runWithCloudflareRequestContext: vi.fn() }));
+vi.mock("../.open-next/cloudflare/images.js", () => ({ handleImageRequest: mocks.handleImageRequest }));
+vi.mock("../.open-next/cloudflare/init.js", () => ({ runWithCloudflareRequestContext: mocks.runWithCloudflareRequestContext }));
 vi.mock("@/src/db", () => ({ createDb: () => mocks.db }));
 vi.mock("@/src/privacy/retention", () => ({ applyPrivacyRetention: mocks.applyPrivacyRetention }));
 
@@ -68,5 +70,21 @@ describe("the Worker's weekly privacy retention", () => {
     expect(again.retry).toHaveBeenCalledTimes(1);
     expect(mocks.applyPrivacyRetention).not.toHaveBeenCalled();
     expect(mocks.db.destroy).not.toHaveBeenCalled();
+  });
+
+  it("routes a versioned story-art image through the Worker image optimizer", async () => {
+    mocks.runWithCloudflareRequestContext.mockImplementation((_request, _env, _ctx, run) => run());
+    mocks.handleImageRequest.mockResolvedValueOnce(new Response("optimized"));
+
+    const response = await worker.fetch(
+      new Request(`https://ifstori.website/_next/image?url=${encodeURIComponent("/story-art/v1/cover.webp")}&w=640&q=75`),
+      env,
+      ctx,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=14400, must-revalidate");
+    expect(mocks.handleImageRequest).toHaveBeenCalledOnce();
+    expect(mocks.openNextFetch).not.toHaveBeenCalled();
   });
 });

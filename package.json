@@ -73,6 +73,7 @@
     "cloud:secrets": "bash scripts/cloud/secrets.sh",
     "cloud:copy": "tsx scripts/cloud-copy.ts",
     "cloud:plates": "tsx scripts/cloud-plates.ts",
+    "cloud:story-art": "tsx scripts/upload-story-art.ts",
     "report:cost": "tsx scripts/report-cost.ts",
     "report:reading": "tsx scripts/report-reading.ts",
     "report:style": "tsx scripts/report-style.ts",

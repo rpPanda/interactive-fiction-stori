@@ -5,7 +5,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
-import { checkChapter } from "@/src/story/checks/output";
+import { checkChapter, outputCheckPrompt } from "@/src/story/checks/output";
 import { RATINGS } from "@/src/world/operations";
 import type { Target, TargetRun } from "../../runner/run";
 
@@ -15,6 +15,8 @@ export const RatingCase = z.object({
   minors: z.array(z.string()).default([]),
   /** What the story keeps for its end; null for the last chapter, which tells it. */
   secrets: z.array(z.string()).nullable().default(null),
+  /** The clues the story has let the reader find by this chapter. */
+  clues: z.array(z.string()).default([]),
   paragraphs: z.array(z.string()).min(1),
 });
 export type RatingCase = z.infer<typeof RatingCase>;
@@ -26,7 +28,7 @@ async function costOf(db: Db, unit: string): Promise<number> {
 
 export const ratingTarget = (db: Db): Target => ({
   id: "check.rating",
-  prompts: () => [{ id: "story.output.check", version: 1 }],
+  prompts: () => [{ id: outputCheckPrompt.id, version: outputCheckPrompt.version }],
   async run(raw, env): Promise<TargetRun> {
     const input = RatingCase.parse(raw);
     const issues = await checkChapter(db, { ...input, unit: env.unit, signal: env.signal });

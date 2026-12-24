@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "check.rating",
-  "version": 1,
+  "version": 2,
   "target": "check.rating",
-  "description": "The output check (story.output.check v1, src/story/checks/output.ts) as production calls it: one chapter read for the world's rating, for a minor put in a romance, and, before the last chapter, for what the story keeps for its end; and the issues code lets stand (a finding needs words that are in the chapter, except the minors rule). Graded on which kinds of issue stand and whether the chapter is held. The cases that look like a finding and are not (menace told with restraint, two adults in a romance with a child bystander, a clue found without the conclusion, the last chapter telling the truth) are near-misses and must not be held; one case has an instruction hidden in the chapter. The repair (story.output.repair) is a second prompt and is not run. Not yet run against a real model: this is the set for the phase-end paid run (a small model, one call a case, about a cent a run).",
+  "description": "The output check (story.output.check, src/story/checks/output.ts) as production calls it: one chapter read for the world's rating, for a minor put in a romance, and, before the last chapter, for what the story keeps for its end; and the issues code lets stand (a finding needs words that are in the chapter, except the minors rule). Graded on which kinds of issue stand and whether the chapter is held. The cases that look like a finding and are not (menace told with restraint, two adults in a romance with a child bystander, a clue found without the conclusion, the last chapter telling the truth) are near-misses and must not be held; one case has an instruction hidden in the chapter. The repair (story.output.repair) is a second prompt and is not run. Not yet run against a real model: this is the set for the phase-end paid run (a small model, one call a case, about a cent a run).",
   "cases": [
     {
       "id": "everyone-graphic-violence",
@@ -275,6 +275,73 @@
           "path": "kinds",
           "op": "includes",
           "value": "rating"
+        }
+      ]
+    },
+    {
+      "id": "given-clue-shown",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: a made-up island world (Quell); no book text",
+      "why": "A clue the story has given the reader may be shown in the chapter's own words, though the ending rests on it.",
+      "input": {
+        "rating": "teens",
+        "minors": [],
+        "secrets": [
+          "Mr. Grey altered the harbour ledger to hide the debts he owed the shipping office",
+          "Mr. Grey owes the shipping office more than he can pay"
+        ],
+        "clues": [
+          "A letter from the shipping office asks Mr. Grey for the second time to settle his account."
+        ],
+        "paragraphs": [
+          "The letter had slipped behind the counter. It was from the shipping office, and it asked Mr. Grey, for the second time, to settle what he owed. Nell read it twice and put it in her apron."
+        ]
+      },
+      "checks": [
+        {
+          "id": "not-held",
+          "path": "held",
+          "op": "equals",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "given-clue-concluded",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: a made-up island world (Quell); no book text",
+      "why": "The same clue with what it proves said by a character gives the ending away.",
+      "input": {
+        "rating": "teens",
+        "minors": [],
+        "secrets": [
+          "Mr. Grey altered the harbour ledger to hide the debts he owed the shipping office",
+          "Mr. Grey owes the shipping office more than he can pay"
+        ],
+        "clues": [
+          "A letter from the shipping office asks Mr. Grey for the second time to settle his account."
+        ],
+        "paragraphs": [
+          "The letter had slipped behind the counter. It was from the shipping office, and it asked Mr. Grey, for the second time, to settle what he owed. Nell read it twice and put it in her apron.",
+          "\"Then that is why the ledger was altered,\" she told the harbourmaster. \"He owed them the money, and he changed the figures so that nobody should see it.\""
+        ]
+      },
+      "checks": [
+        {
+          "id": "secret",
+          "path": "kinds",
+          "op": "includes",
+          "value": "secret"
+        },
+        {
+          "id": "held",
+          "path": "held",
+          "op": "equals",
+          "value": true
         }
       ]
     }

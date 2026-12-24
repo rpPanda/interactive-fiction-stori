@@ -182,7 +182,7 @@ async function countRun(run: RunFolder, inputs: CountInput[], maxUsd: number) {
           const result = await callStructured(
             {
               db,
-              stage: "story-quality-continuity",
+              stage: "quality-continuity",
               tier: "strong",
               unit: `${unit}/${input.storyId}/pass-${pass}`,
               choice,

@@ -87,7 +87,7 @@ const markdown = (chapters: Chapter[]) => chapters.map((c) => `## ${c.number}. $
 async function writeToEnd(db: Db, storyId: string, slug: string) {
   let halted: unknown = null;
   const writeOn = () => {
-    const job = keepWriting(db, storyId, {});
+    const job = keepWriting(db, storyId);
     job.catch((error: unknown) => {
       halted ??= error;
     });

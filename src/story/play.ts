@@ -200,7 +200,7 @@ export async function makeChoice(
  * reader chooses is written by the next call, after makeChoice. Safe to call again at any time (after a restart, from a second tab):
  * chapters already written or being written are left alone.
  */
-export async function keepWriting(db: Db, storyId: string, _options: Record<string, never> = {}): Promise<void> {
+export async function keepWriting(db: Db, storyId: string): Promise<void> {
   const state = await prepare(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
   const current = { storyId, number: state.chapter, branch };

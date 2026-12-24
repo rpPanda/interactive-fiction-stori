@@ -211,7 +211,7 @@ describe("an act planned at an act break, from the reader's choice into its last
     expect((await storyView(db, storyId))!.failed).toBe(false);
   });
 
-  it("runs the act as a reserved work item beside the writing, then writes the opening of every choice at the break ahead", async () => {
+  it("runs the act as a reserved work item beside the writing, then plans the opening of every choice at the break and writes none of them", async () => {
     (globalThis as { storyDb?: Db }).storyDb = db;
     const { storyId } = await atBreak();
     const good = await answer(storyId, 2);
@@ -231,12 +231,12 @@ describe("an act planned at an act break, from the reader's choice into its last
     expect(timing).toMatchObject({ act: 2, status: "done", by: "planner", role: ACT_BREAK.role, effort: ACT_BREAK.effort });
     expect(timing.seconds_to_plan).toBeGreaterThanOrEqual(0);
     expect(timing.seconds_to_first_paragraph).toBeNull();
-    // Every choice offered at the break has the chapter behind it written, so whichever the reader picks is set.
+    // Every choice offered at the break has the chapter behind it planned; none is written until the reader picks it.
     const state = await loadStory(db, storyId);
     expect(state.offered[3].length).toBeGreaterThanOrEqual(2);
-    const ahead = await db.selectFrom("story_chapter").select(["branch", "complete"]).where("story_id", "=", storyId).where("number", "=", 4).execute();
+    const ahead = await db.selectFrom("story_chapter").select(["branch", "complete", "paragraphs", "lease_until"]).where("story_id", "=", storyId).where("number", "=", 4).execute();
     expect(ahead.map((r) => r.branch).sort()).toEqual(state.offered[3].map((c) => c.action).sort());
-    expect(ahead.every((r) => r.complete)).toBe(true);
+    for (const r of ahead) expect(r).toMatchObject({ complete: false, paragraphs: [], lease_until: null });
     // Run again, it finds nothing to do: the act is planned.
     planner.calls = [];
     await planDueAct(db, storyId, await payerFor(db, null, { readerId: null }));

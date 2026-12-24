@@ -52,11 +52,10 @@ export const planningEstimateUsd = (models: Record<Role, string>) =>
   estimate(models, PLANNING);
 
 /**
- * Chapter writes in one new short story. A reader of four chapters reads one route; the chapters behind the other
- * choices are written too. The three-chapter stories measured for this wrote eight chapters (one, then three, then
- * four: docs/ARCHITECTURE.md). The same ratio on four chapters is eleven writes. Each write is one typical chapter.
+ * Chapter writes in one new short story: a reader of four chapters reads one route, and only the chapters on it are
+ * written. Each write is one typical chapter.
  */
-const STORY_WRITES = 11;
+const STORY_WRITES = 4;
 
 /**
  * The novel the world builder's rates were measured on, and the model that build ran on: gpt-6-luna for every stage

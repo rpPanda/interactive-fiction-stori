@@ -90,12 +90,12 @@ const AUTHOR_TAGS: StoryTags = {
   era: ["Future"],
   setting: ["Coast or island"],
   themes: ["Ambition"],
-  bonds: [],
-  tropes: [],
-  plot: ["Quest"],
+  bonds: ["Old friends"],
+  tropes: ["Found family"],
+  plot: [],
   stakes: ["Freedom"],
-  protagonist: ["Scholar or artist"],
-  structure: [],
+  protagonist: [],
+  structure: ["Several endings"],
   ending: ["Happy"],
   notices: ["Violence (not graphic)"],
 };
@@ -414,6 +414,7 @@ describe("the title desk", () => {
   it("sets title tags and notices, and later status or back-cover changes keep them", async () => {
     as("owner");
     expect(await changeTagFields(AUTHOR_TAGS)).toEqual({ ok: true });
+    expect(await changeTagFields(AUTHOR_TAGS)).toEqual({ ok: true });
     expect((await deskOf(db, worldId))[planId]?.tags).toEqual(AUTHOR_TAGS);
     expect((await titleBySlug(db, slug))?.tags).toEqual(AUTHOR_TAGS);
 
@@ -462,6 +463,15 @@ describe("the title desk", () => {
     });
     expect(await deskOf(db, worldId)).toEqual({});
     expect((await titleBySlug(db, slug))?.tags).toEqual(PLANNED_TAGS);
+  });
+
+  it("refuses invalid multi-select tag fields on the server", async () => {
+    as("owner");
+    expect(await changeTagFields({ ...AUTHOR_TAGS, pace: ["Slow", "Fast"] })).toEqual({
+      ok: false,
+      error: "Those tags do not fit this world's rating and tag rules.",
+    });
+    expect(await deskOf(db, worldId)).toEqual({});
   });
 
   it("rejects a direct title-desk operation with tags that fail the shared rules", async () => {

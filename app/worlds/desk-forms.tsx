@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { changeBackCover, changeTags, decideTitle, resolveFlag, shelveMine, type DeskForm } from "./desk-actions";
 import type { StoryTags } from "@/src/story/tags";
 import a from "./author.module.css";
@@ -73,6 +73,9 @@ export function TitleTags({ worldId, planId, tags, own, groups }: {
   groups: readonly { key: keyof StoryTags; label: string; options: readonly string[] }[];
 }) {
   const [state, action, pending] = useActionState(changeTags, null as DeskForm);
+  const [selected, setSelected] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(groups.map(({ key }) => [key, tags?.[key] ?? []])),
+  );
   return (
     <details className={a.deskEdit}>
       <summary>{own ? "Change this title’s tags" : "Set this title’s tags"}</summary>
@@ -87,7 +90,21 @@ export function TitleTags({ worldId, planId, tags, own, groups }: {
               <div className={a.tagOptions}>
                 {options.map((option) => (
                   <label key={option} className={a.tagOption}>
-                    <input type="checkbox" name={key} value={option} defaultChecked={tags?.[key].includes(option as never)} />
+                    <input
+                      type="checkbox"
+                      name={key}
+                      value={option}
+                      checked={selected[key]?.includes(option) ?? false}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setSelected((current) => ({
+                          ...current,
+                          [key]: checked
+                            ? [...(current[key] ?? []), option]
+                            : (current[key] ?? []).filter((value) => value !== option),
+                        }));
+                      }}
+                    />
                     {option}
                   </label>
                 ))}
@@ -98,7 +115,7 @@ export function TitleTags({ worldId, planId, tags, own, groups }: {
         <div className={a.actions}>
           <button type="submit" className={a.button} disabled={pending}>{pending ? "Saving…" : "Save tags"}</button>
           {own ? <button type="submit" name="restore" value="1" formNoValidate className={a.textButton} disabled={pending}>Use the tags from the plan</button> : null}
-          {state?.ok ? <span className={a.hint}>Saved.</span> : null}
+          <span className={a.hint} role="status">{state?.ok ? "Saved." : ""}</span>
         </div>
         <Problem state={state} />
       </form>

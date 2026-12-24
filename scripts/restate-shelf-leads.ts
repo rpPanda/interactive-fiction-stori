@@ -9,8 +9,8 @@
 //   bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npx tsx scripts/restate-shelf-leads.ts --apply --confirm-host <host:port/database> --record <new file>'
 import { writeFileSync, readFileSync } from "node:fs";
 import { sql } from "kysely";
-import pg from "pg";
 import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
+import { databaseTarget } from "@/src/db/target";
 import { withLeadAbout, titleLeadProblem } from "@/src/story/casting";
 import { StoryPlan } from "@/src/story/plan";
 import { titled } from "@/src/story/pool";
@@ -33,12 +33,6 @@ const CHANGES = [
 type Change = { planId: string; title: string; before: string; after: string };
 
 const USAGE = "restate-shelf-leads takes --apply --record <new file> or --rollback <record>, each with --confirm-host <host:port/database>";
-
-/** Where the driver would connect, read without connecting: host:port/database, which --confirm-host must name exactly. */
-function endpointOf(url: string): string {
-  const client = new pg.Client({ connectionString: url });
-  return `${client.host}:${client.port}/${client.database}`;
-}
 
 function argValue(args: string[], name: string): string | undefined {
   const at = args.indexOf(name);
@@ -116,7 +110,7 @@ async function rollback(db: Db, recordPath: string, target: string): Promise<voi
 async function main() {
   const args = process.argv.slice(2);
   const url = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
-  const target = endpointOf(url);
+  const target = databaseTarget(url);
   console.error(`restate-shelf-leads target ${target}`);
   const applying = args.includes("--apply");
   const recordPath = argValue(args, "--record");

@@ -8,6 +8,7 @@ import { authorizeWorld, type Need } from "@/src/auth/access";
 import { payerFor } from "@/src/keys/run";
 import { whoBuilds } from "@/src/keys/reader";
 import { settleFlag, setTitleCopy, setTitleStatus, setTitleTags, shelveOwn, type DeskResult } from "@/src/story/desk";
+import { StoryTagsSchema, type StoryTags } from "@/src/story/tags";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { TitleDesk } from "@/src/world/operations";
@@ -74,10 +75,8 @@ export async function changeTags(_: DeskForm, form: FormData): Promise<DeskForm>
         return { ok: false, error: "Choose tags from the available lists." };
       }
     } else {
-      const fields = ["kind", "moods", "pace", "era", "setting", "themes", "bonds", "tropes", "plot", "stakes", "protagonist", "structure", "ending", "notices"] as const;
-      const selected: Record<(typeof fields)[number], string[]> = {
-        kind: [], moods: [], pace: [], era: [], setting: [], themes: [], bonds: [], tropes: [], plot: [], stakes: [], protagonist: [], structure: [], ending: [], notices: [],
-      };
+      const fields = Object.keys(StoryTagsSchema.shape) as (keyof StoryTags)[];
+      const selected: Record<string, string[]> = {};
       for (const field of fields) {
         const values = z.array(z.string()).safeParse(form.getAll(field));
         if (!values.success) return { ok: false, error: "Choose tags from the available lists." };
@@ -85,7 +84,8 @@ export async function changeTags(_: DeskForm, form: FormData): Promise<DeskForm>
       }
       tags = selected;
     }
-    return setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
+    const result = await setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
+    return !result.ok && result.error === "It is already so." ? { ok: true } : result;
   });
 }
 

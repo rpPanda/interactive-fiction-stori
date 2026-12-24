@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
-import pg from "pg";
 import { z } from "zod";
 import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
+import { confirmsDatabaseTarget, databaseTarget } from "@/src/db/target";
 import type { Json } from "@/src/db/types";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { requestCeilingUsd } from "@/src/llm/prices";
@@ -31,21 +31,15 @@ type BackfillInput = { plan: z.infer<typeof StoryPlan>; rating: Rating };
 type BackfillOutput = { tags: StoryTags };
 type BackfillFlags = { run: boolean; "dry-run": boolean; "max-titles"?: string; "max-usd"?: string; "confirm-host"?: string };
 
-/** The database endpoint that pg will use, without exposing credentials. */
-export function backfillTarget(url: string): string {
-  const client = new pg.Client({ connectionString: url });
-  return `${client.host}:${client.port}/${client.database}`;
-}
-
-export function confirmsBackfillTarget(url: string, confirmation: string | undefined): boolean {
-  return confirmation === backfillTarget(url);
-}
-
 export function backfillMode(values: BackfillFlags): "run" | "dry-run" | null {
   if ((values.run && values["dry-run"]) || (!values.run && (values["max-titles"] !== undefined || values["max-usd"] !== undefined))) {
     return null;
   }
   return values.run ? "run" : "dry-run";
+}
+
+export function mayRunTagBackfill(url: string, mode: "run" | "dry-run", confirmation: string | undefined): boolean {
+  return mode !== "run" || confirmsDatabaseTarget(url, confirmation);
 }
 
 export const TAG_BACKFILL_PROMPT: PromptModule<BackfillInput, BackfillOutput> = {
@@ -224,11 +218,11 @@ async function main() {
   }
 
   const url = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
-  const target = backfillTarget(url);
+  const target = databaseTarget(url);
   console.error(`backfill-tags target ${target}`);
   let limits: { maxTitles: number; maxUsd: number } | null = null;
   if (mode === "run") {
-    if (!confirmsBackfillTarget(url, values["confirm-host"])) {
+    if (!mayRunTagBackfill(url, mode, values["confirm-host"])) {
       console.error(`A write requires --confirm-host ${target}.`);
       return 2;
     }

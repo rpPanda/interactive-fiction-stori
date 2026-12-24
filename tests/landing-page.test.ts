@@ -40,6 +40,7 @@ describe("the signed-out front page", () => {
   it("says authors join by invitation, points invited people at their link and others at sign-in, and offers no request form", () => {
     expect(html).toContain("Authors join by invitation.");
     expect(html).toContain("Invited? Open the link you were sent.");
+    expect(html).toContain("Bring your book, by invitation</a>");
     expect(html).toContain('href="/sign-in?next=%2Fworlds%2Fnew"');
     expect(html).not.toMatch(/<form|<input|request an invitation|apply|waitlist/i);
   });
@@ -53,6 +54,7 @@ describe("the signed-out front page", () => {
     const shown = page({ covers: four });
     expect(shown.match(/<figure/g)).toHaveLength(3);
     expect(shown).toContain("<small>Length 3</small>");
+    expect(shown).toMatch(/<p(?![^>]*role=)[^>]*>A question\?<\/p>/);
     expect(shown).not.toContain("Length 4");
     expect(shown).not.toContain("From about 20 minutes");
     expect(shown).not.toMatch(/<a[^>]*aria-label/);

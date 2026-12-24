@@ -51,6 +51,7 @@ import { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
 import { FIXED_INPUT_CAP, FIXED_OUTPUT_CAP, FIXED_TRIES } from "./checks/invariants";
 import { CHOICES_CAPS_AT_MOST } from "./telling/choices";
+import { CONSISTENCY_CAPS } from "./telling/gate";
 import { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } from "./leaks";
 import { DEFAULT_PACING, inScenes } from "./scenes";
 import { loadStory } from "./store";
@@ -185,11 +186,12 @@ export const RESERVE_PARTS = {
   world: WORLD_USD,
 };
 /**
- * A chapter is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
- * checks (the general ones and the narrow one, each held as MEMORY_REQUEST_USD gives it) and the one repair, every attempt by its route, and the check's
- * embedding requests; for the writers.
+ * A chapter is checked before it is released (repairBeforeRelease, gate.ts): the ledger's contradiction checks and the consistency
+ * check, each read twice (the check and its reading after the one repair), and the repair, every attempt by its route, and the
+ * checks' embedding requests; for the writers.
  */
-const LIVE_USD = CHAPTERS_AT_ONCE * ((CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens) + 2 * EMBED_MAX_USD);
+const CONSISTENCY_USD = requestUsd("small", CONSISTENCY_CAPS.maxInputTokens, CONSISTENCY_CAPS.maxOutputTokens);
+const LIVE_USD = CHAPTERS_AT_ONCE * (2 * ((CHECKS + NARROW_CHECKS) * MEMORY_REQUEST_USD + 2 * EMBED_MAX_USD + CONSISTENCY_USD) + requestUsd("small", REPAIR_AT_LONGEST.maxInputTokens, REPAIR_AT_LONGEST.maxOutputTokens));
 /** A chapter's one polish call at both caps, one attempt, on the prose role's model. */
 const POLISH_USD = primaryUsd("prose", POLISH_INPUT_CAP, POLISH_OUTPUT_CAP);
 /** A chapter in scenes is polished as each scene ends: at most one call a scene, on the prose role's model. */
@@ -215,10 +217,10 @@ export const COST = {
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests, each held as PLAN_REQUEST_USD gives it, and their spoiler checks on Luna at their caps. */
   plan: 2 * PLAN_REQUEST_USD + 2 * 2 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
-  /** A title's first whole chapter and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
-  first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
+  /** A title's first whole chapter and the offer after it: the writer's attempts, and the gate it is held through (edit, developmental review, checks and repair, output check), and preparation. */
+  first: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD) + PREPARE_USD,
   /** The same first chapter and offer for a title explicitly started in scene-by-scene form. */
-  firstScenes: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
+  firstScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD) + PREPARE_USD,
   /** Choice wording and a title on Luna, two attempts each, at their caps. */
   prepare: PREPARE_USD,
 };

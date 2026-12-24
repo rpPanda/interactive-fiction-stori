@@ -9,6 +9,7 @@ import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { wholeTeller } from "@/src/story/plan";
 import { directorOf, type Finding, type StoryState } from "@/src/story/state";
 import { asData } from "@/src/story/untrusted";
+import { consistencyCheck, type EarlierFinding, type Route } from "@/src/story/telling/gate";
 import { findContradictions } from "./record";
 import { evidenceLine } from "./recall";
 
@@ -52,12 +53,12 @@ export function acceptRewrite(original: string | undefined, text: string): boole
   return ratio >= 0.5 && ratio <= 1.5;
 }
 
-/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. */
+/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. A finding is a ledger fact or an earlier passage the check quoted. */
 export async function repairChapter(
   db: Db,
   state: StoryState,
   paragraphs: string[],
-  findings: Finding[],
+  findings: (Finding | EarlierFinding)[],
   unit: string,
   signal?: AbortSignal,
 ): Promise<string[] | null> {
@@ -66,7 +67,7 @@ export async function repairChapter(
       index,
       findings: findings
         .filter((f) => p.includes(f.quote))
-        .map((f) => ({ fact: evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
+        .map((f) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
     }))
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
@@ -94,13 +95,15 @@ export const LIVE_REPAIR_MS = 90_000;
 
 /**
  * Whether a chapter is checked and repaired before it is released (plan/book-engine/e-director-and-longer-books.md, E7): only
- * in a story the version 2 director briefs, only a chapter written ahead (the reader has not reached it, so no paragraph of
- * it has been seen), only once the ledger holds something to check against, and only a chapter told plainly, whose text the
- * check reads as the paragraphs themselves (a chapter in sections, accounts or marks is checked by the memory step as it always was).
+ * in a story the version 2 director briefs, only a chapter the reader has not reached, or any chapter of a story begun with the
+ * output check (settings.outputCheck), which is held whole until it is released, only once the ledger holds something to check
+ * against, and
+ * only a chapter told plainly, whose text the check reads as the paragraphs themselves (a chapter in sections, accounts or marks
+ * is checked by the memory step as it always was).
  */
 export const repairsBeforeRelease = (state: StoryState, number: number, brief: Pick<Brief, "sections">) =>
   directorOf(state.settings) >= 2 &&
-  number > state.chapter &&
+  (number > state.chapter || Boolean(state.settings?.outputCheck)) &&
   !brief.sections &&
   !wholeTeller(state.settings?.narration, state.settings?.protagonist.name ?? "") &&
   Object.keys(state.facts).length > 0;
@@ -108,22 +111,37 @@ export const repairsBeforeRelease = (state: StoryState, number: number, brief: P
 /** What a chapter is released as, and what the check found in it. */
 export interface Released {
   paragraphs: string[];
-  /** What the check found in the chapter as it was written; null if the check could not be run. */
-  findings: Finding[] | null;
+  /** What the check found in the chapter as it was written; null if the check could not be run and found nothing else. */
+  findings: (Finding | EarlierFinding)[] | null;
   /** The chapter was changed: one repair, once, whatever the memory step finds in it later. */
   repaired: boolean;
 }
 
 /**
- * The last step before a chapter written ahead is released: the contradiction check runs on it against the ledger, and a
- * chapter it flags gets one repair attempt (repairChapter), never a second. A chapter that is clean, or whose check could
- * not run, or whose repair changed nothing or failed, is released as written; its findings come back so that the caller
- * knows them (the memory step checks the chapter the reader reads and records its own findings once it is reached).
- * Nothing here throws: a stopped call or a limit leaves the chapter as written.
+ * The last step before a chapter is released: the contradiction check runs on it against the ledger, and what the consistency
+ * check (gate.ts) found beside it, `earlier`, is repaired together with it: one repair attempt (repairChapter), never a second.
+ * A chapter that is clean, or whose checks could not run, or whose repair changed nothing or failed, is released as written; its
+ * findings come back so that the caller knows them (the memory step checks the chapter the reader reads and records its own findings
+ * once it is reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
  */
-export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], unit: string, signal?: AbortSignal): Promise<Released> {
-  const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, signal).catch(() => null);
-  if (!findings?.length) return { paragraphs, findings, repaired: false };
+export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], unit: string, signal?: AbortSignal, earlier: EarlierFinding[] = []): Promise<Released> {
+  const ledger = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, signal).catch(() => null);
+  if (ledger === null) console.error(`ledger check of ${unit} could not be made: the chapter is released as written`);
+  const findings = [...(ledger ?? []), ...earlier];
+  if (!findings.length) return { paragraphs, findings: ledger, repaired: false };
   const fixed = await repairChapter(db, state, paragraphs, findings, `${unit}/repair`, signal).catch(() => null);
   return fixed ? { paragraphs: fixed, findings, repaired: true } : { paragraphs, findings, repaired: false };
+}
+
+/**
+ * The reading made after a chapter's one repair: the ledger's check and the consistency check again. Nothing is repaired or held for
+ * it: what it still finds is logged with the chapter's unit, and the chapter is released as it stands.
+ */
+export async function readAgain(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route, unit: string, signal?: AbortSignal): Promise<void> {
+  const [ledger, earlier] = await Promise.all([
+    findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/ledger`, signal).catch(() => null),
+    consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal),
+  ]);
+  const left = [...(ledger ?? []), ...(earlier ?? [])];
+  if (left.length) console.error(`${unit}: released as written, with ${left.length} finding(s) still after its repair: ${left.map((f) => f.explanation).join(" | ")}`);
 }

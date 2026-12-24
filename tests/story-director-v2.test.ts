@@ -7,10 +7,11 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Finding } from "@/src/story/state";
 import type { Db } from "@/src/db";
 
-const calls = vi.hoisted(() => ({ structured: [] as unknown[], answer: null as unknown, found: null as unknown }));
+const calls = vi.hoisted(() => ({ structured: [] as unknown[], answer: null as unknown, found: null as unknown, gate: null as unknown }));
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
   callStructured: vi.fn(async (...args: unknown[]) => {
+    if ((args[1] as { id: string }).id === "story.gate.consistency") return calls.gate;
     calls.structured.push(args);
     return calls.answer;
   }),
@@ -26,7 +27,8 @@ import { briefFor, isKeyChapter, paceOf } from "@/src/story/director";
 import { BONDS_PER_CHAPTER, CALLBACKS_PER_CHAPTER, chooseCallbacks, COLOUR_AFTER, COLOUR_PER_CHAPTER, COOLDOWNS, directed, noneUsed, type Scene } from "@/src/story/callbacks";
 import { describePlan, describePlaythroughs, hitsText, playthroughs, spineProblems, walkParts } from "@/src/story/headless";
 import { findContradictions } from "@/src/story/memory/record";
-import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { checksBeforeRelease, repairBeforeRelease, repairChapter } from "@/src/story/memory/repair";
+import type { Route } from "@/src/story/telling/gate";
 import { genreOf, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
@@ -472,16 +474,19 @@ describe("live repair before a chapter written ahead is released", () => {
     facts: { f1: { id: "f1", subject: "letter", text: "Hester kept the letter", kind: "event", holder: null, cites: [], knownToProtagonist: true, importance: 2, quote: "", chapter: 1, retiredIn: null } },
     ...over,
   });
+  const clean = { ok: true, output: { reasoning: "Clean.", findings: [] }, attemptIds: [] };
+  const chapterRoute: Route = { number: 3, brief: { setting: { place: "Hurd's office", time: "Monday morning" }, present: ["Hester Pell"] } as never, plan: medium, protagonist: { name: "Hester Pell", about: "" }, earlier: "", untaken: [] };
   beforeEach(() => {
     calls.structured.length = 0;
     calls.found = [finding];
+    calls.gate = clean;
     vi.mocked(findContradictions).mockClear();
   });
   const rewrite = (text: string) => ({ ok: true, output: { reasoning: "x", paragraphs: [{ index: 1, text }] }, attemptIds: [] });
 
   it("repairs a flagged chapter once, and releases the repaired paragraphs", async () => {
     calls.answer = rewrite("Hester handed Mr. Hurd the letter at the door.");
-    const out = await repairBeforeRelease(db, "s", state(), paragraphs, "u");
+    const out = await repairBeforeRelease(db, "s", state(), paragraphs, chapterRoute, "u");
     expect(out).toEqual({ paragraphs: [paragraphs[0], "Hester handed Mr. Hurd the letter at the door.", paragraphs[2]], findings: [finding], repaired: true });
     expect(calls.structured).toHaveLength(1);
     expect(findContradictions).toHaveBeenCalledTimes(1);
@@ -491,25 +496,31 @@ describe("live repair before a chapter written ahead is released", () => {
     for (const answer of [{ ok: false, error: "stubbed", attemptIds: [] }, rewrite(paragraphs[1])]) {
       calls.structured.length = 0;
       calls.answer = answer;
-      expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: [finding], repaired: false });
+      expect(await repairBeforeRelease(db, "s", state(), paragraphs, chapterRoute, "u")).toEqual({ paragraphs, findings: [finding], repaired: false });
       expect(calls.structured).toHaveLength(1);
     }
   });
 
-  it("leaves a clean chapter alone, and a chapter whose check could not run", async () => {
+  it("leaves a clean chapter alone, and a chapter whose checks could not be made", async () => {
     calls.found = [];
-    expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: [], repaired: false });
+    expect(await repairBeforeRelease(db, "s", state(), paragraphs, chapterRoute, "u")).toEqual({ paragraphs, findings: [], repaired: false });
     calls.found = null;
-    expect(await repairBeforeRelease(db, "s", state(), paragraphs, "u")).toEqual({ paragraphs, findings: null, repaired: false });
+    calls.gate = { ok: false, error: "stubbed", attemptIds: [] };
+    expect(await repairBeforeRelease(db, "s", state(), paragraphs, chapterRoute, "u")).toEqual({ paragraphs, findings: null, repaired: false });
     expect(calls.structured).toHaveLength(0);
   });
 
-  it("is for a chapter the reader has not reached, in a version 2 story with a ledger, told plainly", () => {
+  it("never flags or rewrites a marked paragraph, and writes no mark into one", async () => {
+    const chapter = ["@break", "Hester kept the letter in her pocket.", "@heading Mrs Hurd\n\nMr. Hurd handed her the letter at the door."];
+    calls.answer = { ok: true, output: { reasoning: "x", paragraphs: [{ index: 1, text: "@break Hester kept the letter in her pocket, and burnt it." }, { index: 2, text: "Mr. Hurd never had it." }] }, attemptIds: [] };
+    expect(await repairChapter(db, state(), chapter, [{ ...finding, quote: "Hester kept the letter" }, finding], "u")).toBeNull();
+  });
+
+  it("checks every chapter the reader has not reached, and any chapter of a story begun with the output check", () => {
     const ahead = { ...route(medium)[1], facts: state().facts };
-    expect(repairsBeforeRelease(ahead, 3, {})).toBe(true);
-    expect(repairsBeforeRelease(ahead, 2, {})).toBe(false);
-    expect(repairsBeforeRelease({ ...ahead, facts: {} }, 3, {})).toBe(false);
-    expect(repairsBeforeRelease({ ...ahead, settings: SETTINGS }, 3, {})).toBe(false);
-    expect(repairsBeforeRelease(ahead, 3, { sections: [{} as never] })).toBe(false);
+    expect(checksBeforeRelease(ahead, 3)).toBe(true);
+    expect(checksBeforeRelease(ahead, 2)).toBe(false);
+    expect(checksBeforeRelease({ ...ahead, settings: SETTINGS }, 3)).toBe(false);
+    expect(checksBeforeRelease({ ...ahead, settings: { ...V2, outputCheck: true } }, 2)).toBe(true);
   });
 });

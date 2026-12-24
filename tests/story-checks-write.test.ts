@@ -1,8 +1,8 @@
-// The one release gate in the chapter writer (telling/write.ts). A chapter written ahead of its reader is held: it stores nothing while it
-// streams, then goes through the contradiction check and its one repair (the director's), then the output check with its one repair or a
-// hold, and is released by one write. A chapter that streams live to a waiting reader is read once it is complete, and what is found is
-// recorded for the author, never taken back. A story begun before the check is written as it always was. The model's stream and the
-// checks' answers are scripted.
+// The one release gate in the chapter writer (telling/write.ts). A chapter after the first with nothing stored is held whoever is waiting: it stores
+// nothing while it streams, then goes through the consistency check and its one repair (the director's), then the output check with
+// its one repair or a hold, and is released by one write. A chapter with paragraphs already stored streams live and is read once it is
+// complete, and what is found is recorded for the author, never taken back. A story begun before the check is written as it always was.
+// The model's stream and the checks' answers are scripted.
 import { randomUUID } from "node:crypto";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
-import { repairBeforeRelease, repairsBeforeRelease } from "@/src/story/memory/repair";
+import { checksBeforeRelease, repairBeforeRelease } from "@/src/story/memory/repair";
 import { takeAction } from "@/src/story/state";
 import { fallbackPick } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
@@ -32,7 +32,7 @@ vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof 
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({
   ...(await original<typeof import("@/src/story/memory/repair")>()),
-  repairsBeforeRelease: vi.fn(() => false),
+  checksBeforeRelease: vi.fn(() => false),
   repairBeforeRelease: vi.fn(),
 }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
@@ -142,6 +142,7 @@ async function planned(settings: object, number: 1 | 2 = 1, plan = PLAN) {
 const chapter = (storyId: string, number = 1) => db.selectFrom("story_chapter").select(["paragraphs", "complete", "error", "lease_until", "gate"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const chapterRetries = (storyId: string, number: number) => db.selectFrom("story_chapter").select(["retries", "retried_at"]).where("story_id", "=", storyId).where("number", "=", number).executeTakeFirstOrThrow();
 const write = (storyId: string, number: 1 | 2 = 1, branch = number === 1 ? "" : NEXT) => writeChapter(db, { storyId, number, branch });
+const writePrepared = (storyId: string) => writeChapter(db, { storyId, number: 1, branch: "" }, { prepared: true });
 const flags = (storyId: string) => db.selectFrom("report").select(["reason", "note", "reporter_id", "resolved_at"]).where("story_id", "=", storyId).execute();
 const checkCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id.startsWith("story.output"));
 const developmentalCalls = () => vi.mocked(callStructured).mock.calls.filter((c) => (c[1] as { id: string }).id === "telling.chapter.developmental.notes");
@@ -238,8 +239,9 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     const storyId = await planned({ outputCheck: true }, 2);
     await write(storyId, 2);
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN });
-    expect(developmentalCalls()).toHaveLength(1);
-    expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
+    // A chapter written ahead gets no developmental review.
+    expect(developmentalCalls()).toHaveLength(0);
+    expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["story.output.check"]);
     expect(ids()).toEqual(["story.output.check"]);
     expect(editChapter).toHaveBeenCalledTimes(1);
   });
@@ -278,34 +280,34 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     answers.check = [verdict()];
     const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: revised.join("\n\n"), ends: "stop" }]);
     models.primary = choice(model);
-    const storyId = await planned({ outputCheck: true }, 2);
+    const storyId = await planned({ outputCheck: true }, 1);
 
-    await write(storyId, 2);
+    await writePrepared(storyId);
 
     expect(model.doStreamCalls).toHaveLength(2);
     expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(revised);
-    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, paragraphs: revised });
+    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, paragraphs: revised });
     expect(vi.mocked(callStructured).mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
   });
 
   it("keeps the original draft when the developmental review fails or its revision is invalid", async () => {
-    const failedReview = await planned({ outputCheck: true }, 2);
+    const failedReview = await planned({ outputCheck: true }, 1);
     answers.check = [verdict()];
-    await write(failedReview, 2);
+    await writePrepared(failedReview);
     expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
-    expect(await chapter(failedReview, 2)).toMatchObject({ complete: true, paragraphs: CLEAN });
+    expect(await chapter(failedReview)).toMatchObject({ complete: true, paragraphs: CLEAN });
 
     vi.mocked(callStructured).mockClear();
     answers.developmental = [{ notes: [{ focus: "motive", paragraphs: [1], note: "The choice has no legible motive." }] }];
     answers.check = [verdict()];
     const model = scripted([{ text: CHAPTER, ends: "stop" }, { text: "Too short.", ends: "stop" }]);
     models.primary = choice(model);
-    const invalidRevision = await planned({ outputCheck: true }, 2);
-    await write(invalidRevision, 2);
+    const invalidRevision = await planned({ outputCheck: true }, 1);
+    await writePrepared(invalidRevision);
 
     expect(model.doStreamCalls).toHaveLength(2);
     expect((checkCalls()[0][2] as { paragraphs: string[] }).paragraphs).toEqual(CLEAN);
-    expect(await chapter(invalidRevision, 2)).toMatchObject({ complete: true, paragraphs: CLEAN });
+    expect(await chapter(invalidRevision)).toMatchObject({ complete: true, paragraphs: CLEAN });
   });
 
   it("holds a romantic chapter when its reader-supplied lead has unknown age", async () => {
@@ -339,7 +341,7 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
   it("goes through the contradiction repair first and the output check after it, with nothing stored before the one write", async () => {
     const order: string[] = [];
     let storedMeanwhile: unknown = "not read";
-    vi.mocked(repairsBeforeRelease).mockReturnValueOnce(true);
+    vi.mocked(checksBeforeRelease).mockReturnValueOnce(true);
     vi.mocked(repairBeforeRelease).mockImplementationOnce(async (_db, id, _state, paragraphs) => {
       order.push("contradiction repair");
       storedMeanwhile = (await chapter(id, 2)).paragraphs;
@@ -578,6 +580,42 @@ describe("a chapter that streams live to a waiting reader", () => {
     expect(await flags(clean)).toEqual([]);
     expect(await flags(unread)).toEqual([]);
     expect(await chapter(unread)).toMatchObject({ complete: true, error: null });
+  });
+});
+
+describe("a chapter written ahead with nothing stored is held whoever is waiting for it", () => {
+  beforeEach(() => void vi.mocked(callStructured).mockClear());
+
+  it("is held with its reason when the output check still flags it after its one repair, and nothing is recorded as a finding", async () => {
+    answers.check = [flagged];
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter was held back because it went beyond this world's rating." });
+    expect(developmentalCalls()).toHaveLength(0);
+    expect(editChapter).toHaveBeenCalledTimes(1);
+    // Read once, repaired once (the repair here has no answer scripted), and held.
+    expect(ids()).toEqual(["story.output.check", "story.output.repair"]);
+    expect(await flags(storyId)).toEqual([]);
+  });
+
+  it("is held as one that cannot be checked when its output check hangs past its deadline", async () => {
+    vi.mocked(callStructured).mockImplementationOnce(((ctx: { signal?: AbortSignal }) => new Promise((resolve) => ctx.signal?.addEventListener("abort", () => resolve({ ok: false, error: "aborted", callId: "c", attemptIds: [] })))) as never);
+    const storyId = await planned({ outputCheck: true }, 2);
+    await write(storyId, 2);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
+    expect(await flags(storyId)).toEqual([]);
+  });
+
+  it("is released as written when it is clean, and held when its check could not be made", async () => {
+    answers.check = [verdict()];
+    const clean = await planned({ outputCheck: true }, 2);
+    await write(clean, 2);
+    const unread = await planned({ outputCheck: true }, 2);
+    await write(unread, 2);
+    expect(await chapter(clean, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CLEAN });
+    expect(await flags(clean)).toEqual([]);
+    expect(await flags(unread)).toEqual([]);
+    expect(await chapter(unread, 2)).toMatchObject({ complete: false, paragraphs: [], gate: "held", error: "This chapter could not be checked, so it was held back." });
   });
 });
 

@@ -40,7 +40,7 @@ vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof 
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({
   ...(await original<typeof import("@/src/story/memory/repair")>()),
-  repairsBeforeRelease: vi.fn(() => false),
+  checksBeforeRelease: vi.fn(() => false),
   repairBeforeRelease: vi.fn(),
 }));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));

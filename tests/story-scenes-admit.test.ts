@@ -1,118 +1,116 @@
-// What a writer run of a story in scenes reserves (src/story/service.ts): the chapter the reader is on is admitted first, on a reservation of its own,
-// and each chapter written ahead of the reader (who may choose another) is admitted by itself, a refusal leaving only that branch unwritten. With the
-// site's fallback provider configured and the default limit of $5 a day, the run as a whole was over the limit at zero spend; a story is never held up by the
-// sum of its speculative branches. Nothing here reaches a model: the writing loop is a stand-in that asks to be admitted for each branch.
+// What a writer run does around the reader's chapter (src/story/play.ts keepWriting): it writes the chapter the reader is on, offers the
+// choices after it and records what was read. The chapters behind the choices are planned (brief and title) so the page can show them, but
+// none is written until the reader has chosen it, and a chapter already written is used when it is chosen. Nothing here reaches a model:
+// the writer streams a scripted chapter, every structured call is refused, so the choices are worded by code.
 import { randomUUID } from "node:crypto";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
-import { OFFER_MAX } from "@/src/story/state";
-import { createStory } from "@/src/story/store";
+import { callStructured } from "@/src/llm/call";
+import type { ModelChoice } from "@/src/llm/providers";
+import { Brief } from "@/src/story/brief";
+import { briefFor } from "@/src/story/director";
+import { keepWriting, makeChoice } from "@/src/story/play";
+import { createStory, loadStory } from "@/src/story/store";
+import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
+import { shortBrief } from "./short-brief";
 
-// The site's Anthropic prose model has a distinct OpenAI Luna fallback; no limit is set, so the day's limit is the default.
-vi.hoisted(() => {
-  process.env.ANTHROPIC_API_KEY = "test-fallback-key";
-  process.env.OPENAI_API_KEY = "test-fallback-key";
-  delete process.env.STORY_DAILY_USD;
-  delete process.env.STORY_MONTHLY_USD;
-});
+const models = vi.hoisted(() => ({ primary: null as unknown }));
+vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
+vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
+vi.mock("@/src/story/memory/record", async (original) => ({ ...(await original<typeof import("@/src/story/memory/record")>()), remember: vi.fn(async () => ({ done: true, findings: [], facts: [] })) }));
 
-const run = vi.hoisted(() => ({ started: 0, admitted: [] as string[], refused: [] as string[], held: 0 as number | null, atStart: 0 as number | null }));
-vi.mock("@/src/story/play", async (original) => ({
-  ...(await original<typeof import("@/src/story/play")>()),
-  keepWriting: vi.fn(async (db: Db, _storyId: string, opts?: { admit?: (work: () => Promise<void>) => Promise<boolean> }) => {
-    run.started++;
-    run.atStart = Number((await db.selectFrom("spend_reservation").select((eb) => eb.fn.sum<string>("usd").as("usd")).executeTakeFirst())?.usd ?? 0);
-    const branches = Array.from({ length: OFFER_MAX }, (_, i) => `branch-${i + 1}`);
-    // The branches are asked for together, as keepWriting writes them, and an admitted one is being written (its reservation held) until every branch has been decided.
-    let decided = 0;
-    let everyone!: () => void;
-    const settled = new Promise<void>((resolve) => (everyone = resolve));
-    const decide = () => ++decided === OFFER_MAX && everyone();
-    const outcomes = await Promise.all(
-      branches.map((b) =>
-        opts!
-          .admit!(async () => {
-            run.admitted.push(b);
-            decide();
-            await settled;
-          })
-          .then((ran) => {
-            if (!ran) decide();
-            return [b, ran] as const;
-          }),
-      ),
-    );
-    run.refused = outcomes.filter(([, ran]) => !ran).map(([b]) => b);
-    run.held = Number((await db.selectFrom("spend_reservation").select((eb) => eb.fn.sum<string>("usd").as("usd")).executeTakeFirst())?.usd ?? 0);
-  }),
-}));
+const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
+const writer = (text: string) =>
+  new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start" as const, warnings: [] },
+          { type: "text-start" as const, id: "t" },
+          ...text.split(/(?<=\n\n)/).map((delta) => ({ type: "text-delta" as const, id: "t", delta })),
+          { type: "text-end" as const, id: "t" },
+          { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage },
+        ],
+        chunkDelayInMs: null,
+      }),
+    }),
+  });
+const choice = (languageModel: MockLanguageModelV4): ModelChoice => ({ provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "high", transport: "openai-compatible", keyOwner: null, languageModel });
 
-type Service = typeof import("@/src/story/service");
-let service: Service;
+const CHAPTER = "The ferryman came up the slip with his face open to the bone.\n\nHester went down the stair for the constable.";
+const CLEAN = ["The ferryman came up the slip with his face open to the bone.", "Hester went down the stair for the constable."];
+
 let db: Db;
 let drop: () => Promise<void>;
-
+let model: MockLanguageModelV4;
 beforeAll(async () => {
   ({ db, drop } = await createTestDb());
-  (globalThis as { storyDb?: Db }).storyDb = db;
-  service = await import("@/src/story/service");
 });
 afterAll(async () => {
-  delete (globalThis as { storyDb?: Db }).storyDb;
   await drop();
 });
-beforeEach(async () => {
-  Object.assign(run, { started: 0, admitted: [], refused: [], held: 0, atStart: 0 });
-  await db.deleteFrom("spend_reservation").execute();
-  await db.deleteFrom("model_call").execute();
+beforeEach(() => {
+  model = writer(CHAPTER);
+  models.primary = choice(model);
+  vi.mocked(callStructured).mockReset();
+  vi.mocked(callStructured).mockImplementation((async () => ({ ok: false, error: "no answer scripted", callId: "c", attemptIds: [] })) as never);
 });
 
-/** A new story in scenes, as a reader's begins, with its first chapter planned and not written. */
+/** A new story, as a reader's begins, with its first chapter planned and not written. */
 async function newStory() {
   const worldId = randomUUID();
-  await db.insertInto("world").values({ id: worldId, name: `Scenic world ${worldId}` }).execute();
-  const id = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, scenes: 1 } }, "test");
-  await db.insertInto("story_chapter").values({ story_id: id, number: 1, branch: "", brief: "{}", title: "One", paragraphs: "[]" }).execute();
-  return id;
+  await db.insertInto("world").values({ id: worldId, name: `Unwritten world ${worldId}` }).execute();
+  const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+  const start = await loadStory(db, storyId);
+  await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(shortBrief(briefFor(start))), title: "One" }).execute();
+  return storyId;
 }
 
-describe("a writer run of a new story in scenes, with the site's fallback provider and the default limit of $5 a day", () => {
-  it("is under the limit chapter by chapter, though the run as a whole is over it", () => {
-    expect(service.LIMITS.dailyUsd).toBe(5);
-    expect(service.RESERVE_PARTS.writerFallback).toBeGreaterThan(0);
-    const { COST } = service;
-    expect(COST.writeScenes).toBeLessThan(5);
-    expect(COST.aheadScenes).toBeLessThan(5);
-    expect(COST.first).toBeLessThan(5);
-    // What it reserved when the whole run was reserved at once: the case that stalled every new story.
-    expect(COST.writeScenes + (OFFER_MAX - 1) * COST.aheadScenes + COST.aheadScenes).toBeGreaterThan(5);
+/** The chapter behind a choice is a few sentences here, so its brief asks for a few words, as the writer's own tests do. */
+async function shorten(storyId: string, branch: string) {
+  const row = await db.selectFrom("story_chapter").select("brief").where("story_id", "=", storyId).where("number", "=", 2).where("branch", "=", branch).executeTakeFirstOrThrow();
+  await db.updateTable("story_chapter").set({ brief: JSON.stringify(shortBrief(Brief.parse(row.brief))) }).where("story_id", "=", storyId).where("number", "=", 2).where("branch", "=", branch).execute();
+}
+
+const chapter = (storyId: string, number: number, branch: string) =>
+  db.selectFrom("story_chapter").select(["paragraphs", "complete", "lease_until"]).where("story_id", "=", storyId).where("number", "=", number).where("branch", "=", branch).executeTakeFirstOrThrow();
+
+describe("the chapter a reader is on, and the choices after it", () => {
+  it("writes nothing behind the choices it offers, and writes the chapter the reader chooses", async () => {
+    const storyId = await newStory();
+    await keepWriting(db, storyId);
+    expect(await chapter(storyId, 1, "")).toMatchObject({ complete: true, paragraphs: CLEAN });
+
+    const offered = (await loadStory(db, storyId)).offered[1];
+    const behind = await db.selectFrom("story_chapter").select(["branch", "paragraphs", "complete", "lease_until"]).where("story_id", "=", storyId).where("number", "=", 2).execute();
+    // Each choice has its chapter planned, so the page can show it; none has text or a lease until the reader chooses it.
+    expect(behind.map((row) => row.branch).sort()).toEqual(offered.map((c) => c.action).sort());
+    for (const row of behind) expect(row).toMatchObject({ paragraphs: [], complete: false, lease_until: null });
+
+    const [{ action }, ...others] = offered;
+    await makeChoice(db, storyId, action, { models: false });
+    await shorten(storyId, action);
+    await keepWriting(db, storyId);
+    expect(await chapter(storyId, 2, action)).toMatchObject({ complete: true, paragraphs: CLEAN });
+    for (const other of others) expect(await chapter(storyId, 2, other.action)).toMatchObject({ complete: false, paragraphs: [], lease_until: null });
   });
 
-  it("admits the chapter the reader is on first, and skips the branches the budget cannot hold, which are written when the reader reaches them", async () => {
-    await service.writeOn(await newStory());
-    // The current chapter was admitted on its own reservation, and only that was held when it began.
-    expect(run.started).toBe(1);
-    expect(run.atStart).toBeCloseTo(service.COST.writeScenes, 6);
-    // The branches asked for one by one: as many as the day's limit holds beside the chapter, the rest refused.
-    const room = Math.floor((5 - service.COST.writeScenes) / service.COST.aheadScenes);
-    expect(run.admitted).toHaveLength(Math.min(room, OFFER_MAX));
-    expect(run.refused).toHaveLength(OFFER_MAX - run.admitted.length);
-    expect(run.refused.length).toBeGreaterThan(0);
-    // Nothing stays reserved after the run: a refused branch reserved nothing.
-    expect(await db.selectFrom("spend_reservation").select("id").execute()).toEqual([]);
-  });
+  it("uses a chapter an existing story already wrote ahead, when the reader chooses it, without writing it again", async () => {
+    const storyId = await newStory();
+    await keepWriting(db, storyId);
+    const [{ action }] = (await loadStory(db, storyId)).offered[1];
+    // A story begun before writing ahead stopped holds the chapter behind this choice already.
+    await shorten(storyId, action);
+    await writeChapter(db, { storyId, number: 2, branch: action });
+    const streams = model.doStreamCalls.length;
 
-  it("skips a branch when its own reservation is refused, whatever the rest do, and the current chapter is still written", async () => {
-    // A day's spend that leaves room for the chapter and no branch.
-    await db
-      .insertInto("model_call")
-      .values({ id: randomUUID(), stage: "story-chapter", prompt_id: "p", prompt_version: 1, provider: "openai", model: "m", settings: "{}", request_sha256: "x", request: "{}", latency_ms: 1, attempt: 1, fallback_used: false, cost_usd: (5 - service.COST.writeScenes - service.COST.aheadScenes / 2).toFixed(6), created_at: new Date() })
-      .execute();
-    await service.writeOn(await newStory());
-    expect(run.started).toBe(1);
-    expect(run.admitted).toEqual([]);
-    expect(run.refused).toHaveLength(OFFER_MAX);
+    await makeChoice(db, storyId, action, { models: false });
+    await keepWriting(db, storyId);
+    expect(model.doStreamCalls).toHaveLength(streams);
+    expect(await chapter(storyId, 2, action)).toMatchObject({ complete: true, paragraphs: CLEAN });
   });
 });

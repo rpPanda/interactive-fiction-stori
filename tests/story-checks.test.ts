@@ -271,7 +271,7 @@ describe("what the checks add to a reservation", () => {
     expect(usd("gpt-6.1-terra", 0, 100_000)).toBeCloseTo(0.5, 10);
   });
 
-  it("reserves one developmental reading and one possible revision for held chapters, never for a live first chapter", async () => {
+  it("reserves one developmental reading and one possible revision for a prepared first chapter", async () => {
     const { COST, RESERVE_PARTS } = await reservesWith(null, true);
     const { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP } = await import("@/src/story/telling/developmental");
     const { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } = await import("@/src/story/telling/polish");
@@ -284,8 +284,9 @@ describe("what the checks add to a reservation", () => {
 
     expect(RESERVE_PARTS.developmental).toBeCloseTo(developmental, 10);
     expect(RESERVE_PARTS.writerFallback).toBeCloseTo(usd("gpt-6-luna", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)), 10);
-    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
-    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
+    expect(COST.preparedFirst).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.editor + RESERVE_PARTS.developmental + RESERVE_PARTS.outputCheck + COST.prepare);
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.first).toBeCloseTo(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.reading + COST.prepare, 10);
     expect(COST.firstScenes).toBeCloseTo(RESERVE_PARTS.sceneChapterWrite + scenePolish + RESERVE_PARTS.reading + COST.prepare, 10);
   });

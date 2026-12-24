@@ -4,11 +4,12 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
-import type { Brief } from "@/src/story/brief";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
-import { wholeTeller } from "@/src/story/plan";
 import { directorOf, type Finding, type StoryState } from "@/src/story/state";
+import { quoteIn } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
+import { consistencyCheck, type EarlierFinding, type Route } from "@/src/story/telling/gate";
+import { parseMark } from "@/src/story/telling/typeset";
 import { findContradictions } from "./record";
 import { evidenceLine } from "./recall";
 
@@ -45,28 +46,34 @@ ${flagged.map((f) => `[${f.index}]\n${f.findings.map((x) => `- contradicts: ${as
 Rewrite the flagged paragraphs.`,
 };
 
-/** Code's check on a rewrite: a paragraph it may touch, not empty, changed, and close to the original's length. */
+/** Whether a line of a stored paragraph is a mark (a scene break, a heading, a letter's date, salutation or signature): structure, which a repair keeps. */
+const marked = (text: string) => text.split("\n").some((line) => parseMark(line) !== null);
+
+/** Code's check on a rewrite: a paragraph it may touch, not marked, not empty, changed, close to the original's length, and no mark written into it. */
 export function acceptRewrite(original: string | undefined, text: string): boolean {
-  if (original === undefined || !text.trim() || text.trim() === original.trim()) return false;
+  if (original === undefined || marked(original) || marked(text) || !text.trim() || text.trim() === original.trim()) return false;
   const ratio = text.length / Math.max(1, original.length);
   return ratio >= 0.5 && ratio <= 1.5;
 }
 
-/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. */
+/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. A finding is a ledger fact or an earlier passage the check quoted; a marked paragraph is never flagged. */
 export async function repairChapter(
   db: Db,
   state: StoryState,
   paragraphs: string[],
-  findings: Finding[],
+  findings: (Finding | EarlierFinding)[],
   unit: string,
   signal?: AbortSignal,
 ): Promise<string[] | null> {
+  const located = findings.map((f) => ({ f, at: quoteIn(paragraphs, f.quote) }));
   const flagged = paragraphs
     .map((p, index) => ({
       index,
-      findings: findings
-        .filter((f) => p.includes(f.quote))
-        .map((f) => ({ fact: evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
+      findings: marked(p)
+        ? []
+        : located
+            .filter((l) => l.at.includes(index))
+            .map(({ f }) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
     }))
     .filter((f) => f.findings.length);
   if (!flagged.length) return null;
@@ -92,38 +99,42 @@ export async function repairChapter(
 /** How long a live repair may take, check and rewrite together: a slow one is cancelled and the chapter is released as written. */
 export const LIVE_REPAIR_MS = 90_000;
 
+/** The caller's signal with the limit of the ledger check and the repair (LIVE_REPAIR_MS); the consistency check has its own (gate.ts). */
+const withRepairDeadline = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(LIVE_REPAIR_MS)]) : AbortSignal.timeout(LIVE_REPAIR_MS));
+
 /**
- * Whether a chapter is checked and repaired before it is released (plan/book-engine/e-director-and-longer-books.md, E7): only
- * in a story the version 2 director briefs, only a chapter written ahead (the reader has not reached it, so no paragraph of
- * it has been seen), only once the ledger holds something to check against, and only a chapter told plainly, whose text the
- * check reads as the paragraphs themselves (a chapter in sections, accounts or marks is checked by the memory step as it always was).
+ * Whether a chapter is checked before it is released (plan/book-engine/e-director-and-longer-books.md, E7): in a story the version 2
+ * director briefs, and for a chapter the reader has not reached, or any chapter of a story begun with the output check
+ * (settings.outputCheck), which is held whole until it is released. Sections and named tellers are checked too; what a check may
+ * repair is narrower (repairChapter never rewrites a marked paragraph).
  */
-export const repairsBeforeRelease = (state: StoryState, number: number, brief: Pick<Brief, "sections">) =>
-  directorOf(state.settings) >= 2 &&
-  number > state.chapter &&
-  !brief.sections &&
-  !wholeTeller(state.settings?.narration, state.settings?.protagonist.name ?? "") &&
-  Object.keys(state.facts).length > 0;
+export const checksBeforeRelease = (state: StoryState, number: number) =>
+  directorOf(state.settings) >= 2 && (number > state.chapter || Boolean(state.settings?.outputCheck));
 
 /** What a chapter is released as, and what the check found in it. */
 export interface Released {
   paragraphs: string[];
-  /** What the check found in the chapter as it was written; null if the check could not be run. */
-  findings: Finding[] | null;
+  /** What the checks found in the chapter as it was written; null if neither could be made. */
+  findings: (Finding | EarlierFinding)[] | null;
   /** The chapter was changed: one repair, once, whatever the memory step finds in it later. */
   repaired: boolean;
 }
 
 /**
- * The last step before a chapter written ahead is released: the contradiction check runs on it against the ledger, and a
- * chapter it flags gets one repair attempt (repairChapter), never a second. A chapter that is clean, or whose check could
- * not run, or whose repair changed nothing or failed, is released as written; its findings come back so that the caller
- * knows them (the memory step checks the chapter the reader reads and records its own findings once it is reached).
- * Nothing here throws: a stopped call or a limit leaves the chapter as written.
+ * The last step before a chapter is released: the ledger's contradiction check and, when there is a route (a chapter after the first),
+ * the consistency check (gate.ts) run on it together, and what they find is repaired in one attempt (repairChapter), never a second. A check
+ * that could not be made is logged. A chapter that is clean, whose checks could not be made, or whose repair changed nothing or failed, is
+ * released as written; its findings come back so that the caller knows them (the memory step checks the chapter the reader reads and records
+ * its own findings once it is reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
  */
-export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], unit: string, signal?: AbortSignal): Promise<Released> {
-  const findings = await findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, signal).catch(() => null);
+export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route | null, unit: string, signal?: AbortSignal): Promise<Released> {
+  const [ledger, earlier] = await Promise.all([
+    findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, withRepairDeadline(signal)).catch(() => null),
+    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal) : null,
+  ]);
+  if (ledger === null) console.error(`ledger check of ${unit} could not be made: the chapter is released as written`);
+  const findings = ledger === null && earlier === null ? null : [...(ledger ?? []), ...(earlier ?? [])];
   if (!findings?.length) return { paragraphs, findings, repaired: false };
-  const fixed = await repairChapter(db, state, paragraphs, findings, `${unit}/repair`, signal).catch(() => null);
+  const fixed = await repairChapter(db, state, paragraphs, findings, `${unit}/repair`, withRepairDeadline(signal)).catch(() => null);
   return fixed ? { paragraphs: fixed, findings, repaired: true } : { paragraphs, findings, repaired: false };
 }

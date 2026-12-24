@@ -46,24 +46,26 @@ const Evidence = z.strictObject({
   quote: z.string().trim().min(1).max(300),
 });
 
-const MustEvidence = z.strictObject({
-  item: z.string().trim().min(1).max(80),
-  evidence: z.array(Evidence).min(1).max(8),
-});
-
 const Edit = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("replace"), paragraph: z.number().int().positive(), text: z.string().max(4_000) }),
   z.strictObject({ action: z.literal("delete"), paragraph: z.number().int().positive() }),
   z.strictObject({ action: z.literal("bridge"), paragraph: z.number().int().positive(), text: z.string().max(600) }),
 ]);
 
-const EditorOutput = z.strictObject({
-  faults: z.array(Fault).max(40),
-  mustEvidence: z.array(MustEvidence).max(100),
-  edits: z.array(Edit).max(20),
-});
+const editorOutputSchema = (mustIds: string[]) => {
+  const itemId = mustIds.length ? z.enum(mustIds as [string, ...string[]]) : z.never();
+  const mustEvidence = z.strictObject({
+    item: itemId,
+    evidence: z.array(Evidence).min(1).max(8),
+  });
+  return z.strictObject({
+    faults: z.array(Fault).max(40),
+    mustEvidence: z.array(mustEvidence).max(100),
+    edits: z.array(Edit).max(20),
+  });
+};
 
-type EditorOutput = z.infer<typeof EditorOutput>;
+type EditorOutput = z.infer<ReturnType<typeof editorOutputSchema>>;
 type Edit = z.infer<typeof Edit>;
 
 export function mustItemsOf(brief: Brief): { id: string; text: string }[] {
@@ -95,9 +97,9 @@ interface EditorInput {
 
 export const editorPrompt: PromptModule<EditorInput, EditorOutput> = {
   id: "telling.chapter.editor",
-  version: 7,
+  version: 8,
   schemaName: "chapter_edit",
-  schema: EditorOutput,
+  schema: editorOutputSchema([]),
   system: `You are the last editor of a complete chapter before it is released. Read the whole chapter in order. Find only concrete faults that damage the reader's understanding, continuity, or a requirement in the chapter brief: unclear scene joins; unexplained entrances, exits or object changes; contradictions; repeated exposition; names or pronouns drifting; knowledge the teller could not have; or a question the chapter was required to answer but left unanswered. Do not invent facts, motives or answers. Do not mistake an intentional mystery or an explicitly open question for a fault.
 
 For each must item, identified by its stable ID in the input, report every paragraph that carries it with an exact quote. Every edit must fix a cited fault in its numbered paragraph. Replace one paragraph, delete one wholly redundant paragraph, or insert one short bridge after it. You may edit any paragraph, including one that carries a must item or ends the chapter, when that edit fixes a cited fault. Keep every must quote in the edited paragraph word for word. Do not change marked paragraphs. Prefer no edit to an uncertain edit.
@@ -249,6 +251,11 @@ export async function editChapter(
     offered: context.offered ?? [],
   };
   try {
+    const prompt = {
+      ...editorPrompt,
+      schema: editorOutputSchema(mustItems.map(({ id }) => id)),
+      system: `${editorPrompt.system}\n\nFor mustEvidence.item, return exactly one of these IDs and never the item's text: ${mustItems.map(({ id }) => id).join(", ") || "(there are no must-item IDs)"}.`,
+    };
     const result = await callStructured(
       {
         db,
@@ -261,7 +268,7 @@ export async function editChapter(
         maxInputTokens: EDIT_INPUT_CAP,
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(EDIT_MS)]) : AbortSignal.timeout(EDIT_MS),
       },
-      editorPrompt,
+      prompt,
       input,
     );
     if (!result.ok) return { paragraphs, ...(sceneStarts ? { sceneStarts } : {}), status: "rejected", reason: result.error };

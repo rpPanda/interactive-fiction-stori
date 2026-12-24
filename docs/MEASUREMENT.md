@@ -28,9 +28,8 @@ Its exact `cost_usd` and accounting fields remain unchanged. Re-merging old prom
 work after their text is scrubbed; reuse paths stop with `text removed by retention; re-running costs money` rather than silently
 paying to recreate the missing result.
 
-The cleanup should run weekly, so eligible rows may remain for up to seven days after the 90-day cutoff. That Worker schedule
-is not installed by this card; until it is deployed, this weekly timing is not live. The existing milestone-only operator
-command is:
+The Worker is configured to run cleanup weekly, so eligible rows may remain for up to seven days after the 90-day cutoff.
+Whether that schedule is deployed and running is not verified here. The existing milestone-only operator command is:
 
 ```sh
 bash -c 'source scripts/cloud/env.sh && DATABASE_URL="${CLOUD_DATABASE_URL:?CLOUD_DATABASE_URL is not set}" npm run --silent prune:milestones -- --confirm-host <host of CLOUD_DATABASE_URL>'

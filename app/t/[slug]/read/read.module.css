@@ -1980,6 +1980,20 @@
 /* Forced colours drop the fills, so the marks differ by border alone: thin for unread, a
    solid square for read, a thick ring for the current one. */
 @media (forced-colors: active) {
+  .page:is([data-texture]:not([data-texture="none"]), [data-vignette="on"])::before,
+  .page[data-vignette="on"]::after {
+    display: none;
+  }
+
+  .headpiece svg,
+  .page[data-number="ornamental"] .chapterNo::before,
+  .page[data-number="ornamental"] .chapterNo::after,
+  .page[data-initial="raised"] .chapter > .beats > [data-opens] .prose::first-letter,
+  .page:is([data-initial="dropped"], [data-initial="picture"]) .chapter > .beats > [data-opens] .prose::first-letter {
+    color: CanvasText;
+    forced-color-adjust: auto;
+  }
+
   .marks li[data-state="done"] {
     border-width: 0.375rem;
   }

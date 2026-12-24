@@ -76,10 +76,26 @@ describe("the whole-chapter editor", () => {
     ]);
     const [, prompt, input] = vi.mocked(callStructured).mock.calls[0] as unknown as [
       { noRetry: boolean; maxInputTokens: number; maxOutputTokens: number; signal: AbortSignal },
-      { id: string },
+      { id: string; system: string; schema: { safeParse: (value: unknown) => { success: boolean } } },
       { editorNotes: string[]; paragraphs: { paragraph: number; text: string }[] },
     ];
     expect(prompt.id).toBe("telling.chapter.editor");
+    expect(prompt.system).toContain("never the item's text");
+    const mustId = mustItemsOf(brief)[0].id;
+    expect(
+      prompt.schema.safeParse({
+        faults: [],
+        mustEvidence: [{ item: mustId, evidence: [{ paragraph: 2, quote: "The lead keeps the sealed note." }] }],
+        edits: [],
+      }).success,
+    ).toBe(true);
+    expect(
+      prompt.schema.safeParse({
+        faults: [],
+        mustEvidence: [{ item: brief.must[0], evidence: [{ paragraph: 2, quote: "The lead keeps the sealed note." }] }],
+        edits: [],
+      }).success,
+    ).toBe(false);
     expect(input.editorNotes).toEqual(["No pleasant chatter without a shift."]);
     expect(input.paragraphs.map(({ paragraph }) => paragraph)).toEqual([1, 2, 3, 4]);
     expect(input.paragraphs[0].text).toBe(paragraphs[0]);

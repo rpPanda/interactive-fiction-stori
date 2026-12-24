@@ -2,7 +2,9 @@
 // story. With no command it makes no model call: the prose numbers of each chapter, the longest run a chapter shares with a book
 // in the database (copying), the words its world's book never uses, Burrows' Delta to each book, and each world's ceiling
 // chapter. `marks` and `voices` make PAID calls, so they refuse to start without --max-usd, and every call is reserved against
-// that cap before it is sent. Story text is private: the run folder and what is written into it are never in the repository.
+// that cap before it is sent. Their report is written after each story, so a stop at the cap keeps what was finished and names
+// what was not; a story that fails is recorded with its reason, and the rest go on. Story text is private: the run folder and
+// what is written into it are never in the repository.
 //
 //   npx tsx scripts/quality-stats.ts ~/.opencode/plan/story-quality/runs/<run>
 //   npx tsx scripts/quality-stats.ts ~/.opencode/plan/story-quality/runs/<run> marks --kinds <kinds.json> --max-usd 1
@@ -16,10 +18,10 @@ import { z } from "zod";
 import { loadUnits } from "@/src/builder/extract/common";
 import { BotBudget } from "@/src/botrun/spend";
 import { requireCap } from "@/eval/runner/run";
-import { assignPrompt, burrowsDelta, castSheet, ceilingChapter, inRepository, linesPrompt, marksPrompt, outOfBook, readRun, scoreSpeakers, sharedRun, spokenIn, storyCast, verifyPassages, wordsOf, type CastSheet, type Kind, type Page, type RunStory } from "@/eval/story-quality/stats";
+import { assignPrompt, burrowsDelta, castEntry, castLines, ceilingChapter, eachItem, inRepository, linesPrompt, marksPrompt, outOfBook, reasonOf, readRun, scoreSpeakers, sharedRun, spokenIn, storyCast, verifyPassages, wordsOf, type CastEntry, type Failed, type Kind, type Page, type RunStory, type Score } from "@/eval/story-quality/stats";
 import { createDb, type Db } from "@/src/db";
 import { lockToLocalDatabase } from "@/src/db/local-only";
-import { withBudget } from "@/src/llm/budget";
+import { BuildHalt, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { withKeyScope } from "@/src/llm/scope";
 import { graderChoice, graderConfig, graderScope, type GraderConfig } from "@/src/quality/cascade";
@@ -42,7 +44,10 @@ interface Book {
 }
 
 /** A world's ceiling chapter with the cast the speaker test gives it, or why there is none. */
-type Ceiling = { address: string; label: string; key: string; speech: number; named: number; paragraphs: string[]; cast: CastSheet[] } | { none: string };
+type Ceiling = { address: string; label: string; key: string; speech: number; named: number; paragraphs: string[]; cast: CastEntry[] } | { none: string };
+
+/** Takes one story's or ceiling's result as it is ready, and writes the report with it. */
+type Land = (id: string, result: unknown) => Promise<void>;
 
 const round = (x: number, places = 3) => Math.round(x * 10 ** places) / 10 ** places;
 const proseOf = (page: Page) => [...page.chapters.flatMap((c) => c.paragraphs), ...page.ending].join("\n\n");
@@ -97,17 +102,20 @@ function statsOf(page: Page, own: Book[], books: Book[]) {
 const askJson = <I, O>(db: Db, prompt: PromptModule<I, O>, input: I, unit: string, config: GraderConfig): Promise<O | null> =>
   callStructured({ db, stage: STAGE, tier: "strong", unit, choice: graderChoice("high", config), maxOutputTokens: 16_000, maxInputTokens: 200_000 }, prompt, input).then((r) => (r.ok ? r.output : null));
 
-/** The speaker test on one text: the first call lists its spoken lines, the second assigns them to the cast without their speakers. */
-async function speakerTest(db: Db, prose: string, cast: CastSheet[], unit: string, config: GraderConfig) {
-  const listed = await askJson(db, linesPrompt, { prose }, `${unit}/lines`, config);
-  if (!listed) return null;
-  const lines = spokenIn(listed, prose);
-  if (!lines.length) return null;
-  const assigned = await askJson(db, assignPrompt, { lines: lines.map((l) => l.line), cast }, `${unit}/assign`, config);
-  return assigned ? scoreSpeakers(lines, assigned.assignments) : null;
+/**
+ * The speaker test on one text: the first call lists its spoken lines with their speakers, and only the lines of the cast are
+ * kept. The second call assigns those lines to the cast without their speakers; a text with no line of the cast makes no second call.
+ */
+async function speakerTest(db: Db, prose: string, cast: CastEntry[], unit: string, config: GraderConfig): Promise<Score | Failed> {
+  const listed = await askJson(db, linesPrompt, { prose, cast }, `${unit}/lines`, config);
+  if (!listed) return { failed: FAILED_CALL };
+  const keyed = castLines(spokenIn(listed, prose), cast);
+  if (!keyed.lines.length) return scoreSpeakers(keyed, cast, []);
+  const assigned = await askJson(db, assignPrompt, { lines: keyed.lines.map((l) => l.line), cast }, `${unit}/assign`, config);
+  return assigned ? scoreSpeakers(keyed, cast, assigned.assignments) : { failed: FAILED_CALL };
 }
 
-/** A world's ceiling chapter, chosen by code from the units its book was built into (see ceilingChapter), with the cast sheets of the people it names. */
+/** A world's ceiling chapter, chosen by code from the units its book was built into (see ceilingChapter), with the cast of the people it names. */
 async function ceilingOf(db: Db, worldId: string): Promise<Ceiling> {
   const people = (await loadCastingMaterial(db, worldId)).candidates;
   if (!people.length) return { none: "the world has no stored cast material" };
@@ -115,57 +123,57 @@ async function ceilingOf(db: Db, worldId: string): Promise<Ceiling> {
   if (!units.length) return { none: "the world's book has no parts with paragraphs" };
   const found = ceilingChapter(units, [...people].sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name)));
   if ("reason" in found) return { none: found.reason };
-  const cast = found.cast.map((p) => castSheet({ name: p.name, sheet: [p.summary, p.traits].filter(Boolean).join(" "), speech: p.speech }));
-  if (!cast.some((c) => c.sheet)) return { none: "the people named in it have no stored sheets" };
+  const cast = found.cast.map((p) => castEntry({ name: p.name, description: [p.summary, p.traits].filter(Boolean).join(" "), speech: p.speech }));
+  if (!cast.some((c) => c.description)) return { none: "the people named in it have no stored sheets" };
   return { address: found.unit.at, label: found.unit.label, key: found.unit.key, speech: found.speech, named: found.named, paragraphs: found.unit.paragraphs, cast };
 }
 
 const summaryOf = (c: Ceiling) => ("none" in c ? { none: c.none } : { address: c.address, label: c.label, key: c.key, speech: c.speech, named: c.named, cast: c.cast.map((s) => s.name) });
 
-async function markAll(db: Db, run: RunStory[], kinds: Kind[], config: GraderConfig) {
-  const stories: Record<string, unknown> = {};
-  for (const s of run) {
-    if (!s.page) {
-      stories[s.storyId] = { failed: s.readError };
-      continue;
-    }
-    const prose = proseOf(s.page);
-    const answer = await askJson(db, marksPrompt, { kinds, prose }, `story-quality/marks/${s.storyId}`, config);
-    if (!answer) stories[s.storyId] = { failed: FAILED_CALL };
-    else {
+async function markAll(db: Db, run: RunStory[], kinds: Kind[], config: GraderConfig, land: Land) {
+  await eachItem(
+    run,
+    (s) => s.storyId,
+    async (s) => {
+      if (!s.page) return { failed: s.readError };
+      const prose = proseOf(s.page);
+      const answer = await askJson(db, marksPrompt, { kinds, prose }, `story-quality/marks/${s.storyId}`, config);
+      if (!answer) return { failed: FAILED_CALL };
       const { passages, dropped } = verifyPassages(answer, prose, kinds.map((k) => k.kind));
-      stories[s.storyId] = { passages, dropped, counts: Object.fromEntries(kinds.map((k) => [k.kind, passages.filter((p) => p.kind === k.kind).length])) };
-    }
-  }
-  return stories;
+      return { passages, dropped, counts: Object.fromEntries(kinds.map((k) => [k.kind, passages.filter((p) => p.kind === k.kind).length])) };
+    },
+    land,
+  );
 }
 
-/** A story's voices are read from the cast in its own plan, found by the story row's id; a record with no story row fails on its own. */
-async function voicesAll(db: Db, run: RunStory[], config: GraderConfig) {
-  const stories: Record<string, unknown> = {};
-  for (const s of run) {
-    if (!s.page) {
-      stories[s.storyId] = { failed: s.readError };
-      continue;
-    }
-    const cast = await storyCast(s.dbStoryId, (id) => loadStory(db, id).then((state) => state.plan));
-    if ("failed" in cast) stories[s.storyId] = cast;
-    else stories[s.storyId] = (await speakerTest(db, proseOf(s.page), cast.cast, `story-quality/voices/${s.storyId}`, config)) ?? { failed: FAILED_CALL };
-  }
-  return stories;
+/**
+ * A story's voices are read from its cast (the protagonist and the plan's people), found by the story row's id. A record with no
+ * story row fails on its own, and so does a story that cannot be loaded, such as one begun under the old rules.
+ */
+async function voicesAll(db: Db, run: RunStory[], config: GraderConfig, land: Land) {
+  await eachItem(
+    run,
+    (s) => s.storyId,
+    async (s) => {
+      if (!s.page) return { failed: s.readError };
+      const cast = await storyCast(s.dbStoryId, (id) => loadStory(db, id));
+      if ("failed" in cast) return cast;
+      return speakerTest(db, proseOf(s.page), cast.cast, `story-quality/voices/${s.storyId}`, config);
+    },
+    land,
+  );
 }
 
-async function voicesCeilings(db: Db, ceilings: Map<string, Ceiling>, config: GraderConfig) {
-  const out: Record<string, unknown> = {};
-  for (const [world, c] of ceilings) {
-    if ("none" in c) {
-      out[world] = { none: c.none };
-      continue;
-    }
-    const score = await speakerTest(db, c.paragraphs.join("\n\n"), c.cast, `story-quality/voices/ceiling/${world}`, config);
-    out[world] = { address: c.address, label: c.label, key: c.key, ...(score ?? { failed: FAILED_CALL }) };
-  }
-  return out;
+async function voicesCeilings(db: Db, ceilings: Map<string, Ceiling>, config: GraderConfig, land: Land) {
+  await eachItem(
+    [...ceilings],
+    ([world]) => world,
+    async ([world, c]) => {
+      if ("none" in c) return { none: c.none };
+      return { address: c.address, label: c.label, key: c.key, ...(await speakerTest(db, c.paragraphs.join("\n\n"), c.cast, `story-quality/voices/ceiling/${world}`, config)) };
+    },
+    land,
+  );
 }
 
 async function main() {
@@ -194,7 +202,11 @@ async function main() {
     const books = await loadBooks(db);
     const ownOf = await ownBooksOf(db, books);
     const ceilings = new Map<string, Ceiling>();
-    if (command !== "marks") for (const world of [...new Set(run.filter((s) => s.page).map((s) => s.world))]) ceilings.set(world, await ceilingOf(db, world));
+    if (command !== "marks") {
+      for (const world of [...new Set(run.filter((s) => s.page).map((s) => s.world))]) {
+        ceilings.set(world, await ceilingOf(db, world).catch((error: unknown) => ({ none: `the world could not be read: ${reasonOf(error)}` })));
+      }
+    }
 
     if (command === "stats") {
       const numbers = run.map((s) => ({ s, n: s.page ? statsOf(s.page, ownOf(s.world), books) : null }));
@@ -212,16 +224,47 @@ async function main() {
     }
 
     const config = graderConfig();
+    const scope = graderScope(config);
     const budget = new BotBudget(capUsd);
-    const result = await withKeyScope(graderScope(config), () =>
-      withBudget(budget, async () =>
-        command === "marks"
-          ? { kinds: kinds.map((k) => k.kind), stories: await markAll(db, run, kinds, config) }
-          : { stories: await voicesAll(db, run, config), ceilings: await voicesCeilings(db, ceilings, config) },
-      ),
-    );
-    await writeFile(out, `${JSON.stringify({ format: 1, model: `${config.provider}/${config.model}`, spentUsd: round(budget.spentUsd, 6), ...result }, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-    console.log(`wrote ${out}: $${budget.spentUsd.toFixed(3)} of $${capUsd.toFixed(2)} spent (private: do not commit)`);
+    const storyResults = new Map<string, unknown>();
+    const ceilingResults = new Map<string, unknown>();
+    const resultsOf = () =>
+      command === "marks"
+        ? { kinds: kinds.map((k) => k.kind), stories: Object.fromEntries(storyResults) }
+        : { stories: Object.fromEntries(storyResults), ceilings: Object.fromEntries(ceilingResults) };
+    const notDone = () => [
+      ...run.filter((s) => !storyResults.has(s.storyId)).map((s) => `story ${s.storyId}`),
+      ...[...ceilings.keys()].filter((world) => !ceilingResults.has(world)).map((world) => `ceiling ${world}`),
+    ];
+    const save = (end: object = {}, flag: "w" | "wx" = "w") =>
+      writeFile(out, `${JSON.stringify({ format: 1, model: `${config.provider}/${config.model}`, spentUsd: round(budget.spentUsd, 6), ...resultsOf(), ...end }, null, 2)}\n`, { mode: 0o600, flag });
+    const landInto =
+      (results: Map<string, unknown>): Land =>
+      async (id, result) => {
+        results.set(id, result);
+        await save();
+      };
+    // Created before any call is paid for, so an earlier run's report is refused here; each result after this rewrites it.
+    await save({}, "wx");
+    let halted: BuildHalt | null = null;
+    try {
+      await withKeyScope(scope, () =>
+        withBudget(budget, async () => {
+          if (command === "marks") await markAll(db, run, kinds, config, landInto(storyResults));
+          else {
+            await voicesAll(db, run, config, landInto(storyResults));
+            await voicesCeilings(db, ceilings, config, landInto(ceilingResults));
+          }
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof BuildHalt)) throw error;
+      halted = error;
+    } finally {
+      await save({ halted: halted && { reason: halted.reason, message: halted.message }, notDone: notDone() });
+    }
+    if (halted) console.log(`stopped: ${halted.message}. Not done: ${notDone().join(", ") || "none"}. Wrote ${out} with what was finished (private: do not commit)`);
+    else console.log(`wrote ${out}: $${budget.spentUsd.toFixed(3)} of $${capUsd.toFixed(2)} spent (private: do not commit)`);
   } finally {
     await db.destroy();
   }

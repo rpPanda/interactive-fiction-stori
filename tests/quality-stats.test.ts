@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { burrowsDelta, ceilingChapter, inRepository, outOfBook, pageOf, readRun, sharedRun, storyCast, verifyPassages, wordsOf, type MarksAnswer } from "@/eval/story-quality/stats";
+import { burrowsDelta, castLines, ceilingChapter, eachItem, inRepository, outOfBook, pageOf, readRun, scoreSpeakers, sharedRun, storyCast, verifyPassages, wordsOf, type MarksAnswer } from "@/eval/story-quality/stats";
+import { BuildHalt } from "@/src/llm/budget";
 
 // No model or database: the numbers are counted on small fixed texts, and the model's answer is written by the test.
 
@@ -86,14 +87,22 @@ describe("the run folder", () => {
     }
   });
 
-  it("asks for a cast by the story's database id, and never for a record that names no database story", async () => {
+  it("reads a story's cast by the story row's id, the protagonist first with a name and description, and never for a record with no story row", async () => {
     const asked: string[] = [];
-    const planOf = async (id: string) => {
+    const stateOf = async (id: string) => {
       asked.push(id);
-      return { cast: [{ name: "Ada", part: "the heir", sheet: "Proud.", speech: "Clipped." }] };
+      return {
+        plan: { hero: { standing: "A clerk." }, cast: [{ name: "Ada", part: "the heir", sheet: "Proud.", speech: "Clipped." }] },
+        settings: { protagonist: { name: "Mina", about: "Curious." } },
+      };
     };
-    expect(await storyCast("db-a", planOf)).toEqual({ cast: [{ name: "Ada", sheet: "the heir Proud. Speech: Clipped." }] });
-    expect(await storyCast(null, planOf)).toEqual({ failed: "its record names no database story, so its cast is not known" });
+    expect(await storyCast("db-a", stateOf)).toEqual({
+      cast: [
+        { name: "Mina", description: "Curious. A clerk." },
+        { name: "Ada", description: "the heir Proud. Speech: Clipped." },
+      ],
+    });
+    expect(await storyCast(null, stateOf)).toEqual({ failed: "its record names no database story, so its cast is not known" });
     expect(asked).toEqual(["db-a"]);
   });
 
@@ -133,5 +142,72 @@ describe("the book's ceiling chapter", () => {
     const people = surnames.map((s) => ({ name: `Pat ${s}` }));
     const units = [{ key: "part-1#1", paragraphs: [...speech, surnames.join(" and ")] }];
     expect(ceilingChapter(units, people)).toMatchObject({ named: 10, cast: people.slice(0, 8) });
+  });
+});
+
+describe("the speaker test", () => {
+  const cast = [
+    { name: "Sherlock Holmes", description: "The detective: curt and exact." },
+    { name: "John Watson", description: "His friend, a doctor: warm." },
+  ];
+  const listed = [
+    { line: "Come at once.", speaker: "Holmes" },
+    { line: "Who is it?", speaker: "a passer-by" },
+    { line: "Coming.", speaker: "John Watson" },
+  ];
+
+  it("keeps the lines of the cast under the cast's name (Holmes is Sherlock Holmes) and counts the rest as other", () => {
+    expect(castLines(listed, cast)).toEqual({
+      lines: [
+        { line: "Come at once.", speaker: "Sherlock Holmes" },
+        { line: "Coming.", speaker: "John Watson" },
+      ],
+      other: 1,
+    });
+  });
+
+  it("scores the second read over the cast's lines only, so a line left out as other is not in the share", () => {
+    const keyed = castLines(listed, cast);
+    expect(scoreSpeakers(keyed, cast, [{ number: 1, speaker: "Sherlock Holmes" }, { number: 2, speaker: "Holmes" }])).toEqual({ scored: 2, correct: 1, share: 50, other: 1 });
+  });
+});
+
+describe("a run of stories", () => {
+  it("lands a story whose work throws with its reason, and goes on to the next", async () => {
+    const landed: [string, unknown][] = [];
+    await eachItem(
+      ["closed", "good"],
+      (id) => id,
+      async (id) => {
+        if (id === "closed") throw new Error("this story was begun under the old rules and is closed");
+        return { words: 3 };
+      },
+      (id, result) => {
+        landed.push([id, result]);
+      },
+    );
+    expect(landed).toEqual([
+      ["closed", { failed: "this story was begun under the old rules and is closed" }],
+      ["good", { words: 3 }],
+    ]);
+  });
+
+  it("ends at a budget halt, after landing what was finished", async () => {
+    const halt = new BuildHalt("cap", "the cap of $1.00 would be passed");
+    const landed: string[] = [];
+    await expect(
+      eachItem(
+        ["a", "b", "c"],
+        (id) => id,
+        async (id) => {
+          if (id === "b") throw halt;
+          return id;
+        },
+        (id) => {
+          landed.push(id);
+        },
+      ),
+    ).rejects.toBe(halt);
+    expect(landed).toEqual(["a"]);
   });
 });

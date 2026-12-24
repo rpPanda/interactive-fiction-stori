@@ -6,31 +6,71 @@ export interface BlindStory {
   text: string;
 }
 
+export interface BlindSkip {
+  run: string;
+  storyId: string;
+  reason: string;
+}
+
+export interface BlindOmission {
+  storyId: string;
+  missingRuns: string[];
+}
+
+export interface BlindIncludedFailure {
+  run: string;
+  storyId: string;
+  reason: string;
+}
+
 export interface BlindPage {
   number: number;
+  pair: number;
   markdown: string;
+}
+
+export interface BlindKey {
+  seed: string;
+  pages: Record<string, { run: string; storyId: string; pair: number }>;
+  omitted: BlindOmission[];
+  skipped: BlindSkip[];
+  includedFailures: BlindIncludedFailure[];
 }
 
 export interface BlindSet {
   pages: BlindPage[];
-  key: Record<string, { run: string; storyId: string }>;
+  key: BlindKey;
   scoresCsv: string;
+  howToScore: string;
 }
 
-function firstChapter(markdown: string, storyId: string): string {
+export interface BlindSetOptions {
+  chapterLimit?: number;
+  runs?: readonly string[];
+  skipped?: BlindSkip[];
+  includedFailures?: BlindIncludedFailure[];
+}
+
+function firstChapters(markdown: string, storyId: string, limit: number): string {
   const lines = markdown.split(/\r?\n/);
   const chapterHeading = /^## Chapter (\d+)$/;
   const first = lines.findIndex((line) => chapterHeading.exec(line)?.[1] === "1");
-  if (first < 0) throw new Error(`${storyId}: --chapters 1 needs a "## Chapter 1" heading`);
+  if (first < 0) throw new Error(`${storyId}: --chapters needs a "## Chapter 1" heading`);
 
   const body: string[] = [];
+  const seen = new Set<number>([1]);
   for (const line of lines.slice(first + 1)) {
+    if (line === "## Ending") break;
     const number = chapterHeading.exec(line)?.[1];
-    if (number && Number(number) > 1) break;
+    if (number && Number(number) > limit) break;
+    if (number) seen.add(Number(number));
     body.push(line.replace(/\s*\*\*\(taken\)\*\*/g, ""));
   }
+  for (let chapter = 1; chapter <= limit; chapter++) {
+    if (!seen.has(chapter)) throw new Error(`${storyId}: --chapters ${limit} needs a "## Chapter ${chapter}" heading`);
+  }
   const text = body.join("\n").trim();
-  if (!text) throw new Error(`${storyId}: chapter 1 has no prose`);
+  if (!text) throw new Error(`${storyId}: the requested chapters have no prose`);
   return text;
 }
 
@@ -57,19 +97,50 @@ function shuffled<T>(items: readonly T[], seed: string): T[] {
   return out;
 }
 
-export function makeBlindSet(stories: readonly BlindStory[], seed: string, chaptersOne = false): BlindSet {
-  if (new Set(stories.map((story) => story.run)).size < 2) throw new Error("blind sets need stories from at least two run folders");
+export function makeBlindSet(stories: readonly BlindStory[], seed: string, options: BlindSetOptions = {}): BlindSet {
+  const runs = [...new Set(options.runs ?? stories.map((story) => story.run))];
+  if (runs.length < 2) throw new Error("blind sets need stories from at least two run folders");
+  if (options.chapterLimit !== undefined && (!Number.isSafeInteger(options.chapterLimit) || options.chapterLimit < 1)) {
+    throw new Error("--chapters must be a positive whole number");
+  }
   if (stories.some((story) => !story.text.trim())) throw new Error("blind sets cannot include an empty story");
 
-  const ordered = shuffled(stories, seed);
-  const key: BlindSet["key"] = {};
+  const byStory = new Map<string, Map<string, BlindStory>>();
+  for (const story of stories) {
+    if (!runs.includes(story.run)) throw new Error(`${story.run}: story belongs to a run not included in the blind set`);
+    const byRun = byStory.get(story.storyId) ?? new Map<string, BlindStory>();
+    if (byRun.has(story.run)) throw new Error(`${story.run}: duplicate story id ${story.storyId}`);
+    byRun.set(story.run, story);
+    byStory.set(story.storyId, byRun);
+  }
+
+  const omissions = [...byStory.entries()]
+    .map(([storyId, byRun]) => ({ storyId, missingRuns: runs.filter((run) => !byRun.has(run)) }))
+    .filter((omission) => omission.missingRuns.length > 0);
+  const pairs = [...byStory.entries()]
+    .filter(([, byRun]) => runs.every((run) => byRun.has(run)))
+    .map(([storyId, byRun]) => ({ storyId, stories: runs.map((run) => byRun.get(run)!) }));
+  const orderedPairs = shuffled(pairs, `${seed}/pairs`);
+  const ordered = orderedPairs.flatMap(({ storyId, stories: pairStories }) => shuffled(pairStories, `${seed}/${storyId}`));
+  const key: BlindKey = {
+    seed,
+    pages: {},
+    omitted: omissions,
+    skipped: options.skipped ?? [],
+    includedFailures: options.includedFailures ?? [],
+  };
+  const pairByStory = new Map(orderedPairs.map(({ storyId }, index) => [storyId, index + 1]));
   const pages = ordered.map((story, index) => {
     const number = index + 1;
-    key[String(number)] = { run: story.run, storyId: story.storyId };
-    const text = chaptersOne ? firstChapter(story.text, story.storyId) : storyBody(story.text, story.storyId);
-    return { number, markdown: `# Page ${number}\n\n${text}\n` };
+    const pair = pairByStory.get(story.storyId)!;
+    key.pages[String(number)] = { run: story.run, storyId: story.storyId, pair };
+    const text = options.chapterLimit === undefined
+      ? storyBody(story.text, story.storyId)
+      : firstChapters(story.text, story.storyId, options.chapterLimit);
+    return { number, pair, markdown: `# Page ${number}\n\n${text}\n` };
   });
   const headers = [
+    "pair",
     "page",
     "continuity",
     "continuity_passage",
@@ -82,7 +153,30 @@ export function makeBlindSet(stories: readonly BlindStory[], seed: string, chapt
     "overall",
     "overall_passage",
   ];
-  const scoresCsv = [headers.join(","), ...pages.map(({ number }) => [number, ...headers.slice(1).map(() => "")].join(","))].join("\n") + "\n";
+  const scoresCsv = [
+    headers.join(","),
+    ...pages.map(({ number, pair }) => [pair, number, ...headers.slice(2).map(() => "")].join(",")),
+  ].join("\n") + "\n";
+  const howToScore = `# How to score these stories
 
-  return { pages, key, scoresCsv };
+Score each criterion on its own, in whole numbers, and note the line or moment that decided it.
+
+| Score | Meaning |
+|---|---|
+| 1 | Fails: it gets in the way of reading on |
+| 2 | Weak: the faults are frequent |
+| 3 | Adequate: it works, with nothing to remember |
+| 4 | Good: mostly assured, with small faults |
+| 5 | Excellent: you would point to it as an example |
+
+## Criteria
+
+- **Continuity:** Are facts, places, time and knowledge consistent? Earlier details should return correctly.
+- **Voice:** Is the prose particular and controlled, with a consistent, specific voice suited to the story?
+- **Stakes and hook:** Do you want the next page, and know what can be lost?
+- **Flow:** Does each scene earn its length, with room where it counts and speed where it does not?
+- **Overall:** How well does the story work as a whole across these qualities?
+`;
+
+  return { pages, key, scoresCsv, howToScore };
 }

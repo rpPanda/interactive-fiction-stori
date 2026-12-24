@@ -1,25 +1,57 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { makeBlindSet, type BlindStory } from "@/eval/story-quality/blind";
-import { continuityPrompt, measureContinuity, proseFromStoryMarkdown, type ContinuityFinding } from "@/eval/story-quality/continuity";
-import { capBudget, requireCap } from "@/eval/runner/run";
+import { makeBlindSet, type BlindIncludedFailure, type BlindSkip, type BlindStory } from "@/eval/story-quality/blind";
+import {
+  continuityPrompt,
+  measureContinuity,
+  proseFromStoryMarkdown,
+  runContinuityPasses,
+} from "@/eval/story-quality/continuity";
+import { requireCap } from "@/eval/runner/run";
 import { requireIndependent } from "@/eval/prose-quality/judge";
 import { createDb } from "@/src/db";
 import { lockToLocalDatabase } from "@/src/db/local-only";
 import { callStructured } from "@/src/llm/call";
-import { withBudget } from "@/src/llm/budget";
+import { RunBudget, withBudget } from "@/src/llm/budget";
 import { graderChoice, graderConfig } from "@/src/quality/cascade";
 
 const PRIVATE_ROOT = path.join(os.homedir(), ".opencode", "plan", "story-quality");
 const USAGE = `Usage:
-  npx tsx scripts/quality-measure.ts count --story <story.md> --max-usd <dollars> [--out <private file>]
-  npx tsx scripts/quality-measure.ts blind --run <folder> --run <folder> [--seed <text>] [--chapters 1] [--out <private folder>]
+  npx tsx scripts/quality-measure.ts count --run <folder> --max-usd <dollars> [--out <private file>]
+  npx tsx scripts/quality-measure.ts blind --run <folder> --run <folder> [--seed <text>] [--chapters <N>] [--out <private folder>]
 
-Count writes a private JSON report. Blind writes private pages, key.json and scores.csv.
+Count writes a private JSON report. Blind writes private pages, key.json, scores.csv and how-to-score.md.
 Every --out path must stay under ${PRIVATE_ROOT}.`;
+
+interface RunRecord {
+  storyId: string;
+  dbStoryId: string | null;
+  world: string;
+  chaptersFinished: number;
+  words: number;
+  costUsd: number;
+  seconds: number;
+  failure: string | null;
+}
+
+interface RunFolder {
+  folder: string;
+  run: string;
+  records: RunRecord[];
+}
+
+interface CountInput extends RunRecord {
+  text: string;
+}
+
+interface BlindInputs {
+  stories: BlindStory[];
+  skipped: BlindSkip[];
+  includedFailures: BlindIncludedFailure[];
+}
 
 function resolveUserPath(file: string): string {
   if (file === "~") return os.homedir();
@@ -46,29 +78,108 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function storyIdOf(value: unknown): string {
-  const record = asRecord(value);
-  const id = record?.storyId;
-  if (typeof id !== "string" || !id || id === "." || id === ".." || path.basename(id) !== id) {
+  const id = asRecord(value)?.storyId;
+  if (typeof id !== "string" || !id || id === "." || id === ".." || id.includes("/") || id.includes("\\") || id.includes("\0")) {
     throw new Error("run.json has a story without a safe story id");
   }
   return id;
 }
 
-async function readRunStories(runFolder: string): Promise<BlindStory[]> {
-  const folder = path.resolve(runFolder);
-  const run = path.basename(folder);
-  const records: unknown = JSON.parse(await readFile(path.join(folder, "run.json"), "utf8"));
-  if (!Array.isArray(records)) throw new Error(`${folder}/run.json must be an array of per-story records`);
-  return Promise.all(records.map(async (entry) => {
-      const storyId = storyIdOf(entry);
-      return { run, storyId, text: await readFile(path.join(folder, `${storyId}.md`), "utf8") };
-  }));
+function runRecordOf(value: unknown): RunRecord {
+  const record = asRecord(value);
+  if (!record) throw new Error("run.json must contain flat per-story records");
+
+  const storyId = storyIdOf(record);
+  const dbStoryId = record.dbStoryId;
+  const chaptersFinished = record.chaptersFinished;
+  const words = record.words;
+  const costUsd = record.costUsd;
+  const seconds = record.seconds;
+  const failure = record.failure;
+  if (dbStoryId !== null && typeof dbStoryId !== "string") throw new Error(`${storyId}: run record has an invalid dbStoryId`);
+  if (typeof record.world !== "string") throw new Error(`${storyId}: run record has an invalid world`);
+  if (!Number.isSafeInteger(chaptersFinished) || Number(chaptersFinished) < 0) {
+    throw new Error(`${storyId}: run record has an invalid chaptersFinished`);
+  }
+  for (const [name, number] of [["words", words], ["costUsd", costUsd], ["seconds", seconds]] as const) {
+    if (typeof number !== "number" || !Number.isFinite(number) || number < 0) {
+      throw new Error(`${storyId}: run record has an invalid ${name}`);
+    }
+  }
+  if (failure !== null && typeof failure !== "string") throw new Error(`${storyId}: run record has an invalid failure`);
+
+  return {
+    storyId,
+    dbStoryId,
+    world: record.world,
+    chaptersFinished: Number(chaptersFinished),
+    words: words as number,
+    costUsd: costUsd as number,
+    seconds: seconds as number,
+    failure,
+  };
 }
 
-async function writePrivateFile(file: string, contents: string) {
+async function readRun(runFolder: string): Promise<RunFolder> {
+  const folder = path.resolve(runFolder);
+  const raw: unknown = JSON.parse(await readFile(path.join(folder, "run.json"), "utf8"));
+  if (!Array.isArray(raw)) throw new Error(`${folder}/run.json must be an array of per-story records`);
+  const records = raw.map(runRecordOf);
+  if (new Set(records.map((record) => record.storyId)).size !== records.length) {
+    throw new Error(`${folder}/run.json has duplicate story ids`);
+  }
+  return { folder, run: path.basename(folder), records };
+}
+
+async function readStoryMarkdown(run: RunFolder, storyId: string): Promise<string> {
+  return readFile(path.join(run.folder, `${storyId}.md`), "utf8");
+}
+
+async function readCountInputs(run: RunFolder): Promise<CountInput[]> {
+  return Promise.all(
+    run.records.map(async (record) => {
+      const text = proseFromStoryMarkdown(await readStoryMarkdown(run, record.storyId));
+      if (!text.trim()) throw new Error(`${run.run}/${record.storyId}: story file has no prose`);
+      return { ...record, text };
+    }),
+  );
+}
+
+async function readBlindInputs(runs: RunFolder[], chapterLimit?: number): Promise<BlindInputs> {
+  const stories: BlindStory[] = [];
+  const skipped: BlindSkip[] = [];
+  const includedFailures: BlindIncludedFailure[] = [];
+  for (const run of runs) {
+    for (const record of run.records) {
+      if (chapterLimit !== undefined && record.chaptersFinished < chapterLimit) {
+        skipped.push({
+          run: run.run,
+          storyId: record.storyId,
+          reason: `finished ${record.chaptersFinished} chapters; --chapters ${chapterLimit} needs at least ${chapterLimit}`,
+        });
+        continue;
+      }
+      if (record.failure && chapterLimit === undefined) {
+        skipped.push({ run: run.run, storyId: record.storyId, reason: `failed: ${record.failure}` });
+        continue;
+      }
+      if (record.failure && chapterLimit !== undefined) {
+        includedFailures.push({
+          run: run.run,
+          storyId: record.storyId,
+          reason: `failed after ${record.chaptersFinished} chapters; included the first ${chapterLimit}`,
+        });
+      }
+      stories.push({ run: run.run, storyId: record.storyId, text: await readStoryMarkdown(run, record.storyId) });
+    }
+  }
+  return { stories, skipped, includedFailures };
+}
+
+async function reservePrivateFile(file: string) {
   const output = privatePath(file);
   await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
-  await writeFile(output, contents, { mode: 0o600, flag: "wx" });
+  return open(output, "wx", 0o600);
 }
 
 async function writeBlindSet(out: string, set: ReturnType<typeof makeBlindSet>) {
@@ -83,47 +194,81 @@ async function writeBlindSet(out: string, set: ReturnType<typeof makeBlindSet>) 
   }
   await writeFile(path.join(folder, "key.json"), `${JSON.stringify(set.key, null, 2)}\n`, { mode: 0o600, flag: "wx" });
   await writeFile(path.join(folder, "scores.csv"), set.scoresCsv, { mode: 0o600, flag: "wx" });
+  await writeFile(path.join(folder, "how-to-score.md"), set.howToScore, { mode: 0o600, flag: "wx" });
 }
 
-async function countStory(story: string, maxUsd: number) {
+async function countRun(run: RunFolder, inputs: CountInput[], maxUsd: number) {
   const grader = requireIndependent(graderConfig(process.env, "strong"));
+  const choice = graderChoice("medium", grader);
   const db = createDb();
   const unit = `story-quality/count/${randomUUID()}`;
-  const budget = capBudget(maxUsd, async () => {
+  const budget = new RunBudget(maxUsd);
+
+  try {
+    const stories = await withBudget(budget, async () => {
+      const counted = [];
+      for (const input of inputs) {
+        const passes = await runContinuityPasses(async (pass) => {
+          const result = await callStructured(
+            {
+              db,
+              stage: "story-quality-continuity",
+              tier: "strong",
+              unit: `${unit}/${input.storyId}/pass-${pass}`,
+              choice,
+              maxInputTokens: 256_000,
+              maxOutputTokens: 32_000,
+            },
+            continuityPrompt,
+            { story: input.text },
+          );
+          if (!result.ok) throw new Error(result.error);
+          return result.output.findings;
+        });
+        counted.push({
+          storyId: input.storyId,
+          dbStoryId: input.dbStoryId,
+          world: input.world,
+          chaptersFinished: input.chaptersFinished,
+          runRecord: {
+            words: input.words,
+            costUsd: input.costUsd,
+            seconds: input.seconds,
+            failure: input.failure,
+          },
+          ...measureContinuity(input.text, passes),
+        });
+      }
+      return counted;
+    });
     const row = await db
       .selectFrom("model_call")
       .select((query) => query.fn.coalesce(query.fn.sum("cost_usd"), query.val("0")).as("spent"))
       .where("unit", "like", `${unit}/%`)
       .executeTakeFirst();
-    return Number(row?.spent ?? 0);
-  });
-
-  try {
-    const passes: ContinuityFinding[][] = await withBudget(budget, async () => {
-      const results: ContinuityFinding[][] = [];
-      for (let pass = 1; pass <= 2; pass++) {
-        const result = await callStructured(
-          {
-            db,
-            stage: "story-quality-continuity",
-            tier: "strong",
-            unit: `${unit}/pass-${pass}`,
-            choice: graderChoice("medium", grader),
-            maxInputTokens: 120_000,
-            maxOutputTokens: 12_000,
-          },
-          continuityPrompt,
-          { story },
-        );
-        if (!result.ok) throw new Error(`continuity pass ${pass} failed: ${result.error}`);
-        results.push(result.output.findings);
-      }
-      return results;
-    });
-    return { ...measureContinuity(story, passes[0], passes[1]), grader: `${grader.provider}/${grader.model}` };
+    const report = {
+      run: run.run,
+      capUsd: maxUsd,
+      costUsd: Number(row?.spent ?? 0),
+      grader: {
+        model: `${grader.provider}/${grader.model}`,
+        independent: grader.independent,
+        independenceBasis:
+          "requireIndependent checked the grader against graderConfig's production model family; run.json has no writer-model field, so independence from a specific recorded writer model cannot be verified.",
+      },
+      stories,
+    };
+    return report;
   } finally {
     await db.destroy();
   }
+}
+
+function chapterLimitOf(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error("--chapters must be a positive whole number");
+  return value;
 }
 
 async function main() {
@@ -131,9 +276,8 @@ async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      story: { type: "string" },
       run: { type: "string", multiple: true },
-      seed: { type: "string", default: "story-quality" },
+      seed: { type: "string" },
       chapters: { type: "string" },
       "max-usd": { type: "string" },
       out: { type: "string" },
@@ -144,27 +288,57 @@ async function main() {
   if (positionals.length !== 1) throw new Error(USAGE);
 
   if (positionals[0] === "count") {
-    if (!values.story || values.run?.length || values.chapters !== undefined) throw new Error(USAGE);
+    if (!values.run || values.run.length !== 1 || values.chapters !== undefined || values.seed !== undefined) throw new Error(USAGE);
     const maxUsd = requireCap(values["max-usd"]);
-    const output = privatePath(values.out ?? defaultOutput("count", "json"));
-    const story = proseFromStoryMarkdown(await readFile(values.story, "utf8"));
-    if (!story.trim()) throw new Error("story file is empty");
-    const report = await countStory(story, maxUsd);
-    await writePrivateFile(output, `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`counted ${report.words} words; ${report.eitherCount} findings by either pass (${report.eitherPer10kWords}/10,000 words), ${report.bothCount} by both (${report.bothPer10kWords}/10,000 words)`);
-    console.log(`wrote private report to ${output}`);
+    const run = await readRun(values.run[0]);
+    const inputs = await readCountInputs(run);
+    const output = values.out ?? defaultOutput("count", "json");
+    const handle = await reservePrivateFile(output);
+    try {
+      const report = await countRun(run, inputs, maxUsd);
+      await handle.writeFile(`${JSON.stringify(report, null, 2)}\n`);
+      for (const story of report.stories) {
+        console.log(
+          `${story.storyId}: either ${story.eitherCount ?? "unavailable"}, both ${story.bothCount ?? "unavailable"} findings`,
+        );
+      }
+      console.log(`grader ${report.grader.model}; spent $${report.costUsd.toFixed(3)} of $${maxUsd.toFixed(2)}`);
+      console.log(`wrote private report to ${privatePath(output)}`);
+    } finally {
+      await handle.close();
+    }
     return;
   }
 
   if (positionals[0] === "blind") {
-    if (values.story || values["max-usd"] !== undefined || (values.chapters !== undefined && values.chapters !== "1")) throw new Error(USAGE);
+    if (values["max-usd"] !== undefined) throw new Error(USAGE);
     const folders = values.run ?? [];
     if (folders.length < 2) throw new Error("blind needs --run for at least two run folders");
-    const output = privatePath(values.out ?? defaultOutput("blind", null));
-    const stories = (await Promise.all(folders.map(readRunStories))).flat();
-    const set = makeBlindSet(stories, values.seed!, values.chapters === "1");
+    const chapterLimit = chapterLimitOf(values.chapters);
+    const runs = await Promise.all(folders.map(readRun));
+    if (new Set(runs.map((run) => run.run)).size !== runs.length) {
+      throw new Error("blind run folders must have distinct folder names");
+    }
+    const inputs = await readBlindInputs(runs, chapterLimit);
+    const seed = values.seed ?? randomUUID();
+    const set = makeBlindSet(inputs.stories, seed, {
+      ...(chapterLimit === undefined ? {} : { chapterLimit }),
+      runs: runs.map((run) => run.run),
+      skipped: inputs.skipped,
+      includedFailures: inputs.includedFailures,
+    });
+    const output = values.out ?? defaultOutput("blind", null);
     await writeBlindSet(output, set);
-    console.log(`wrote ${set.pages.length} private pages, key.json and scores.csv to ${output}`);
+    for (const skipped of set.key.skipped) {
+      console.log(`skipped ${skipped.run}/${skipped.storyId}: ${skipped.reason}`);
+    }
+    for (const omitted of set.key.omitted) {
+      console.log(`omitted ${omitted.storyId}: missing from ${omitted.missingRuns.join(", ")}`);
+    }
+    for (const included of set.key.includedFailures) {
+      console.log(`included ${included.run}/${included.storyId}: ${included.reason}`);
+    }
+    console.log(`wrote ${set.pages.length} private pages, key.json, scores.csv and how-to-score.md to ${privatePath(output)}`);
     return;
   }
   throw new Error(USAGE);

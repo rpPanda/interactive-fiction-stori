@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
+import { proseForExactMatch } from "@/src/story/text-match";
 import type { Rating } from "@/src/world/operations";
 import { leadAgeOf } from "@/src/story/casting";
 import { genreHasAdultOnlyRoles } from "@/src/story/genres";
@@ -124,7 +125,7 @@ export interface Issue {
   why: string;
 }
 
-const squash = (text: string) => text.toLowerCase().replace(/[“”"]/g, '"').replace(/[‘’']/g, "'").replace(/\s+/g, " ").trim();
+const squash = (text: string) => proseForExactMatch(text).toLowerCase().replace(/[“”"]/g, '"').replace(/[‘’']/g, "'").replace(/\s+/g, " ").trim();
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 const RUN = 8;
 

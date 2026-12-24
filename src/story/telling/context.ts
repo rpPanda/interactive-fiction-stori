@@ -138,7 +138,7 @@ export function chapterContext(
     const hidden = !last && repeatsSecret(plan, [sheet, speech, member.agenda].filter(Boolean).join("\n"));
     // The book's note is held back, like the sheet, wherever it repeats a fixed secret.
     const note = plan.book?.notes.find((n) => n.key === member.key)?.note;
-    const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
+    const worldNote = note && !(!last && repeatsSecret(plan, note)) ? writerSheet(note) : undefined;
     // What this reader's earlier stories left true of them, where the story is written in the reader's world (a line that repeats a fixed secret waits, like the sheet).
     const earlier = (member.worldName ? (world.earlier?.[member.worldName] ?? []) : []).filter((line) => last || !repeatsSecret(plan, line));
     const shown = earlier.length ? `${sheet}\nFrom this reader's earlier stories in this world (a claim is only what someone says, a belief only what someone thinks):\n${earlier.map((l) => `- ${l}`).join("\n")}` : sheet;

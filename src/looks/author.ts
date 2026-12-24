@@ -1,6 +1,6 @@
 // What the kit editor opens with for one world: the kit its log records (or the plain paper a world with none starts from),
 // the vibe brief, and the kits last drafted for it. Server code only.
-import { kitFromLook, kitOf, type Kit } from "@/lib/kit";
+import { checkKitForSave, kitFromLook, kitOf, type Kit } from "@/lib/kit";
 import { houseKits } from "@/lib/published-looks";
 import type { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
@@ -36,7 +36,9 @@ export async function editorData(db: Db, worldId: string, baseline?: Kit): Promi
   const drafts: DraftKit[] = [
     ...offered.choices.flatMap((c): DraftKit[] => {
       const as = kitOf(c.look);
-      return as ? [{ name: c.look.name, from: c.source === "published" ? "published" : "draft", kit: as, rationale: c.rationale, reasons: c.reasons ?? {} }] : [];
+      return as && checkKitForSave(as).kit
+        ? [{ name: c.look.name, from: c.source === "published" ? "published" : "draft", kit: as, rationale: c.rationale, reasons: c.reasons ?? {} }]
+        : [];
     }),
     ...houseKits().map(({ kit: house, character }): DraftKit => ({ name: house.name, from: "house", kit: house, rationale: character, reasons: {} })),
   ];

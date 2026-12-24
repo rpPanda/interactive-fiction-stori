@@ -2,7 +2,7 @@
   max-width: calc(76rem + 2 * var(--pad));
   margin: 0 auto;
   padding: clamp(1.5rem, 5vh, 3.5rem) var(--pad) 5rem;
-  min-height: 60svh;
+  min-height: 100svh;
 }
 
 /* The bookplate: whom the books are printed for, between two ink rules. */

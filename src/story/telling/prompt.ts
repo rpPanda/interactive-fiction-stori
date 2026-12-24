@@ -43,7 +43,7 @@ export interface ChapterContext {
    */
   voice: { profile: string; genreNotes: string[]; tone: string; narration: Narration; /** The book's cadence and the longest stretch of narration without speech. */ cadence?: string[]; telling?: TellingVoice };
   /** Sheets for the characters on stage. */
-  characters: { name: string; sheet: string; worldNote?: string; speech?: string; agenda?: string }[];
+  characters: { name: string; sheet: string; worldNote?: string; speech?: string; speechSamples?: string[]; agenda?: string }[];
   places: { name: string; description: string; passages: string[] }[];
   /** Source paragraphs that show the voice. */
   voicePassages: string[];
@@ -137,11 +137,11 @@ ${data(t.narration)}${t.author.length ? `\n${t.author.map((l) => data(l)).join("
 </voice_sheet>`;
 }
 
-function worldMaterial(c: ChapterContext, includeWriterDetails = false): string {
+function worldMaterial(c: ChapterContext, includeWriterDetails = false, includeSpeechSamples = includeWriterDetails): string {
   const characters = c.characters
     .map(
       (ch) =>
-        `<character name="${data(ch.name)}">\n${data(ch.sheet)}${includeWriterDetails && ch.speech ? `\nSpeech: ${data(ch.speech)}` : ""}${includeWriterDetails && ch.agenda ? `\nAgenda: ${data(ch.agenda)}` : ""}${ch.worldNote ? `\nIn the book: ${data(ch.worldNote)}` : ""}\n</character>`,
+        `<character name="${data(ch.name)}">\n${data(ch.sheet)}${includeWriterDetails && ch.speech ? `\nSpeech: ${data(ch.speech)}` : ""}${includeSpeechSamples && ch.speechSamples?.length ? `\nSpeech samples (register and rhythm only; do not reuse any line):\n${ch.speechSamples.map((sample) => `<speech_sample>${data(sample)}</speech_sample>`).join("\n")}` : ""}${includeWriterDetails && ch.agenda ? `\nAgenda: ${data(ch.agenda)}` : ""}${ch.worldNote ? `\nIn the book: ${data(ch.worldNote)}` : ""}\n</character>`,
     )
     .join("\n");
   const places = c.places
@@ -288,10 +288,10 @@ function offeredOf(c: ChapterContext): string {
   return `\n\n<offered_choices>\n${data(c.offered.join("\n"))}\n</offered_choices>\n\nThe reader is shown these choices after this chapter. Do not present, list or restate them in the narration or speech, even where a plan beat or the brief asks for the sources or courses. A character acts on one through what they do, and the chapter stops on a moment.`;
 }
 
-function chapterInput(c: ChapterContext, brief: string = briefOf(c), includeWriterDetails = false): string {
+function chapterInput(c: ChapterContext, brief: string = briefOf(c), includeWriterDetails = false, includeSpeechSamples = includeWriterDetails): string {
   return `${sheetOf(c)}
 
-${worldMaterial(c, includeWriterDetails)}
+${worldMaterial(c, includeWriterDetails, includeSpeechSamples)}
 
 <story_so_far>
 ${data(c.storySoFar)}
@@ -332,7 +332,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     : "\n\nWrite the chapter.";
   return {
     id: "telling.chapter",
-    version: 90,
+    version: c.characters.some((character) => character.speechSamples?.length) ? 91 : 90,
     system: WRITER_SYSTEM_SHORT,
     prompt: `${chapterInput(c, briefOf(c, true), true)}${craft ? offeredOf(c) : ""}${planned}${begun}`,
   };
@@ -431,9 +431,9 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.${retry}`;
   return {
     id: "telling.chapter",
-    version: 90,
+    version: c.characters.some((character) => character.speechSamples?.length) ? 91 : 90,
     system: WRITER_SYSTEM_SHORT,
-    prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised)}${craft ? offeredOf(c) : ""}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
+    prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised, true)}${craft ? offeredOf(c) : ""}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }
 

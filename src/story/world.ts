@@ -1,4 +1,6 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
@@ -27,7 +29,7 @@ export interface WorldMaterial {
   voice: { field: string; text: string; passages: string[] }[];
   /** The world's prose anchor: its cadence in a line, and the addresses of the paragraphs of the passage that shows it; null before one is set. */
   anchor?: { text: string; passages: string[] } | null;
-  characters: { name: string; description: string }[];
+  characters: { name: string; description: string; speechSamples?: string[] }[];
   places: { name: string; description: string }[];
   /** How the world works, as the author's lore rules say it (a rule that only shapes the telling, never a hard rule code enforces): they reach the writer's voice sheet. */
   rules?: string[];
@@ -49,7 +51,7 @@ interface Source {
   voice: unknown;
   devices: unknown;
   rules: unknown;
-  top: (kind: string, limit: number) => Promise<{ name: string; description: string }[]>;
+  top: (kind: string, limit: number) => Promise<{ bookName: string; name: string; description: string }[]>;
 }
 
 async function liveSource(db: Db, worldId: string): Promise<Source> {
@@ -66,7 +68,8 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
       .orderBy("name")
       .orderBy("id")
       .limit(limit)
-      .execute();
+      .execute()
+      .then((people) => people.map((person) => ({ ...person, bookName: person.name })));
   const rules = await db.selectFrom("world_rule").select(["text", "binding"]).where("world_id", "=", worldId).orderBy("id").execute();
   return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, rules, top };
 }
@@ -103,8 +106,75 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
       .slice(0, limit)
       // The people a reader's own stories added are kept besides the book's most named, so a later story may meet them.
       .concat(lens ? [] : invented.flatMap((id) => (state.entities[id]?.status === "active" && state.entities[id].kind === kind ? [state.entities[id]] : [])))
-      .map((e) => ({ name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
+      .map((e) => ({ bookName: e.name, name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
   return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), rules: Object.values(cut(state.rules) as Record<string, unknown>), top };
+}
+
+interface CheckedSpeechPassage {
+  address: string;
+  text: string;
+}
+
+function checkedSpeechData(value: unknown, file: string): Record<string, CheckedSpeechPassage[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`invalid speech samples in ${file}`);
+  const entries = Object.entries(value);
+  for (const [name, passages] of entries) {
+    if (
+      !Array.isArray(passages) ||
+      passages.length > 3 ||
+      passages.some(
+        (passage) =>
+          !passage ||
+          typeof passage !== "object" ||
+          typeof passage.address !== "string" ||
+          typeof passage.text !== "string" ||
+          !passage.text.trim() ||
+          passage.text.trim().split(/\s+/u).length > 120,
+      )
+    ) {
+      throw new Error(`invalid speech samples for ${name} in ${file}`);
+    }
+  }
+  return value as Record<string, CheckedSpeechPassage[]>;
+}
+
+async function checkedSpeech(
+  db: Db,
+  worldId: string,
+  seq: number | string | null | undefined,
+  opts: { asOf?: string | null; readerWorldId?: string | null; readerWorldOps?: number | null },
+  characters: { bookName: string }[],
+): Promise<Map<string, string[]>> {
+  const directory = process.env.STORY_SPEECH;
+  if (!directory) return new Map();
+
+  const file = path.join(directory, `${worldId}.json`);
+  let raw: string;
+  try {
+    raw = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+    throw error;
+  }
+  const passages = checkedSpeechData(JSON.parse(raw) as unknown, file);
+  const lens = opts.asOf
+    ? await worldLens(db, {
+        worldId,
+        seq: Number(seq),
+        asOf: opts.asOf,
+        ...(opts.readerWorldId
+          ? { readerWorldId: opts.readerWorldId, ...(opts.readerWorldOps == null ? {} : { readerWorldOps: opts.readerWorldOps }) }
+          : {}),
+      })
+    : null;
+  const found = new Map<string, string[]>();
+  for (const character of characters) {
+    const samples = (passages[character.bookName] ?? [])
+      .filter((passage) => !lens || lens.wholly([passage.address]))
+      .map((passage) => passage.text);
+    if (samples.length) found.set(character.bookName, samples);
+  }
+  return found;
 }
 
 /**
@@ -120,6 +190,8 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
   const kept = neverAppear(await namedLimits(db, worldId, seq));
   // The chapter writer of a story in a reader's world is also told what that reader's earlier stories left true of the people on stage.
   const earlier = opts.readerWorldId && opts.forStory && !opts.asOf ? await earlierLines(db, opts.readerWorldId, opts.forStory, opts.readerWorldOps ?? undefined) : {};
+  const characters = (await source.top("character", CHARACTERS)).filter((c) => !kept.includes(c.name));
+  const speech = await checkedSpeech(db, worldId, seq, opts, characters);
   const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
   const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>
@@ -137,8 +209,12 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
     ].flatMap(([field, v]) => (v?.text ? [{ field, text: v.text, passages: v.passages ?? [] }] : [])),
     anchor: anchor?.text && anchor.passages?.length ? { text: anchor.text, passages: anchor.passages } : null,
     rules: ((source.rules ?? []) as { text?: string; binding?: string }[]).flatMap((r) => (r.binding === "lore" && r.text ? [r.text] : [])),
-    characters: (await source.top("character", CHARACTERS)).filter((c) => !kept.includes(c.name)),
-    places: await source.top("place", PLACES),
+    characters: characters.map(({ bookName, name, description }) => ({
+      name,
+      description,
+      ...(speech.has(bookName) ? { speechSamples: speech.get(bookName)! } : {}),
+    })),
+    places: (await source.top("place", PLACES)).map(({ name, description }) => ({ name, description })),
     ...(Object.keys(earlier).length ? { earlier } : {}),
   };
 }

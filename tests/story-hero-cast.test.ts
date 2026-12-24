@@ -1,5 +1,8 @@
 // A new plan says who the protagonist is and how each person talks and what they want, and keeps it through a repair;
 // the writer is never given the placeholder as the protagonist's name. No model is called.
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -15,7 +18,11 @@ import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import { chapterContext } from "@/src/story/telling/context";
 import { writerPrompt } from "@/src/story/telling/prompt";
+import { loadWorldMaterial } from "@/src/story/world";
 import { PROTAGONIST } from "@/src/story/terms";
+import { pinFor } from "@/src/world/snapshot";
+import { createTestDb } from "./test-db";
+import { buildWorld, para, part } from "./world-fixture";
 
 const LEGACY_HERO = {
   pronouns: "she/her",
@@ -263,5 +270,81 @@ describe("a story whose settings still hold the placeholder", () => {
     expect(context.characters.find((character) => character.name === member.name)?.speech).toBe("Measured, exact.");
     expect(prompt).not.toContain("I should prefer to settle it myself");
     expect(prompt).not.toContain("Let me see the account before I answer");
+  });
+});
+
+describe("checked book speech samples", () => {
+  it("gives on-stage book characters their samples, not invented characters", () => {
+    const bookMember = plan.cast[0]!;
+    const inventedMember = plan.cast[1]!;
+    const bookName = "Agnes Pell";
+    const sample = "“The lamp is lit, though the harbour is dark.”";
+    const state = {
+      ...emptyStory(),
+      plan: {
+        ...plan,
+        cast: plan.cast.map((member) => ({
+          ...member,
+          worldName: member.key === bookMember.key ? bookName : member.key === inventedMember.key ? null : member.worldName,
+        })),
+      },
+      settings: SETTINGS,
+      chapter: 1,
+    };
+    const world = {
+      id: "w",
+      name: "A world",
+      rating: null,
+      profile: [],
+      voice: [],
+      characters: [{ name: bookName, description: "", speechSamples: [sample] }],
+      places: [],
+    };
+    const context = chapterContext(state, briefFor(state), world, [], "", false);
+    const prompt = writerPrompt(context).prompt;
+    const bookCharacter = context.characters.find((character) => character.name === bookMember.name);
+    const inventedCharacter = context.characters.find((character) => character.name === inventedMember.name);
+
+    expect(bookCharacter?.speechSamples).toEqual([sample]);
+    expect(inventedCharacter?.speechSamples).toBeUndefined();
+    expect(prompt).toContain("Speech samples (register and rhythm only; do not reuse any line):");
+    expect(prompt).toContain(sample);
+    expect(writerPrompt(context).version).toBe(91);
+    expect(prompt.match(/<speech_sample>/gu)).toHaveLength(1);
+  });
+
+  it("withholds checked samples from book passages after the story's seat", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "story-speech-"));
+    const previousDirectory = process.env.STORY_SPEECH;
+    let drop: (() => Promise<void>) | undefined;
+    try {
+      const testDb = await createTestDb();
+      drop = testDb.drop;
+      const world = await buildWorld(testDb.db);
+      const pinned = await pinFor(testDb.db, world.worldId);
+      await writeFile(
+        path.join(directory, `${world.worldId}.json`),
+        JSON.stringify({
+          "Agnes Pell": [
+            { address: para(1, 1), text: "The early word is shown." },
+            { address: para(3, 1), text: "The later word is withheld." },
+          ],
+        }),
+      );
+      process.env.STORY_SPEECH = directory;
+
+      const whole = await loadWorldMaterial(testDb.db, world.worldId, pinned);
+      const cut = await loadWorldMaterial(testDb.db, world.worldId, pinned, { asOf: part(1) });
+      expect(whole.characters.find((character) => character.name === "Agnes Pell")?.speechSamples).toEqual([
+        "The early word is shown.",
+        "The later word is withheld.",
+      ]);
+      expect(cut.characters.find((character) => character.name === "Agnes Pell")?.speechSamples).toEqual(["The early word is shown."]);
+    } finally {
+      if (previousDirectory === undefined) delete process.env.STORY_SPEECH;
+      else process.env.STORY_SPEECH = previousDirectory;
+      await drop?.();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });

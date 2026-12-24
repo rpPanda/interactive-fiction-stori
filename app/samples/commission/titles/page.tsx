@@ -44,14 +44,14 @@ export default function CommissionedTitles({ searchParams }: PageProps<"/samples
     <>
       <Masthead
         aside={
-          <Link href="/" className="textlink">
-            Tonight’s titles
+          <Link href="/samples" className="textlink">
+            All samples
           </Link>
         }
       >
         <span>Commission a title</span>
       </Masthead>
-      <main>
+      <main id="main">
         <div className={styles.summary}>
           <h1 className={styles.summaryHeading}>Commissioned for you</h1>
           <Suspense fallback={<p className={styles.terms}>&nbsp;</p>}>

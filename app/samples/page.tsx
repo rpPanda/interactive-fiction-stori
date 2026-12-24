@@ -24,7 +24,7 @@ export default function Samples() {
       <Masthead>
         <span>Samples</span>
       </Masthead>
-      <main className={fm.column}>
+      <main id="main" className={fm.column}>
         <h1 className={styles.heading}>Samples</h1>
         <p className={fm.lede}>
           Synthetic titles and demonstration states, written to show the design. They are kept apart from the reader’s pages: no
@@ -46,7 +46,7 @@ export default function Samples() {
                 </span>
                 <span className={styles.links}>
                   <Link href={`/samples/${t.slug}/read`}>Reading page</Link>
-                  <Link href={`/samples/${t.slug}/cast`}>Cast</Link>
+                  <Link href={`/samples/${t.slug}/edition`}>Your edition</Link>
                 </span>
               </li>
             ))}

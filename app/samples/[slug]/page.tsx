@@ -32,7 +32,7 @@ export default async function BackCover({ params }: PageProps<"/samples/[slug]">
       <Masthead band={bandStyle(t)}>
         <span>The back cover, a sample</span>
       </Masthead>
-      <main className={styles.page}>
+      <main id="main" className={styles.page}>
         <div className={styles.spread}>
           <div className={styles.front}>
             <Cover title={t} heading="p" priority sizes="(max-width: 760px) 64vw, 28vw" />
@@ -83,7 +83,7 @@ export default async function BackCover({ params }: PageProps<"/samples/[slug]">
           </article>
         </div>
         <div className={styles.actions}>
-          <Link href={`/samples/${t.slug}/cast`} className="button">
+          <Link href={`/samples/${t.slug}/edition`} className="button">
             Begin this edition
           </Link>
           <Link href={shelf.href} className="textlink">

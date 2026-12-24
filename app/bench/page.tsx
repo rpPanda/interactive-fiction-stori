@@ -26,7 +26,7 @@ export default function BenchPage() {
           Prose bench
         </span>
       </header>
-      <Suspense fallback={<main className={s.page} aria-busy="true" />}>
+      <Suspense fallback={<main id="main" className={s.page} aria-busy="true" />}>
         <LatestRun />
       </Suspense>
     </div>
@@ -40,7 +40,7 @@ async function LatestRun() {
   const run = await latestRun();
   if (!run) {
     return (
-      <main className={s.page}>
+      <main id="main" className={s.page}>
         <h1 className={s.title}>No bench run yet</h1>
         <p className={s.lede}>
           Run <code>npm run bench</code> to write every test scene with every candidate writer. The result is saved under{" "}

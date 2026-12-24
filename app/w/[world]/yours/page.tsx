@@ -45,7 +45,7 @@ function Frame({ slug, children }: { slug: string | null; children: React.ReactN
       >
         <strong>Your world</strong>
       </Masthead>
-      <main className={`${fm.wide} ${styles.page}`}>{children}</main>
+      <main id="main" className={`${fm.wide} ${styles.page}`}>{children}</main>
     </>
   );
 }

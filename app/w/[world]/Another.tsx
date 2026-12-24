@@ -16,7 +16,7 @@ import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
 import type { Length, NarrationTerms } from "@/src/story/terms";
-import { askPhase, POLL_MS, type AskPhase, type StartAsk } from "./rules";
+import { askPhase, POLL_MAX_MS, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
 /** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), its genre, and its own cast and way in; and how it is told, which goes with it to the begin. */
@@ -282,6 +282,7 @@ export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: 
     if (!shouldPoll) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let wait = POLL_MS;
     const poll = async () => {
       try {
         const next = await askedStatus(ask.key);
@@ -298,7 +299,10 @@ export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: 
       } catch {
         // The connection dropped; the title is still being planned. Ask again shortly.
       }
-      if (live) timer = setTimeout(poll, POLL_MS);
+      if (live) {
+        timer = setTimeout(poll, wait);
+        wait = Math.min(wait * 2, POLL_MAX_MS);
+      }
     };
     void poll();
     return () => {

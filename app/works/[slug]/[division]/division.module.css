@@ -1,0 +1,5 @@
+/* The previous and next part links: a tap target of 2.75rem, with the underline still on the words. */
+.neighbour {
+  min-height: 2.75rem;
+  padding-block: 0.75rem;
+}

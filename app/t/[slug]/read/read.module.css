@@ -159,7 +159,9 @@
 }
 
 .page[data-arrive="settle"] :is(.running, .samples, .continue, .band) {
-  transition: opacity calc(var(--arrive-ms) * 9 / 19) var(--ease-out) calc(var(--arrive-ms) * 13 / 19);
+  transition:
+    opacity calc(var(--arrive-ms) * 9 / 19) var(--ease-out) calc(var(--arrive-ms) * 13 / 19),
+    visibility 0ms linear calc(var(--arrive-ms) * 13 / 19);
 }
 
 /* Ink wash: the opening is the leaf's tone, a wash a shade off the ground, and the ink never changes; the leaf is a

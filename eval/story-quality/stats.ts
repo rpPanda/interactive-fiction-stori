@@ -1,6 +1,8 @@
 // The supporting numbers of a story-quality run (plan task A1c). The numbers are counted in code: the words a story shares
 // with a book, the words the book never uses, and Burrows' Delta to each book. Two model reads list passages (machine-made
 // writing, and who speaks each line); code keeps only what the text holds: a quote must be in the story, exactly.
+import { readFile, realpath } from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 import type { PromptModule } from "@/src/llm/call";
 import { proseForExactMatch } from "@/src/story/text-match";
@@ -174,4 +176,85 @@ export function spokenIn(answer: LinesAnswer, prose: string): LinesAnswer["lines
     const quote = proseForExactMatch(l.line).trim();
     return quote !== "" && text.includes(quote);
   });
+}
+
+/** One story's record in run.json: `storyId` is the bench file's id and names its page; `dbStoryId` is the story row's id, or null. */
+export const RunRecord = z.object({
+  storyId: z.string().min(1).refine((id) => !/[\\/]/.test(id) && id !== "." && id !== ".."),
+  dbStoryId: z.string().nullable(),
+  world: z.string().min(1),
+  chaptersFinished: z.number(),
+  words: z.number(),
+  costUsd: z.number(),
+  seconds: z.number(),
+  failure: z.string().nullish(),
+});
+export type RunRecord = z.infer<typeof RunRecord>;
+
+export type Page = ReturnType<typeof pageOf>;
+
+/** A story of the run: its record and its page, or why the page could not be read. */
+export type RunStory = RunRecord & { page: Page | null; readError: string | null };
+
+/** The run's stories, by run.json. Each page is read on its own, so an unreadable page fails its story and no other. */
+export async function readRun(folder: string): Promise<RunStory[]> {
+  const records = z.array(RunRecord).parse(JSON.parse(await readFile(path.join(folder, "run.json"), "utf8")));
+  return Promise.all(
+    records.map(async (record): Promise<RunStory> => {
+      try {
+        return { ...record, page: pageOf(await readFile(path.join(folder, `${record.storyId}.md`), "utf8")), readError: null };
+      } catch (error) {
+        return { ...record, page: null, readError: `its page could not be read: ${error instanceof Error ? error.message : String(error)}` };
+      }
+    }),
+  );
+}
+
+/** Whether a folder's real path is the repository's root or lies under it, so a link to either is refused as well. */
+export async function inRepository(folder: string, repo: string): Promise<boolean> {
+  const rel = path.relative(await realpath(repo), await realpath(folder));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+/** A cast member for the speaker test: a name, and a sheet with how the person talks. */
+export function castSheet(member: { name: string; sheet: string; speech?: string }): CastSheet {
+  return { name: member.name, sheet: [member.sheet, member.speech ? `Speech: ${member.speech}` : ""].filter(Boolean).join(" ") };
+}
+
+/** A story's cast from its plan, read by the story row's id. A record with no story row has no plan to read. */
+export async function storyCast(
+  dbStoryId: string | null,
+  planOf: (id: string) => Promise<{ cast: { name: string; part?: string; sheet?: string; speech?: string }[] } | null>,
+): Promise<{ cast: CastSheet[] } | { failed: string }> {
+  if (!dbStoryId) return { failed: "its record names no database story, so its cast is not known" };
+  const plan = await planOf(dbStoryId);
+  if (!plan) return { failed: "the story has no plan to name its cast" };
+  return { cast: plan.cast.map((c) => castSheet({ name: c.name, sheet: [c.part, c.sheet].filter(Boolean).join(" "), speech: c.speech })) };
+}
+
+/** A ceiling chapter holds this many paragraphs of speech and names this many of the world's people; its cast is at most CAST_MAX, the most a story's plan holds. */
+const CEILING_SPEECH = 8;
+const CEILING_NAMED = 2;
+const CAST_MAX = 8;
+
+const surname = (name: string) => name.trim().split(/\s+/).pop() ?? "";
+const namedIn = (text: string, name: string) => {
+  const word = surname(name);
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return word.length >= 3 && new RegExp(`\\b${escaped}\\b`).test(text);
+};
+
+/**
+ * The ceiling chapter of a world's book: the first unit of the book, in the order the world was built from it, that holds
+ * CEILING_SPEECH paragraphs of speech and names CEILING_NAMED of the people given. Its cast is the first CAST_MAX of those
+ * named, so the people are given most-named first. The reason is returned instead when no unit qualifies.
+ */
+export function ceilingChapter<U extends { paragraphs: string[] }, P extends { name: string }>(units: U[], people: P[]): { unit: U; speech: number; named: number; cast: P[] } | { reason: string } {
+  for (const unit of units) {
+    const text = unit.paragraphs.join("\n");
+    const speech = unit.paragraphs.filter((p) => /[\u201c"]/.test(p)).length;
+    const named = people.filter((p) => namedIn(text, p.name));
+    if (speech >= CEILING_SPEECH && named.length >= CEILING_NAMED) return { unit, speech, named: named.length, cast: named.slice(0, CAST_MAX) };
+  }
+  return { reason: `no unit of the book holds ${CEILING_SPEECH} paragraphs of speech and ${CEILING_NAMED} of the world's people named in it` };
 }

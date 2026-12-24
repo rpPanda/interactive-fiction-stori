@@ -49,9 +49,6 @@
   padding: 0.25rem 0 0.5rem;
   border-top: 2px solid var(--ink);
   background: var(--greyboard-lift);
-  box-shadow:
-    0 1px 1px rgb(17 17 17 / 0.16),
-    0 18px 30px -16px rgb(17 17 17 / 0.5);
 }
 
 .menu a,

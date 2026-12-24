@@ -20,7 +20,7 @@ export function AccountMenu() {
 }
 
 function Menu() {
-  const { data, isPending } = authClient.useSession();
+  const { data, error: sessionError, isPending } = authClient.useSession();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -39,9 +39,10 @@ function Menu() {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (isPending) return <span className={styles.holder} aria-hidden="true" />;
-
   const user = data?.user;
+  // A failed check (the rate limit, a dropped connection) says nothing about the session: show the reader if it is known, nothing otherwise, never "Sign in".
+  if (isPending || (sessionError && !user)) return <span className={styles.holder} aria-hidden="true" />;
+
   if (!user) {
     const here = safeNext(`${pathname}${window.location.search}`);
     return (
@@ -117,6 +118,11 @@ function Menu() {
           <li>
             <Link href="/account" onClick={() => setOpen(false)}>
               Account
+            </Link>
+          </li>
+          <li>
+            <Link href="/settings" onClick={() => setOpen(false)}>
+              Settings
             </Link>
           </li>
           {error ? (

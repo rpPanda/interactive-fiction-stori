@@ -156,7 +156,7 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(shortPlanners(mysteryV3, 180).plan.version).toBe(180);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(208);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(222);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
@@ -233,16 +233,36 @@ describe("a story whose settings still hold the placeholder", () => {
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);
-    expect(prompt.version).toBe(65);
-    expect(prompt.system).toContain("Never list the courses or deeds open to the protagonist");
+    expect(prompt.version).toBe(81);
+    expect(prompt.system).not.toContain("Never list the courses or deeds open to the protagonist");
     expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
     expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
     expect(prompt.prompt).toContain("External want: To find who altered the account before the hearing.");
     expect(prompt.prompt).toContain("Personal want: To be trusted without having to beg for it.");
     expect(prompt.prompt).toContain("What they try: She asks for the ledger before it is locked away.");
     expect(prompt.prompt).toContain("New problem this creates: The request makes the clerk report her to the partner.");
-    expect(prompt.system).toContain("never recite the protagonist's profile as a list");
     expect(prompt.system).toContain("Original mystery voice example");
     expect(prompt.system).not.toContain("Original romance voice example");
+  });
+
+  it("removes legacy quoted sample dialogue from stored character sheets before the writer sees them", () => {
+    const member = plan.cast.find((candidate) => candidate.name !== plan.telling!.viewpoints[0].name)!;
+    const state = { ...emptyStory(), plan: { ...plan, cast: plan.cast.map((candidate) => candidate.key === member.key ? { ...candidate, sheet: "A careful clerk who wants to be trusted. “I should prefer to settle it myself.”", speech: "Measured, exact. ‘Let me see the account before I answer.’" } : candidate) }, settings: SETTINGS, chapter: 1 };
+    const context = chapterContext(
+      state,
+      briefFor(state),
+      { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] },
+      [],
+      "",
+      false,
+    );
+    const prompt = writerPrompt(context).prompt;
+
+    expect(context.characters.find((character) => character.name === member.name)?.sheet).toContain("A careful clerk who wants to be trusted.");
+    expect(context.characters.find((character) => character.name === member.name)?.sheet).not.toContain("I should prefer to settle it myself");
+    expect(context.characters.find((character) => character.name === member.name)?.speech).toBe("Measured, exact.");
+    expect(context.characters.find((character) => character.name === member.name)?.speech).toBe("Measured, exact.");
+    expect(prompt).not.toContain("I should prefer to settle it myself");
+    expect(prompt).not.toContain("Let me see the account before I answer");
   });
 });

@@ -3,7 +3,7 @@ import type { Db } from "@/src/db";
 import { BuildHalt } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
 import type { Brief } from "@/src/story/brief";
-import { editChapter } from "@/src/story/telling/edit";
+import { editChapter, mustItemsOf } from "@/src/story/telling/edit";
 import type { ChapterContext } from "@/src/story/telling/prompt";
 
 const scripted = vi.hoisted(() => ({ output: null as unknown, fail: false, halt: false }));
@@ -44,7 +44,7 @@ const context = (chapterBrief: Brief = brief): ChapterContext => ({
   brief: chapterBrief,
 });
 
-const evidence = (paragraph: number, quote: string) => [{ item: 1, evidence: [{ paragraph, quote }] }];
+const evidence = (paragraph: number, quote: string) => [{ item: mustItemsOf(brief)[0].id, evidence: [{ paragraph, quote }] }];
 const response = (over: object = {}) => ({ faults: [{ paragraph: 1, kind: "scene-join", why: "The transition repeats the room." }], mustEvidence: evidence(2, "The lead keeps the sealed note."), edits: [], ...over });
 
 afterEach(() => {
@@ -91,24 +91,30 @@ describe("the whole-chapter editor", () => {
     });
   });
 
-  it("keeps must evidence and the final hook paragraph unchanged", async () => {
+  it("allows a must paragraph and the final paragraph to change for cited faults", async () => {
     const paragraphs = [
-      "The room had a door.",
-      "The lead keeps the sealed note.",
-      "A door opens.",
+      "The room had a narrow door beside the tall window and the writing desk.",
+      "The lead keeps the sealed note. It is beside the old brass lamp.",
+      "A door opens, and the lead waits beside the desk.",
     ];
     const short = { ...brief, wordRange: { min: 16, max: 40 } };
-    for (const edit of [
-      { action: "replace" as const, paragraph: 2, text: "The lead gives away the sealed note." },
-      { action: "replace" as const, paragraph: 3, text: "A door stays shut." },
-    ]) {
-      scripted.output = response({
-        faults: [{ paragraph: edit.paragraph, kind: "scene-join", why: "This located paragraph should remain protected." }],
-        edits: [edit],
-      });
+    scripted.output = response({
+      faults: [
+        { paragraph: 2, kind: "unnoticed-contradiction", why: "The note's state conflicts with the established fact." },
+        { paragraph: 3, kind: "scene-join", why: "The final paragraph contradicts the established door state." },
+      ],
+      mustEvidence: evidence(2, "The lead keeps the sealed note."),
+      edits: [
+        { action: "replace", paragraph: 2, text: "The lead keeps the sealed note. It remains beside the old brass lamp." },
+        { action: "replace", paragraph: 3, text: "The door opens, and the lead steps into the hall." },
+      ],
+    });
 
-      await expect(editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ paragraphs });
-    }
+    const edited = await editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, []);
+
+    expect(edited.paragraphs[1]).toBe("The lead keeps the sealed note. It remains beside the old brass lamp.");
+    expect(edited.paragraphs[2]).toBe("The door opens, and the lead steps into the hall.");
+    expect(edited.status).toBe("edited");
   });
 
   it("keeps the original if an edit would take the chapter below its word floor", async () => {
@@ -124,7 +130,7 @@ describe("the whole-chapter editor", () => {
     });
     const short = { ...brief, wordRange: { min: 28, max: 40 }, must: ["The lead keeps the sealed note."] };
 
-    await expect(editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ paragraphs });
+    await expect(editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ paragraphs, status: "rejected" });
   });
 
   it("adjusts scene starts for an inserted bridge and keeps both scene floors", async () => {
@@ -162,78 +168,41 @@ describe("the whole-chapter editor", () => {
     expect(edited.sceneStarts).toEqual([0, 3]);
   });
 
-  it("applies figures, listed-choices and stakes faults to a whole chapter of a scene brief", async () => {
-    const sceneBrief: Brief = {
-      ...brief,
-      wordRange: { min: 16, max: 30 },
-      scenes: [
-        { number: 1, present: ["Lead"], must: [0], should: [], may: [], wordRange: { min: 8, max: 15 } },
-        { number: 2, present: ["Lead"], must: [], should: [], may: [], wordRange: { min: 8, max: 15 } },
-      ],
-    };
-    const paragraphs = [
-      "Forty sheets had been sent, and nine were short on the shelf.",
-      "The lead keeps the sealed note, and the courses open are the depot, the Vicar and the carrier.",
-      "The ward would go without its sheets.",
-      "A door opens, and the lead steps toward it.",
-    ];
+  it("uses stable must IDs and permits a repair inside a must paragraph when its evidence remains", async () => {
+    const paragraphs = ["The lead keeps the sealed note. It is beside the old brass lamp.", "A door opens, and the lead waits beside the desk."];
     scripted.output = response({
-      quantities: [{ paragraph: 1, counts: "sheets", figure: "forty sent, nine short" }],
-      reconciliation: [{ counts: "sheets", verdict: "conflicts", settled: "forty sent, six bundles on the shelf" }],
-      stakes: null,
-      faults: [
-        { paragraph: 1, kind: "figures", why: "Nine short does not follow from forty sent and six bundles found." },
-        { paragraph: 2, kind: "listed-choices", why: "The paragraph lists the courses open to the lead." },
-        { paragraph: 3, kind: "stakes", why: "The loss is narrated and no one on the page acts from it." },
-      ],
-      mustEvidence: evidence(2, "The lead keeps the sealed note"),
-      edits: [
-        { action: "replace", paragraph: 1, text: "Forty sheets had been sent, and six bundles were on the shelf." },
-        { action: "replace", paragraph: 2, text: "The lead keeps the sealed note, and goes to ask the depot about the count." },
-        { action: "replace", paragraph: 3, text: "The lead said the ward would have no sheets." },
-      ],
+      faults: [{ paragraph: 1, kind: "unnoticed-contradiction", why: "The paragraph says the note is sealed after it was opened." }],
+      mustEvidence: evidence(1, "The lead keeps the sealed note."),
+      edits: [{ action: "replace", paragraph: 1, text: "The lead keeps the sealed note. It remains beside the old brass lamp." }],
     });
 
-    const edited = await editChapter(null as unknown as Db, { ...context(sceneBrief), offered: ["Ask the depot", "Ask the Vicar"] }, "chapter/edit", paragraphs, []);
+    const edited = await editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, []);
+    const [, , input] = vi.mocked(callStructured).mock.calls[0] as unknown as [unknown, unknown, { mustItems: { id: string; text: string }[] }];
 
-    expect(edited.paragraphs).toEqual([
-      "Forty sheets had been sent, and six bundles were on the shelf.",
-      "The lead keeps the sealed note, and goes to ask the depot about the count.",
-      "The lead said the ward would have no sheets.",
-      paragraphs[3],
-    ]);
-    const [, , input] = vi.mocked(callStructured).mock.calls[0] as unknown as [unknown, unknown, { offered: string[] }];
-    expect(input.offered).toEqual(["Ask the depot", "Ask the Vicar"]);
+    expect(input.mustItems).toEqual(mustItemsOf(brief));
+    expect(edited.paragraphs[0]).toBe("The lead keeps the sealed note. It remains beside the old brass lamp.");
+    expect(edited.status).toBe("edited");
   });
 
-  it("corrects a figure in a must paragraph only where the must quote survives", async () => {
-    const paragraphs = [
-      "Forty sheets had been sent, and nine were short on the shelf.",
-      "The lead keeps the sealed note, and counts forty-eight bundles on the sheet.",
-      "The ward would go without its sheets.",
-      "A door opens, and the lead steps toward it.",
-    ];
-    const correction = (text: string) =>
-      response({
-        faults: [{ paragraph: 2, kind: "figures", why: "The bundles on the sheet do not match the count on the shelf." }],
-        mustEvidence: evidence(2, "The lead keeps the sealed note"),
-        edits: [{ action: "replace", paragraph: 2, text }],
-      });
+  it("reports an unknown must ID as a rejected editor response", async () => {
+    const paragraphs = ["The lead keeps the sealed note. It is beside the old brass lamp.", "A door opens, and the lead waits beside the desk."];
+    scripted.output = response({
+      mustEvidence: [{ item: "not-a-brief-item", evidence: [{ paragraph: 1, quote: "The lead keeps the sealed note." }] }],
+      edits: [{ action: "replace", paragraph: 1, text: "The lead keeps the sealed note. It stays by the lamp." }],
+    });
 
-    scripted.output = correction("The lead keeps the sealed note, and counts six bundles on the shelf against forty-eight on the sheet.");
-    const kept = await editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, []);
-    expect(kept.paragraphs[1]).toBe("The lead keeps the sealed note, and counts six bundles on the shelf against forty-eight on the sheet.");
-
-    scripted.output = correction("The lead counts six bundles on the shelf against forty-eight on the sheet.");
-    const dropped = await editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, []);
-    expect(dropped.paragraphs).toEqual(paragraphs);
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({
+      paragraphs,
+      status: "rejected",
+      reason: expect.stringContaining("stable IDs"),
+    });
   });
 
   it("keeps the original when the structured call fails", async () => {
     scripted.fail = true;
     const paragraphs = ["The lead keeps the sealed note.", "A door opens."];
 
-    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ paragraphs });
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ paragraphs, status: "rejected" });
   });
 
   it.each([

@@ -266,7 +266,7 @@ describe("the craft writer and scene prompts of a genre version 3 story", () => 
     const scene = scenePrompt({ ...craft("mystery"), brief: { ...brief, scenes: SCENES } }, 2, [["Morgan asked for the record."]], []);
 
     for (const system of [writerPrompt(craft("mystery")).system, scene.system]) {
-      expect(system).toContain("A recurring line, object or subject returns only if its meaning changes.");
+      expect(system).toContain("A recurring line, object or subject returns only when its meaning changes.");
       expect(system).toContain("Do not describe different people with the same sentence template.");
     }
     expect(scene.prompt).toContain("Do not repeat it unless the recurrence changes its meaning");

@@ -10,7 +10,7 @@ import { getPack, listPacks, type LoadedPack } from "@/src/packs";
 import { coverPromptFor } from "@/src/story/cover";
 import { leakPrompt, leakPromptsFor, leakTellingPromptsFor } from "@/src/story/leaks";
 import { namesPeople, StoryPlan } from "@/src/story/plan";
-import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_FROM, CRAFT_PLAN_RULES, CRAFT_TAGS_FROM, PRONOUNS_FROM, TAGS_FROM, TAG_OUTPUT_RULE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
+import { ACT_DEADLINE, CRAFT_ACT_FIELDS, CRAFT_COST_TOLD, CRAFT_FROM, CRAFT_PLAN_RULES, PRONOUNS_FROM, TAGS_FROM, TAG_OUTPUT_RULE, forCastChoices, plannerPrompt, plannerTellingsPrompt, repairPrompt, repairTellingsPrompt, shortPlanners, shortPlannersOf } from "@/src/story/planner";
 import { toV2 } from "@/src/story/plan-v2";
 import { genericLongForm, genericPrompts } from "@/src/story/planner-generic";
 import { craftPeoplePartPrompt, craftPeoplePartRepairPrompt, craftPeopleSpinePrompt, craftSpineRepairPrompt, namedPartPrompt, namedPartRepairPrompt, namedSpinePrompt, partPrompt, partRepairPrompt, peoplePartPrompt, peoplePartRepairPrompt, peopleSpinePrompt, spinePrompt, spineRepairPrompt, mysteryForm } from "@/src/story/planner-long";
@@ -331,47 +331,33 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
   const CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@180": "0677425a531a79ff",
-    "story.plan.repair@181": "851a698db41c3555",
-    "story.plan.repair@182": "c3ee4b18b4db33cd",
-    "story.plan.repair@191": "a62cf178ecf1becb",
-    "story.plan.repair@192": "d5f4b19ab76a5fbd",
-    "story.plan.repair@193": "30c999b2be22b61c",
-    "story.plan@180": "4442bb056a0e0664",
-    "story.plan@181": "0480172feb548792",
-    "story.plan@182": "ba2c4a13e3cc18fa",
-    "story.plan@191": "c498ddb841bde33f",
-    "story.plan@192": "cc442cab98bd661d",
-    "story.plan@193": "5361be176fbb5355",
-  };
-  const TAGGED_CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@208": "6c8310f166aa0494",
-    "story.plan.repair@209": "4328ab2cdb88eca7",
-    "story.plan.repair@210": "3d2db389d4aff87b",
-    "story.plan.repair@219": "798a3e975ee34a87",
-    "story.plan.repair@220": "67d5b02aba1b2cc1",
-    "story.plan.repair@221": "875fbec9ce77f90d",
-    "story.plan@208": "c9ed825ad15bc0d5",
-    "story.plan@209": "db086292e265303a",
-    "story.plan@210": "2d8953de090a9455",
-    "story.plan@219": "4a90e5dc7fa78cd4",
-    "story.plan@220": "b6198dc5ee6047c3",
-    "story.plan@221": "cab593f7a45379ae",
+    "story.plan.repair@222": "c33dad358d858bba",
+    "story.plan.repair@223": "f97209ca18f19f2e",
+    "story.plan.repair@224": "fd09fee88dc95e5b",
+    "story.plan.repair@233": "cd957bd70687dbab",
+    "story.plan.repair@234": "82758da846afe16b",
+    "story.plan.repair@235": "b3fedb0d6ecaf83f",
+    "story.plan@222": "8cd3e7724c0b750c",
+    "story.plan@223": "43bb64346e6e89ed",
+    "story.plan@224": "98c862487549e005",
+    "story.plan@233": "ade602bdafe8e31f",
+    "story.plan@234": "2f66504263955b0a",
+    "story.plan@235": "0d32c2d30617f26b",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
-    "story.plan.part.repair@9": "93e93bff85c350ad",
-    "story.plan.part@9": "eda8bd521c9f3ba9",
-    "story.plan.spine.repair@101568": "53db13a618d43a30",
-    "story.plan.spine.repair@155404": "a9ed521f75b5ec3a",
-    "story.plan.spine.repair@206640": "aae14b8fa2c353f8",
-    "story.plan.spine.repair@221616": "1eee25c06cbde671",
-    "story.plan.spine.repair@284348": "69bf9f18c04a9d3f",
-    "story.plan.spine.repair@288224": "710c86c41c58852d",
-    "story.plan.spine.repair@353976": "5e6ff32e601ddccd",
-    "story.plan.spine.repair@391484": "f5b2e23ca1f9d9c2",
-    "story.plan.spine@155": "36a07761816b1f24",
-    "story.plan.spine@156": "d809d85f532a70cf",
-    "story.plan.spine@157": "aee72f40d4096652",
+    "story.plan.part.repair@10": "5aa3764f0bb31d9f",
+    "story.plan.part@10": "7bb9b264ec78ea23",
+    "story.plan.spine.repair@149276": "a9df2e502b8e7308",
+    "story.plan.spine.repair@258680": "716a3364da61be98",
+    "story.plan.spine.repair@307724": "f1e66dbe609e9775",
+    "story.plan.spine.repair@387308": "233c8f47159e5a23",
+    "story.plan.spine.repair@43116": "78770e1401a10992",
+    "story.plan.spine.repair@57852": "be565bbfbc4eb4c6",
+    "story.plan.spine.repair@91668": "33e7fe923c0ea902",
+    "story.plan.spine.repair@9524": "bab17761a8fd8822",
+    "story.plan.spine@159": "c5e1f495d97da95d",
+    "story.plan.spine@160": "78f798425ab31694",
+    "story.plan.spine@161": "41ba6c7a15c2f914",
   };
 
   /**
@@ -530,13 +516,13 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(craftBaseline.plan.system).toContain("externalWant");
     expect(craftBaseline.plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(shortPlannersOf(mysteryV2).plan.version).toBe(TAGS_FROM);
-    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_TAGS_FROM, cast: CRAFT_TAGS_FROM + 1, entry: CRAFT_TAGS_FROM + 1, chosen: CRAFT_TAGS_FROM + 2, "cast+entry+chosen": CRAFT_TAGS_FROM + 2 });
+    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_FROM, cast: CRAFT_FROM + 1, entry: CRAFT_FROM + 1, chosen: CRAFT_FROM + 2, "cast+entry+chosen": CRAFT_FROM + 2 });
     expect(versions(craft.repair)).toEqual(versions(craft.plan));
-    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_TAGS_FROM + 11, cast: CRAFT_TAGS_FROM + 12, chosen: CRAFT_TAGS_FROM + 13 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_FROM + 11, cast: CRAFT_FROM + 12, chosen: CRAFT_FROM + 13 });
     expect(versions(craft.repairTellings)).toEqual(versions(craft.tellings));
     expect(craft.plan.system).toContain(TAG_OUTPUT_RULE);
     expect(craftPins()).toEqual(CRAFT_LEDGER);
-    expect(craftPins(craft)).toEqual(TAGGED_CRAFT_LEDGER);
+    expect(craftPins(craft)).toEqual(CRAFT_LEDGER);
     expect(craftLongPins()).toEqual(CRAFT_LONG_LEDGER);
   });
 
@@ -547,7 +533,7 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(released.partPrompt).toBe(peoplePartPrompt);
     expect(craft.spinePrompt).toBe(craftPeopleSpinePrompt);
     expect(craft.partPrompt).toBe(craftPeoplePartPrompt);
-    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([155, 9, 9]);
+    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([159, 10, 10]);
     expect(craft.spinePrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.partPrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.spinePrompt.system).toContain(CRAFT_PLAN_RULES);
@@ -633,8 +619,8 @@ describe("the versions of the mystery's planner prompts", () => {
     const versions = (prompt: Parameters<typeof forCastChoices>[0]) => Object.fromEntries(CAST_VARIANTS.map((v) => [v || "plain", forCastChoices(prompt, canonPlannerInput(v, roles)).version]));
     expect(versions(next.plan)).toMatchObject({ plain: TAGS_FROM, cast: TAGS_FROM + 1, entry: TAGS_FROM + 1, chosen: TAGS_FROM + 2, "cast+entry+chosen": TAGS_FROM + 2 });
     expect(versions(next.tellings)).toMatchObject({ plain: TAGS_FROM + 11, cast: TAGS_FROM + 12, chosen: TAGS_FROM + 13 });
-    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_TAGS_FROM, cast: CRAFT_TAGS_FROM + 1, entry: CRAFT_TAGS_FROM + 1, chosen: CRAFT_TAGS_FROM + 2, "cast+entry+chosen": CRAFT_TAGS_FROM + 2 });
-    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_TAGS_FROM + 11, cast: CRAFT_TAGS_FROM + 12, chosen: CRAFT_TAGS_FROM + 13 });
+    expect(versions(craft.plan)).toMatchObject({ plain: CRAFT_FROM, cast: CRAFT_FROM + 1, entry: CRAFT_FROM + 1, chosen: CRAFT_FROM + 2, "cast+entry+chosen": CRAFT_FROM + 2 });
+    expect(versions(craft.tellings)).toMatchObject({ plain: CRAFT_FROM + 11, cast: CRAFT_FROM + 12, chosen: CRAFT_FROM + 13 });
     expect(next.repairTellings.system).toContain(TAG_OUTPUT_RULE);
     expect(craft.repairTellings.system).toContain(TAG_OUTPUT_RULE);
     expect(previousPronouns.plan.system).not.toContain(TAG_OUTPUT_RULE);

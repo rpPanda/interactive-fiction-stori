@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
@@ -1618,29 +1618,32 @@ function Book({
           </figure>
         ) : null}
         <p className={styles.prose} ref={ch.number === pageChapter && b.id === firstProseId ? firstProseRef : undefined}>
-          {nameRuns(fill(b.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
-            run.who ? (
-              <span
-                key={k}
-                role="button"
-                tabIndex={0}
-                aria-haspopup="dialog"
-                className={styles.nameLink}
-                onClick={(e) => openWho(run.who!, e.currentTarget)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openWho(run.who!, e.currentTarget);
-                  }
-                }}
-              >
-                {run.text}
-              </span>
-            ) : (
-              run.text
-            ),
-          )}
+          {(b.inline ?? [{ text: b.text }]).map((piece, pieceIndex) => {
+            const content = nameRuns(fill(piece.text, name), forms, linked.get(ch.number) ?? linked.set(ch.number, new Set()).get(ch.number)!).map((run, k) =>
+              run.who ? (
+                <span
+                  key={k}
+                  role="button"
+                  tabIndex={0}
+                  aria-haspopup="dialog"
+                  className={styles.nameLink}
+                  onClick={(e) => openWho(run.who!, e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openWho(run.who!, e.currentTarget);
+                    }
+                  }}
+                >
+                  {run.text}
+                </span>
+              ) : (
+                run.text
+              ),
+            );
+            return piece.emphasis === "italic" ? <em key={pieceIndex}>{content}</em> : <Fragment key={pieceIndex}>{content}</Fragment>;
+          })}
         </p>
       </div>
     );

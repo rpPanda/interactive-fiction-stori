@@ -394,11 +394,11 @@ describe("what a chapter in scenes reserves", () => {
     expect(SCENE_INPUT_CAP).toBeGreaterThan(CHAPTER_INPUT_CAP);
     expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThanOrEqual((RESERVE_PARTS.scenesAtMost + RESERVE_PARTS.writerAttempts - 1) * RESERVE_PARTS.sceneWriter);
     expect(RESERVE_PARTS.sceneChapterWrite).toBeGreaterThan(RESERVE_PARTS.chapterWrite);
-    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.editor + RESERVE_PARTS.outputCheck);
     expect(COST.writeScenes).toBeGreaterThan(COST.aheadScenes);
     expect(COST.firstScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.reading);
     // A story begun before scenes reserves what it did.
-    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.editor + RESERVE_PARTS.outputCheck);
     expect(COST.write).toBeLessThan(COST.writeScenes);
     expect(COST.ahead).toBeLessThan(COST.aheadScenes);
   });

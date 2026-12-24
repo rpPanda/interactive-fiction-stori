@@ -45,6 +45,7 @@ import { PLAN_INPUT_CAP, PLAN_OUTPUT_CAP } from "./planner";
 import { planCost } from "./planner-long";
 import { RUN_OVERSHOOT_USD, showrunnerReserve, wantsShowrunner } from "./showrunner";
 import { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } from "./telling/polish";
+import { EDIT_INPUT_CAP, EDIT_OUTPUT_CAP } from "./telling/edit";
 import { ATTEMPTS as WRITE_ATTEMPTS, CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP, MAX_RETRIES_PER_DAY, SCENE_INPUT_CAP, SCENE_OUTPUT_CAP } from "./telling/write";
 import { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP } from "./telling/developmental";
 import { CHAPTER_READINGS, CHAPTER_REPAIRS, checkCaps } from "./checks/output";
@@ -82,6 +83,8 @@ export const LIMITS = {
 const HIGH_ESTIMATE = 4;
 /** A story-chapter call on gpt-6-luna: $0.832 over 141 calls (9,577 output tokens on average). */
 const CHAPTER_CALL_TYPICAL_USD = 0.0059;
+/** A held-chapter edit on Haiku: $0.0065 at 10,636 output tokens, measured over 43 seconds. */
+const EDIT_CALL_TYPICAL_USD = 0.0065;
 /** A story-plan call on gpt-6.1-terra: $3.222 over 64 calls (9,001 output tokens on average). */
 const PLAN_CALL_TYPICAL_USD = 0.0503;
 /**
@@ -137,6 +140,8 @@ const proseFallbackUsd = (input: number, output: number) => {
 const WRITER_FALLBACK_USD = proseFallbackUsd(CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP));
 /** A chapter of one piece written: its attempts on the site's model (the first, then the retries at the raised cap) held to a chapter call's high estimate, then the fallback provider's one at its worst. */
 const CHAPTER_WRITE_USD = measuredUsd(WRITER_USD + (WRITE_ATTEMPTS - 1) * WRITER_RETRY_USD, CHAPTER_CALL_TYPICAL_USD) + WRITER_FALLBACK_USD;
+/** One editor pass before a held chapter is released, at its full input and output caps. */
+const EDIT_USD = measuredUsd(primaryUsd("prose", EDIT_INPUT_CAP, EDIT_OUTPUT_CAP), EDIT_CALL_TYPICAL_USD);
 /** The most scenes a chapter has: the most of any genre's pacing, or of its sections, which a chapter has at least one scene each. */
 const SCENES_AT_MOST = Math.max(DEFAULT_PACING.scenes.max, ...listPacks("genre").flatMap((g) => [g.telling.maxSections, ...Object.values(g.pacing).map((p) => p.scenes?.max ?? 0)]));
 /**
@@ -174,6 +179,7 @@ export const RESERVE_PARTS = {
   writerAttempts: WRITE_ATTEMPTS,
   writerFallback: WRITER_FALLBACK_USD,
   chapterWrite: CHAPTER_WRITE_USD,
+  editor: EDIT_USD,
   memoryRequest: MEMORY_REQUEST_USD,
   planRequest: PLAN_REQUEST_USD,
   reading: READING_USD,
@@ -199,7 +205,7 @@ const PREPARE_USD = 2 * (primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens
  * held-only developmental review and revision, the output check with its repair, and the contradiction checks and repair of the live gate.
  * A run reserves one of these for each, and for itself the current chapter's, never the sum.
  */
-const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LIVE_USD / CHAPTERS_AT_ONCE;
+const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LIVE_USD / CHAPTERS_AT_ONCE;
 /** The current chapter of a run: a chapter of the same kind (it may be one held and written again through the gate), and the preparation and the memory of what was read. */
 const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing) + PREPARE_USD + MEMORY_USD;
 export const COST = {

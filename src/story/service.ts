@@ -81,10 +81,6 @@ export const LIMITS = {
  * It never exceeds the worst case, and a kind of call not measured keeps its worst case.
  */
 const HIGH_ESTIMATE = 4;
-/** A story-chapter call on gpt-6-luna: $0.832 over 141 calls (9,577 output tokens on average). */
-const CHAPTER_CALL_TYPICAL_USD = 0.0059;
-/** A held-chapter edit on Haiku: $0.0065 at 10,636 output tokens, measured over 43 seconds. */
-const EDIT_CALL_TYPICAL_USD = 0.0065;
 /** A story-plan call on gpt-6.1-terra: $3.222 over 64 calls (9,001 output tokens on average). */
 const PLAN_CALL_TYPICAL_USD = 0.0503;
 /**
@@ -138,10 +134,10 @@ const proseFallbackUsd = (input: number, output: number) => {
   return model === null ? 0 : (requestCeilingUsd(model, input, output) ?? UNKNOWN_CALL_USD);
 };
 const WRITER_FALLBACK_USD = proseFallbackUsd(CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP));
-/** A chapter of one piece written: its attempts on the site's model (the first, then the retries at the raised cap) held to a chapter call's high estimate, then the fallback provider's one at its worst. */
-const CHAPTER_WRITE_USD = measuredUsd(WRITER_USD + (WRITE_ATTEMPTS - 1) * WRITER_RETRY_USD, CHAPTER_CALL_TYPICAL_USD) + WRITER_FALLBACK_USD;
+/** A chapter of one piece written: each site attempt at its cap, then the fallback provider's one at its raised cap. */
+const CHAPTER_WRITE_USD = WRITER_USD + (WRITE_ATTEMPTS - 1) * WRITER_RETRY_USD + WRITER_FALLBACK_USD;
 /** One editor pass before a held chapter is released, at its full input and output caps. */
-const EDIT_USD = measuredUsd(primaryUsd("prose", EDIT_INPUT_CAP, EDIT_OUTPUT_CAP), EDIT_CALL_TYPICAL_USD);
+const EDIT_USD = primaryUsd("prose", EDIT_INPUT_CAP, EDIT_OUTPUT_CAP);
 /** The most scenes a chapter has: the most of any genre's pacing, or of its sections, which a chapter has at least one scene each. */
 const SCENES_AT_MOST = Math.max(DEFAULT_PACING.scenes.max, ...listPacks("genre").flatMap((g) => [g.telling.maxSections, ...Object.values(g.pacing).map((p) => p.scenes?.max ?? 0)]));
 /**

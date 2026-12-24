@@ -120,14 +120,13 @@ function scopedChoice(scope: KeyScope, model: string, reasoningEffort: string | 
 }
 
 /**
- * What each role runs on when no reader key is in scope (owner's decision, 10 December 2026): gpt-6-luna for everything but
- * the director, and the director (the planners and the act-break showrunner, the strong role) on gpt-6.1-terra. The prose
- * is not the director's job, so a key chapter's too is the prose role's.
+ * What each role runs on when no reader key is in scope (owner's decision, 24 December 2026): gpt-6-luna for the small role,
+ * and gpt-6.1-terra for the director and chapter prose.
  */
-const SITE_PROVIDERS: Record<Role, "openai" | "anthropic"> = { strong: "openai", prose: "anthropic", small: "openai" };
-const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "claude-haiku-5-5", small: "gpt-6-luna" };
+const SITE_PROVIDERS: Record<Role, "openai" | "anthropic"> = { strong: "openai", prose: "openai", small: "openai" };
+const SITE_MODELS: Record<Role, string> = { strong: "gpt-6.1-terra", prose: "gpt-6.1-terra", small: "gpt-6-luna" };
 /** The reasoning setting the site's keys send for each role, regardless of a call site's requested effort. */
-export const SITE_EFFORTS: Record<Role, string> = { strong: "high", prose: "medium", small: "xhigh" };
+export const SITE_EFFORTS: Record<Role, string> = { strong: "high", prose: "high", small: "xhigh" };
 
 /** The model the site's keys run a role on, by name: for a reservation made before any key is read. A reader's own key may name another, and pays for itself. */
 export const siteModelFor = (role: Role): string => SITE_MODELS[role];
@@ -176,7 +175,7 @@ export function siteFallback(tier: Tier): ModelChoice | null {
 }
 
 /**
- * The prose role is Anthropic Haiku. If the configured fallback is that same model, use the site's Luna route instead:
+ * If the configured fallback is the same provider/model as prose, use the site's Luna route instead when available:
  * a fallback must be a distinct provider/model, not a second attempt at the primary.
  */
 export function siteProseFallback(): ModelChoice | null {

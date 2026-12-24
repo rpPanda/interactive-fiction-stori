@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { requestCeilingUsd } from "@/src/llm/prices";
-import { siteModelFor } from "@/src/llm/providers";
+import { raisedOutputCap } from "@/src/llm/raise";
+import { siteModelFor, siteProseFallbackModelFor } from "@/src/llm/providers";
 import { tokenBound } from "@/src/llm/meter";
 import { strictSchema } from "@/src/llm/strict-schema";
 import type { PromptModule } from "@/src/llm/call";
@@ -98,23 +99,26 @@ describe("a chapter of the reference length or less, as every story begun before
 describe("the reservation of a chapter", () => {
   const usd = (model: string, input: number, output: number) => requestCeilingUsd(model, input, output)!;
 
-  it("prices a Haiku prose chapter far below a Terra one, and the checks by the small model, whatever the chapter's length", () => {
-    expect(siteModelFor("prose")).toBe("claude-haiku-5-5");
+  it("prices the Terra prose chapter and the checks by the small model, whatever the chapter's length", () => {
+    expect(siteModelFor("prose")).toBe("gpt-6.1-terra");
     expect(siteModelFor("strong")).toBe("gpt-6.1-terra");
-    const luna = usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
+    expect(CHAPTER_OUTPUT_CAP).toBe(32_000);
+    expect(raisedOutputCap(CHAPTER_OUTPUT_CAP)).toBe(48_000);
     const terra = usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP);
     const editor = usd(siteModelFor("prose"), EDIT_INPUT_CAP, EDIT_OUTPUT_CAP);
-    expect(RESERVE_PARTS.writer).toBeCloseTo(luna, 9);
-    expect(RESERVE_PARTS.writer).toBeLessThan(terra / 5);
+    expect(RESERVE_PARTS.writer).toBeCloseTo(terra, 9);
     expect(RESERVE_PARTS.editor).toBeCloseTo(editor, 9);
+    const retry = usd(siteModelFor("prose"), CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP));
+    const fallback = siteProseFallbackModelFor();
+    const fallbackUsd = fallback ? usd(fallback, CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)) : 0;
+    expect(RESERVE_PARTS.chapterWrite).toBeCloseTo(terra + retry + fallbackUsd, 9);
     // The checks are priced at the caps of the longest chapter, on the small model.
     const caps = checkCaps(LONGEST_CHAPTER_WORDS);
     expect(RESERVE_PARTS.reading).toBeGreaterThanOrEqual(2 * usd(siteModelFor("small"), caps.input, caps.reading));
     expect(RESERVE_PARTS.reading).toBeGreaterThan(2 * usd(siteModelFor("small"), CHECK_INPUT_CAP, CHECK_OUTPUT_CAP));
-    // A title's first chapter and a writer run reserve what their calls can cost, the writer's attempts at Haiku.
+    // A title's first chapter and a writer run reserve every prose attempt at its full cap.
     expect(COST.first).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.reading);
     expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.editor + RESERVE_PARTS.outputCheck);
     expect(COST.write).toBeGreaterThanOrEqual(COST.ahead);
-    expect(COST.first).toBeLessThan(usd(siteModelFor("strong"), CHAPTER_INPUT_CAP, CHAPTER_OUTPUT_CAP) * RESERVE_PARTS.writerAttempts);
   });
 });

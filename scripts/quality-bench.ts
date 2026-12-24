@@ -10,8 +10,10 @@ import { lockToLocalDatabase } from "@/src/db/local-only";
 import { BotBudget } from "@/src/botrun/spend";
 import { withBudget } from "@/src/llm/budget";
 import { getPack } from "@/src/packs";
+import { SHELF_ADULT_ABOUT } from "@/src/story/age";
 import { askForTitle, failRequest } from "@/src/story/ask";
 import { withLeadAbout } from "@/src/story/casting";
+import { genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { allRoutes, describePlan, validatePlan } from "@/src/story/headless";
 import { moodFor } from "@/src/story/mood";
 import { narrationToBegin, StoryPlan as StoryPlanSchema } from "@/src/story/plan";
@@ -86,8 +88,10 @@ async function plan(args: string[]) {
     let planData: BenchStoryFile["plan"] = null;
     let settings: StorySettings | null = null;
     let problems: string[] = [];
+    // A genre only an adult may lead asks the reader for the lead's age; the bench gives the one the shelf gives.
+    const lead = genreHasAdultOnlyRoles(values.genre) ? { protagonistAbout: SHELF_ADULT_ABOUT } : {};
     const askKey = randomUUID();
-    const ask = await askForTitle(db, world.id, askKey, Infinity, undefined, undefined, { length, genre: values.genre });
+    const ask = await askForTitle(db, world.id, askKey, Infinity, undefined, undefined, { length, genre: values.genre, ...lead });
     if (!ask.ok) {
       problems = [`the ask was refused: ${ask.reason}`];
     } else {
@@ -101,7 +105,7 @@ async function plan(args: string[]) {
       } else {
         let result: Awaited<ReturnType<typeof planAsked>> | null = null;
         try {
-          result = await withBudget(budget, () => planAsked(db, request.id, world.id, undefined, length, {}, values.genre));
+          result = await withBudget(budget, () => planAsked(db, request.id, world.id, undefined, length, lead, values.genre));
         } catch (error) {
           problems = [messageOf(error)];
           await failRequest(db, request.id, problems);

@@ -325,9 +325,12 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       // else the chapter is held with its reason; then the one fenced write releases it.
       if (holding) {
         const edited = await editChapter(db, ctx, `${unit}/edit`, written, genreOf(state.plan!).editorNotes, abort.signal, starts);
+        if (!held) return;
         written = edited.paragraphs;
         if (edited.sceneStarts) starts = edited.sceneStarts;
-        if (!held) return;
+        if (edited.status === "rejected") {
+          console.error(`editor reply rejected for chapter ${k.number} of ${k.storyId}: ${edited.reason ?? "no valid edit response"}`);
+        }
         if (repairing) {
           const live = AbortSignal.any([abort.signal, AbortSignal.timeout(LIVE_REPAIR_MS)]);
           written = (await repairBeforeRelease(db, k.storyId, state, written, `${unit}/live`, live)).paragraphs;

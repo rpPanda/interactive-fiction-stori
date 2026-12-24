@@ -150,24 +150,20 @@ function withArcRules(system: string): string {
 const WRITER_SYSTEM_ARC = withArcRules(WRITER_SYSTEM);
 const WRITER_SYSTEM_ARC_TELLING = withArcRules(WRITER_SYSTEM_TELLING);
 const CRAFT_WRITER_RULES = `Fiction-craft guidance:
-- In chapter 1, establish early who the protagonist is, how they came to be here and what they want now. Show what the threatened loss does to a person in the scene: whoever it would leave short, hurt or blame speaks or acts on the page, not only the protagonist's standing. Let the reader infer the rest from choices and behaviour; never recite the protagonist's profile as a list.
-- Land chapter 1 on a moment of the protagonist's hesitation, shown in what they do or say, and stop there. Make the cost of each direction visible in the scene as what it would take from someone. Never list the courses or deeds open to the protagonist, in narration or speech; the app shows the reader the choices after the chapter. Do not choose for the reader or explain which way is right.
+- The planned ending is an event or discovery, not wording to repeat. Show the change it causes and leave its consequential question open; phrase the prose in your own words.
 - Keep each turn causal: want, obstacle, attempt, change, then the new problem. Give every significant person present an aim of their own, carried in what they do, say or avoid.
 - If someone goes against a warning, show a believable reason in their goals, constraints or knowledge; do not make them implausibly careless to force the plot.
 - Respect physical cause and effect, including what a particular object could leave behind in the time available. Keep days, plans and arrangements consistent, and do not let anyone refer to a conversation that has not happened.
 - Keep pronouns and their referents clear, and honour the source world's class, customs and household life. The household is doing its own work around the central action, not standing as scenery.
 - Do not describe different people with the same sentence template. Keep their voices distinct; never flatten them into one smooth narrator.
-- A recurring line, object or subject returns only if its meaning changes. Do not repeat or explain what the scene has already revealed, felt, argued, joked or answered; trust the reader. Let each scene's ending arise from its own change rather than a repeated cliffhanger shape.
-- Figures: a count, total or difference on the page is one the brief or the story's record gives, and it reads the same wherever it appears. Where the brief gives no figure, let the people speak without one ("most of the stock is gone"). Work each sum out before it goes on the page: the parts add to the total, and a difference is the total less what was counted.
-- Narration is plain: ordinary sentences that say what happened. Cut any clause added only to sound finished, such as a balanced pair, a self-judging aside or a closing epigram, and let a sentence end on its fact.
-- A scene or chapter ends on a moment in the story: a gesture, a line of talk or an action. It does not close on a summary of what is known, or on a list of what could be done next.`;
+- A recurring line, object or subject returns only when its meaning changes. Do not repeat what the scene has already revealed; trust the reader. Let each scene's ending arise from its own change.`;
 const CRAFT_VOICE_EXAMPLES: Record<string, string> = {
   mystery: "The letter lay under the ash. Its fold was still clean.",
   romance: "He moved the chair closer. She left a space between their cups.",
 };
 const withCraftRules = (system: string, genreId?: string) => {
   const example = genreId ? CRAFT_VOICE_EXAMPLES[genreId] : undefined;
-  return `${system}\n\n${CRAFT_WRITER_RULES}${example ? `\n\nOriginal ${genreId} voice example (illustrative only; do not reuse its wording): “${example}”` : ""}`;
+  return `${system}\n\n${CRAFT_WRITER_RULES}\n- Mark italic text with single asterisks around the words; do not use other Markdown.${example ? `\n\nOriginal ${genreId} voice example (illustrative only; do not reuse its wording): “${example}”` : ""}`;
 };
 
 const PLANNER_SYSTEM = `You plan one chapter of a novel before it is written. A separate writer will write the prose from your plan, so make the plan useful to a writer: concrete, ordered, and short.
@@ -259,7 +255,10 @@ The prose anchor is one passage of the book, here to show its cadence: how long 
   }`;
 }
 
-function briefText(b: Brief, includeWriterDetails = false): string {
+const hookLine = (b: Brief, craft = false) =>
+  craft ? `Planned ending event (phrase it in your own words): ${data(b.hook)}` : `Hook: ${data(b.hook)}`;
+
+function briefText(b: Brief, includeWriterDetails = false, craft = false): string {
   return `<brief>
 Chapter ${b.chapter.number} of ${b.chapter.of}.
 Place: ${data(b.setting.place)}
@@ -278,7 +277,7 @@ ${list(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-${deadlineLine(b)}Hook: ${data(b.hook)}
+${deadlineLine(b)}${hookLine(b, craft)}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`}.
 </brief>`;
 }
@@ -369,7 +368,7 @@ ${list(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-${deadlineLine(b)}Hook: ${data(b.hook)}
+${deadlineLine(b)}${hookLine(b, hasCraftArc(c))}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`}.${
     sections?.length
       ? `
@@ -384,7 +383,7 @@ ${sections.map((s) => sectionText(s, sections.length)).join("\n")}`
 const sheetOf = (c: ChapterContext) => (c.voice.telling ? voiceSheetTelling(c) : voiceSheet(c));
 // New cast and hero notes guide prose realization; planners and editors keep their existing prompt/version contract.
 const briefOf = (c: ChapterContext, includeWriterDetails = false) =>
-  c.voice.telling ? briefTextTelling(c, true, includeWriterDetails) : briefText(c.brief, includeWriterDetails);
+  c.voice.telling ? briefTextTelling(c, true, includeWriterDetails) : briefText(c.brief, includeWriterDetails, hasCraftArc(c));
 
 /** The choices the reader is shown after the chapter, for a craft chapter: never presented or restated in its prose. */
 function offeredOf(c: ChapterContext): string {
@@ -440,7 +439,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
   const pronouns = Boolean(c.brief.protagonist?.pronouns);
   const craft = hasCraftArc(c);
   const baseVersion = (arc ? 22 : 12) + (c.voice.telling ? 1 : 0);
-  const version = craft ? 65 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
+  const version = craft ? 81 + (c.voice.telling ? 1 : 0) : details ? (arc ? (pronouns ? 48 : 30) : 28) + (c.voice.telling ? 1 : 0) : baseVersion;
   return {
     id: "telling.chapter",
     version,
@@ -557,7 +556,7 @@ ${numbered(b.may)}
 Must not:
 ${list(b.mustNot)}
 
-${deadlineLine(b)}Hook, for the last scene alone: ${data(b.hook)}
+${deadlineLine(b)}${hasCraftArc(c) ? hookLine(b, true) : `Hook, for the last scene alone: ${data(b.hook)}`}
 Target length: ${b.wordRange ? `${b.wordRange.min} to ${b.wordRange.max} words` : `about ${b.targetWords} words`} for the whole chapter.${
     sections?.length
       ? `
@@ -609,7 +608,7 @@ ${scene.turns?.length ? `Turns to land in this scene:\n${scene.turns.map((turn) 
  * and the scene to write now, in that order, so the first two are the same from one scene's call to the next and a provider's prompt
  * cache holds them. With `partial` (a write that was cut off and is resumed), the scene is begun and continues from where it stops. With
  * `short` (a scene that stopped short of its floor, and is written again from its start), the scene is told the words it ran to.
- * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 65–66, and their scene variants 71–72 (revised form) and 73–74 (legacy). Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
+ * Legacy scene prompts that carry stored hero pronouns use 52–53. Craft chapter prompts use 81–82, and their scene variants 83–84 (revised form) and 85–86 (legacy). Scene-form version 1 uses versions 32–33 without new hero or cast notes and 36–37 with them. Its arc forms were revised for length and
  * ending, and use 42–43 and 46–47, or 50–51 where the hero has pronouns, which bind speech as well as narration (33–34 and 37–38 are
  * retired). Stories with no recorded scene form and no stored hero pronouns use the current prompts (16/17 or 24/25); retired intermediate versions 18–21 are not used.
  */
@@ -625,7 +624,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
   if (arc) variant = telling ? "arcTelling" : "arc";
   else variant = telling ? "telling" : "plain";
   let version: number;
-  if (craft) version = (revised ? 71 : 73) + (telling ? 1 : 0);
+  if (craft) version = (revised ? 83 : 85) + (telling ? 1 : 0);
   else if (revised) version = pronouns ? 50 + (telling ? 1 : 0) : 32 + (arc ? 10 : 0) + (telling ? 1 : 0) + (details ? 4 : 0);
   else if (pronouns) version = 52 + (telling ? 1 : 0);
   else if (arc) version = telling ? 25 : 24;

@@ -45,6 +45,15 @@ const sameName = (a: string, b: string) => {
 };
 
 /**
+ * Older plans stored a sample line as the final quoted sentence of a public sheet or speech trait.
+ * Remove that structural field when building writer context; new plans describe voice
+ * without storing prose for the writer to imitate.
+ */
+function writerSheet(sheet: string): string {
+  return sheet.replace(/(?:^|\s)(?:“[^”\r\n]*[.!?]”|"[^"\r\n]*[.!?]"|‘[^’\r\n]*[.!?]’|'[^'\r\n]*[.!?]')\s*\.?\s*$/u, "").trim();
+}
+
+/**
  * Who knows what, for the characters on stage other than the one whose eyes the chapter is seen through: what the story's
  * record shows each of them concluding. The focal character's own knowledge is the established facts. Without a line
  * here, the record shows nothing of what that person holds, and the writer is told to keep to what the page has shown them.
@@ -124,8 +133,9 @@ export function chapterContext(
     const member = plan.cast.find((c) => c.name === name);
     if (!member) return { name, sheet: name };
     // Before the last chapter, a sheet that repeats a fixed secret is not shown: the plan checks look at briefs only.
-    const sheet = `${member.name}: ${member.part}. ${member.sheet}`;
-    const hidden = !last && repeatsSecret(plan, [sheet, member.speech, member.agenda].filter(Boolean).join("\n"));
+    const sheet = `${member.name}: ${member.part}. ${writerSheet(member.sheet)}`;
+    const speech = member.speech ? writerSheet(member.speech) : undefined;
+    const hidden = !last && repeatsSecret(plan, [sheet, speech, member.agenda].filter(Boolean).join("\n"));
     // The book's note is held back, like the sheet, wherever it repeats a fixed secret.
     const note = plan.book?.notes.find((n) => n.key === member.key)?.note;
     const worldNote = note && !(!last && repeatsSecret(plan, note)) ? note : undefined;
@@ -136,7 +146,7 @@ export function chapterContext(
       name,
       sheet: hidden ? member.name : shown,
       ...(worldNote && !hidden ? { worldNote } : {}),
-      ...(member.speech && !hidden ? { speech: member.speech } : {}),
+      ...(speech && !hidden ? { speech } : {}),
       ...(member.agenda && !hidden ? { agenda: member.agenda } : {}),
     };
   });
@@ -144,7 +154,7 @@ export function chapterContext(
   for (const s of brief.sections ?? []) {
     const t = s.telling.narrator.teller;
     const member = t.name ? plan.cast.find((c) => c.name === t.name) : undefined;
-    const sheet = member ? `${member.name}: ${member.part}. ${member.sheet}` : "";
+    const sheet = member ? `${member.name}: ${member.part}. ${writerSheet(member.sheet)}` : "";
     if (member && !characters.some((c) => c.name === member.name)) characters.push({ name: member.name, sheet: !last && repeatsSecret(plan, sheet) ? member.name : `${sheet} (Tells part of this chapter; not on stage.)` });
   }
   const where = brief.setting.place.toLowerCase();

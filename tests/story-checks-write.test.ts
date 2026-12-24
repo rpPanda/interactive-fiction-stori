@@ -233,6 +233,27 @@ describe("a chapter written ahead of its reader, in a story begun with the outpu
     expect(editChapter).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a rejected editor draft, logs the rejection, and still runs release checks", async () => {
+    const storyId = await planned({ outputCheck: true }, 2);
+    const rejection = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(editChapter).mockResolvedValueOnce({
+      paragraphs: CLEAN,
+      status: "rejected",
+      reason: "must-item evidence did not match",
+    });
+    answers.check = [verdict()];
+
+    try {
+      await write(storyId, 2);
+      expect(rejection).toHaveBeenCalledWith(expect.stringContaining("editor reply rejected"));
+    } finally {
+      rejection.mockRestore();
+    }
+
+    expect(ids()).toEqual(["story.output.check"]);
+    expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, paragraphs: CLEAN, gate: "released" });
+  });
+
   it("does not send age rules for a mystery chapter", async () => {
     answers.check = [verdict()];
     const storyId = await planned({ outputCheck: true }, 2);

@@ -3,8 +3,7 @@
 .room {
   --proof: #ebece8;
   --wash: #dfe1dc;
-  --rule: #b3b5af;
-  --ink-hover: #2a2a2a;
+  --rule: var(--greyboard-deep);
   --ink-step-1: color-mix(in srgb, var(--ink) 48%, var(--proof));
   --ink-step-2: color-mix(in srgb, var(--ink) 64%, var(--proof));
   --ink-step-3: color-mix(in srgb, var(--ink) 80%, var(--proof));

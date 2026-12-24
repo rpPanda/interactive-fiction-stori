@@ -71,7 +71,7 @@
   grid-template-columns: 0.9fr 1.1fr;
   background: var(--paper);
   color: var(--page-ink);
-  box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
+  box-shadow: var(--shadow-cover);
   font-family: "Literata", Georgia, serif;
 }
 
@@ -592,7 +592,7 @@
 }
 
 .light:hover {
-  background: #e2e4df;
+  background: var(--greyboard-hover);
 }
 
 .colophonWrap {

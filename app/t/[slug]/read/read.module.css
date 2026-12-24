@@ -93,10 +93,10 @@
 
 .page[data-texture="foxing"]::before {
   background-image:
-    radial-gradient(circle at 12% 18%, color-mix(in srgb, #8a5a2b 11%, transparent) 0 0.3rem, transparent 0.55rem),
-    radial-gradient(circle at 71% 36%, color-mix(in srgb, #8a5a2b 9%, transparent) 0 0.2rem, transparent 0.45rem),
-    radial-gradient(circle at 38% 82%, color-mix(in srgb, #8a5a2b 12%, transparent) 0 0.4rem, transparent 0.7rem),
-    radial-gradient(circle at 90% 91%, color-mix(in srgb, #8a5a2b 8%, transparent) 0 0.25rem, transparent 0.5rem);
+    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--stain) 11%, transparent) 0 0.3rem, transparent 0.55rem),
+    radial-gradient(circle at 71% 36%, color-mix(in srgb, var(--stain) 9%, transparent) 0 0.2rem, transparent 0.45rem),
+    radial-gradient(circle at 38% 82%, color-mix(in srgb, var(--stain) 12%, transparent) 0 0.4rem, transparent 0.7rem),
+    radial-gradient(circle at 90% 91%, color-mix(in srgb, var(--stain) 8%, transparent) 0 0.25rem, transparent 0.5rem);
   background-size: 31rem 27rem, 23rem 29rem, 37rem 25rem, 29rem 33rem;
 }
 
@@ -1804,7 +1804,7 @@
 }
 
 .page[data-dark] .journal::backdrop {
-  background: color-mix(in srgb, #000000 55%, transparent);
+  background: color-mix(in srgb, var(--shade) 55%, transparent);
 }
 
 @keyframes sheet {

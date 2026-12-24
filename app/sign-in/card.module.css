@@ -232,7 +232,7 @@
 }
 
 .submit:active:not(:disabled) {
-  background: #000;
+  background: var(--ink-pressed);
   transform: translateY(1px);
 }
 

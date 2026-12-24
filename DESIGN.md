@@ -8,6 +8,11 @@ colors:
   ink: "#111111"
   ink-2: "#363833"
   ink-hover: "#2a2a2a"
+  ink-muted: "#4b4d48"
+  ink-faint: "#6f716c"
+  ink-pressed: "#000000"
+  greyboard-hover: "#e2e4df"
+  picture-ground: "#e2e3df"
   mystery-yellow: "#f2b705"
   romance-crimson: "#b3123a"
   adventure-ultramarine: "#2337c6"
@@ -153,7 +158,10 @@ Genre bands. **These are provisional**: the owner may change the genre-to-colour
 - **Greyboard Lift** (#d3d5d0): Text on the ink button, hover wash on an option; the lighter face of the board.
 - **Greyboard Deep** (#b3b5af): Hairline dividers, scrollbar track, disabled button fill.
 - **Ink 2** (#363833): Secondary text, hints, captions, the scrollbar thumb.
-- **Ink Hover** (#2a2a2a): The ink button on hover.
+- **Ink Hover** (#2a2a2a): The ink button on hover; **Ink Pressed** (#000000) while it is pressed.
+- **Ink Muted** (#4b4d48) and **Ink Faint** (#6f716c): Ink tints for quieter text and the waiting panel of a cover. They are greys of the one ink, not new hues.
+- **Greyboard Hover** (#e2e4df): The light hover wash on the ground.
+- **Picture Ground** (#e2e3df): The base a cover's picture panel fades in from.
 
 ### Named Rules
 **The Bands Own The Colour Rule.** Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only.
@@ -176,12 +184,25 @@ Genre bands. **These are provisional**: the owner may change the genre-to-colour
 - **Title** (800, 1.375rem, 1.2, tracking -0.015em): Option-group legends, section names, spine titles.
 - **Body** (400, 1.0625rem, 1.5): Running text and controls; lede paragraphs step up to 1.1875rem at 1.45 in ink-2, held to about 34rem.
 - **Label** (600, 0.875rem, 1.3): Captions beneath covers, option details, the "Sample title, synthetic" line.
-- **Cover title** (800, 8.8cqw, 0.98, tracking -0.025em), **cover hook** (450, 4.15cqw, 1.3), **cover series line** (800, 3.7cqw, uppercase, tracking 0.09em): Sized in container units of the cover so the frame scales as one object.
+- **Cover title** (800, 8.8cqw, 0.98, tracking -0.025em), **cover hook** (450, 4.15cqw, 1.3), **cover series line** (800, 3.7cqw, uppercase, tracking 0.09em): Sized in container units of the cover so the frame scales as one object, each with the 0.75rem floor below.
+
+### Type scale
+These are the sizes the code uses most (rem, at the 16px root). New text takes one of them; the display and headline clamps above and the reader's own text size are the only others.
+- **0.75rem (12px):** the smallest size. Nothing on a page is set smaller.
+- **0.8125rem (13px):** captions and meta text.
+- **0.875rem (14px):** labels (see Label above).
+- **0.9375rem (15px):** small running text and hints.
+- **1rem (16px):** secondary text.
+- **1.0625rem (17px):** body (see Body above).
+- **1.125rem (18px):** sub-headings.
+- **1.1875rem (19px):** ledes.
+- **1.375rem (22px):** titles (see Title above).
+- **1.75rem (28px):** page headings.
 
 ### Named Rules
 **The One Face Rule.** One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.
 
-**The Cover Scales Together Rule.** Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size.
+**The Cover Scales Together Rule.** Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size. The one exception is the floor: cover type never sets below 0.75rem (12px), so the series line, number, title and hook stay legible on the smallest shelf covers.
 
 ## Layout
 

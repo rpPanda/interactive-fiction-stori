@@ -4,6 +4,14 @@
   --greyboard-lift: #d3d5d0;
   --ink: #111111;
   --ink-2: #363833;
+  --ink-muted: #4b4d48;
+  --ink-faint: #6f716c;
+  --ink-hover: #2a2a2a;
+  --ink-pressed: #000000;
+  --greyboard-hover: #e2e4df;
+  --picture-ground: #e2e3df;
+  --stain: #8a5a2b;
+  --shadow-cover: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55);
 
   /* Genre bands. A genre pack declares its band and ink: `npm run packs` writes these between the markers. Adventure has no pack yet. */
   /* genre-bands:start */
@@ -139,7 +147,7 @@ select {
 }
 
 .button:hover {
-  background: #2a2a2a;
+  background: var(--ink-hover);
 }
 
 .button:disabled,

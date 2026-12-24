@@ -23,9 +23,7 @@
   padding: clamp(1.5rem, 3vw, 2.75rem);
   background: var(--band);
   color: var(--band-ink);
-  box-shadow:
-    0 1px 1px rgb(17 17 17 / 0.16),
-    0 24px 40px -22px rgb(17 17 17 / 0.55);
+  box-shadow: var(--shadow-cover);
 }
 
 .question {

@@ -379,9 +379,7 @@
   background: var(--band);
   color: var(--band-ink);
   text-decoration: none;
-  box-shadow:
-    0 1px 1px rgb(17 17 17 / 0.16),
-    0 24px 40px -22px rgb(17 17 17 / 0.55);
+  box-shadow: var(--shadow-cover);
   transition: transform 420ms var(--ease-out);
 }
 

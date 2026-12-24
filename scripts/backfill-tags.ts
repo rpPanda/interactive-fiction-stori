@@ -1,13 +1,13 @@
 import { parseArgs } from "node:util";
 import { sql } from "kysely";
 import { z } from "zod";
-import { createDb, type Db } from "@/src/db";
+import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
+import { confirmsDatabaseTarget, databaseTarget } from "@/src/db/target";
 import type { Json } from "@/src/db/types";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { requestCeilingUsd } from "@/src/llm/prices";
 import { roleChoice, siteModelFor } from "@/src/llm/providers";
 import { limitFromEnv, reserveSiteSpend, siteStorySpendLimits } from "@/src/llm/spend";
-import { lockToLocalDatabase } from "@/src/db/local-only";
 import { readiness } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
 import { StoryPlan } from "@/src/story/plan";
@@ -29,13 +29,17 @@ const ASSUMED_PER_TITLE_USD = assumedCallPrice();
 
 type BackfillInput = { plan: z.infer<typeof StoryPlan>; rating: Rating };
 type BackfillOutput = { tags: StoryTags };
-type BackfillFlags = { run: boolean; "dry-run": boolean; "max-titles"?: string; "max-usd"?: string };
+type BackfillFlags = { run: boolean; "dry-run": boolean; "max-titles"?: string; "max-usd"?: string; "confirm-host"?: string };
 
 export function backfillMode(values: BackfillFlags): "run" | "dry-run" | null {
   if ((values.run && values["dry-run"]) || (!values.run && (values["max-titles"] !== undefined || values["max-usd"] !== undefined))) {
     return null;
   }
   return values.run ? "run" : "dry-run";
+}
+
+export function mayRunTagBackfill(url: string, mode: "run" | "dry-run", confirmation: string | undefined): boolean {
+  return mode !== "run" || confirmsDatabaseTarget(url, confirmation);
 }
 
 export const TAG_BACKFILL_PROMPT: PromptModule<BackfillInput, BackfillOutput> = {
@@ -178,13 +182,12 @@ export async function runTagBackfill(db: Db, requested: { maxTitles: number; max
 
 const USAGE = [
   "Usage: npx tsx scripts/backfill-tags.ts [--dry-run]",
-  "       npx tsx scripts/backfill-tags.ts --run --max-titles 1..200 --max-usd <0..2.5>",
+  "       npx tsx scripts/backfill-tags.ts --run --max-titles 1..200 --max-usd <0..2.5> --confirm-host <host:port/database>",
   "Dry run is the default and makes no model call or write.",
-  "A real run requires SPEND_SITE and a positive STORY_MONTHLY_USD.",
+  "A real run requires the exact --confirm-host, SPEND_SITE and a positive STORY_MONTHLY_USD.",
 ].join("\n");
 
 async function main() {
-  lockToLocalDatabase();
   let parsed;
   try {
     parsed = parseArgs({
@@ -193,6 +196,7 @@ async function main() {
         "dry-run": { type: "boolean", default: false },
         "max-titles": { type: "string" },
         "max-usd": { type: "string" },
+        "confirm-host": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
       strict: true,
@@ -213,8 +217,15 @@ async function main() {
     return 2;
   }
 
+  const url = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
+  const target = databaseTarget(url);
+  console.error(`backfill-tags target ${target}`);
   let limits: { maxTitles: number; maxUsd: number } | null = null;
   if (mode === "run") {
+    if (!mayRunTagBackfill(url, mode, values["confirm-host"])) {
+      console.error(`A write requires --confirm-host ${target}.`);
+      return 2;
+    }
     const maxTitles = Number(values["max-titles"]);
     const maxUsd = Number(values["max-usd"]);
     try {
@@ -225,7 +236,7 @@ async function main() {
     }
   }
 
-  const db = createDb();
+  const db = createDb(url);
   try {
     if (!limits) {
       console.log(formatDryRun(await dryRunTags(db)));

@@ -295,6 +295,10 @@ describe("a world's shelf and asks, in each genre it offers", () => {
     expect(await waitingRequest(db, refused)).toBeNull();
     expect(spend.reserved).toEqual([]);
 
+    const minor = randomUUID();
+    expect(await askForTitle(db, worldId, minor, Infinity, undefined, undefined, { genre: "romance", protagonistAbout: "I am 17 years old." })).toEqual({ ok: false, reason: "age" });
+    expect(await waitingRequest(db, minor)).toBeNull();
+
     const accepted = randomUUID();
     expect(
       await askForTitle(db, worldId, accepted, Infinity, undefined, undefined, { genre: "romance", protagonistAbout: "I am 23 years old." }),

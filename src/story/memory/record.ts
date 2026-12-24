@@ -9,6 +9,7 @@ import { appendStoryOperations, loadStory } from "@/src/story/store";
 import { nextFactId, objectCustodyIsEvidenced, ObjectCustody, StoryOperationRejected, type Fact, type Finding, type LedgerFact, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
 import { asData } from "@/src/story/untrusted";
+import { proseForExactMatch } from "@/src/story/text-match";
 import { repeatsSecret } from "@/src/story/headless";
 import { claimantOf, spanOf, type ChapterTold } from "@/src/story/telling/accounts";
 import { sameName } from "@/src/story/plan-telling";
@@ -269,33 +270,34 @@ export const cleanQuote = (q: string) => q.trim().replace(/^[“”"‘'\s]+/, "
  * or if its speech cannot be kept whole within that length: a fact without its context is not recorded.
  */
 export function sourceExcerpt(chapter: string, quote: string): string | null {
-  const exact = quote.trim();
-  const found = chapter.includes(exact) ? exact : cleanQuote(quote);
-  const at = found ? chapter.indexOf(found) : -1;
+  const text = proseForExactMatch(chapter);
+  const exact = proseForExactMatch(quote.trim());
+  const found = text.includes(exact) ? exact : proseForExactMatch(cleanQuote(quote));
+  const at = found ? text.indexOf(found) : -1;
   if (at < 0) return null;
   const end = /[.!?…][”’"']*(?=\s|$)/g;
   let start = 0;
-  for (const m of chapter.slice(0, at).matchAll(end)) start = m.index + m[0].length;
+  for (const m of text.slice(0, at).matchAll(end)) start = m.index + m[0].length;
   // From the quote's last character, so a quote that ends its sentence ends the excerpt there.
   end.lastIndex = at + found.length - 1;
-  const close = end.exec(chapter);
-  let stop = close ? close.index + close[0].length : chapter.length;
+  const close = end.exec(text);
+  let stop = close ? close.index + close[0].length : text.length;
   // A speech that began in an earlier sentence, or goes on past this one, is taken whole, with what follows its close.
   const count = (t: string, c: string) => t.split(c).length - 1;
-  let piece = chapter.slice(start, stop);
-  if (count(piece, "”") > count(piece, "“")) start = Math.max(chapter.lastIndexOf("\n", start) + 1, chapter.lastIndexOf("“", start));
-  piece = chapter.slice(start, stop);
+  let piece = text.slice(start, stop);
+  if (count(piece, "”") > count(piece, "“")) start = Math.max(text.lastIndexOf("\n", start) + 1, text.lastIndexOf("“", start));
+  piece = text.slice(start, stop);
   if (count(piece, "“") > count(piece, "”")) {
-    const shut = chapter.indexOf("”", stop);
+    const shut = text.indexOf("”", stop);
     end.lastIndex = shut < 0 ? stop : shut - 1;
-    const after = end.exec(chapter);
-    if (shut >= 0) stop = after ? after.index + after[0].length : chapter.length;
+    const after = end.exec(text);
+    if (shut >= 0) stop = after ? after.index + after[0].length : text.length;
   }
   // A speech closed with ! or ? may run on into its attribution ("“I did it!” she lied."): a short clause after it,
   // up to six words, is kept with it. A short sentence of narration may come along too, which does no harm.
-  const tail = /^[”’"']\s+([^.!?…“\n]{1,60}[.!?…])/u.exec(chapter.slice(stop - 1));
-  if (/[!?][”’"']$/.test(chapter.slice(start, stop)) && tail && tail[1].split(/\s+/).length <= 6) stop += tail[0].length - 1;
-  const excerpt = chapter.slice(start, stop).trim();
+  const tail = /^[”’"']\s+([^.!?…“\n]{1,60}[.!?…])/u.exec(text.slice(stop - 1));
+  if (/[!?][”’"']$/.test(text.slice(start, stop)) && tail && tail[1].split(/\s+/).length <= 6) stop += tail[0].length - 1;
+  const excerpt = text.slice(start, stop).trim();
   if (excerpt.length > 400 || excerpt.includes("\n") || count(excerpt, "“") !== count(excerpt, "”")) return null;
   return excerpt;
 }
@@ -348,7 +350,7 @@ export function acceptFact(
   // The quoted words must be in the chapter, and near the subject: in its paragraph or the one before, unless the
   // fact is about the protagonist, whom every paragraph follows.
   const paragraphs = chapter.split(/\n\n+/);
-  const at = paragraphs.findIndex((p) => p.includes(quote));
+  const at = paragraphs.findIndex((p) => proseForExactMatch(p).includes(proseForExactMatch(quote)));
   if (at < 0) return null;
   const near = paragraphs.slice(Math.max(0, at - 1), at + 1).join("\n");
   if (subject !== names[0] && !mentions(near, subject)) return null;
@@ -436,7 +438,8 @@ export function claimOutcomes(input: {
       refuse("it is not an open claim the recorder was shown");
       continue;
     }
-    if (quote.length < 8 || !input.chapter.includes(quote)) {
+    const exactQuote = proseForExactMatch(quote);
+    if (exactQuote.trim().length < 8 || !proseForExactMatch(input.chapter).includes(exactQuote)) {
       refuse("its words are not in the chapter");
       continue;
     }
@@ -469,10 +472,12 @@ export function claimOutcomes(input: {
  */
 export function elidedSpan(chapter: string, quote: string): string | null {
   if (!quote) return null;
-  if (chapter.includes(quote)) return quote.slice(0, 400);
-  const pieces = quote.split(/\s*(?:\.\.\.|…)\s*/).map(cleanQuote).filter(Boolean);
+  const text = proseForExactMatch(chapter);
+  const clean = proseForExactMatch(quote);
+  if (text.includes(clean)) return clean.slice(0, 400);
+  const pieces = clean.split(/\s*(?:\.\.\.|…)\s*/).map(cleanQuote).filter(Boolean);
   if (pieces.length < 2) return null;
-  for (const paragraph of chapter.split(/\n\n+/)) {
+  for (const paragraph of text.split(/\n\n+/)) {
     // Every occurrence of the first piece, in every paragraph, until one has the rest after it.
     for (let start = paragraph.indexOf(pieces[0]); start >= 0; start = paragraph.indexOf(pieces[0], start + 1)) {
       let end = start + pieces[0].length;
@@ -505,7 +510,7 @@ export function acceptNarrowFinding(f: NarrowFinding, state: StoryState, chapter
   if (!accepted || f.kind === "off the page") return accepted;
   if (!f.recordSays?.trim() || !f.chapterSays?.trim()) return null;
   const paragraphs = chapter.split(/\n\n+/);
-  const at = paragraphs.findIndex((p) => p.includes(accepted.quote));
+  const at = paragraphs.findIndex((p) => proseForExactMatch(p).includes(proseForExactMatch(accepted.quote)));
   const near = paragraphs.slice(Math.max(0, at - 1), at + 1).join("\n");
   if (at < 0 || !mentions(evidenceLine(state.facts[f.factId]), f.recordSays) || !mentions(near, f.chapterSays) || mentions(f.chapterSays, f.recordSays)) return null;
   return accepted;

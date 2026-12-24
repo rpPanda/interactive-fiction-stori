@@ -3,16 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { requireWorld } from "@/src/auth/access";
+import { authorizeWorld, requireWorld } from "@/src/auth/access";
 import { currentReader } from "@/src/identity/reader";
 import { flaggedIn } from "@/src/story/checks/flags";
 import { shelvable } from "@/src/story/desk";
 import { deskTitles, type DeskRow } from "@/src/story/titles";
 import { GENRES } from "@/lib/catalogue";
 import { LENGTH_LABEL } from "@/src/story/terms";
+import { BONDS, CONTENT_NOTICES, ENDINGS, ERAS, KIND_TAGS, MOODS, PACES, PLOTS, PROTAGONISTS, SETTINGS, STAKES, STRUCTURES, THEMES, TROPES } from "@/src/story/tags";
 import { UUID, viewerDb } from "@/src/viewer/queries";
 import { currentState, editingEnabled } from "@/src/world/edits";
-import { BackCover, Decide, Flagged, Shelve } from "../../desk-forms";
+import { BackCover, Decide, Flagged, Shelve, TitleTags } from "../../desk-forms";
 import { Masthead } from "../../room";
 import a from "../../author.module.css";
 import s from "../../viewer.module.css";
@@ -38,12 +39,30 @@ export default function TitlesPage(props: Props) {
 
 export const STATE_WORD: Record<DeskRow["state"], string> = { listed: "On the shelf", unlisted: "Taken off the shelf", approval: "Waiting for your approval", writing: "Being prepared", failed: "Failed" };
 
+const TAG_GROUPS = [
+  { key: "kind", label: "Story kind", options: KIND_TAGS },
+  { key: "moods", label: "Moods", options: MOODS },
+  { key: "pace", label: "Pace", options: PACES },
+  { key: "era", label: "Era", options: ERAS },
+  { key: "setting", label: "Setting", options: SETTINGS },
+  { key: "themes", label: "Themes", options: THEMES },
+  { key: "bonds", label: "Relationships", options: BONDS },
+  { key: "tropes", label: "Tropes", options: TROPES },
+  { key: "plot", label: "Plot", options: PLOTS },
+  { key: "stakes", label: "Stakes", options: STAKES },
+  { key: "protagonist", label: "Lead character", options: PROTAGONISTS },
+  { key: "structure", label: "Structure", options: STRUCTURES },
+  { key: "ending", label: "Ending", options: ENDINGS },
+  { key: "notices", label: "Content notices", options: CONTENT_NOTICES },
+] as const;
+
 async function Titles({ params }: Props) {
   await connection();
   const { worldId } = await params;
   if (!UUID.test(worldId)) notFound();
   const db = viewerDb();
   const world = await requireWorld(worldId, "view");
+  const canEdit = (await authorizeWorld(worldId, "edit")).ok;
   const editing = editingEnabled();
   const reader = await currentReader();
   const [rows, held, mine, flags] = await Promise.all([deskTitles(db, worldId), currentState(db, worldId), reader?.kind === "user" ? shelvable(db, worldId, reader.id) : Promise.resolve([]), flaggedIn(db, worldId, reader?.isSuperadmin ?? false)]);
@@ -93,6 +112,7 @@ async function Titles({ params }: Props) {
                       <b>In it:</b> {t.cast.map((c) => c.name).join(", ")}
                     </p>
                     {editing && r.written ? <BackCover worldId={worldId} planId={r.planId} blurb={t.blurb} stakes={t.stakes} own={Boolean(r.entry?.copy)} /> : null}
+                    {canEdit && r.written ? <TitleTags worldId={worldId} planId={r.planId} tags={t.tags} own={Boolean(r.entry?.tags)} groups={TAG_GROUPS} /> : null}
                   </div>
                   <div className={a.deskSide}>
                     <span className={a.deskState}>{STATE_WORD[r.state]}</span>

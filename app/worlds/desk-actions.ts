@@ -8,6 +8,7 @@ import { authorizeWorld, type Need } from "@/src/auth/access";
 import { payerFor } from "@/src/keys/run";
 import { whoBuilds } from "@/src/keys/reader";
 import { settleFlag, setTitleCopy, setTitleStatus, setTitleTags, shelveOwn, type DeskResult } from "@/src/story/desk";
+import { StoryTagsSchema, type StoryTags } from "@/src/story/tags";
 import { viewerDb } from "@/src/viewer/queries";
 import { assertEditing, EditingOff } from "@/src/world/edits";
 import { TitleDesk } from "@/src/world/operations";
@@ -63,14 +64,28 @@ export async function changeTags(_: DeskForm, form: FormData): Promise<DeskForm>
   return authorizedRun(form, "edit", async (worldId) => {
     const { planId } = ids.parse({ worldId, planId: form.get("planId") });
     if (form.get("restore")) return setTitleTags(viewerDb(), worldId, planId, null, ACTOR);
-    const raw = z.string().max(4096).parse(form.get("tags"));
     let tags: unknown;
-    try {
-      tags = JSON.parse(raw);
-    } catch {
-      return { ok: false, error: "Choose tags from the available lists." };
+    const raw = form.get("tags");
+    if (raw !== null) {
+      const encoded = z.string().max(4096).safeParse(raw);
+      if (!encoded.success) return { ok: false, error: "Choose tags from the available lists." };
+      try {
+        tags = JSON.parse(encoded.data);
+      } catch {
+        return { ok: false, error: "Choose tags from the available lists." };
+      }
+    } else {
+      const fields = Object.keys(StoryTagsSchema.shape) as (keyof StoryTags)[];
+      const selected: Record<string, string[]> = {};
+      for (const field of fields) {
+        const values = z.array(z.string()).safeParse(form.getAll(field));
+        if (!values.success) return { ok: false, error: "Choose tags from the available lists." };
+        selected[field] = values.data;
+      }
+      tags = selected;
     }
-    return setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
+    const result = await setTitleTags(viewerDb(), worldId, planId, tags, ACTOR);
+    return !result.ok && result.error === "It is already so." ? { ok: true } : result;
   });
 }
 

@@ -114,6 +114,15 @@ describe("what the book says of the cast", () => {
     expect(last.characters.find((c) => c.name === "Sherlock Holmes")?.worldNote).toBe(note);
   });
 
+  it("removes a trailing sample line from a public world note before giving it to the writer", () => {
+    const note = "Traits: precise. Speech: “I *never* hurry.”";
+    const plan = { ...PLAN, book: { bonds: [], notes: [{ key: "holmes", note }] } };
+    const state = at(plan);
+    const world = { id: "w", name: "Holmes", rating: null, profile: [], voice: [], characters: [], places: [] };
+    const ctx = chapterContext(state, briefFor(state), world, [], "", true);
+    expect(ctx.characters.find((c) => c.name === "Sherlock Holmes")?.worldNote).toBe("Traits: precise. Speech:");
+  });
+
   it("refuses a world person who is not in the world or is dead in the book", () => {
     expect(castProblems({ cast: PLAN.cast.filter((c) => ["holmes", "watson"].includes(c.key)) }, material)).toEqual([]);
     const unknown = { cast: [{ ...PLAN.cast[0], worldName: "Nobody At All" }] };

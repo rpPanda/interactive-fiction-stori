@@ -15,6 +15,7 @@ import { authClient } from "@/src/auth/client";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import { isCustomCast, type CastSettings } from "@/src/story/cast-policy";
 import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
+import { leadAgeStorageKey } from "@/app/t/[slug]/edition/terms";
 import type { Length, NarrationTerms } from "@/src/story/terms";
 import { askPhase, POLL_MAX_MS, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
@@ -76,7 +77,17 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   const [ready, setReady] = useState<CoverTitle | null>(null);
   const [problem, setProblem] = useState<AskProblem | null>(null);
   const [adultAsk, setAdultAsk] = useState<Terms | null>(null);
-  const [protagonistAbout, setProtagonistAbout] = useState("");
+  const [protagonistAbout, setProtagonistAbout] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const key = leadAgeStorageKey(world);
+      const about = window.sessionStorage.getItem(key) ?? "";
+      window.sessionStorage.removeItem(key);
+      return about;
+    } catch {
+      return "";
+    }
+  });
   const [adultMessage, setAdultMessage] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [emailWhenReady, setEmailWhenReady] = useState(false);

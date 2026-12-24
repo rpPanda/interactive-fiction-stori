@@ -84,7 +84,7 @@ function printReport(report: ReadingReport, range: { from: Date; to: Date; asOf:
       `  a different story started ${ratio(report.returned)}`,
       `North star (${report.northStar.of} starters 14 days old, ${report.northStar.pending} pending): ${ratio(report.northStar)}`,
       `Feedback from finishers: yes ${feedback.yes}, maybe ${feedback.maybe}, no ${feedback.no}; answered ${ratio(feedback.answered)}`,
-      `Reader wait, opening page: ${wait(report.wait.opening)}`,
+      `Reader wait to visible prose, opening page: ${wait(report.wait.opening)}`,
       `Reader wait, later pages: ${wait(report.wait.later)}`,
     ].join("\n"),
   );

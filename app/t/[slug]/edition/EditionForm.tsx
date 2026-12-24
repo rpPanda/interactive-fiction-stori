@@ -8,6 +8,7 @@ import { Options } from "@/components/Options";
 import { ARRIVE_KEY, openBook as keepEdition, unbegunCanon, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
+import { ADULT_LEAD_REFUSAL, ageOf } from "@/src/story/age";
 import { CAST_DEFAULT_LABEL, CAST_DEFAULTS, isCustomCast, PRESENCE_LABEL, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
 import { LENGTH_LABEL, LENGTHS, TONES, type Canon, type Length, type ProtagonistPronounPreference, type Tone } from "@/src/story/terms";
 import styles from "./edition.module.css";
@@ -37,6 +38,7 @@ import {
   tellerValue,
   termsLine,
   toneLabel,
+  leadAgeStorageKey,
   type NarrationChoices,
 } from "./terms";
 
@@ -47,16 +49,17 @@ const PRESENCE_FIELD = "presence:";
 const STAMP_PAUSE = 900;
 const STAMP_PAUSE_REDUCED = 400;
 
-export function EditionForm(props: { title: TitleCard; narration: NarrationChoices; picker: CastPicker }) {
+export function EditionForm(props: { title: TitleCard; narration: NarrationChoices; picker: CastPicker; adultOnly: boolean }) {
   const edition = useEdition(props.title.slug);
   // Remount once the browser's copy has been read, so the blanks start from it.
   return <EditionPage key={edition === undefined ? "reading" : "read"} {...props} edition={edition ?? null} />;
 }
 
-function EditionPage({ title: t, edition, narration, picker }: { title: TitleCard; edition: Edition | null; narration: NarrationChoices; picker: CastPicker }) {
+function EditionPage({ title: t, edition, narration, picker, adultOnly }: { title: TitleCard; edition: Edition | null; narration: NarrationChoices; picker: CastPicker; adultOnly: boolean }) {
   const router = useRouter();
   const coverRef = useRef<HTMLDivElement>(null);
   const termsRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDetailsElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const begun0 = Boolean(edition?.storyId);
   const [length, setLength] = useState<Length>(t.length);
@@ -71,6 +74,8 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
   const [tense, setTense] = useState<string>(asked?.tense ?? "past");
   const [teller, setTeller] = useState<string>(asked?.teller ? tellerValue(asked.teller) : "protagonist");
   const [author, setAuthor] = useState<string>(asked?.author ?? "world-voice");
+  const [protagonistAbout, setProtagonistAbout] = useState("");
+  const [ageMessage, setAgeMessage] = useState<string | null>(null);
   const [name, setName] = useState(edition?.name && edition.name !== DEFAULT_PRINTED_FOR ? edition.name : "");
   const [changing, setChanging] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -118,6 +123,10 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
     if (field === "tense") setTense(value);
     if (field === "teller") setTeller(value);
     if (field === "author") setAuthor(value);
+    if (field === "protagonistAbout") {
+      setProtagonistAbout(value);
+      setAgeMessage(null);
+    }
   }
 
   async function open(event: FormEvent) {
@@ -197,7 +206,7 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
               options={TONES.map((m) => ({ value: m, label: toneLabel(m) }))}
               defaultValue={tone}
             />
-            <details className={styles.more}>
+            <details className={styles.more} ref={moreRef}>
               <summary className="textlink">More choices</summary>
               {OFFERED_PERSONS.length > 1 ? (
                 <Options name="person" legend="Person" options={OFFERED_PERSONS.map((p) => ({ value: p, label: PERSON_LABEL[p] }))} defaultValue={person} />
@@ -221,6 +230,21 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
               ) : null}
               {narration.authors.length > 1 ? (
                 <Options name="author" legend="Written in" columns={3} options={narration.authors.map((a) => ({ value: a.id, label: a.label }))} defaultValue={author} />
+              ) : null}
+              {adultOnly ? (
+                <div className={styles.ageField}>
+                  <label htmlFor="protagonist-about">Describe the protagonist’s age</label>
+                  <input
+                    id="protagonist-about"
+                    name="protagonistAbout"
+                    autoComplete="off"
+                    maxLength={400}
+                    value={protagonistAbout}
+                    aria-describedby="protagonist-about-hint"
+                  />
+                  <p id="protagonist-about-hint">This story is for adult characters. State the character’s age; anyone under 18 cannot be the protagonist.</p>
+                  {ageMessage ? <p role="alert">{ageMessage}</p> : null}
+                </div>
               ) : null}
               {picker.people.length ? (
                 <>
@@ -324,6 +348,22 @@ function EditionPage({ title: t, edition, narration, picker }: { title: TitleCar
               </p>
               <Link
                 href={askHref(t.world.slug, length, { ...(own ? { cast, ...(seat ? { seat } : {}) } : {}) }, { genre: t.genre, narration: narrationTerms({ person, tense, teller, author }, narration) })}
+                onClick={(event) => {
+                  if (!adultOnly) return;
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  const about = protagonistAbout.trim();
+                  if (ageOf(about) !== "adult") {
+                    event.preventDefault();
+                    if (moreRef.current) moreRef.current.open = true;
+                    setAgeMessage(ADULT_LEAD_REFUSAL);
+                    return;
+                  }
+                  try {
+                    window.sessionStorage.setItem(leadAgeStorageKey(t.world.slug), about);
+                  } catch {
+                    // The world page still applies its own age prompt if browser storage is unavailable.
+                  }
+                }}
                 className="button"
               >
                 {length === t.length ? "Set my book" : askLabel(length)}

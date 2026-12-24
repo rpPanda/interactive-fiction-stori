@@ -76,10 +76,26 @@ describe("the whole-chapter editor", () => {
     ]);
     const [, prompt, input] = vi.mocked(callStructured).mock.calls[0] as unknown as [
       { noRetry: boolean; maxInputTokens: number; maxOutputTokens: number; signal: AbortSignal },
-      { id: string },
+      { id: string; system: string; schema: { safeParse: (value: unknown) => { success: boolean } } },
       { editorNotes: string[]; paragraphs: { paragraph: number; text: string }[] },
     ];
     expect(prompt.id).toBe("telling.chapter.editor");
+    expect(prompt.system).toContain("never the item's text");
+    const mustId = mustItemsOf(brief)[0].id;
+    expect(
+      prompt.schema.safeParse({
+        faults: [],
+        mustEvidence: [{ item: mustId, evidence: [{ paragraph: 2, quote: "The lead keeps the sealed note." }] }],
+        edits: [],
+      }).success,
+    ).toBe(true);
+    expect(
+      prompt.schema.safeParse({
+        faults: [],
+        mustEvidence: [{ item: brief.must[0], evidence: [{ paragraph: 2, quote: "The lead keeps the sealed note." }] }],
+        edits: [],
+      }).success,
+    ).toBe(false);
     expect(input.editorNotes).toEqual(["No pleasant chatter without a shift."]);
     expect(input.paragraphs.map(({ paragraph }) => paragraph)).toEqual([1, 2, 3, 4]);
     expect(input.paragraphs[0].text).toBe(paragraphs[0]);
@@ -91,7 +107,7 @@ describe("the whole-chapter editor", () => {
     });
   });
 
-  it("allows a must paragraph and the final paragraph to change for cited faults", async () => {
+  it("protects must paragraphs and refuses a bridge after the final paragraph", async () => {
     const paragraphs = [
       "The room had a narrow door beside the tall window and the writing desk.",
       "The lead keeps the sealed note. It is beside the old brass lamp.",
@@ -112,9 +128,36 @@ describe("the whole-chapter editor", () => {
 
     const edited = await editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, []);
 
-    expect(edited.paragraphs[1]).toBe("The lead keeps the sealed note. It remains beside the old brass lamp.");
-    expect(edited.paragraphs[2]).toBe("The door opens, and the lead steps into the hall.");
-    expect(edited.status).toBe("edited");
+    expect(edited).toMatchObject({ paragraphs, status: "rejected", reason: expect.stringContaining("must item") });
+
+    scripted.output = response({
+      mustEvidence: evidence(2, "The lead keeps the sealed note."),
+      faults: [{ paragraph: 3, kind: "scene-join", why: "The ending needs a bridge." }],
+      edits: [{ action: "bridge", paragraph: 3, text: "They crossed the threshold." }],
+    });
+    await expect(editChapter(null as unknown as Db, context(short), "chapter/edit", paragraphs, [])).resolves.toMatchObject({
+      paragraphs,
+      status: "rejected",
+      reason: expect.stringContaining("bridge"),
+    });
+  });
+
+  it("protects a must paragraph even when the editor omits that paragraph from its evidence", async () => {
+    const paragraphs = [
+      "The lead keeps the sealed note.",
+      "The lead keeps the sealed note. It is beside the old brass lamp.",
+      "A door opens, and the lead waits beside the desk.",
+    ];
+    scripted.output = response({
+      mustEvidence: evidence(1, "The lead keeps the sealed note."),
+      faults: [{ paragraph: 2, kind: "unnoticed-contradiction", why: "The note's location conflicts with the story." }],
+      edits: [{ action: "replace", paragraph: 2, text: "The lead keeps the sealed note. It remains beside the brass lamp." }],
+    });
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({
+      paragraphs,
+      status: "rejected",
+      reason: expect.stringContaining("must item"),
+    });
   });
 
   it("keeps the original if an edit would take the chapter below its word floor", async () => {
@@ -168,7 +211,7 @@ describe("the whole-chapter editor", () => {
     expect(edited.sceneStarts).toEqual([0, 3]);
   });
 
-  it("uses stable must IDs and permits a repair inside a must paragraph when its evidence remains", async () => {
+  it("uses stable must IDs and protects a must paragraph from replacement", async () => {
     const paragraphs = ["The lead keeps the sealed note. It is beside the old brass lamp.", "A door opens, and the lead waits beside the desk."];
     scripted.output = response({
       faults: [{ paragraph: 1, kind: "unnoticed-contradiction", why: "The paragraph says the note is sealed after it was opened." }],
@@ -180,8 +223,8 @@ describe("the whole-chapter editor", () => {
     const [, , input] = vi.mocked(callStructured).mock.calls[0] as unknown as [unknown, unknown, { mustItems: { id: string; text: string }[] }];
 
     expect(input.mustItems).toEqual(mustItemsOf(brief));
-    expect(edited.paragraphs[0]).toBe("The lead keeps the sealed note. It remains beside the old brass lamp.");
-    expect(edited.status).toBe("edited");
+    expect(edited.paragraphs).toEqual(paragraphs);
+    expect(edited.status).toBe("rejected");
   });
 
   it("reports an unknown must ID as a rejected editor response", async () => {
@@ -196,6 +239,22 @@ describe("the whole-chapter editor", () => {
       status: "rejected",
       reason: expect.stringContaining("stable IDs"),
     });
+  });
+
+  it("requires a meaningful quote and matches must evidence with italic markers ignored", async () => {
+    const paragraphs = ["The lead keeps the sealed *note* in one hand.", "A door opens, and the lead steps toward it."];
+    scripted.output = response({
+      mustEvidence: evidence(1, "The lead keeps the sealed note"),
+      faults: [{ paragraph: 2, kind: "scene-join", why: "Clarify the movement." }],
+      edits: [{ action: "replace", paragraph: 2, text: "A door opens, and the lead walks toward it." }],
+    });
+    await expect(editChapter(null as unknown as Db, context(), "chapter/edit", paragraphs, [])).resolves.toMatchObject({ status: "edited" });
+    const [, activePrompt] = vi.mocked(callStructured).mock.calls[0] as unknown as [unknown, { schema: { safeParse: (value: unknown) => { success: boolean } } }];
+    expect(activePrompt.schema.safeParse({
+      faults: [],
+      mustEvidence: [{ item: mustItemsOf(brief)[0].id, evidence: [{ paragraph: 1, quote: "********" }] }],
+      edits: [],
+    }).success).toBe(false);
   });
 
   it("keeps the original when the structured call fails", async () => {

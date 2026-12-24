@@ -322,6 +322,8 @@ describe("code's checks on what the recorder and checker propose", () => {
     expect(acceptFact({ ...proposed, text: "Closed his day-book at six." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, text: "Closed his green day-book." }, "f2", new Set(), names, chapter)).toBeNull();
     expect(acceptFact({ ...proposed, quote: "“Hurd closed the day-book.”" }, "f2", new Set(), names, chapter)?.quote).toBe("Hurd closed the day-book.");
+    const italic = "Hurd *closed* the day-book.";
+    expect(acceptFact({ ...proposed, quote: "Hurd closed the day-book." }, "f2", new Set(), names, italic)?.quote).toBe("Hurd closed the day-book.");
     // The writer gets the chapter's sentence, dialogue marks and attribution included, not the model's copy of it.
     const said = "Rain fell. “I never touched the ledger,” Hurd said. He went out.";
     expect(acceptFact({ ...proposed, quote: "I never touched the ledger", text: "Says he never touched the ledger." }, "f2", new Set(), names, said)?.quote).toBe(

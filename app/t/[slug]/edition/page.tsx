@@ -8,6 +8,7 @@ import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { listPacks } from "@/src/packs";
+import { genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { cardOf } from "@/src/story/card";
 import { NO_PICKER } from "@/src/story/cast-policy";
 import { castPickerOf } from "@/src/story/casting";
@@ -49,7 +50,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>
-      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await choicesFor(t.planId, t.world.id)} picker={picker} />
+      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await choicesFor(t.planId, t.world.id)} picker={picker} adultOnly={genreHasAdultOnlyRoles(t.genre)} />
     </>
   );
 }

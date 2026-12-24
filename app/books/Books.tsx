@@ -17,7 +17,7 @@ import {
   type StoryGlance,
 } from "@/lib/books";
 import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, type Edition, type SavedTitle } from "@/lib/edition";
-import { coverOf, lengthKind, planningTime } from "@/lib/titles";
+import { coverOf, lengthKind } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
@@ -387,8 +387,8 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
         <p className={styles.when}>{closed ? WORLD_CLOSED : lines.when}</p>
       </div>
       <div className={styles.acts}>
-        <Link href={book.href} className={primary ? "button" : "textlink"} aria-label={`Continue ${book.title}`}>
-          Continue
+        <Link href={book.href} className={primary ? "button" : "textlink"} aria-label={`Continue reading ${book.title}`}>
+          Continue reading
         </Link>
       </div>
     </li>

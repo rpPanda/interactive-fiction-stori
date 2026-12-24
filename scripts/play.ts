@@ -36,7 +36,7 @@ async function main() {
     const storyId = await startStory(db, world.id, plan, settings);
     console.log(`story ${storyId}\n`);
     const stopAt = values["stop-at"] ? Number(values["stop-at"]) : undefined;
-    let writing = keepWriting(db, storyId, { stopAt });
+    let writing = keepWriting(db, storyId);
     let shown = 0;
     let chapter = 0;
     for (;;) {
@@ -68,7 +68,7 @@ async function main() {
         console.log(`  chose: ${pick.label}`);
         await writing;
         await makeChoice(db, storyId, pick.id);
-        writing = keepWriting(db, storyId, { stopAt });
+        writing = keepWriting(db, storyId);
         continue;
       }
       await sleep(2_000);

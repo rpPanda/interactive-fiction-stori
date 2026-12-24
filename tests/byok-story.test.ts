@@ -315,7 +315,7 @@ describe("a title asked for by a reader with a key", () => {
     await service.planAsked(key);
     const begun = await service.begin((await askedTitle(db, key))!.title!.slug, {}, randomUUID(), reader);
     if (!begun.ok) throw new Error("begin failed");
-    // The chapter behind the choice is already written ahead, so the choice has a chapter to word the next choices after.
+    // The chapter behind the choice is already written, as a story begun before writing ahead stopped has it, so the next choices can be worded after it.
     const action = (await loadStory(db, begun.storyId)).offered[1][0].action;
     await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out."]), complete: true }).where("story_id", "=", begun.storyId).where("number", "=", 2).where("branch", "=", action).execute();
     const before = await db.selectFrom("model_call").select("id").execute();

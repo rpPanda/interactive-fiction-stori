@@ -119,7 +119,7 @@ const PLAN_REQUEST_USD = measuredRequestUsd("strong", PLAN_INPUT_CAP, PLAN_OUTPU
  * it, and its embedding requests), and the five writers' recalls (two embedding requests each).
  */
 const MEMORY_USD = MEMORY_BACKLOG * (MEMORY_CALLS.structured * MEMORY_REQUEST_USD + MEMORY_CALLS.embeds * EMBED_MAX_USD) + 5 * 2 * EMBED_MAX_USD;
-/** The chapters one writer run has in hand at once: the current one, and one behind each choice offered after it. */
+/** The chapters LIVE_USD is shared among: each chapter's share of the live checks is LIVE_USD over this, one chapter's checks. */
 const CHAPTERS_AT_ONCE = 1 + OFFER_MAX;
 /**
  * One attempt on the site's model for a chapter: the prose role's, a key chapter's too (the strong role is the director's: the planners
@@ -185,7 +185,7 @@ export const RESERVE_PARTS = {
   world: WORLD_USD,
 };
 /**
- * A chapter written ahead is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
+ * A chapter is checked against the ledger and repaired once before it is released (repairBeforeRelease): its contradiction
  * checks (the general ones and the narrow one, each held as MEMORY_REQUEST_USD gives it) and the one repair, every attempt by its route, and the check's
  * embedding requests; for the writers.
  */
@@ -197,19 +197,19 @@ const SCENES_POLISH_USD = SCENES_AT_MOST * POLISH_USD;
 /** The choices' wording after the longest chapter (its window, choices.ts), and a title, on the small model, two attempts each. */
 const PREPARE_USD = 2 * (primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, CHOICES_CAPS_AT_MOST.maxOutputTokens) + primaryUsd("small", CHOICES_CAPS_AT_MOST.maxInputTokens, 2_000));
 /**
- * One chapter written behind a choice, ahead of the reader (who may choose another): its writer's attempts at their caps, a polish, the
- * held-only developmental review and revision, the output check with its repair, and the contradiction checks and repair of the live gate.
- * A run reserves one of these for each, and for itself the current chapter's, never the sum.
+ * One chapter as a writer run writes it: its writer's attempts at their caps, a polish, the held-only developmental review and revision,
+ * the output check with its repair, and the contradiction checks and repair of the live gate. The chapter the reader is on is reserved as
+ * one of these (CURRENT_USD adds the preparation and the memory); a chapter behind a choice is reserved once the reader has chosen it.
  */
 const AHEAD_USD = (writing: number, polishing: number) => writing + polishing + EDIT_USD + DEVELOPMENTAL_USD + OUTPUT_CHECK_USD + LIVE_USD / CHAPTERS_AT_ONCE;
 /** The current chapter of a run: a chapter of the same kind (it may be one held and written again through the gate), and the preparation and the memory of what was read. */
 const CURRENT_USD = (writing: number, polishing: number) => AHEAD_USD(writing, polishing) + PREPARE_USD + MEMORY_USD;
 export const COST = {
-  /** What a writer run reserves to write the chapter the reader is on, and to remember what they have read: the chapter is admitted first, and the chapters behind its choices only after, each by its own `ahead`. */
+  /** What a writer run reserves to write the chapter the reader is on, and to remember what they have read. */
   write: CURRENT_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story begun with the scene form (writeReserve): a call for every scene (and the retries), and a polish for each. */
   writeScenes: CURRENT_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
-  /** One chapter written ahead, behind a choice, of a story whose chapters are of one piece; a refused reservation leaves it to be written when the reader reaches it. */
+  /** One chapter behind a choice, of a story whose chapters are of one piece. No run reserves it now: the chapter is written once the reader has chosen it. The cost checks still read it. */
   ahead: AHEAD_USD(CHAPTER_WRITE_USD, POLISH_USD),
   /** The same for a story in scenes. */
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
@@ -274,7 +274,7 @@ export async function pausedBy(storyId: string, view: ReaderStory): Promise<stri
     const running = await db.selectFrom("story_act_plan").select("act").where("story_id", "=", storyId).where(sql<boolean>`lease_until > clock_timestamp()`).executeTakeFirst();
     return running ? null : budgetBlock(storyId, ACT_USD);
   }
-  return budgetBlock(storyId, (await writeReserve(db, storyId)).current);
+  return budgetBlock(storyId, await writeReserve(db, storyId));
 }
 
 /**
@@ -348,37 +348,16 @@ async function pay(payer: Payer, usd: number, work: () => Promise<unknown>): Pro
   }
 }
 
-/** What a writer run of the story reserves for the chapter the reader is on, and for each chapter written ahead: a story begun with the scene form writes each chapter in scenes, which costs more; one begun before it, as it always did. */
-async function writeReserve(db: Db, storyId: string): Promise<{ current: number; ahead: number }> {
+/** What a writer run of the story reserves for the chapter the reader is on: a story begun with the scene form writes each chapter in scenes, which costs more; one begun before it, as it always did. */
+async function writeReserve(db: Db, storyId: string): Promise<number> {
   const state = await loadStory(db, storyId).catch(() => null);
-  return inScenes(state?.settings) ? { current: COST.writeScenes, ahead: COST.aheadScenes } : { current: COST.write, ahead: COST.ahead };
+  return inScenes(state?.settings) ? COST.writeScenes : COST.write;
 }
-
-/**
- * How a writer run is admitted to write a chapter ahead of the reader: the site's keys reserve for that chapter alone, and a refusal leaves it
- * unwritten (a story is never held up by what its speculative branches add up to); a reader's own key is the reader's own cap, which is checked.
- * The run is already in the payer's scope, so this reserves and runs.
- */
-const admitAhead = (payer: Payer, usd: number) => async (work: () => Promise<void>) => {
-  if (payer.readerPaid) {
-    if (await payer.capReached()) return false;
-    await work();
-    return true;
-  }
-  const release = await reserve(usd, payer.readerId);
-  if (!release) return false;
-  try {
-    await work();
-    return true;
-  } finally {
-    await release();
-  }
-};
 
 export async function writeOn(storyId: string) {
   const db = storyDb();
   const payer = await payerOf(db, await storyWho(db, storyId));
-  const reserved = await writeReserve(db, storyId);
+  const usd = await writeReserve(db, storyId);
   const key = `write/${storyId}`;
   const token = running().get(key);
   if (token) {
@@ -399,7 +378,7 @@ export async function writeOn(storyId: string) {
     // A reader's limit that stops a writer part way: each writer lets go of its own chapter's claim (see writeChapter).
     async () => {
       // The act at a break, when one is due, is planned beside the writing: the reader is reading while it runs, and neither waits for the other (E5).
-      const done = await Promise.allSettled([pay(payer, reserved.current, () => keepWriting(db, storyId, { admit: admitAhead(payer, reserved.ahead) })), planDueAct(db, storyId, payer)]);
+      const done = await Promise.allSettled([pay(payer, usd, () => keepWriting(db, storyId)), planDueAct(db, storyId, payer)]);
       const failed = done.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (failed) throw failed.reason;
       // What the story did to its reader's world: once its chapters are written and remembered.
@@ -411,8 +390,8 @@ export async function writeOn(storyId: string) {
 
 /**
  * Plans the act a story waits on, if one is due and nobody is planning it: takes the act's lease (a try is counted), reserves the run's budget from the
- * story's payer, plans (acts.ts: the agent, then the part planner), and, as soon as the act is in the log, writes the opening of every choice at the break
- * ahead, so whichever the reader picks is already set. A try that fails leaves the act for the next, up to the cap (work.ts); one the budget refuses is not counted.
+ * story's payer, plans (acts.ts: the agent, then the part planner), and, as soon as the act is in the log, carries on with the story's writing
+ * (keepWriting), which offers the choices at the break; the chapter behind each is written once the reader has chosen it. A try that fails leaves the act for the next, up to the cap (work.ts); one the budget refuses is not counted.
  */
 export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise<void> {
   await reconcileActs(db, storyId);
@@ -450,9 +429,8 @@ export async function planDueAct(db: Db, storyId: string, payer: Payer): Promise
       await failAct(db, storyId, act, token, `${r.outcome}: ${r.error}`);
       return;
     }
-    // The act is in the log and its row is done: both were written by planAct, in one transaction. The openings are written as every chapter of the story is: at what its form (the scene form or the single call) reserves.
-    const reserved = await writeReserve(db, storyId);
-    await pay(payer, reserved.current, () => keepWriting(db, storyId, { admit: admitAhead(payer, reserved.ahead) }));
+    // The act is in the log and its row is done: both were written by planAct, in one transaction. The writing goes on as every chapter's does: the chapter the reader is on, at what its form (the scene form or the single call) reserves.
+    await pay(payer, await writeReserve(db, storyId), () => keepWriting(db, storyId));
   });
 }
 
@@ -753,7 +731,6 @@ export async function needsWriting(storyId: string): Promise<boolean> {
   const db = storyDb();
   const state = await loadStory(db, storyId);
   const branch = state.chosen.at(-1)?.action ?? "";
-  const wanted = [`${state.chapter}/${branch}`, ...(state.offered[state.chapter] ?? []).map((c) => `${state.chapter + 1}/${c.action}`)];
   const rows = await db
     .selectFrom("story_chapter")
     .select(["number", "branch", "complete", "error", sql<boolean>`lease_until is not null and lease_until > clock_timestamp()`.as("held")])
@@ -768,10 +745,9 @@ export async function needsWriting(storyId: string): Promise<boolean> {
   if (await dueAct(db, storyId, state)) return true;
   const waiting = awaitedAct(state) !== null;
   if (!waiting && !state.ending && !state.offered[state.chapter] && have.get(`${state.chapter}/${branch}`)?.complete) return true;
-  const unwritten = wanted.some((k) => {
-    const r = have.get(k);
-    return !r || (!r.complete && !r.error && !r.held);
-  });
+  // Only the chapter the reader is on: the chapters behind its choices are written once the reader has chosen them.
+  const current = have.get(`${state.chapter}/${branch}`);
+  const unwritten = !current || (!current.complete && !current.error && !current.held);
   return unwritten || (await needsRemembering(db, state, have.get(`${state.chapter}/${branch}`)?.complete ?? false, storyId)) || (await worldWorkDue(db, storyId, state));
 }
 
@@ -818,7 +794,7 @@ export async function retryFailed(storyId: string): Promise<boolean> {
     .executeTakeFirstOrThrow();
   if (Number(retries.n) >= MAX_RETRIES_PER_DAY * 2) return false;
   // A retry clears the chapter's error, so it is held to the chapter's own reservation; an act due is for the act's own reservation.
-  if (await budgetBlock(storyId, (await writeReserve(db, storyId)).current)) return false;
+  if (await budgetBlock(storyId, await writeReserve(db, storyId))) return false;
   const cleared = await db
     .updateTable("story_chapter")
     .set({ error: null, retries: sql<number>`case when retried_at > now() - interval '24 hours' then retries + 1 else 1 end`, retried_at: sql<Date>`now()` })

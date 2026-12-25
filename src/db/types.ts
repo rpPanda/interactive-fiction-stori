@@ -540,6 +540,20 @@ export interface StoryReadingExperience {
   story_id: string;
 }
 
+export interface StoryMemoryArt {
+  chapter: number;
+  claim_token: string | null;
+  created_at: Generated<Timestamp>;
+  piece_key: string;
+  rating: string;
+  request_key: string;
+  state: string;
+  story_id: string;
+  style_id: string;
+  style_version: number;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface Work {
   author: string | null;
   created_at: Generated<Timestamp>;
@@ -715,6 +729,7 @@ export interface DB {
   story_plan_pool: StoryPlanPool;
   story_plan_pool_experience: StoryPlanPoolExperience;
   story_reading_experience: StoryReadingExperience;
+  story_memory_art: StoryMemoryArt;
   work: Work;
   world: World;
   world_derived: WorldDerived;

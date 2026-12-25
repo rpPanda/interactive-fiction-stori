@@ -277,6 +277,7 @@ async function templateStoryOf(db: Db, claim: Claim): Promise<string | null> {
 }
 
 const OPENING_FAILED = "the first chapter could not be written";
+const OPENING_UNCHECKED = "the first chapter was not checked";
 
 interface CandidateOpening {
   chapter: { complete: boolean; error: string | null; gate: string | null } | undefined;
@@ -310,8 +311,11 @@ function openingWasReleased(opening: CandidateOpening): boolean {
 }
 
 function openingFailure(opening: CandidateOpening): string | null {
-  if (!opening.outputCheck || (opening.chapter && opening.chapter.error !== null)) return OPENING_FAILED;
-  if (opening.chapter?.complete && (opening.chapter.gate !== "released" || !opening.hasParagraphs)) return OPENING_FAILED;
+  if (!opening.outputCheck) return OPENING_UNCHECKED;
+  if (opening.chapter && opening.chapter.error !== null) return OPENING_FAILED;
+  if (opening.chapter?.complete && (opening.chapter.gate !== "released" || !opening.hasParagraphs)) {
+    return opening.chapter.gate === null ? OPENING_UNCHECKED : OPENING_FAILED;
+  }
   return null;
 }
 
@@ -323,13 +327,13 @@ function openingFailure(opening: CandidateOpening): string | null {
 export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
   const storyId = await templateStoryOf(db, claim);
   if (!storyId || !(await holdsClaim(db, claim))) return;
-  await prepare(db, storyId);
   let opening = await candidateOpening(db, storyId);
   const problem = openingFailure(opening);
   if (problem) {
     await failCandidate(db, claim, [problem]);
     return;
   }
+  await prepare(db, storyId);
   if (!openingWasReleased(opening)) {
     if (!(await holdsClaim(db, claim))) return;
     await writeChapter(db, { storyId, number: 1, branch: "" });
@@ -389,6 +393,17 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
       return { ok: false as const, reason: "stale" as const };
     }
     const opening = await candidateOpening(trx, row.story_id);
+    const failed = openingFailure(opening);
+    if (failed) {
+      await trx
+        .updateTable("author_story")
+        .set({ state: "failed", problems: JSON.stringify([failed]), updated_at: sql`now()` })
+        .where("id", "=", id)
+        .where("state", "=", "ready")
+        .where("published_at", "is", null)
+        .execute();
+      return { ok: false as const, reason: "not-ready" as const };
+    }
     if (!openingWasReleased(opening) || !opening.firstOffer) {
       await trx
         .updateTable("author_story")

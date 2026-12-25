@@ -223,6 +223,16 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await publishCandidate(db, randomUUID(), made.id, false)).toEqual({ ok: false, reason: "missing" });
   });
 
+  it("puts one title on the shelf when two publish requests arrive at once", async () => {
+    const worldId = await world("Racing publish world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    await advanceAuthorStory(made.id);
+    const results = await Promise.all([publishCandidate(db, worldId, made.id, false), publishCandidate(db, worldId, made.id, false)]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toHaveLength(1);
+  });
+
   it("does not ready or publish a candidate when its unfinished opening cannot be claimed", async () => {
     const worldId = await world("Busy opening world");
     const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
@@ -282,6 +292,32 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
     await advanceAuthorStory(made.id);
     expect(vi.mocked(writeChapter).mock.calls.length - callsBefore).toBe(1);
+  });
+
+  it("fails a candidate whose first chapter was stored without a check, and refuses to publish it", async () => {
+    const worldId = await world("Unchecked opening world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    vi.mocked(writeChapter).mockImplementationOnce(async (writerDb, key) => {
+      await writerDb
+        .updateTable("story_chapter")
+        .set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true, error: null, gate: null })
+        .where("story_id", "=", key.storyId)
+        .where("number", "=", key.number)
+        .where("branch", "=", key.branch)
+        .execute();
+    });
+
+    await advanceAuthorStory(made.id);
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", problems: ["the first chapter was not checked"] });
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
+
+    // A ready candidate whose opening has lost its check is failed at publication, not put back to writing.
+    await db.updateTable("author_story").set({ state: "ready" }).where("id", "=", made.id).execute();
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", published: false, problems: ["the first chapter was not checked"] });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
   });
 
   it("defers a ready candidate without its first offer and recovers it before publication", async () => {

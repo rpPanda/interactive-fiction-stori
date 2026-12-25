@@ -447,8 +447,8 @@ export async function authorStoryPreview(db: Db, worldId: string, id: string): P
  */
 export async function authorRecoveryEligible(db: Db, id: string, mayPay: (authorId: string, planning: boolean) => Promise<boolean>): Promise<boolean> {
   const row = await candidateRow(db, id);
-  if (!row?.author_id || (row.state !== "planning" && row.state !== "writing")) return false;
-  if (await candidateProblem(db, row)) return false;
+  if (!row || (row.state !== "planning" && row.state !== "writing")) return false;
+  // Checked before the world: a spent candidate is failed whatever the world now is, or it would stay planning for ever.
   if (row.state === "planning" && row.attempts >= AUTHOR_ATTEMPTS) {
     const claim = await claimCandidate(db, id);
     if (claim) {
@@ -460,5 +460,6 @@ export async function authorRecoveryEligible(db: Db, id: string, mayPay: (author
     }
     return false;
   }
+  if (!row.author_id || (await candidateProblem(db, row))) return false;
   return mayPay(row.author_id, row.state === "planning");
 }

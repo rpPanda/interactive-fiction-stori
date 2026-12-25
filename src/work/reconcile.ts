@@ -39,7 +39,11 @@ export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered
     .limit(RECONCILE_LIMIT)
     .execute();
   const worlds = await db.selectFrom("author_story").select("world_id").distinct().where("state", "in", ["planning", "writing"]).where("created_at", ">", since()).limit(RECONCILE_LIMIT).execute();
-  const candidates = (await Promise.all(worlds.map((w) => stalledCandidates(db, w.world_id)))).flat();
+  const stalled = (await Promise.all(worlds.map((w) => stalledCandidates(db, w.world_id)))).flat();
+  // stalledCandidates sweeps every stalled candidate of a world: only those asked for in the last day, in a world open to others, are owed now.
+  const candidates = stalled.length
+    ? (await db.selectFrom("author_story").innerJoin("world", "world.id", "author_story.world_id").select("author_story.id").where("author_story.id", "in", stalled).where("author_story.created_at", ">", since()).where("world.visibility", "<>", "private").where("world.removed_at", "is", null).execute()).map((r) => r.id)
+    : [];
   const jobs = await db.selectFrom("build_job").select(["id", "status"]).where("status", "in", ["queued", "running"]).orderBy("created_at").limit(RECONCILE_LIMIT).execute();
 
   // An author's candidate is paid by the author: their own key when it opens, else the site's, held to the author's access and budget.
@@ -90,15 +94,19 @@ async function sendEach<T>(kind: keyof Recovered, items: T[], queue: WorkQueue, 
 
 /**
  * A run whose lease lapsed while it was running stopped without a word (its consumer was cut off), so it counts as an error in a
- * row, as a run that throws does (runner.ts). Returns true when that count ends the job: it is then failed for good.
+ * row, as a run that throws does (runner.ts). Each lapse counts once: the lease that lapsed (or 'none') is kept with the count, so a
+ * duplicate tick that sees the same lapse counts nothing more. Returns true when the count ends the job, which is then failed for good.
  */
 async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
   const counted = await db
     .updateTable("build_job")
-    .set({ report: sql`jsonb_set(report, '{consecutiveErrors}', to_jsonb(coalesce((report ->> 'consecutiveErrors')::int, 0) + 1))` })
+    .set({
+      report: sql`jsonb_set(jsonb_set(report, '{consecutiveErrors}', to_jsonb(coalesce((report ->> 'consecutiveErrors')::int, 0) + 1)), '{lapsedLease}', to_jsonb(coalesce(lease_until::text, 'none')))`,
+    })
     .where("id", "=", jobId)
     .where("status", "=", "running")
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
+    .where(sql<boolean>`coalesce(report ->> 'lapsedLease', '') is distinct from coalesce(lease_until::text, 'none')`)
     .returning(sql<number>`(report ->> 'consecutiveErrors')::int`.as("errors"))
     .executeTakeFirst();
   if (!counted || Number(counted.errors) < MAX_ERRORS_IN_A_ROW) return false;

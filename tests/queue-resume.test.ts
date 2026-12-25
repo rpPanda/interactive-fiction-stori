@@ -1,17 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type Insertable, sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
 import type { AgentRun } from "@/src/agents";
 import { ingestUpload, runJob, startBuild } from "@/src/builder/job";
 import { STAGE_DEFS } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
+import type { AuthorStory, StoryPlanPool } from "@/src/db/types";
 import type { ModelChoice } from "@/src/llm/providers";
+import { AUTHOR_ATTEMPTS } from "@/src/story/author-story";
+import { ASK_PREFIX } from "@/src/story/pool";
+import { createStory } from "@/src/story/store";
+import { later } from "@/src/work";
 import { runAgentChunked, type ChunkedResult, type ChunkLimits } from "@/src/work/chunk";
 import { reconcileWork } from "@/src/work/reconcile";
+import { applyEdits } from "@/src/world/edits";
+import { markReady, setRating } from "@/src/world/ready";
+import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
+
+/** The Cloudflare queue the request path sends to, when the test sets one; `after` runs its work at once, as the request would. */
+const cloud = vi.hoisted(() => ({ WORK: undefined as undefined | { send(body: unknown): Promise<void> } }));
+vi.mock("@/src/cloudflare/env", async (original) => ({ ...(await original<typeof import("@/src/cloudflare/env")>()), cloudflareEnv: () => (cloud.WORK ? { WORK: cloud.WORK } : null) }));
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (run: () => unknown) => void run() }));
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -257,14 +272,19 @@ describe("a long agent run passed from message to message (A7 fallback)", () => 
 });
 
 let books = 0;
-/** A book brought in and a build queued for it, made as build-job.test.ts makes one. */
-async function newBuild() {
+/** A book brought in; returns its work's id. */
+async function bookWork() {
   books += 1;
   const para = (n: number) => `Paragraph ${n} of the story has enough words in it to count as a paragraph, with a comma, and an end.`;
   const md = `# Book ${books}\n\n## One\n\n${para(1)}\n\n${para(2)}\n\n## Two\n\n${para(3)}\n\n## Three\n\n${para(4)}\n`;
   const upload = await ingestUpload(db, { file: { name: "b.md", content: md }, title: `Book ${books}`, author: null, rights: "wrote_it" });
   if (!upload.ok) throw new Error(upload.message);
-  return startBuild(db, { workId: upload.work.id, rights: "wrote_it" });
+  return upload.work.id;
+}
+
+/** A book brought in and a build queued for it, made as build-job.test.ts makes one. */
+async function newBuild() {
+  return startBuild(db, { workId: await bookWork(), rights: "wrote_it" });
 }
 
 /** The queue as the scheduled tick sees it: each send is kept, in order. */
@@ -321,5 +341,177 @@ describe("work the queue lost, found by the scheduled tick", () => {
     await reconcileWork(db, q);
     expect(q.sent).not.toContainEqual({ kind: "build", jobId: job.id });
     expect(await stateOf(job.id)).toMatchObject({ status: "failed", error: expect.stringContaining("problem on our side") });
+  });
+});
+
+describe("recovery predicates, proved on seeded rows", () => {
+  const HOUR = 3_600_000;
+
+  const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+  let book = "";
+  beforeAll(async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    book = await bookWork();
+    await confirmFixtureBook(db, book);
+  });
+  afterAll(() => {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+  });
+
+  /** A world, ready (a book, a look, a rating, marked ready) or not; setRating and markReady need the book, or the projection fails on an empty world. */
+  const worldOf = async (visibility: "public" | "private", ready = false) => {
+    const id = randomUUID();
+    await db.insertInto("world").values({ id, name: `Recovery ${id.slice(0, 8)}`, visibility }).execute();
+    if (ready) {
+      await db.insertInto("world_source").values({ world_id: id, work_id: book, publication_order: 1, in_world_order: 1 }).execute();
+      await applyEdits(db, id, [{ kind: "look.set", look, source: "published" }], "test");
+      await setRating(db, id, "teens", "test");
+      await markReady(db, id, "test");
+    }
+    return id;
+  };
+  const storyIn = (worldId: string) => createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+  /** A story whose log is dated 25 hours back: a copy of a real story's row and its first operation. */
+  const oldStoryIn = async (worldId: string) => {
+    const storyId = await storyIn(worldId);
+    const story = await db.selectFrom("story").selectAll().where("id", "=", storyId).executeTakeFirstOrThrow();
+    const op = await db.selectFrom("story_operation").selectAll().where("story_id", "=", storyId).executeTakeFirstOrThrow();
+    const oldId = randomUUID();
+    await db.insertInto("story").values({ ...story, id: oldId }).execute();
+    await db.insertInto("story_operation").values({ ...op, id: randomUUID(), story_id: oldId, created_at: new Date(Date.now() - 25 * HOUR) }).execute();
+    return oldId;
+  };
+  /** A requested title still waiting to be planned; returns its ask key. */
+  const askIn = async (worldId: string, extra: Partial<Insertable<StoryPlanPool>> = {}) => {
+    const askKey = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ ask: "planning" }), begin_key: `${ASK_PREFIX}${askKey}`, ...extra }).execute();
+    return askKey;
+  };
+  const authorUser = async () => {
+    const id = randomUUID();
+    await db.insertInto("auth_user").values({ id, name: "Author", email: `${id}@example.test`, role: "author", site_keys: true }).execute();
+    return id;
+  };
+  /** A candidate that no run holds and that was last touched ten minutes ago, so it is stalled unless the extras say otherwise. */
+  const candidateIn = async (worldId: string, authorId: string, extra: Partial<Insertable<AuthorStory>> = {}) => {
+    const id = randomUUID();
+    await db
+      .insertInto("author_story")
+      .values({ id, world_id: worldId, author_id: authorId, premise: "A premise", genre: "mystery", request_key: randomUUID(), world_seq: 0, state: "planning", updated_at: new Date(Date.now() - 10 * 60_000), ...extra })
+      .execute();
+    return id;
+  };
+  const candidateState = (id: string) => db.selectFrom("author_story").select("state").where("id", "=", id).executeTakeFirstOrThrow();
+  /** A build a runner left running, its lease lapsed or none at all. */
+  const lapsedBuild = async (lease: "lapsed" | "none") => {
+    const job = await newBuild();
+    await db
+      .updateTable("build_job")
+      .set({ status: "running", lease_until: lease === "lapsed" ? sql<Date>`now() - interval '1 minute'` : null })
+      .where("id", "=", job.id)
+      .execute();
+    return job.id;
+  };
+  const errorsOf = async (jobId: string) => (await db.selectFrom("build_job").select(sql<number | null>`(report ->> 'consecutiveErrors')::int`.as("errors")).where("id", "=", jobId).executeTakeFirstOrThrow()).errors;
+  /** Holds `usd` of the site's budget until it is deleted. */
+  const holdBudget = async (usd: number) =>
+    (await db.insertInto("spend_reservation").values({ id: randomUUID(), usd, expires_at: new Date(Date.now() + HOUR), site: null, reader_id: null }).returning("id").executeTakeFirstOrThrow()).id;
+
+  it("(1) a write the queue lost is sent again, though the request's own repeat is held back by the 60-second dedupe", async () => {
+    const storyId = await storyIn(await worldOf("public"));
+    const lost = queueDouble();
+    cloud.WORK = lost;
+    try {
+      later({ kind: "write", storyId });
+      later({ kind: "write", storyId });
+    } finally {
+      cloud.WORK = undefined;
+    }
+    expect(lost.sent).toEqual([{ kind: "write", storyId }]);
+
+    const tick = queueDouble();
+    await reconcileWork(db, tick);
+    expect(tick.sent).toContainEqual({ kind: "write", storyId });
+  });
+
+  it("(2) a waiting requested title is sent again, and not once it has failed", async () => {
+    const worldId = await worldOf("public");
+    const waiting = await askIn(worldId);
+    const failed = await askIn(worldId, { ask_failed_at: new Date() });
+    const tick = queueDouble();
+    await reconcileWork(db, tick);
+    expect(tick.sent).toContainEqual({ kind: "ask", askKey: waiting });
+    expect(tick.sent).not.toContainEqual({ kind: "ask", askKey: failed });
+  });
+
+  it("(3) a stalled author candidate is sent; a spent one is failed, even in a world that is no longer ready", async () => {
+    const author = await authorUser();
+    const ready = await worldOf("public", true);
+    const stalled = await candidateIn(ready, author);
+    const spent = await candidateIn(ready, author, { attempts: AUTHOR_ATTEMPTS });
+    const spentUnready = await candidateIn(await worldOf("public"), author, { attempts: AUTHOR_ATTEMPTS });
+    const tick = queueDouble();
+    await reconcileWork(db, tick);
+    expect(tick.sent).toContainEqual({ kind: "author", authorStoryId: stalled });
+    expect(tick.sent).not.toContainEqual({ kind: "author", authorStoryId: spent });
+    expect(await candidateState(spent)).toEqual({ state: "failed" });
+    expect(await candidateState(spentUnready)).toEqual({ state: "failed" });
+  });
+
+  it("(4) duplicate ticks count a lapsed run once, and do not send a spent candidate again", async () => {
+    const lapsed = await lapsedBuild("lapsed");
+    const noLease = await lapsedBuild("none");
+    const spent = await candidateIn(await worldOf("public", true), await authorUser(), { attempts: AUTHOR_ATTEMPTS });
+    await reconcileWork(db, queueDouble());
+    const second = queueDouble();
+    await reconcileWork(db, second);
+
+    expect(await errorsOf(lapsed)).toBe(1);
+    expect(await errorsOf(noLease)).toBe(1);
+    expect(second.sent).toContainEqual({ kind: "build", jobId: lapsed });
+    expect(await candidateState(spent)).toEqual({ state: "failed" });
+    expect(second.sent).not.toContainEqual({ kind: "author", authorStoryId: spent });
+  });
+
+  it("(5) a closed world, a paused budget, and work begun more than 24 hours ago each send nothing", async () => {
+    const author = await authorUser();
+    const open = await worldOf("public", true);
+    const closed = await worldOf("private", true);
+    const openStory = await storyIn(open);
+    const openAsk = await askIn(open);
+    const openCandidate = await candidateIn(open, author);
+    const closedStory = await storyIn(closed);
+    const closedAsk = await askIn(closed);
+    const closedCandidate = await candidateIn(closed, author);
+    const oldStory = await oldStoryIn(open);
+    const oldAsk = await askIn(open, { created_at: new Date(Date.now() - 25 * HOUR) });
+    const oldCandidate = await candidateIn(open, author, { created_at: new Date(Date.now() - 25 * HOUR) });
+    const owed = [
+      { kind: "write", storyId: openStory },
+      { kind: "ask", askKey: openAsk },
+      { kind: "author", authorStoryId: openCandidate },
+    ];
+    const gated = [
+      { kind: "write", storyId: closedStory },
+      { kind: "ask", askKey: closedAsk },
+      { kind: "author", authorStoryId: closedCandidate },
+      { kind: "write", storyId: oldStory },
+      { kind: "ask", askKey: oldAsk },
+      { kind: "author", authorStoryId: oldCandidate },
+    ];
+
+    const tick = queueDouble();
+    await reconcileWork(db, tick);
+    for (const work of owed) expect(tick.sent).toContainEqual(work);
+    for (const work of gated) expect(tick.sent).not.toContainEqual(work);
+
+    const held = await holdBudget(1000);
+    const paused = queueDouble();
+    try {
+      await reconcileWork(db, paused);
+    } finally {
+      await db.deleteFrom("spend_reservation").where("id", "=", held).execute();
+    }
+    for (const work of owed) expect(paused.sent).not.toContainEqual(work);
   });
 });

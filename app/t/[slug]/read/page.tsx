@@ -39,8 +39,9 @@ export default function ReadPage({ params, searchParams }: PageProps<"/t/[slug]/
 /**
  * The reader's own light and text size come from their cookies, so the first paint is already theirs (lib/comfort-cookie.ts),
  * and so is the kit: the one the story they have open pinned, where a cookie names a story begun from this title (first-kit.ts),
- * else the title's own look. The page asks again once it is in the browser (readStoryKit), and wears what that says. A title that has left the
- * shelf gives the page no title: it goes on from what the reader's own edition kept, in the published look.
+ * else the title's own look. An earlier copy (?copy=N) is painted in the published look, since the URL does not name its story: the reader
+ * asks for that copy's kit once it is in the browser (readStoryKit). A title that has left the shelf gives the page no title: it goes on
+ * from what the reader's own edition kept, in the published look.
  */
 async function Edition({ params, searchParams }: Pick<PageProps<"/t/[slug]/read">, "params" | "searchParams">) {
   await connection();
@@ -52,8 +53,9 @@ async function Edition({ params, searchParams }: Pick<PageProps<"/t/[slug]/read"
   const found = title && worldAccess(await currentViewer(), title.world.gate) ? title : null;
   const jar = await cookies();
   const read = (name: string) => jar.get(name)?.value;
-  // A copy read (?copy=N) is another edition than the one the cookie names, so the cookie is not believed for it.
-  const kit = found ? await kitForFirstPaint(db, found, copy === undefined ? read : () => undefined) : kitWorn(Object.values(PUBLISHED)[0]);
+  // Named as Reader.tsx reads it (the first value, digits only). The cookie names this edition's story, not a copy's, so a copy wears the published look.
+  const copyParam = Array.isArray(copy) ? copy[0] : copy;
+  const kit = found && !/^\d+$/.test(copyParam ?? "") ? await kitForFirstPaint(db, found, read) : kitWorn(Object.values(PUBLISHED)[0]);
   for (const href of lookFontFiles(kit)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const card = found ? cardOf(found, await plateFor(db, found)) : null;
   const next = found ? await nextEndingTitle(db, found.world.id, slug, new Date()) : null;

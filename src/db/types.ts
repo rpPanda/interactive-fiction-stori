@@ -475,6 +475,20 @@ export interface StoryGrade {
   verdict: Json;
 }
 
+export interface StoryMemoryArt {
+  chapter: number;
+  claim_token: string | null;
+  created_at: Generated<Timestamp>;
+  piece_key: string;
+  rating: string;
+  request_key: string;
+  state: string;
+  story_id: string;
+  style_id: string;
+  style_version: number;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface StoryOperation {
   actor: string;
   created_at: Generated<Timestamp>;
@@ -538,20 +552,6 @@ export interface StoryPlanPoolExperience {
 export interface StoryReadingExperience {
   experience: Json;
   story_id: string;
-}
-
-export interface StoryMemoryArt {
-  chapter: number;
-  claim_token: string | null;
-  created_at: Generated<Timestamp>;
-  piece_key: string;
-  rating: string;
-  request_key: string;
-  state: string;
-  story_id: string;
-  style_id: string;
-  style_version: number;
-  updated_at: Generated<Timestamp>;
 }
 
 export interface Work {
@@ -725,11 +725,11 @@ export interface DB {
   work_embedding_consent: WorkEmbeddingConsent;
   world_index_reservation: WorldIndexReservation;
   world_index_failure: WorldIndexFailure;
+  story_memory_art: StoryMemoryArt;
   story_operation: StoryOperation;
   story_plan_pool: StoryPlanPool;
   story_plan_pool_experience: StoryPlanPoolExperience;
   story_reading_experience: StoryReadingExperience;
-  story_memory_art: StoryMemoryArt;
   work: Work;
   world: World;
   world_derived: WorldDerived;

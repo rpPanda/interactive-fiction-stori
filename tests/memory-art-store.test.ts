@@ -87,6 +87,10 @@ describe("private memory art storage", () => {
 
     expect(new Set(rows.map((row) => row.request_key)).size).toBe(1);
     expect(new Set(rows.map((row) => row.piece_key)).size).toBe(1);
+    expect(await admitMemoryArt(db(), { ...selected, editionId: selected.editionId.toUpperCase() }, "teens")).toMatchObject({
+      request_key: rows[0].request_key,
+      piece_key: rows[0].piece_key,
+    });
     expect(rows[0]).toMatchObject({ story_id: storyId, chapter: 2, state: "queued", style_id: "plate-landscape", style_version: 3, rating: "teens" });
     expect(await db().selectFrom("story_memory_art").select("request_key").where("story_id", "=", storyId).execute()).toHaveLength(1);
     expect((await db().selectFrom("story").select("art_token").where("id", "=", storyId).executeTakeFirstOrThrow()).art_token).toMatch(
@@ -97,7 +101,7 @@ describe("private memory art storage", () => {
     expect(claims.filter((claim) => claim !== null)).toHaveLength(1);
     const claim = claims.find((claimed) => claimed !== null);
     expect(claim?.row.request_key).toBe(rows[0].request_key);
-    expect(await finishMemoryArt(db(), rows[0].request_key, claim!.token)).toBe(true);
+    expect(await finishMemoryArt(db(), rows[0].request_key, claim!.token, 60_000)).toBe(true);
   });
 
   it("fences worker transitions and keeps failed, held, and stale outcomes out of automatic claims", async () => {
@@ -108,16 +112,16 @@ describe("private memory art storage", () => {
 
     const readyClaim = await claimMemoryArt(db(), 60_000);
     expect(readyClaim?.row.request_key).toBe(readyRow.request_key);
-    expect(await finishMemoryArt(db(), readyRow.request_key, randomUUID())).toBe(false);
-    expect(await finishMemoryArt(db(), readyRow.request_key, readyClaim!.token)).toBe(true);
+    expect(await finishMemoryArt(db(), readyRow.request_key, randomUUID(), 60_000)).toBe(false);
+    expect(await finishMemoryArt(db(), readyRow.request_key, readyClaim!.token, 60_000)).toBe(true);
 
     const failedClaim = await claimMemoryArt(db(), 60_000);
     expect(failedClaim?.row.request_key).toBe(failedRow.request_key);
-    expect(await failMemoryArt(db(), failedRow.request_key, failedClaim!.token)).toBe(true);
+    expect(await failMemoryArt(db(), failedRow.request_key, failedClaim!.token, 60_000)).toBe(true);
 
     const heldClaim = await claimMemoryArt(db(), 60_000);
     expect(heldClaim?.row.request_key).toBe(heldRow.request_key);
-    expect(await holdMemoryArt(db(), heldRow.request_key, heldClaim!.token)).toBe(true);
+    expect(await holdMemoryArt(db(), heldRow.request_key, heldClaim!.token, 60_000)).toBe(true);
     expect(await claimMemoryArt(db(), 60_000)).toBeNull();
 
     const staleRow = await admitMemoryArt(db(), identity(storyId, 5, ["a", "b", "c", "d"]), "teens");
@@ -130,8 +134,9 @@ describe("private memory art storage", () => {
       .where("request_key", "=", staleRow.request_key)
       .execute();
 
+    expect(await finishMemoryArt(db(), staleRow.request_key, staleClaim!.token, 60_000)).toBe(false);
+    expect(await db().selectFrom("story_memory_art").select("state").where("request_key", "=", staleRow.request_key).executeTakeFirst()).toEqual({ state: "drawing" });
     expect(await claimMemoryArt(db(), 60_000)).toBeNull();
-    expect(await finishMemoryArt(db(), staleRow.request_key, staleClaim!.token)).toBe(false);
     expect(await db().selectFrom("story_memory_art").select("state").where("request_key", "=", staleRow.request_key).executeTakeFirst()).toEqual({ state: "held" });
     expect(await claimMemoryArt(db(), 60_000)).toBeNull();
   });
@@ -141,7 +146,7 @@ describe("private memory art storage", () => {
     const row = await admitMemoryArt(db(), identity(storyId), "teens");
     const claim = await claimMemoryArt(db(), 60_000);
     expect(claim?.row.request_key).toBe(row.request_key);
-    expect(await finishMemoryArt(db(), row.request_key, claim!.token)).toBe(true);
+    expect(await finishMemoryArt(db(), row.request_key, claim!.token, 60_000)).toBe(true);
 
     expect(await listMemoryArtKeys(db(), storyId)).toEqual([{ worldId, pieceKey: row.piece_key, style: "plate-landscape@3" }]);
     as(readerId);

@@ -33,6 +33,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUEST_KEY = /^[0-9a-f]{64}$/;
 const STYLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 
+function validateStaleAfterMs(staleAfterMs: number): void {
+  if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs < 1) throw new TypeError("A positive stale-draw timeout is required.");
+}
+
+const staleDraw = (staleAfterMs: number) => sql<boolean>`updated_at <= clock_timestamp() - ${staleAfterMs} * interval '1 millisecond'`;
+
 function validateAdmission(identity: MemoryArtIdentity, rating: Rating): void {
   if (!UUID.test(identity.editionId)) throw new TypeError("Memory art needs a story id.");
   if (!Number.isSafeInteger(identity.chapter) || identity.chapter < 1) throw new TypeError("Memory art needs a positive chapter number.");
@@ -54,13 +60,14 @@ function requestKeyOf(identity: MemoryArtIdentity): string {
 
 /** Admits the selector's stable edition identity once; concurrent replays return the original row and piece key. */
 export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating: Rating): Promise<MemoryArtRow> {
-  validateAdmission(identity, rating);
-  const requestKey = requestKeyOf(identity);
+  const normalizedIdentity = { ...identity, editionId: identity.editionId.toLowerCase() };
+  validateAdmission(normalizedIdentity, rating);
+  const requestKey = requestKeyOf(normalizedIdentity);
   return db.transaction().execute(async (trx) => {
     await trx
       .updateTable("story")
       .set({ art_token: randomUUID() })
-      .where("id", "=", identity.editionId)
+      .where("id", "=", normalizedIdentity.editionId)
       .where("art_token", "is", null)
       .execute();
 
@@ -68,11 +75,11 @@ export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating
       .insertInto("story_memory_art")
       .values({
         request_key: requestKey,
-        story_id: identity.editionId,
-        chapter: identity.chapter,
+        story_id: normalizedIdentity.editionId,
+        chapter: normalizedIdentity.chapter,
         state: "queued",
-        style_id: identity.style.id,
-        style_version: identity.style.version,
+        style_id: normalizedIdentity.style.id,
+        style_version: normalizedIdentity.style.version,
         rating,
         piece_key: randomUUID(),
         claim_token: null,
@@ -84,10 +91,10 @@ export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating
 
     const existing = await trx.selectFrom("story_memory_art").selectAll().where("request_key", "=", requestKey).executeTakeFirstOrThrow();
     if (
-      existing.story_id !== identity.editionId ||
-      existing.chapter !== identity.chapter ||
-      existing.style_id !== identity.style.id ||
-      existing.style_version !== identity.style.version
+      existing.story_id !== normalizedIdentity.editionId ||
+      existing.chapter !== normalizedIdentity.chapter ||
+      existing.style_id !== normalizedIdentity.style.id ||
+      existing.style_version !== normalizedIdentity.style.version
     ) {
       throw new Error("Memory art request identity collision.");
     }
@@ -100,13 +107,13 @@ export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating
  * A held row is never claimed automatically.
  */
 export async function claimMemoryArt(db: Db, staleAfterMs: number): Promise<MemoryArtClaim | null> {
-  if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs < 1) throw new TypeError("A positive stale-draw timeout is required.");
+  validateStaleAfterMs(staleAfterMs);
   return db.transaction().execute(async (trx) => {
     await trx
       .updateTable("story_memory_art")
       .set({ state: "held", claim_token: null, updated_at: sql<Date>`clock_timestamp()` })
       .where("state", "=", "drawing")
-      .where(sql<boolean>`updated_at <= clock_timestamp() - ${staleAfterMs} * interval '1 millisecond'`)
+      .where(staleDraw(staleAfterMs))
       .execute();
 
     const token = randomUUID();
@@ -132,7 +139,14 @@ export async function claimMemoryArt(db: Db, staleAfterMs: number): Promise<Memo
   });
 }
 
-async function settleMemoryArt(db: Db, requestKey: string, token: string, state: Extract<MemoryArtState, "ready" | "failed" | "held">): Promise<boolean> {
+async function settleMemoryArt(
+  db: Db,
+  requestKey: string,
+  token: string,
+  staleAfterMs: number,
+  state: Extract<MemoryArtState, "ready" | "failed" | "held">,
+): Promise<boolean> {
+  validateStaleAfterMs(staleAfterMs);
   if (!REQUEST_KEY.test(requestKey) || !UUID.test(token)) return false;
   const row = await db
     .updateTable("story_memory_art")
@@ -140,24 +154,25 @@ async function settleMemoryArt(db: Db, requestKey: string, token: string, state:
     .where("request_key", "=", requestKey)
     .where("state", "=", "drawing")
     .where("claim_token", "=", token)
+    .where(sql<boolean>`not (${staleDraw(staleAfterMs)})`)
     .returning("request_key")
     .executeTakeFirst();
   return row !== undefined;
 }
 
 /** Publishes a completed private piece only while this worker still owns the draw claim. */
-export function finishMemoryArt(db: Db, requestKey: string, token: string): Promise<boolean> {
-  return settleMemoryArt(db, requestKey, token, "ready");
+export function finishMemoryArt(db: Db, requestKey: string, token: string, staleAfterMs: number): Promise<boolean> {
+  return settleMemoryArt(db, requestKey, token, staleAfterMs, "ready");
 }
 
 /** Records a known draw failure; it cannot be claimed again. */
-export function failMemoryArt(db: Db, requestKey: string, token: string): Promise<boolean> {
-  return settleMemoryArt(db, requestKey, token, "failed");
+export function failMemoryArt(db: Db, requestKey: string, token: string, staleAfterMs: number): Promise<boolean> {
+  return settleMemoryArt(db, requestKey, token, staleAfterMs, "failed");
 }
 
 /** Records an unknown provider outcome; held work cannot be claimed again automatically. */
-export function holdMemoryArt(db: Db, requestKey: string, token: string): Promise<boolean> {
-  return settleMemoryArt(db, requestKey, token, "held");
+export function holdMemoryArt(db: Db, requestKey: string, token: string, staleAfterMs: number): Promise<boolean> {
+  return settleMemoryArt(db, requestKey, token, staleAfterMs, "held");
 }
 
 /**

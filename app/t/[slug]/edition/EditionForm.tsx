@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Cover } from "@/components/Cover";
 import { Options } from "@/components/Options";
-import { ARRIVE_KEY, openBook as keepEdition, unbegunCanon, useEdition, type Edition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as keepEdition, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
 import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
@@ -21,11 +21,11 @@ import {
   leadIsAdult,
   narrationTerms,
   type NarrationChoices,
-  OFFERED_CANONS,
   OFFERED_PERSONS,
   OFFERED_TENSES,
   openingTerms,
   PERSON_LABEL,
+  storedTerms,
   TENSE_LABEL,
   tellerLabel,
   tellerValue,
@@ -50,15 +50,18 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
   const ageRef = useRef<HTMLInputElement>(null);
   const undoRef = useRef<(() => void) | null>(null);
   const begun0 = Boolean(edition?.storyId);
+  // What the stored copy still takes under this title's terms; a book already begun keeps the closeness it began with.
+  const stored = storedTerms(policy, narration, edition);
   const [tone, setTone] = useState<Tone>(edition?.tone ?? t.tone);
-  const [canon, setCanon] = useState<Canon>(t.canon === "after" ? "after" : ((begun0 ? edition?.canon : unbegunCanon(edition?.canon)) ?? t.canon));
-  const [protagonistPronouns, setProtagonistPronouns] = useState<ProtagonistPronounPreference | "">(edition?.protagonistPronouns ?? "");
-  const asked = edition?.narration ?? narration.asked;
+  const fallbackCanon = policy.canons.includes(t.canon) ? t.canon : (policy.canons[0] ?? t.canon);
+  const [canon, setCanon] = useState<Canon>((begun0 ? edition?.canon : stored.canon) ?? fallbackCanon);
+  const [protagonistPronouns, setProtagonistPronouns] = useState<ProtagonistPronounPreference | "">(stored.protagonistPronouns ?? "");
+  const asked = stored.narration ?? narration.asked;
   const [person, setPerson] = useState<string>(asked?.person ?? "third");
   const [tense, setTense] = useState<string>(asked?.tense ?? "past");
   const [teller, setTeller] = useState<string>(asked?.teller ? tellerValue(asked.teller) : "protagonist");
   const [author, setAuthor] = useState<string>(asked?.author ?? "world-voice");
-  const [protagonistAbout, setProtagonistAbout] = useState(edition?.protagonistAbout ?? "");
+  const [protagonistAbout, setProtagonistAbout] = useState(stored.protagonistAbout ?? "");
   const [ageMessage, setAgeMessage] = useState<string | null>(null);
   const [name, setName] = useState(edition?.name && edition.name !== DEFAULT_PRINTED_FOR ? edition.name : "");
   const [changing, setChanging] = useState(false);
@@ -92,7 +95,7 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
   function pick(event: FormEvent<HTMLFormElement>) {
     const { name: field, value } = event.target as HTMLInputElement;
     if (field === "tone" && isTone(value)) setTone(value);
-    if (field === "canon" && isCanon(value)) setCanon(value);
+    if (field === "canon" && isCanon(value, policy.canons)) setCanon(value);
     if (field === "protagonistPronouns" && (value === "" || value === "he" || value === "she")) {
       setProtagonistPronouns(value);
     }
@@ -158,16 +161,16 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
         {changing ? (
           <div className={styles.choose} ref={termsRef}>
             <Options name="tone" legend="Tone" options={TONES.map((m) => ({ value: m, label: toneLabel(m) }))} defaultValue={tone} />
-            {t.canon === "after" ? null : (
+            {policy.controls.canon ? (
               <Options
                 name="canon"
                 legend="How close to the books"
                 hint={canonHint(t.world.name, t.author)}
                 columns={3}
-                options={OFFERED_CANONS.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
+                options={policy.canons.map((c) => ({ value: c, label: canonLabel(c, t.author) }))}
                 defaultValue={canon}
               />
-            )}
+            ) : null}
             {moreChoices ? (
               <details className={styles.more}>
                 <summary className="textlink">More choices</summary>

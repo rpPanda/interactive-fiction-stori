@@ -3,6 +3,7 @@
 // The reader's own edition of a title, kept in this browser until accounts exist.
 
 import { useMemo, useSyncExternalStore } from "react";
+import type { z } from "zod";
 import { forgetLibraryKey } from "@/app/library/actions";
 import { authClient } from "@/src/auth/client";
 import {
@@ -20,7 +21,7 @@ import {
   keyKind,
 } from "@/src/library/keys";
 import type { CastSettings } from "@/src/story/cast-policy";
-import type { NarrationTerms, ProtagonistPronounPreference } from "@/src/story/terms";
+import { NarrationTerms, ProtagonistAbout, ProtagonistPronounPreference, Terms } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
 import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "./comfort-cookie";
 import type { TextStep } from "./reading-kit";
@@ -156,10 +157,32 @@ function write(key: string, value: string) {
  */
 export const unbegunCanon = (canon: Canon | undefined): Canon | undefined => (canon === "after" ? "keep" : canon);
 
+const takes = <T extends z.ZodType>(schema: T, value: unknown): z.output<T> | undefined => {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+};
+
+/**
+ * A stored edition with each term the term schemas would refuse dropped: a copy kept by an earlier version may hold a tone
+ * no longer offered, or an over-long description. The reader's name and every other term are kept as they are.
+ */
+export function usableEdition(edition: Edition): Edition {
+  return {
+    ...edition,
+    tone: takes(Terms.shape.tone, edition.tone),
+    canon: takes(Terms.shape.canon, edition.canon),
+    narration: takes(NarrationTerms, edition.narration),
+    protagonistPronouns: takes(ProtagonistPronounPreference, edition.protagonistPronouns),
+    protagonistAbout: takes(ProtagonistAbout, edition.protagonistAbout),
+    name: takes(Terms.shape.printedFor, edition.name),
+  };
+}
+
 function parse(raw: string | null): Edition | null {
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as Edition;
+    const edition = JSON.parse(raw) as Edition | null;
+    return edition && typeof edition === "object" ? usableEdition(edition) : null;
   } catch {
     return null;
   }

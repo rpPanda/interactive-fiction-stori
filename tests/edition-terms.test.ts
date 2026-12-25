@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { startExtrasOf } from "@/app/w/[world]/rules";
-import { askHref, canonHint, canonLabel, isCanon, isTone, leadIsAdult, narrationChoices, narrationTerms, OFFERED_CANONS, openingTerms, termsLine } from "@/app/t/[slug]/edition/terms";
+import { askHref, canonHint, canonLabel, isCanon, isTone, leadIsAdult, narrationChoices, narrationTerms, openingTerms, termsLine } from "@/app/t/[slug]/edition/terms";
 import { genresOffered, knownGenre } from "@/lib/catalogue";
 import { coverOf } from "@/lib/titles";
 import type { TitleStartPolicy } from "@/src/story/titles";
 
 describe("the terms Your edition offers", () => {
-  it("offers only the two closeness options the engine plans today, and refuses the third", () => {
-    expect(OFFERED_CANONS).toEqual(["keep", "depart"]);
-    expect(isCanon("depart")).toBe(true);
-    expect(isCanon("after")).toBe(false);
+  it("offers only the closenesses a title's policy takes, and refuses any other", () => {
+    expect(isCanon("depart", ["keep", "depart"])).toBe(true);
+    expect(isCanon("after", ["keep", "depart"])).toBe(false);
+    expect(isCanon("depart", ["keep"])).toBe(false);
   });
 });
 
@@ -17,12 +17,14 @@ const controls = { tone: false, narration: false, canon: false, length: false, c
 const published: TitleStartPolicy = {
   requested: false,
   allowPronouns: false,
+  canons: [],
   controls,
   locked: { tone: "dark", narration: { person: "third", tense: "past", teller: { kind: "protagonist", name: null }, voice: { id: "world-voice", version: 1 } }, canon: "keep", length: "short", cast: true, seat: true },
 };
 const requested: TitleStartPolicy = {
   requested: true,
   allowPronouns: true,
+  canons: ["keep", "depart"],
   controls: { ...controls, tone: true, narration: true, canon: true, protagonistPronouns: true, protagonistAbout: true },
   locked: null,
 };
@@ -39,13 +41,20 @@ describe("what an edition records when its book is opened", () => {
   });
 
   it("keeps a requested title's tone, closeness, telling and identity, and records the age it asks for", () => {
-    expect(openingTerms(requested, { tone: "light", canon: "after", narration: undefined, protagonistPronouns: "he", protagonistAbout: " I am 34 " })).toEqual({
+    expect(openingTerms(requested, { tone: "light", canon: "depart", narration: undefined, protagonistPronouns: "he", protagonistAbout: " I am 34 " })).toEqual({
       tone: "light",
-      canon: "keep",
+      canon: "depart",
       narration: null,
       protagonistPronouns: "he",
       protagonistAbout: "I am 34",
     });
+  });
+
+  it("records only a closeness the title offers, and none where its world or plan fixes it", () => {
+    const picked = { tone: "light" as const, canon: "depart" as const, narration: undefined, protagonistPronouns: null, protagonistAbout: "" };
+    expect(openingTerms({ ...requested, canons: ["keep"] }, picked).canon).toBeNull();
+    expect(openingTerms({ ...requested, canons: [] }, picked).canon).toBeNull();
+    expect(openingTerms(requested, { ...picked, canon: "after" }).canon).toBeNull();
   });
 
   it("takes an adult reader's age as the engine does: an adult, and never a title whose own protagonist is a minor", () => {
@@ -90,7 +99,7 @@ describe("the edition's printed terms", () => {
   it("accepts only the keys the engine knows", () => {
     expect(isTone("tense")).toBe(true);
     expect(isTone("<script>")).toBe(false);
-    expect(isCanon("canon")).toBe(false);
+    expect(isCanon("canon", ["keep", "depart"])).toBe(false);
   });
 });
 

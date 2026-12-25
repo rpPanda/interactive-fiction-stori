@@ -516,6 +516,26 @@ describe("titles", () => {
     expect((await loadStory(db, plain.storyId)).settings).toMatchObject({ canon: "keep" });
   });
 
+  it("uses the canon the opening was written under, not an after default, for a non-after title", async () => {
+    const worldId = await worldWith("Canon default world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { canon: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("Canon default opening"), canon: undefined };
+    await db.insertInto("story_plan_pool").values({ id: planId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
+    const templateId = await writeTemplate(db, planId);
+    const templateOpening = await db.selectFrom("story_chapter").select(["title", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
+    expect((await loadStory(db, templateId)).settings?.canon).toBeUndefined();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error(`title did not begin: ${started.none}`);
+    expect((await loadStory(db, started.storyId)).settings?.canon).toBe("keep");
+    expect(await db.selectFrom("story_chapter").select(["complete", "title", "paragraphs"]).where("story_id", "=", started.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow()).toMatchObject({
+      complete: true,
+      title: templateOpening.title,
+      paragraphs: templateOpening.paragraphs,
+    });
+  });
+
   it("makes no story, and accepts no ask, for a world taken off the shelf after the caller looked", async () => {
     const worldId = await worldWith("Racing world", true);
     const planId = await shelve(worldId, shelved("Raced"));

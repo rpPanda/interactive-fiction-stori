@@ -234,9 +234,21 @@ describe("defaults flow into planning and beginning", () => {
     expect((await loadStory(db, (plain as { storyId: string }).storyId)).settings).toMatchObject({ canon: "keep", tone: "tense" });
     await setControls(id, { tone: "light", canon: "depart", firmness: "derailed" });
     const planTwo = await shelvePlan(db, id, personalised("The Shut Door"));
+    const oldTemplateId = (await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", planTwo).executeTakeFirstOrThrow()).story_id!;
+    const oldTemplate = await loadStory(db, oldTemplateId);
+    if (!oldTemplate.plan || !oldTemplate.settings) throw new Error("shelf template has no story start");
+    const templateId = await createStory(db, id, {
+      kind: "story.start",
+      plan: oldTemplate.plan,
+      settings: { ...oldTemplate.settings, canon: "depart" },
+    }, "shelf");
+    await db.updateTable("story_plan_pool").set({ story_id: templateId }).where("id", "=", planTwo).execute();
     const begun = await startFromTitle(db, planTwo, {}, randomUUID());
     expect((await loadStory(db, (begun as { storyId: string }).storyId)).settings).toMatchObject({ canon: "depart" });
     await setControls(id, { firmness: "fixed", canon: undefined });
+    const fallback = await startFromTitle(db, planTwo, {}, randomUUID());
+    if (!("storyId" in fallback)) throw new Error(`title did not use the allowed default: ${fallback.none}`);
+    expect((await loadStory(db, fallback.storyId)).settings).toMatchObject({ canon: "keep" });
     expect(await startFromTitle(db, planTwo, { canon: "depart" }, randomUUID())).toEqual({ none: "terms" });
   });
 

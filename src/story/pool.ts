@@ -391,17 +391,30 @@ export async function templateOf(db: Db, templateId: string | null, tone: string
 }
 
 function startPolicyForTitle(
-  beginKey: string | null,
+  titleRowBeginKey: string | null,
   plan: StoryPlan,
   template: Awaited<ReturnType<typeof templateOf>>,
   controls: Awaited<ReturnType<typeof controlsAt>>,
   storedExperience: unknown | null,
 ): { policy: TitleStartPolicy; experience: ReadingExperienceV1 | null } {
-  const requested = beginKey?.startsWith(ASK_PREFIX) ?? false;
+  const requested = titleRowBeginKey?.startsWith(ASK_PREFIX) ?? false;
   const validation =
     storedExperience === null ? null : validateReadingExperience(storedExperience, { plannedChapters: plan.acts.length });
   const experience = validation?.success ? validation.value : null;
   const allowPronouns = requested || storedExperience === null || experience?.allowPronouns === true;
+
+  const openingCanon = template.canon ?? DEFAULT_CANON;
+  const allowed = allowedCanons(controls);
+  let lockedCanon: Canon;
+  if (plan.canon === "after") lockedCanon = "after";
+  else if (openingCanon !== "after" && allowed.includes(openingCanon)) lockedCanon = openingCanon;
+  else {
+    const worldDefault = defaultCanon(controls);
+    lockedCanon =
+      worldDefault && worldDefault !== "after" && allowed.includes(worldDefault)
+        ? worldDefault
+        : allowed.find((canon) => canon !== "after") ?? DEFAULT_CANON;
+  }
 
   const fallbackTelling = narrationToBegin(plan, narrationFor(plan, plan.narrationAsked, authorsAllowed(controls.authors)));
   const narration = template.settings
@@ -417,7 +430,7 @@ function startPolicyForTitle(
           teller: narration.teller,
           voice: narration.author,
         },
-        canon: plan.canon === "after" ? "after" : (template.canon ?? defaultCanon(controls) ?? DEFAULT_CANON),
+        canon: lockedCanon,
         length: lengthToBegin(plan.length, undefined) ?? "short",
         cast: true as const,
         seat: true as const,
@@ -537,9 +550,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const length = policy.requested ? lengthToBegin(parsed.data.length, terms.length) : policy.locked!.length;
     if (!canon || !length || !allowedCanons(controls).includes(canon)) return { none: "terms" as const };
     const tone = policy.requested ? (terms.tone ?? template.tone) : policy.locked!.tone;
-    const planned = policy.requested
-      ? (parsed.data.canon === "after" ? "after" : (template.canon ?? DEFAULT_CANON))
-      : policy.locked!.canon;
+    const openingCanon = template.canon ?? DEFAULT_CANON;
     // A request keeps the choices its current planner allows. A title begins with the exact telling stored on its template.
     const told = policy.requested
       ? narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked, authorsAllowed(controls.authors)))
@@ -600,7 +611,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       protagonistAbout === (policy.requested ? viewpoint.about : (template.settings?.protagonist.about ?? viewpoint.about)) &&
       pronounsFor(protagonistPronouns) === pronounsFor(template.pronouns);
     const sameTelling = !policy.requested || (!told.narration && told.person === (plan?.telling?.person ?? "third"));
-    if (template.first && template.offer && tone === template.tone && canon === planned && sameTelling && sameProtagonist) {
+    if (template.first && template.offer && tone === template.tone && canon === openingCanon && sameTelling && sameProtagonist) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true, gate: template.first.gate }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

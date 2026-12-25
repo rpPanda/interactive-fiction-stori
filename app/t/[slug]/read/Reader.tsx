@@ -1044,7 +1044,7 @@ function Book({
   );
   const waitState: WaitState = waitingEnabled ? classifiedWaitState : NO_WAIT_STATE;
   const waitLatchMatches = Boolean(activeWaitIdentity && waitLatch?.identity === activeWaitIdentity);
-  const passageReady = waitLatchMatches && passageIsReady(waitCursor, current?.number, answer, shown);
+  const passageReady = waitLatchMatches && passageIsReady(waitCursor, current?.number, ends);
   const waitResponseReady = classifiedWaitState.phase === "ready" || passageReady;
   const latchedReady = waitLatchMatches && (waitLatch?.ready || waitResponseReady);
   const visibleWait: InterludeWait | null =

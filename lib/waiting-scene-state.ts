@@ -112,20 +112,11 @@ export type WaitCursor = {
 
 export type WaitDestination = "passage" | "choices" | "ending";
 
-/** A passage is ready after its boundary closes or new readable material is visible beyond the saved point. */
-export function passageIsReady(
-  cursor: WaitCursor | null,
-  currentChapter: number | undefined,
-  answer: number | undefined,
-  shown: number,
-): boolean {
-  const savedPoint = cursor && currentChapter === cursor.chapter ? cursor.shown : 0;
-  return Boolean(
-    cursor &&
-      currentChapter !== undefined &&
-      currentChapter >= cursor.targetChapter &&
-      ((answer !== undefined && answer > savedPoint) || shown > savedPoint),
-  );
+/** A passage is ready once one has closed beyond the saved point; a fragment alone never is (`passageEnds`). */
+export function passageIsReady(cursor: WaitCursor | null, currentChapter: number | undefined, ends: readonly number[]): boolean {
+  if (!cursor || currentChapter === undefined || currentChapter < cursor.targetChapter) return false;
+  const savedPoint = currentChapter === cursor.chapter ? cursor.shown : 0;
+  return ends.some((end) => end > savedPoint);
 }
 
 /** Return to the chosen destination, or the first unread beat captured when the wait was engaged. */

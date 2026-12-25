@@ -251,16 +251,13 @@ describe("engaged passage handoff", () => {
     targetChapter: 2,
   };
 
-  it("does not mark a passage ready until a later passage boundary closes", () => {
-    expect(passageIsReady(cursor, 2, undefined, 4)).toBe(false);
-    expect(passageIsReady(cursor, 2, 4, 4)).toBe(false);
-    expect(passageIsReady(cursor, 2, 5, 5)).toBe(true);
-  });
-
-  it("latches a newly visible first passage in the target chapter without a Continue boundary", () => {
+  it("is ready only once a passage has closed beyond the saved point, never for a fragment", () => {
+    expect(passageIsReady(cursor, 2, [4])).toBe(false);
+    expect(passageIsReady(cursor, 2, [4, 7])).toBe(true);
     const choiceCursor = { ...cursor, chapter: 1, shown: 3, targetChapter: 2 };
-    expect(passageIsReady(choiceCursor, 2, undefined, 0)).toBe(false);
-    expect(passageIsReady(choiceCursor, 2, undefined, 3)).toBe(true);
+    expect(passageIsReady(choiceCursor, 1, [3, 6])).toBe(false);
+    expect(passageIsReady(choiceCursor, 2, [])).toBe(false);
+    expect(passageIsReady(choiceCursor, 2, [2])).toBe(true);
   });
 
   it("returns to the first unread beat, choices, or the ending without an anchor fallback for a cursor", () => {

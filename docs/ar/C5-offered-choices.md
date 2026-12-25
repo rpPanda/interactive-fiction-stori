@@ -17,18 +17,20 @@ PLAN's writer prompt has no `offered_choices` block (non-craft), so for PLAN the
 
 ## Decision
 
-`offeredLabels(stateAt(state, brief), chapter)` in `context.ts`:
+`write.ts` passes the chapter's stored branch (`k.branch`, the one changed line: the `chapterContext` call). `chapterContext` takes the state the chapter is on, and `offeredLabels` lists its legal actions:
 
-- The reader's current chapter, no offer recorded: `legalActions(state)`.
-- A chapter written ahead: `stateAt` finds the one legal choice whose brief equals the stored brief, and uses the state after that choice. Its legal actions are the list. No single match, or a candidate that throws (guarded as `endsStory` is): the plan's list, as before.
-- A recorded offer keeps the list it was written under (the plan's list). Recorded `state.offered` is never written or re-derived.
+- The reader's current chapter: the state given. Legal actions, unless its offer is already recorded.
+- A chapter written ahead (one choice on from the reader's state): the state after its stored branch (`takeAction`). Its legal actions are the list.
+- A stored branch that is not a legal next step: the state given is kept, and the chapter lists the plan's choices (only hides more, as `endsStory` does).
+- A recorded offer keeps the plan's list, as before. Recorded `state.offered` is never written or re-derived.
+- Callers that pass no branch: a chapter written ahead keeps the plan's list.
 
-Why the brief: `writeChapter` loads the reader's current state and passes it to `chapterContext` (`write.ts:212`, `write.ts:292`). For a chapter written ahead that state is before the choice. The branch is not among `chapterContext`'s arguments, and `Brief` has no branch field. `planChapter` stored `briefFor(takeAction(state, branch), intentions)` (`play.ts:142`), so the branch is the one whose brief matches.
+No brief is matched. The stored brief does not decide the list, so an intention-modified brief or two branches with the same brief each get their own branch's list.
 
 ## Limits
 
-- Stories with a spine are planned with intentions (`play.ts:109`), which `chapterContext` cannot see (it has no database access). Where intentions change the brief (`director.ts:220`: the pace of an act), no branch matches and the chapter keeps the plan's list. Not measured.
-- Two branches that give the same brief: no single match, so the plan's list.
+- Only `write.ts` passes the branch. Callers that pass none keep the plan's list for chapters written ahead.
+- A chapter's list depends on its stored branch being a legal next step from the reader's state; otherwise the plan's list.
 
 ## Measured (offline probe, not committed)
 
@@ -41,7 +43,7 @@ Chapter 2 of `PLAN`, after one choice, current chapter. Characters of the labels
 
 Editor input (JSON of the `offered` field): search-room 368 → 299 chars; follow-ned 368 → 368.
 
-A written-ahead chapter gets the same labels as the current chapter on its branch: the new test asserts `legalActions(takeAction(before, branch))` for both branches, so these numbers carry over. Written-ahead characters were not measured separately.
+A written-ahead chapter gets the same labels as the current chapter on its branch: the written-ahead test asserts `legalActions(takeAction(before, branch))` for both branches. Written-ahead characters were not measured separately.
 
 Writer prompt for a non-craft chapter such as PLAN: no `offered_choices` block, unchanged. The craft block was not measured; its change is exactly the removed label text.
 
@@ -53,12 +55,20 @@ The prompt changes wherever a listed choice is not open: the editor input for an
 
 ## Tests
 
-- `tests/story-director-v2.test.ts`: `it.fails` converted to `it`, same assertion. Added: another plan's route (`medium`); the recorded-offer case (the list stays the plan's); the written-ahead case, built as `writeChapter` builds it (the pre-choice state, the stored brief read back through `Brief.parse`, `endsStory` as `false`). 48 passed (was 44 passed and 1 expected failure).
+`tests/story-director-v2.test.ts`:
+
+- `it.fails` converted to `it`, same assertion (the current chapter, search-room).
+- Another plan's route (`medium`): the list equals the legal labels at each state.
+- A recorded offer keeps the plan's list.
+- A written-ahead chapter, built as `writeChapter` builds it (the pre-choice state, the stored brief read back through `Brief.parse`, `endsStory` as `false`, and the stored branch), lists the legal actions of its branch.
+- An intention-modified brief: the stored brief's `pace` (the only brief field intentions reach, `director.ts` `paceOf`) differs from `briefFor`'s; the list is still the branch's.
+- Two branches sharing one brief: each gets its own branch's list.
+- A stored branch that is not a legal next step: the plan's list.
 
 ## Checks
 
-- `tests/story-director-v2.test.ts`, `tests/story-engine.test.ts`, `tests/story-long.test.ts` (C1), and the other specs importing `telling/context.ts`: `tests/prose-quality`, `story-telling`, `story-titles`, `golden/prompts`, `story-telling-profile`, `story-scenes`, `author-controls`, `story-memory`, `story-hero-cast`, `story-telling-modes`, `story-cast-seat`, `story-telling-editor`, `telling-developmental`. 16 files, 334 passed, 0 failed, 0 skipped.
-- `npx eslint src/story/telling/context.ts tests/story-director-v2.test.ts`: no issues. `git diff --check`: clean.
+- 36 spec files, all passed: the owned spec; C1 (`tests/story-engine.test.ts`, `tests/story-long.test.ts`); `tests/story-checks-write.test.ts`, `tests/prepared-first-chapter.test.ts`; the specs importing `telling/write.ts`; and the specs importing `telling/context.ts` (`prose-quality`, `story-titles`, `golden/prompts`, `author-controls`, `story-hero-cast`, `story-telling-modes`, `story-cast-seat`, `story-telling-editor`, `telling-developmental`). 554 passed, 0 failed, 0 skipped.
+- `npx eslint src/story/telling/context.ts src/story/telling/write.ts tests/story-director-v2.test.ts`: no issues. `git diff --check`: clean.
 - `npm run typecheck`: `tsc --noEmit` printed no errors.
 - Not run: the B4 comparison (no saved comparable runs, no paid calls). B5 is required before promotion.
 
@@ -66,4 +76,3 @@ The prompt changes wherever a listed choice is not open: the editor input for an
 
 - Whether the change improves the reader's experience: unknown until F2/F3.
 - Realised prose against the expected beats: not measured (no model output).
-- Spine stories with intentions: not measured; expected to keep the plan's list where intentions change the brief.

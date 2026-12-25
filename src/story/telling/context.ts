@@ -1,8 +1,8 @@
 // What the writer gets for one chapter: the voice sheet, the sheets of those on stage, the world's places and
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
 import { getPack } from "@/src/packs";
-import { Brief } from "@/src/story/brief";
-import { briefFor, protagonistOf } from "@/src/story/director";
+import type { Brief } from "@/src/story/brief";
+import { protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
 import { currentFacts, legalActions, offeredAfter, takeAction, type StoryState } from "@/src/story/state";
@@ -111,23 +111,17 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
 }
 
 /**
- * The state at the chapter a brief is for. A chapter written ahead is written from the reader's state before its choice, so the
- * chapter is one choice on: the branch whose brief is this one, as planChapter made it. Where no single branch gives this brief,
- * the state is kept and the chapter lists the plan's choices as before.
+ * The state the chapter is on: the reader's own, or, for a chapter written ahead, the state after the choice that leads to it.
+ * Where that choice is not a legal next step, the state is kept, and the chapter lists the plan's choices.
  */
-function stateAt(state: StoryState, brief: Brief): StoryState {
-  if (state.chapter !== brief.chapter.number - 1) return state;
-  const planned = JSON.stringify(brief);
-  const fits = legalActions(state).flatMap((a) => {
-    try {
-      const next = takeAction(state, a.key);
-      return JSON.stringify(Brief.parse(briefFor(next))) === planned ? [next] : [];
-    } catch {
-      // Not a state this brief could be for: it is left out, which keeps the plan's list.
-      return [];
-    }
-  });
-  return fits.length === 1 ? fits[0] : state;
+function stateOfChapter(state: StoryState, chapter: number, branch?: string): StoryState {
+  if (branch === undefined || chapter !== state.chapter + 1) return state;
+  try {
+    return takeAction(state, branch);
+  } catch {
+    // Not a legal next step: the plan's choices stay listed, which only hides more.
+    return state;
+  }
 }
 
 /**
@@ -150,6 +144,8 @@ export function chapterContext(
   /** The paragraphs of the world's prose anchor, in order; empty before the world has one. */
   anchor: string[] = [],
   speechSamples: ReadonlyMap<string, string[]> = new Map(),
+  /** The action that leads to this chapter (its stored branch): a chapter written ahead is written from the state before that choice. */
+  branch?: string,
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
@@ -218,7 +214,7 @@ export function chapterContext(
     anchor,
     ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
-    offered: offeredLabels(stateAt(state, brief), brief.chapter.number),
+    offered: offeredLabels(stateOfChapter(state, brief.chapter.number, branch), brief.chapter.number),
     storySoFar,
     brief,
   };

@@ -3,11 +3,12 @@ import { placeText, plateInstruction, type PlateSubject } from "@/lib/plate-prom
 import { validateReadingExperience } from "@/lib/reading-experience";
 import type { Paragraph } from "@/lib/story";
 import { FACE, LOOSENESS } from "@/src/art/brief";
+import { subjectOf, type PlateWorld } from "@/src/plates/context";
+import { matchPlace } from "@/src/plates/resolve";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
 const STYLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const DETAILS_MAX = 4;
-const OBJECTS_MAX = 4;
 const ALT_MAX = 280;
 
 export interface MemoryArtInput {
@@ -29,11 +30,8 @@ export interface MemoryArtInput {
   currentRating: Rating;
   briefRating: Rating;
   interiorArtEnabled: boolean;
-  /** World place subjects and objects whose chapter association is explicit. Subject names are not used. */
-  visuals: {
-    places: readonly { id: string; subject: PlateSubject }[];
-    objects?: readonly { chapter: number; subject: PlateSubject }[];
-  };
+  /** The pinned places, sheets and era used to resolve and draw the reader's place plates. */
+  world: PlateWorld;
 }
 
 export type MemoryArtIneligibleReason =
@@ -109,21 +107,20 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   }
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
-  const shownPlaceIds = new Set(
-    input.chapter.paragraphs.flatMap((paragraph) => {
-      const id = paragraph.place ?? paragraph.plate;
-      return id?.trim() ? [id] : [];
-    }),
-  );
-  const place = input.visuals.places.find((candidate) => shownPlaceIds.has(candidate.id) && safeDetails(candidate.subject).length > 0);
+  const place = input.chapter.paragraphs
+    .flatMap((paragraph) => {
+      const name = paragraph.place ?? paragraph.plate;
+      const match = name?.trim() ? matchPlace(input.world.places, name) : null;
+      return match ? [match] : [];
+    })
+    .find((candidate) => safeDetails(subjectOf(candidate, input.world.sheets[candidate.id])).length > 0);
   if (!place) return ineligible("no-safe-material");
 
-  const objectDetails = (input.visuals.objects ?? [])
-    .filter((object) => object.chapter === number)
-    .flatMap((object) => safeDetails(object.subject))
-    .slice(0, OBJECTS_MAX);
-  const subject: PlateSubject = { name: "The place", details: [...safeDetails(place.subject), ...objectDetails] };
-  const instruction = plateInstruction(lookOfKit(experience.value.kit), subject, input.briefRating);
+  const subject: PlateSubject = {
+    name: "The place",
+    details: safeDetails(subjectOf(place, input.world.sheets[place.id])),
+  };
+  const instruction = plateInstruction(lookOfKit(experience.value.kit), subject, input.briefRating, input.world.era);
   const alt = placeText(subject, ALT_MAX);
 
   return {

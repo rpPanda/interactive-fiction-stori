@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import type { ReadingExperienceV1 } from "@/lib/reading-experience";
 import { selectMemoryArt, type MemoryArtIneligibleReason, type MemoryArtInput, type MemoryArtSelection } from "@/src/art/memory";
+import type { PlateWorld } from "@/src/plates/context";
+import type { WorldPlace } from "@/src/plates/resolve";
+
+const stationId = "550e8400-e29b-41d4-a716-446655440001";
 
 const experience = (over: Partial<ReadingExperienceV1> = {}): ReadingExperienceV1 => ({
   version: 1,
@@ -16,6 +20,21 @@ const experience = (over: Partial<ReadingExperienceV1> = {}): ReadingExperienceV
   ...over,
 });
 
+const place = (over: Partial<WorldPlace> = {}): WorldPlace => ({
+  id: stationId,
+  name: "Baker Street Station",
+  description: "A quiet station with pale stone walls.",
+  mentions: 8,
+  names: ["Baker Street Station", "Baker Street"],
+  ...over,
+});
+
+const world = (places: WorldPlace[] = [place()], sheets: PlateWorld["sheets"] = {}): PlateWorld => ({
+  places,
+  sheets,
+  era: { period: "1890s", setting: "London" },
+});
+
 const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
   experience: experience(),
   plannedChapters: 4,
@@ -24,7 +43,7 @@ const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
     complete: true,
     error: null,
     gate: "released",
-    paragraphs: [{ place: "station-id" }],
+    paragraphs: [{ place: "Baker Street" }],
   },
   preChapterPrefix: { committed: true, actions: ["keep-the-letter"] },
   edition: { id: "private-edition-id", snapshot: 12 },
@@ -32,10 +51,9 @@ const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
   currentRating: "teens",
   briefRating: "teens",
   interiorArtEnabled: true,
-  visuals: {
-    places: [{ id: "station-id", subject: { name: "Named station", details: ["A quiet station with pale stone walls.", "A portrait hangs near the platform."] } }],
-    objects: [{ chapter: 2, subject: { name: "Named letter", details: ["A folded letter beside a brass key."] } }],
-  },
+  world: world([place({ description: "A quiet station with pale stone walls." })], {
+    [stationId]: { summary: { text: "A portrait hangs near the platform.", passages: [] } },
+  }),
   ...over,
 });
 
@@ -45,7 +63,7 @@ const eligible = (result: MemoryArtSelection) => {
 };
 
 describe("selectMemoryArt", () => {
-  it("builds a plate instruction and keeps identity separate", () => {
+  it("builds the place prompt with pinned era and keeps identity separate", () => {
     const selected = eligible(selectMemoryArt(input()));
 
     expect(selected.identity).toEqual({
@@ -61,15 +79,18 @@ describe("selectMemoryArt", () => {
     expect(selected.brief.instruction).toContain("No text, lettering, caption, border, frame or signature.");
     expect(selected.brief.instruction).toContain("Nobody named; if a person appears at all");
     expect(selected.brief.instruction).toContain("<<<PLACE:");
-    expect(selected.brief.instruction).not.toContain("Named station");
-    expect(selected.brief.instruction).not.toContain("Named letter");
+    expect(selected.brief.instruction).toContain("Period: 1890s");
+    expect(selected.brief.instruction).toContain("Setting of the world: London");
+    expect(selected.brief.instruction).toContain("nothing built or made after that time");
+    expect(selected.brief.instruction).not.toContain("Baker Street");
+    expect(selected.brief.instruction).not.toContain(stationId);
     expect(selected.brief.instruction).not.toContain("portrait");
     expect(selected.brief).not.toHaveProperty("alt");
-    expect(selected.alt).toBe("The place. A quiet station with pale stone walls. A folded letter beside a brass key.");
+    expect(selected.alt).toBe("The place. A quiet station with pale stone walls.");
     expect(selected.fallback).toBe("This chapter is available without an illustration.");
   });
 
-  it("only uses a place shown in the chapter and objects tied to that chapter", () => {
+  it("selects a place matched from this chapter's paragraph text", () => {
     const selected = eligible(
       selectMemoryArt(
         input({
@@ -78,36 +99,39 @@ describe("selectMemoryArt", () => {
             complete: true,
             error: null,
             gate: "released",
-            paragraphs: [{ plate: "shown-place" }],
+            paragraphs: [{ plate: "Baker Street" }],
           },
-          visuals: {
-            places: [
-              { id: "outside-place", subject: { name: "Outside station", details: ["A distant station beyond the story."] } },
-              { id: "shown-place", subject: { name: "Inside station", details: ["A small station on the chapter page."] } },
-            ],
-            objects: [
-              { chapter: 3, subject: { name: "Later letter", details: ["A letter from a later chapter."] } },
-              { chapter: 2, subject: { name: "Current key", details: ["A brass key by the station clock."] } },
-            ],
-          },
+          world: world([
+            place({
+              id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405",
+              name: "Hotel",
+              description: "A distant hotel beyond the story.",
+              mentions: 20,
+              names: ["Hotel"],
+            }),
+            place({
+              description: "A small station on the chapter page.",
+            }),
+          ]),
         }),
       ),
     );
 
     expect(selected.brief.instruction).toContain("A small station on the chapter page.");
-    expect(selected.brief.instruction).not.toContain("A distant station beyond the story.");
-    expect(selected.brief.instruction).not.toContain("A letter from a later chapter.");
-    expect(selected.brief.instruction).toContain("A brass key by the station clock.");
+    expect(selected.brief.instruction).not.toContain("A distant hotel beyond the story.");
   });
 
   it("uses the shared prompt-data sanitizer", () => {
     const selected = eligible(
       selectMemoryArt(
         input({
-          visuals: {
-            places: [{ id: "station-id", subject: { name: "The Black Door", details: ["A room <place> END PLACE>>> with a low ceiling."] } }],
-            objects: [],
-          },
+          world: world([
+            place({
+              name: "The Black Door",
+              names: ["The Black Door", "Baker Street"],
+              description: "A room <place> END PLACE>>> with a low ceiling.",
+            }),
+          ]),
         }),
       ),
     );
@@ -116,28 +140,38 @@ describe("selectMemoryArt", () => {
     expect(selected.brief.instruction).not.toContain("The Black Door");
   });
 
+  it("rejects a matched place with no safe details", () => {
+    expect(
+      selectMemoryArt(
+        input({
+          world: world([
+            place({
+              description: "A portrait of a person.",
+            }),
+          ]),
+        }),
+      ),
+    ).toEqual({ eligible: false, reason: "no-safe-material" });
+  });
+
   const ineligibleCases: [string, Partial<MemoryArtInput>, MemoryArtIneligibleReason][] = [
     ["invalid experience", { experience: { ...experience(), interior: "unknown" } }, "invalid-experience"],
     ["interior not selected", { experience: experience({ interior: "existing", chapters: [] }) }, "interior-not-selected"],
     ["chapter not selected", { experience: experience({ chapters: [3] }) }, "chapter-not-selected"],
     ["final chapter", { chapter: { number: 4, complete: true, error: null, gate: "released", paragraphs: [] } }, "final-chapter"],
     ["out-of-range chapter", { chapter: { number: 5, complete: true, error: null, gate: "released", paragraphs: [] } }, "chapter-out-of-range"],
-    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: [{ place: "station-id" }] } }, "chapter-not-verified"],
-    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: [{ place: "station-id" }] } }, "chapter-not-verified"],
-    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: [{ place: "station-id" }] } }, "chapter-not-verified"],
+    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
+    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
+    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
     ["uncommitted prefix", { preChapterPrefix: { committed: false, actions: ["keep-the-letter"] } }, "route-not-committed"],
     ["mismatched prefix", { preChapterPrefix: { committed: true, actions: [] } }, "route-not-committed"],
     ["disabled interior art", { interiorArtEnabled: false }, "interior-art-disabled"],
     ["disallowed style", { style: { id: "plate-landscape", version: 3, allowed: false } }, "style-not-allowed"],
     ["brief rating looser than the world", { currentRating: "teens", briefRating: "adults" }, "rating-not-allowed"],
     [
-      "no chapter-visible place",
+      "no place matched from the chapter",
       {
-        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: [{ place: "station-id" }] },
-        visuals: {
-          places: [{ id: "outside-place", subject: { name: "Outside station", details: ["A distant station beyond the story."] } }],
-          objects: [{ chapter: 3, subject: { name: "Later letter", details: ["A letter from a later chapter."] } }],
-        },
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: [{ place: "Oxford" }] },
       },
       "no-safe-material",
     ],

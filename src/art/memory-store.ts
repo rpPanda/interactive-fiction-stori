@@ -236,16 +236,17 @@ export async function purgeMemoryArtFiles(db: Db, keys: readonly MemoryArtFileKe
   return { removed, failed };
 }
 
-/** Retries a bounded batch of cleanup keys left by failed file deletes or database cascades. */
+/** Drains one Worker page, or all entries in a selected account-erasure batch. */
 export async function purgeQueuedMemoryArtFiles(db: Db, dir?: string, cleanupBatch?: string): Promise<MemoryArtCleanupResult> {
   const batchFilter = cleanupBatch === undefined ? sql`` : sql`where cleanup_batch = ${cleanupBatch}::uuid`;
+  const pageLimit = cleanupBatch === undefined ? sql`limit 100` : sql``;
   const queued = await sql<MemoryArtFileKey>`
     select world_id as "worldId", piece_key as "pieceKey",
            style_id || '@' || style_version::text as style
     from story_memory_art_cleanup
     ${batchFilter}
     order by queued_at, piece_key
-    limit 100
+    ${pageLimit}
   `.execute(db);
   return purgeMemoryArtFiles(db, queued.rows, dir);
 }

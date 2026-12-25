@@ -187,6 +187,7 @@ describe("private memory art delivery", () => {
     const worldId = randomUUID();
     const storyId = randomUUID();
     await db().insertInto("world").values({ id: worldId, name: "Listed memory world", visibility: "public" }).execute();
+    await rate(worldId, "teens", 1);
     await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: READER }).execute();
     const pieceKey = await artRow(storyId, 1, "ready");
     await plateFiles.writePlate(worldId, pieceKey, WEBP, "teens", artDir, STYLE, "memory", { alt: "A real private memory picture." });

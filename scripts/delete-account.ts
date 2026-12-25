@@ -97,6 +97,18 @@ function isLocal(url: string, env: Record<string, string | undefined>): boolean 
   }
 }
 
+/** Immediate file deletion is safe only for the unconfirmed default local target, never an explicitly selected URL. */
+export function mayPurgeMemoryArt(url: string, args: string[], env: Record<string, string | undefined> = process.env): boolean {
+  if (confirmedHost(args) !== null) return false;
+  if (url !== DEFAULT_DATABASE_URL || (env.DATABASE_URL !== undefined && env.DATABASE_URL !== DEFAULT_DATABASE_URL)) return false;
+  try {
+    assertLocalDatabase(url, env.CLOUD_DATABASE_URL ?? "", { env });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Erases one account transactionally. Dry runs execute the same writes and then roll them all back. */
 export async function eraseAccount(
   db: Db,
@@ -384,8 +396,12 @@ export async function eraseAccount(
     if (report.status !== "deleted" || options.dryRun) return report;
     let cleanupFailures = 0;
     if (options.purgeMemoryArt) {
-      const cleanup = await purgeQueuedMemoryArtFiles(db, undefined, cleanupBatch);
-      cleanupFailures = cleanup.failed;
+      let removed = 0;
+      do {
+        const cleanup = await purgeQueuedMemoryArtFiles(db, undefined, cleanupBatch);
+        removed = cleanup.removed;
+        cleanupFailures = cleanup.failed;
+      } while (removed > 0);
     }
     const queued = await sql<{ count: string }>`
       select count(*)::text as count
@@ -438,7 +454,7 @@ async function main() {
   const db = createDb(url);
   try {
     const dryRun = values["dry-run"] ?? false;
-    const report = await eraseAccount(db, email, { dryRun, purgeMemoryArt: isLocal(url, process.env) });
+    const report = await eraseAccount(db, email, { dryRun, purgeMemoryArt: mayPurgeMemoryArt(url, args, process.env) });
     if (report.status === "deleted") {
       const consent = report.guestEditionWorlds ?? 0;
       const editions = report.publishedEditions ?? 0;
@@ -454,10 +470,10 @@ async function main() {
       } else {
         console.log("Account deletion completed.");
         if (report.memoryArtCleanupQueued) {
-          console.warn(`${report.memoryArtCleanupQueued} private memory art file pair(s) remain queued for cleanup.`);
+          console.warn(`${report.memoryArtCleanupQueued} private memory art file pair(s) remain queued for Worker recovery.`);
         }
         if (report.memoryArtCleanupFailures) {
-          console.warn(`${report.memoryArtCleanupFailures} private memory art file pair(s) could not be deleted locally and remain queued for retry.`);
+          console.warn(`${report.memoryArtCleanupFailures} private memory art file pair(s) could not be deleted locally and remain queued for Worker recovery.`);
         }
       }
     } else if (report.status === "missing") console.log("No matching account was found.");

@@ -5,7 +5,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DATABASE_URL } from "@/src/db";
-import { eraseAccount, deleteTarget } from "@/scripts/delete-account";
+import { eraseAccount, deleteTarget, mayPurgeMemoryArt } from "@/scripts/delete-account";
 import { plateRecord, readPlate, writePlate } from "@/src/plates/files";
 import * as plateFiles from "@/src/plates/files";
 import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
@@ -814,6 +814,41 @@ describe("account deletion", () => {
     remove.mockRestore();
     expect(await purgeQueuedMemoryArtFiles(db(), artDir)).toEqual({ removed: 1, failed: 0 });
   });
+
+  it("drains every private memory-art key in a local account-erasure batch", async () => {
+    const id = `large-cleanup-${randomUUID()}`;
+    const email = `large-cleanup-${randomUUID()}@example.test`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    await addUser(id, email);
+    await addWorld(worldId, "Large cleanup world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db()
+      .insertInto("story_memory_art")
+      .values(
+        Array.from({ length: 105 }, (_, index) => ({
+          request_key: randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", ""),
+          story_id: storyId,
+          chapter: index + 1,
+          state: "held" as const,
+          style_id: "plate-landscape",
+          style_version: 1,
+          rating: "teens",
+          piece_key: randomUUID(),
+          claim_token: null,
+        })),
+      )
+      .execute();
+
+    const remove = vi.spyOn(plateFiles, "removePlate").mockResolvedValue();
+    expect(await eraseAccount(db(), email, { purgeMemoryArt: true })).toMatchObject({
+      status: "deleted",
+      memoryArtCleanupQueued: 0,
+      memoryArtCleanupFailures: 0,
+    });
+    expect(remove).toHaveBeenCalledTimes(105);
+    remove.mockRestore();
+  });
 });
 
 describe("account deletion target guard", () => {
@@ -828,5 +863,17 @@ describe("account deletion target guard", () => {
     expect(deleteTarget(remote, ["--confirm-host", "db.example.test"], { PGHOST: "other.example.test" }).ok).toBe(false);
     expect(deleteTarget(`${remote}?host=other.example.test`, ["--confirm-host", "other.example.test"], {}).ok).toBe(false);
     expect(deleteTarget(DEFAULT_DATABASE_URL, [], { CLOUD_DATABASE_URL: "postgres://cloud:secret@db.example.test:5432/eoo" }).ok).toBe(true);
+  });
+
+  it("purges files immediately only for the unconfirmed built-in local database, never a loopback cloud tunnel", () => {
+    const cloudHost = "ep-cool-darkness-123456.eu-central-1.aws.neon.tech";
+    const cloud = `postgres://owner:secret@${cloudHost}/neondb`;
+    const tunnel = "postgres://owner:secret@localhost:5433/neondb";
+
+    expect(mayPurgeMemoryArt(DEFAULT_DATABASE_URL, [], {})).toBe(true);
+    expect(mayPurgeMemoryArt(DEFAULT_DATABASE_URL, [], { DATABASE_URL: DEFAULT_DATABASE_URL })).toBe(true);
+    expect(mayPurgeMemoryArt(DEFAULT_DATABASE_URL, ["--confirm-host", "localhost"], {})).toBe(false);
+    expect(mayPurgeMemoryArt(tunnel, [], { DATABASE_URL: tunnel, CLOUD_DATABASE_URL: cloud })).toBe(false);
+    expect(mayPurgeMemoryArt(tunnel, ["--confirm-host", "localhost"], { DATABASE_URL: tunnel, CLOUD_DATABASE_URL: cloud })).toBe(false);
   });
 });

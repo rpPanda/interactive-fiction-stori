@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
     createDb: vi.fn(() => db),
     applyPrivacyRetention: vi.fn(),
     reconcileWork: vi.fn(),
+    purgeQueuedMemoryArtFiles: vi.fn(),
     openNextFetch: vi.fn(),
     handleImageRequest: vi.fn(),
     runWithCloudflareRequestContext: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("../.open-next/cloudflare/init.js", () => ({ runWithCloudflareRequestCon
 vi.mock("@/src/db", () => ({ createDb: mocks.createDb }));
 vi.mock("@/src/privacy/retention", () => ({ applyPrivacyRetention: mocks.applyPrivacyRetention }));
 vi.mock("@/src/work/reconcile", () => ({ reconcileWork: mocks.reconcileWork }));
+vi.mock("@/src/art/memory-store", () => ({ purgeQueuedMemoryArtFiles: mocks.purgeQueuedMemoryArtFiles }));
 
 import worker from "@/cloudflare/worker";
 
@@ -107,14 +109,32 @@ describe("the Worker's recovery tick", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const counts = { write: 1, ask: 0, author: 0, build: 0 };
     mocks.reconcileWork.mockResolvedValueOnce(counts);
+    mocks.purgeQueuedMemoryArtFiles.mockResolvedValueOnce({ removed: 0, failed: 0 });
 
     await worker.scheduled({ cron: "*/10 * * * *" }, env, ctx);
 
     expect(mocks.runWithCloudflareRequestContext).toHaveBeenCalledOnce();
     expect(mocks.reconcileWork).toHaveBeenCalledWith(mocks.db, env.WORK);
     expect(log).toHaveBeenCalledWith("work recovery", counts);
+    expect(mocks.purgeQueuedMemoryArtFiles).toHaveBeenCalledWith(mocks.db);
+    expect(log).toHaveBeenCalledWith("private memory art cleanup", { removed: 0, failed: 0 });
     expect(mocks.db.destroy).toHaveBeenCalledTimes(1);
     expect(mocks.applyPrivacyRetention).not.toHaveBeenCalled();
+  });
+
+  it("runs private memory cleanup before rethrowing a reconcile failure", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cleanupLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const reconcileError = new Error("work recovery failed");
+    mocks.reconcileWork.mockRejectedValueOnce(reconcileError);
+    mocks.purgeQueuedMemoryArtFiles.mockResolvedValueOnce({ removed: 2, failed: 1 });
+
+    await expect(worker.scheduled({ cron: "*/10 * * * *" }, env, ctx)).rejects.toBe(reconcileError);
+
+    expect(errorLog).toHaveBeenCalledWith("work recovery failed");
+    expect(mocks.purgeQueuedMemoryArtFiles).toHaveBeenCalledWith(mocks.db);
+    expect(cleanupLog).toHaveBeenCalledWith("private memory art cleanup", { removed: 2, failed: 1 });
+    expect(mocks.db.destroy).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing at all on a cron it does not know", async () => {

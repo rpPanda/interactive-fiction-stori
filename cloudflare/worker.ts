@@ -96,12 +96,15 @@ async function recover(env: Env, ctx: Context): Promise<void> {
   if (!queue) throw new Error("the work queue is not bound");
   await runWithCloudflareRequestContext(new Request("https://ifstori.internal/internal/reconcile"), env, ctx, async () => {
     const db = createDb();
+    let workRecoveryFailed = false;
+    let workRecoveryError: unknown;
     try {
       try {
         console.log("work recovery", await reconcileWork(db, queue));
       } catch (error) {
         console.error("work recovery failed");
-        throw error;
+        workRecoveryFailed = true;
+        workRecoveryError = error;
       }
       try {
         console.log("private memory art cleanup", await purgeQueuedMemoryArtFiles(db));
@@ -111,6 +114,7 @@ async function recover(env: Env, ctx: Context): Promise<void> {
     } finally {
       await db.destroy();
     }
+    if (workRecoveryFailed) throw workRecoveryError;
     return new Response(null, { status: 204 });
   });
 }

@@ -1,4 +1,6 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
@@ -49,7 +51,7 @@ interface Source {
   voice: unknown;
   devices: unknown;
   rules: unknown;
-  top: (kind: string, limit: number) => Promise<{ name: string; description: string }[]>;
+  top: (kind: string, limit: number) => Promise<{ bookName: string; name: string; description: string }[]>;
 }
 
 async function liveSource(db: Db, worldId: string): Promise<Source> {
@@ -66,7 +68,8 @@ async function liveSource(db: Db, worldId: string): Promise<Source> {
       .orderBy("name")
       .orderBy("id")
       .limit(limit)
-      .execute();
+      .execute()
+      .then((people) => people.map((person) => ({ ...person, bookName: person.name })));
   const rules = await db.selectFrom("world_rule").select(["text", "binding"]).where("world_id", "=", worldId).orderBy("id").execute();
   return { rating, profile: row?.profile, voice: row?.voice, devices: row?.devices, rules, top };
 }
@@ -103,8 +106,123 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
       .slice(0, limit)
       // The people a reader's own stories added are kept besides the book's most named, so a later story may meet them.
       .concat(lens ? [] : invented.flatMap((id) => (state.entities[id]?.status === "active" && state.entities[id].kind === kind ? [state.entities[id]] : [])))
-      .map((e) => ({ name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
+      .map((e) => ({ bookName: e.name, name: lens ? lens.shown(e) : e.name, description: described(e.id, e.description) }));
   return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), rules: Object.values(cut(state.rules) as Record<string, unknown>), top };
+}
+
+interface CheckedSpeechPassage {
+  address: string;
+  text: string;
+}
+
+function checkedSpeechData(value: unknown, worldId: string, file: string): Record<string, CheckedSpeechPassage[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`invalid speech samples for world "${worldId}" in "${file}"`);
+  const entries = Object.entries(value);
+  if (!entries.length) throw new Error(`empty speech samples for world "${worldId}" in "${file}"`);
+  for (const [name, passages] of entries) {
+    if (
+      !name.trim() ||
+      !Array.isArray(passages) ||
+      passages.length > 3 ||
+      passages.some(
+        (passage) =>
+          !passage ||
+          typeof passage !== "object" ||
+          typeof passage.address !== "string" ||
+          !passage.address.trim() ||
+          typeof passage.text !== "string" ||
+          !passage.text.trim() ||
+          passage.text.trim().split(/\s+/u).length > 120,
+      )
+    ) {
+      throw new Error(`invalid speech samples for "${name}" in world "${worldId}" at "${file}"`);
+    }
+  }
+  return value as Record<string, CheckedSpeechPassage[]>;
+}
+
+function normalizeSpeech(text: string): string {
+  return text
+    .replace(/([*_])([^*_]+)\1/gu, "$2")
+    .replace(/[“”]/gu, '"')
+    .replace(/[‘’]/gu, "'")
+    .replace(/[\u2010-\u2015\u2212]/gu, "-")
+    .replace(/--+/gu, "-")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/** Checked book dialogue loaded separately from world material, while the chapter writer holds its lease. */
+export async function loadSpeechSamples(
+  db: Db,
+  worldId: string,
+  seq: number | string | null | undefined,
+  opts: { asOf?: string | null; readerWorldId?: string | null; readerWorldOps?: number | null },
+): Promise<Map<string, string[]>> {
+  const directory = process.env.STORY_SPEECH;
+  if (directory === undefined) return new Map();
+  const file = path.resolve(directory.trim() ? directory : ".", `${worldId}.json`);
+  const fail = (reason: string) => new Error(`Speech samples for world "${worldId}" at "${file}": ${reason}`);
+  if (!directory.trim()) throw fail("STORY_SPEECH is empty");
+  let raw: string;
+  try {
+    raw = await readFile(file, "utf8");
+  } catch (error) {
+    throw fail(`cannot read file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!raw.trim()) throw fail("file is empty");
+  let value: unknown;
+  try {
+    value = JSON.parse(raw) as unknown;
+  } catch {
+    throw fail("file is malformed JSON");
+  }
+  const passages = checkedSpeechData(value, worldId, file);
+  const addresses = [...new Set(Object.values(passages).flatMap((samples) => samples.map((sample) => sample.address)))];
+  const rows = addresses.length
+    ? await db
+        .selectFrom("block")
+        .select(["address", "text"])
+        .where("address", "in", addresses)
+        .execute()
+        .catch((error: unknown) => {
+          throw fail(`could not check sample paragraphs: ${error instanceof Error ? error.message : String(error)}`);
+        })
+    : [];
+  const source = new Map(rows.map((row) => [row.address, row.text]));
+  for (const [name, samples] of Object.entries(passages)) {
+    for (const sample of samples) {
+      const paragraph = source.get(sample.address);
+      if (paragraph === undefined) throw fail(`sample for "${name}" references missing paragraph "${sample.address}"`);
+      if (!normalizeSpeech(paragraph).includes(normalizeSpeech(sample.text))) {
+        throw fail(`sample for "${name}" does not match paragraph "${sample.address}"`);
+      }
+    }
+  }
+  let lens: Awaited<ReturnType<typeof worldLens>> | null = null;
+  if (opts.asOf) {
+    if (seq == null) throw fail("a book cutoff needs the pinned world version");
+    try {
+      lens = await worldLens(db, {
+        worldId,
+        seq: Number(seq),
+        asOf: opts.asOf,
+        ...(opts.readerWorldId
+          ? { readerWorldId: opts.readerWorldId, ...(opts.readerWorldOps == null ? {} : { readerWorldOps: opts.readerWorldOps }) }
+          : {}),
+      });
+    } catch (error) {
+      throw fail(`could not apply the book cutoff: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const found = new Map<string, string[]>();
+  for (const [name, samples] of Object.entries(passages)) {
+    const allowed = samples
+      .filter((passage) => !lens || lens.wholly([passage.address]))
+      .map((passage) => passage.text);
+    if (allowed.length) found.set(name, allowed);
+  }
+  return found;
 }
 
 /**
@@ -120,6 +238,7 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
   const kept = neverAppear(await namedLimits(db, worldId, seq));
   // The chapter writer of a story in a reader's world is also told what that reader's earlier stories left true of the people on stage.
   const earlier = opts.readerWorldId && opts.forStory && !opts.asOf ? await earlierLines(db, opts.readerWorldId, opts.forStory, opts.readerWorldOps ?? undefined) : {};
+  const characters = (await source.top("character", CHARACTERS)).filter((c) => !kept.includes(c.name));
   const voiceRecord = (source.voice ?? {}) as Record<string, { text?: string; passages?: string[] }>;
   const { [ANCHOR_ASPECT]: anchor, ...voiceLines } = voiceRecord;
   const lines = (record: unknown) =>
@@ -137,8 +256,8 @@ export async function loadWorldMaterial(db: Db, worldId: string, seq?: number | 
     ].flatMap(([field, v]) => (v?.text ? [{ field, text: v.text, passages: v.passages ?? [] }] : [])),
     anchor: anchor?.text && anchor.passages?.length ? { text: anchor.text, passages: anchor.passages } : null,
     rules: ((source.rules ?? []) as { text?: string; binding?: string }[]).flatMap((r) => (r.binding === "lore" && r.text ? [r.text] : [])),
-    characters: (await source.top("character", CHARACTERS)).filter((c) => !kept.includes(c.name)),
-    places: await source.top("place", PLACES),
+    characters: characters.map(({ name, description }) => ({ name, description })),
+    places: (await source.top("place", PLACES)).map(({ name, description }) => ({ name, description })),
     ...(Object.keys(earlier).length ? { earlier } : {}),
   };
 }

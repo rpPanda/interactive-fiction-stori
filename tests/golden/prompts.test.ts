@@ -322,4 +322,27 @@ describe("the writer's prompts for stories begun before the telling profile", ()
     }
     expect(got).toEqual(WRITER_BEFORE);
   });
+
+  it("pins the writer prompt variant with checked speech samples", () => {
+    const state = at(plans.close, []);
+    const member = state.plan!.cast.find((candidate) => candidate.name !== state.plan!.telling!.viewpoints[0]!.name)!;
+    const bookName = "Agnes Pell";
+    const sampledState = {
+      ...state,
+      plan: {
+        ...state.plan!,
+        cast: state.plan!.cast.map((candidate) => (candidate.key === member.key ? { ...candidate, worldName: bookName } : candidate)),
+      },
+    };
+    const brief = { ...briefFor(sampledState), present: [member.name] };
+    const ctx = chapterContext(sampledState, brief, material, ["voice passage"], "so far", false, ["anchor"], new Map([[bookName, ["“A checked line that shows her speech.”"]]]));
+    const prompt = writerPrompt(ctx);
+
+    expect([prompt.id, prompt.version, hash(prompt.system), hash(prompt.prompt)]).toEqual([
+      "telling.chapter",
+      91,
+      "81c775461489d1f3",
+      "adeba93eec162aab",
+    ]);
+  });
 });

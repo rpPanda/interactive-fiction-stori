@@ -49,7 +49,7 @@ import { genreOf } from "@/src/story/plan";
 import { inScenes, openingLines, sceneStartsOf, scenesByStarts, scenesWhole, wordsOf } from "@/src/story/scenes";
 import { takeAction, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
-import { loadWorldMaterial, passageTexts } from "@/src/story/world";
+import { loadSpeechSamples, loadWorldMaterial, passageTexts } from "@/src/story/world";
 import { readerWorldAtPin } from "@/src/world/reader-world";
 import { evidenceLine, inChapterOrder, recall, requiredFactIds } from "@/src/story/memory/recall";
 import { checksBeforeRelease, repairBeforeRelease } from "@/src/story/memory/repair";
@@ -274,6 +274,13 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
   const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
 
   try {
+    const speechSamples =
+      process.env.STORY_SPEECH === undefined
+        ? undefined
+        : await loadSpeechSamples(db, story.world_id, story.world_seq, {
+            asOf: state.plan?.asOf,
+            ...(readerWorldId ? { readerWorldId, readerWorldOps: story.read_world_ops } : {}),
+          });
     // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
     // Cancelled, not abandoned, at the deadline: no embedding request outlives this writer's reservation.
     const recalled = await recall(db, k.storyId, state, briefText(brief), {
@@ -282,7 +289,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor), memory: inChapterOrder(recalled).map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor, speechSamples), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     // Every chapter is the prose role's, a key chapter too: the strong role is the director's (the planners and the showrunner), and the prose is not its job.
     const primary = proseModel();

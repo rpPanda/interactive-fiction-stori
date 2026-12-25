@@ -6,7 +6,49 @@ import styles from "./waiting-type.module.css";
 
 type WipePoint = { x: number; y: number; at: number };
 
-export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMotion }: WaitingEffectProps) {
+/** A frame loop runs only while the scene can be seen and the reader has not paused it or asked for less motion. */
+export function frameLoopRuns(state: { hidden: boolean; onScreen: boolean; obscured: boolean; paused: boolean; reducedMotion: boolean }) {
+  return !state.hidden && state.onScreen && !state.obscured && !state.paused && !state.reducedMotion;
+}
+
+// An open modal (dialog or aria-modal) that does not hold the scene covers it. The journal's wide-screen leaf is a
+// non-modal dialog, so `:modal` leaves it out.
+function coveredByModal(scene: Element) {
+  return Array.from(document.querySelectorAll("dialog[open], [aria-modal='true']")).some(
+    (modal) => !modal.contains(scene) && (modal.getAttribute("aria-modal") === "true" || modal.matches(":modal")),
+  );
+}
+
+/** Calls `onChange` whenever the scene's loop may start or must stop. The returned cleanup disconnects every observer. */
+export function watchFrameLoop(scene: Element, { paused, reducedMotion }: Pick<WaitingEffectProps, "paused" | "reducedMotion">, onChange: (run: boolean) => void) {
+  let hidden = document.visibilityState === "hidden";
+  let onScreen = false;
+  let obscured = coveredByModal(scene);
+  const report = () => onChange(frameLoopRuns({ hidden, onScreen, obscured, paused, reducedMotion }));
+  const onVisibility = () => {
+    hidden = document.visibilityState === "hidden";
+    report();
+  };
+  const intersection = new IntersectionObserver(([entry]) => {
+    onScreen = entry?.isIntersecting ?? false;
+    report();
+  });
+  const modals = new MutationObserver(() => {
+    obscured = coveredByModal(scene);
+    report();
+  });
+  document.addEventListener("visibilitychange", onVisibility);
+  intersection.observe(scene);
+  modals.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
+  report();
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    intersection.disconnect();
+    modals.disconnect();
+  };
+}
+
+export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef<() => void>(() => {});
   const wipes = useRef<WipePoint[]>([]);
@@ -16,7 +58,10 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
+    if (!canvas || !context) {
+      onActivationAvailabilityChange?.(false);
+      return;
+    }
 
     const colors = getComputedStyle(canvas.parentElement!);
     const paper = colors.getPropertyValue("--wait-paper").trim();
@@ -66,9 +111,11 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
         drawingContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       }
       const source = imageRef.current;
+      const hasArt = Boolean(source?.complete && source.naturalWidth);
+      onActivationAvailabilityChange?.(hasArt);
       artContext.clearRect(0, 0, width, height);
       fogContext.clearRect(0, 0, width, height);
-      if (source?.complete && source.naturalWidth) {
+      if (hasArt && source) {
         drawCover(artContext, source);
         fogContext.save();
         fogContext.filter = "blur(6px) saturate(.58) brightness(1.08)";
@@ -144,10 +191,16 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
       }
       scheduleExpiry(stillVisible);
     };
-    const animate = () => {
-      frame = 0;
+    const tick = () => {
       drawFrame();
-      if (!paused && !reducedMotion) frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(tick);
+    };
+    const setRunning = (run: boolean) => {
+      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (!run && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
     };
     const activate = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -155,21 +208,40 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
     };
     const resizeObserver = new ResizeObserver(resize);
     const source = imageRef.current;
+    let mounted = true;
     source?.addEventListener("load", resize);
+    source?.decode().then(() => {
+      if (mounted) resize();
+    }, () => {});
     resizeObserver.observe(canvas);
     drawRef.current = drawFrame;
     activateRef.current = activate;
     resize();
-    if (!paused && !reducedMotion) frame = requestAnimationFrame(animate);
+    const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
     return () => {
+      mounted = false;
+      stopWatching();
       source?.removeEventListener("load", resize);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
       if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
       drawRef.current = () => {};
       if (activateRef.current === activate) activateRef.current = null;
+      onActivationAvailabilityChange?.(true);
     };
-  }, [activateRef, imageRef, imageSrc, paused, reducedMotion]);
+  }, [activateRef, imageRef, imageSrc, onActivationAvailabilityChange, paused, reducedMotion]);
+
+  useEffect(() => {
+    const release = () => {
+      drawingPointer.current = null;
+      lastWipe.current = null;
+    };
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, []);
 
   function wipeAt(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
@@ -216,6 +288,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
       }}
       onPointerUp={endWipe}
       onPointerCancel={endWipe}
+      onLostPointerCapture={endWipe}
     />
   );
 }

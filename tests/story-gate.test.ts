@@ -10,16 +10,23 @@ import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
+import { repairBeforeRelease } from "@/src/story/memory/repair";
 import { editChapter } from "@/src/story/telling/edit";
-import { createStory, loadStory } from "@/src/story/store";
+import type { Route } from "@/src/story/telling/gate";
+import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
 
 const models = vi.hoisted(() => ({ primary: null as unknown }));
+const ledger = vi.hoisted(() => ({ result: [] as [] | null }));
 vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof import("@/src/llm/providers")>()), roleChoice: () => models.primary, siteFallback: () => null, siteProseFallback: () => null }));
 vi.mock("@/src/story/memory/recall", async (original) => ({ ...(await original<typeof import("@/src/story/memory/recall")>()), recall: vi.fn(async () => []) }));
 vi.mock("@/src/story/memory/repair", async (original) => ({ ...(await original<typeof import("@/src/story/memory/repair")>()), checksBeforeRelease: vi.fn(() => true) }));
+vi.mock("@/src/story/memory/record", async (original) => ({
+  ...(await original<typeof import("@/src/story/memory/record")>()),
+  findContradictions: vi.fn(async () => ledger.result),
+}));
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
 vi.mock("@/src/story/telling/edit", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/edit")>()),
@@ -75,6 +82,7 @@ beforeEach(() => {
   answers.check = [];
   answers.repair = [];
   answers.developmental = [];
+  ledger.result = [];
   storedAtCheck = [];
   models.primary = choice(writer(CHAPTER.join("\n\n")));
   vi.mocked(editChapter).mockClear();
@@ -121,6 +129,149 @@ describe("the consistency gate of a chapter after the first", () => {
     expect(storedAtCheck).toEqual([[], []]);
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], REPAIRED] });
     expect(ids()).toEqual(["story.gate.consistency", "story.memory.repair", "story.output.check"]);
+  });
+
+  it("reports an unavailable ledger check separately from a clean route check", async () => {
+    ledger.result = null;
+    answers.consistency = [{ findings: [] }];
+    answers.check = [verdict()];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { storyId } = await planned({ outputCheck: true }, 2);
+    await appendStoryOperations(
+      db,
+      storyId,
+      [{
+        kind: "fact.record",
+        chapter: 1,
+        facts: [{
+          id: "f1",
+          subject: "Hester Dunn",
+          text: "Hester held the letter.",
+          kind: "detail",
+          holder: null,
+          cites: [],
+          knownToProtagonist: true,
+          importance: 2,
+          quote: "Hester held the letter.",
+        }],
+      }],
+      "test",
+    );
+
+    try {
+      await writeChapter(db, { storyId, number: 2, branch: "" });
+
+      expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=unavailable; route=clean; repair=not_needed"));
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("leaves an unresolved contradiction available for review when its repair fails", async () => {
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [planted(place)];
+    answers.check = [verdict()];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      await writeChapter(db, { storyId, number: 2, branch: "" });
+
+      expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=inapplicable; route=finding; repair=failure"));
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("reports a repair that made no change separately from a failed repair", async () => {
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [planted(place)];
+    answers.repair = [{ reasoning: "No edit.", paragraphs: [{ index: 1, text: CHAPTER[1] }] }];
+    answers.check = [verdict()];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      await writeChapter(db, { storyId, number: 2, branch: "" });
+
+      expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=inapplicable; route=finding; repair=no_change"));
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("does not release a repaired chapter when the existing mandatory check is unavailable", async () => {
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [planted(place)];
+    answers.repair = [{ reasoning: "Moved her.", paragraphs: [{ index: 1, text: REPAIRED }] }];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      await writeChapter(db, { storyId, number: 2, branch: "" });
+
+      expect(
+        vi.mocked(callStructured).mock.calls.find((c) => (c[1] as { id: string }).id === "story.output.check")?.[2],
+      ).toMatchObject({ paragraphs: [CHAPTER[0], REPAIRED] });
+      expect(await chapter(storyId, 2)).toMatchObject({
+        complete: false,
+        error: "This chapter could not be checked, so it was held back.",
+        gate: "held",
+        paragraphs: [],
+      });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=inapplicable; route=finding; repair=repaired"));
+      expect(ids()).toEqual(["story.gate.consistency", "story.memory.repair", "story.output.check"]);
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("reports an untaken-outcome clash as a route finding without repairing it", async () => {
+    const { storyId } = await planned({ outputCheck: true }, 2);
+    const state = await loadStory(db, storyId);
+    const untaken = "Had it been chosen, the next chapter would open with the ledger left at the inn.";
+    const route: Route = {
+      number: 2,
+      brief: briefFor(state),
+      plan: state.plan!,
+      protagonist: state.settings!.protagonist,
+      earlier: "",
+      untaken: [untaken],
+    };
+    answers.consistency = [{ findings: [{ kind: "untaken_route", quote: CHAPTER[1], earlier: untaken }] }];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const released = await repairBeforeRelease(db, storyId, state, CHAPTER, route, `story/${storyId}/2/start`);
+
+      expect(released).toEqual({ paragraphs: CHAPTER, findings: [], repaired: false });
+      expect(report).toHaveBeenCalledWith(
+        expect.stringContaining("ledger=inapplicable; route=finding; repair=not_needed"),
+      );
+      expect(ids()).toEqual(["story.gate.consistency"]);
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("clash with an outcome the reader did not take"));
+    } finally {
+      report.mockRestore();
+      warning.mockRestore();
+    }
+  });
+
+  it("reports a rewrite rejected by the repair safeguards as a failure", async () => {
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [planted(place)];
+    answers.repair = [{ reasoning: "Tried.", paragraphs: [{ index: 1, text: "Too short." }] }];
+    answers.check = [verdict()];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      await writeChapter(db, { storyId, number: 2, branch: "" });
+
+      expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=inapplicable; route=finding; repair=failure"));
+    } finally {
+      report.mockRestore();
+    }
   });
 
   it("drops a finding whose quote is not in the text, so no repair is made", async () => {
@@ -176,12 +327,18 @@ describe("the consistency gate of a chapter after the first", () => {
     const prepared = await planned({ outputCheck: true }, 1);
     answers.developmental = [{ notes: [] }];
     answers.check = [verdict()];
+    const report = vi.spyOn(console, "info").mockImplementation(() => {});
 
-    await writeChapter(db, { storyId: prepared.storyId, number: 1, branch: "" }, { prepared: true });
+    try {
+      await writeChapter(db, { storyId: prepared.storyId, number: 1, branch: "" }, { prepared: true });
 
-    expect(ids()).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
-    expect(editChapter).toHaveBeenCalledTimes(1);
-    expect(await chapter(prepared.storyId, 1)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(ids()).toEqual(["telling.chapter.developmental.notes", "story.output.check"]);
+      expect(editChapter).toHaveBeenCalledTimes(1);
+      expect(await chapter(prepared.storyId, 1)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("ledger=inapplicable; route=inapplicable; repair=not_needed"));
+    } finally {
+      report.mockRestore();
+    }
 
     vi.mocked(callStructured).mockClear();
     const reader = await planned({ outputCheck: true }, 1);

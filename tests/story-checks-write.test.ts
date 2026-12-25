@@ -802,5 +802,6 @@ describe("a chapter of a story begun before the check", () => {
       expect(await chapter(storyId, number)).toMatchObject({ complete: true, error: null });
     }
     expect(checkCalls()).toHaveLength(0);
+    expect(callStructured).not.toHaveBeenCalled();
   });
 });

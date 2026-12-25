@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
-import { directorOf, type Finding, type StoryState } from "@/src/story/state";
+import { currentFacts, directorOf, type Finding, type StoryState } from "@/src/story/state";
 import { quoteIn } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 import { consistencyCheck, type EarlierFinding, type Route } from "@/src/story/telling/gate";
@@ -56,15 +56,19 @@ export function acceptRewrite(original: string | undefined, text: string): boole
   return ratio >= 0.5 && ratio <= 1.5;
 }
 
-/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. A finding is a ledger fact or an earlier passage the check quoted; a marked paragraph is never flagged. */
-export async function repairChapter(
+type RepairAttempt =
+  | { status: "repaired"; paragraphs: string[] }
+  | { status: "no_change" | "failure" };
+
+/** The chapter with its flagged paragraphs rewritten, or why no rewrite was made. A marked paragraph is never flagged. */
+async function repairAttempt(
   db: Db,
   state: StoryState,
   paragraphs: string[],
   findings: (Finding | EarlierFinding)[],
   unit: string,
   signal?: AbortSignal,
-): Promise<string[] | null> {
+): Promise<RepairAttempt> {
   const located = findings.map((f) => ({ f, at: quoteIn(paragraphs, f.quote) }));
   const flagged = paragraphs
     .map((p, index) => ({
@@ -76,24 +80,53 @@ export async function repairChapter(
             .map(({ f }) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
     }))
     .filter((f) => f.findings.length);
-  if (!flagged.length) return null;
+  if (!flagged.length) return { status: "failure" };
   const result = await callStructured(
     { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), ...repairCaps(wordsIn(paragraphs)), signal },
     repairPrompt,
     { paragraphs, flagged },
   );
-  if (!result.ok) return null;
+  if (!result.ok) return { status: "failure" };
   // A clash often spans a paragraph and its neighbours (a thing put in one place, then found in another), so the
   // paragraphs either side of a flagged one may be rewritten too.
   const allowed = new Set(flagged.flatMap((f) => [f.index - 1, f.index, f.index + 1]));
   const repaired = [...paragraphs];
   let changed = false;
+  let unchanged = false;
+  let rejected = false;
   for (const r of result.output.paragraphs) {
-    if (!allowed.has(r.index) || !acceptRewrite(paragraphs[r.index], r.text)) continue;
+    if (!allowed.has(r.index)) {
+      rejected = true;
+      continue;
+    }
+    const original = paragraphs[r.index];
+    if (original !== undefined && r.text.trim() === original.trim()) {
+      unchanged = true;
+      continue;
+    }
+    if (!acceptRewrite(original, r.text)) {
+      rejected = true;
+      continue;
+    }
     repaired[r.index] = r.text.trim();
     changed = true;
   }
-  return changed ? repaired : null;
+  if (changed) return { status: "repaired", paragraphs: repaired };
+  if (rejected || !unchanged) return { status: "failure" };
+  return { status: "no_change" };
+}
+
+/** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. */
+export async function repairChapter(
+  db: Db,
+  state: StoryState,
+  paragraphs: string[],
+  findings: (Finding | EarlierFinding)[],
+  unit: string,
+  signal?: AbortSignal,
+): Promise<string[] | null> {
+  const attempt = await repairAttempt(db, state, paragraphs, findings, unit, signal);
+  return attempt.status === "repaired" ? attempt.paragraphs : null;
 }
 
 /** How long a live repair may take, check and rewrite together: a slow one is cancelled and the chapter is released as written. */
@@ -128,13 +161,27 @@ export interface Released {
  * its own findings once it is reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
  */
 export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route | null, unit: string, signal?: AbortSignal): Promise<Released> {
+  let routeFinding = false;
   const [ledger, earlier] = await Promise.all([
     findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, withRepairDeadline(signal)).catch(() => null),
-    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal) : null,
+    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal, () => (routeFinding = true)) : null,
   ]);
   if (ledger === null) console.error(`ledger check of ${unit} could not be made: the chapter is released as written`);
   const findings = ledger === null && earlier === null ? null : [...(ledger ?? []), ...(earlier ?? [])];
-  if (!findings?.length) return { paragraphs, findings, repaired: false };
-  const fixed = await repairChapter(db, state, paragraphs, findings, `${unit}/repair`, withRepairDeadline(signal)).catch(() => null);
-  return fixed ? { paragraphs: fixed, findings, repaired: true } : { paragraphs, findings, repaired: false };
+  const checkStatus = (result: unknown[] | null): "clean" | "finding" | "unavailable" =>
+    result === null ? "unavailable" : result.length ? "finding" : "clean";
+  const ledgerStatus =
+    ledger === null ? "unavailable" : currentFacts(state).length ? checkStatus(ledger) : "inapplicable";
+  const routeStatus = !route ? "inapplicable" : routeFinding ? "finding" : checkStatus(earlier);
+  let repairStatus: RepairAttempt["status"] | "not_needed" = "not_needed";
+  let fixed: string[] | null = null;
+  if (findings?.length) {
+    const attempt = await repairAttempt(db, state, paragraphs, findings, `${unit}/repair`, withRepairDeadline(signal)).catch(
+      (): RepairAttempt => ({ status: "failure" }),
+    );
+    repairStatus = attempt.status;
+    if (attempt.status === "repaired") fixed = attempt.paragraphs;
+  }
+  console.info(`continuity checks for ${unit}: ledger=${ledgerStatus}; route=${routeStatus}; repair=${repairStatus}`);
+  return { paragraphs: fixed ?? paragraphs, findings, repaired: fixed !== null };
 }

@@ -146,7 +146,14 @@ const kindLabel = (kind: string) => kind.replace(/_/g, " ");
  * words are in what the writer is sent (the chapter, the earlier chapters, the fixed facts), and the two are not the same words. One
  * whose earlier words are only in an untaken outcome is logged, not repaired.
  */
-export async function consistencyCheck(db: Db, route: Route, paragraphs: string[], unit: string, signal?: AbortSignal): Promise<EarlierFinding[] | null> {
+export async function consistencyCheck(
+  db: Db,
+  route: Route,
+  paragraphs: string[],
+  unit: string,
+  signal?: AbortSignal,
+  onUntakenFinding?: () => void,
+): Promise<EarlierFinding[] | null> {
   const deadline = AbortSignal.timeout(CONSISTENCY_MS);
   try {
     const result = await callStructured(
@@ -172,7 +179,10 @@ export async function consistencyCheck(db: Db, route: Route, paragraphs: string[
       if (before > at || (before === at && wordsBefore(chapter[at], earlier) > wordsBefore(chapter[at], quote))) [quote, earlier] = [earlier, quote];
       if (sameWords(quote, earlier)) continue;
       if (quoteIn(shown, earlier).length) found.push({ kind: "earlier", quote, earlier, explanation: `A ${kindLabel(f.kind)} clash with the story so far.` });
-      else if (quoteIn(hidden, earlier).length) console.error(`${unit}: a ${kindLabel(f.kind)} clash with an outcome the reader did not take is logged, not repaired`);
+      else if (quoteIn(hidden, earlier).length) {
+        onUntakenFinding?.();
+        console.error(`${unit}: a ${kindLabel(f.kind)} clash with an outcome the reader did not take is logged, not repaired`);
+      }
     }
     return found;
   } catch (e) {

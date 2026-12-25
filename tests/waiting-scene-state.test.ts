@@ -235,12 +235,11 @@ describe("waitLatchReducer", () => {
     expect(latchB).toEqual({ identity: "B", firstUnreadTarget: "paragraph-B", ready: false });
   });
 
-  it("clears on explicit return, edition change, rejection, and terminal state", () => {
+  it("clears on explicit return, edition change, and rejection", () => {
     const latch: WaitLatch = { identity: "wait-1", firstUnreadTarget: "paragraph-2", ready: true };
     expect(waitLatchReducer(latch, { type: "return" })).toBeNull();
     expect(waitLatchReducer(latch, { type: "new-edition" })).toBeNull();
     expect(waitLatchReducer(latch, { type: "rejected" })).toBeNull();
-    expect(waitLatchReducer(latch, { type: "terminal" })).toBeNull();
   });
 });
 

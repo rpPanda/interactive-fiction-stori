@@ -980,7 +980,9 @@ function Book({
       : waitKind === "choice"
         ? (acceptedChapterForWait ?? current?.number ?? 1) + 1
         : (passageChapterForWait ?? current?.number ?? 1);
-  const firstUnreadId = waitKind === "passage" ? seq[shown]?.id : undefined;
+  // Where the reader had got to: an unsaved sample can show less than it has already asked past.
+  const readTo = Math.max(shown, askedFrom ?? 0);
+  const firstUnreadId = waitKind === "passage" ? seq[readTo]?.id : undefined;
   const sampleWaitElapsed =
     sampleJourney?.waitSinceMs === null || sampleJourney?.waitSinceMs === undefined
       ? 0
@@ -1068,7 +1070,7 @@ function Book({
     if (waitLatch?.identity === activeWaitIdentity && waitCursor) return;
     const cursor: WaitCursor = {
       chapter: current?.number ?? 1,
-      shown,
+      shown: readTo,
       targetChapter: waitTargetChapter,
     };
     const firstUnreadTarget = firstUnreadId ? `beat-${firstUnreadId}` : `chapter-${waitTargetChapter}`;

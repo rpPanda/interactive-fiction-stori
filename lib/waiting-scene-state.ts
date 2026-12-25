@@ -143,17 +143,15 @@ export type WaitLatchAction =
   | { type: "response"; identity: string; ready: boolean }
   | { type: "return" }
   | { type: "new-edition" }
-  | { type: "rejected" }
-  | { type: "terminal" };
+  | { type: "rejected" };
 
 /**
- * W5 dispatches `response` on every classification change, including local reveals. Keep the first target;
- * W5 records the first unread target at `engage`, then dispatches `ready: true` when content beyond it,
- * choices, or an ending becomes readable. When only passage content is ready, W5 composes the `passage`
- * destination from this latch. Only explicit return, edition change, rejection, or terminal state clears it.
+ * The reader records the first unread target at `engage` and keeps it, then dispatches `response` once content
+ * beyond it, choices, or an ending is readable. Only an explicit return, edition change, or rejection clears it;
+ * a stopped wait just hides its leaf.
  */
 export function waitLatchReducer(latch: WaitLatch | null, action: WaitLatchAction): WaitLatch | null {
-  if (action.type === "return" || action.type === "new-edition" || action.type === "rejected" || action.type === "terminal") {
+  if (action.type === "return" || action.type === "new-edition" || action.type === "rejected") {
     return null;
   }
   if (action.type === "engage") {

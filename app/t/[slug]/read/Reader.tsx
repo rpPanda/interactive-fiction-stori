@@ -970,9 +970,7 @@ function Book({
               ? { editionKey: ek, kind: "passage", chapter: current.number, after: progress.beat }
               : null;
   const classifiedWaitIdentity = waitIdentityInput ? waitIdentity(waitIdentityInput) : null;
-  const activeWaitIdentity =
-    classifiedWaitIdentity ??
-    (waitLatch && waitCursor?.identity === waitLatch.identity ? waitLatch.identity : null);
+  const activeWaitIdentity = classifiedWaitIdentity ?? waitLatch?.identity ?? null;
   const waitKind = waitIdentityInput?.kind;
   const acceptedChapterForWait = waitIdentityInput?.kind === "choice" ? waitIdentityInput.acceptedChapter : null;
   const passageChapterForWait = waitIdentityInput?.kind === "passage" ? waitIdentityInput.chapter : null;
@@ -1046,7 +1044,7 @@ function Book({
   );
   const waitState: WaitState = waitingEnabled ? classifiedWaitState : NO_WAIT_STATE;
   const waitLatchMatches = Boolean(activeWaitIdentity && waitLatch?.identity === activeWaitIdentity);
-  const passageReady = passageIsReady(waitCursor, activeWaitIdentity, current?.number, answer);
+  const passageReady = waitLatchMatches && passageIsReady(waitCursor, current?.number, answer, shown);
   const waitResponseReady = classifiedWaitState.phase === "ready" || passageReady;
   const latchedReady = waitLatchMatches && (waitLatch?.ready || waitResponseReady);
   const visibleWait: InterludeWait | null =
@@ -1067,19 +1065,18 @@ function Book({
   const canContinueInFlow = canContinue && !readyPassage;
   function engageWait() {
     if (waitState.phase !== "waiting" || !activeWaitIdentity || !waitKind) return;
-    if (waitLatch?.identity === activeWaitIdentity && waitCursor?.identity === activeWaitIdentity) return;
+    if (waitLatch?.identity === activeWaitIdentity && waitCursor) return;
     const cursor: WaitCursor = {
-      identity: activeWaitIdentity,
       chapter: current?.number ?? 1,
       shown,
       targetChapter: waitTargetChapter,
-      firstUnreadTarget: firstUnreadId ? `beat-${firstUnreadId}` : `chapter-${waitTargetChapter}`,
     };
-    setWaitCursor((was) => (was?.identity === activeWaitIdentity ? was : cursor));
+    const firstUnreadTarget = firstUnreadId ? `beat-${firstUnreadId}` : `chapter-${waitTargetChapter}`;
+    setWaitCursor(cursor);
     dispatchWaitLatch({
       type: "engage",
       identity: activeWaitIdentity,
-      firstUnreadTarget: cursor.firstUnreadTarget,
+      firstUnreadTarget,
     });
   }
   useEffect(() => {
@@ -1098,16 +1095,21 @@ function Book({
     return () => window.clearTimeout(timer);
   }, [sample, activeWaitIdentity, knownWaitStart, sampleWaitElapsed]);
   useEffect(() => {
-    if (sample === "journey" || !activeWaitIdentity || waitState.phase !== "waiting" || waitState.nextAt === null) return;
+    if (sample === "journey" || !activeWaitIdentity || waitState.phase !== "waiting") return;
+    const update = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      setWaitClock((was) => (was?.identity === activeWaitIdentity ? { ...was, now } : was));
+    };
+    document.addEventListener("visibilitychange", update);
     const startedAt = waitClockForIdentity?.startedAt ?? knownWaitStart ?? Date.now() - sampleWaitElapsed;
     const elapsedMs = Date.now() - startedAt;
     const delay = waitBoundaryDelay(waitState, elapsedMs);
-    if (delay === null) return;
-    const timer = window.setTimeout(() => {
-      const now = Date.now();
-      setWaitClock((was) => (was?.identity === activeWaitIdentity ? { ...was, now } : was));
-    }, delay);
-    return () => window.clearTimeout(timer);
+    const timer = delay === null ? null : window.setTimeout(update, delay);
+    return () => {
+      document.removeEventListener("visibilitychange", update);
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [sample, activeWaitIdentity, waitState, waitClockForIdentity, knownWaitStart, sampleWaitElapsed]);
   useEffect(() => {
     if (!waitLatchMatches || !activeWaitIdentity || !waitResponseReady) return;
@@ -1715,8 +1717,9 @@ function Book({
 
   function returnFromWait() {
     const destination = visibleWait?.phase === "ready" ? visibleWait.destination : "passage";
-    const cursor = waitCursor?.identity === waitLatch?.identity ? waitCursor : null;
-    const target = waitReturnTargetFor(destination, cursor, current?.number, seq);
+    const cursor = waitLatchMatches ? waitCursor : null;
+    const firstUnreadTarget = waitLatchMatches ? waitLatch?.firstUnreadTarget ?? null : null;
+    const target = waitReturnTargetFor(destination, cursor, firstUnreadTarget, current?.number, seq);
     setWaitReturn({ destination, target });
     dispatchWaitLatch({ type: "return" });
     setWaitCursor(null);
@@ -1751,7 +1754,7 @@ function Book({
         choiceId: id,
       });
       setPicked({ storyId, chapter: current.number, choiceId: id, told: label, startedAt: at });
-       setWaitClock({ identity, startedAt: at, now: at });
+      setWaitClock({ identity, startedAt: at, now: at });
       requestAnimationFrame(() => toldRef.current?.focus({ preventScroll: true }));
     }
     const timingAttempt = ++readingAttempt.current;

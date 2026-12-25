@@ -12,13 +12,13 @@ export type WaitState =
   | { phase: "ready"; destination: "passage" | "choices" | "ending" }; // W5 derives passage from an engaged latch
 
 export type WaitStateInput = {
-  /** Reader.tsx `closed`, derived from `liveView?.closed`. */
+  /** Reader.tsx `closed`: the live or journey view is closed, or this live story was recorded closed. */
   closed: boolean;
   /** Reader.tsx `unavailableEdition`, from the edition's missing-story result. */
   unavailable: boolean;
   /** Terminal writer failure, from `liveView?.failed`, not a transient read error. */
   failed: boolean;
-  /** A choice refusal still being reconciled, from `refusedChoiceNote.current`. */
+  /** A choice refusal still being reconciled, from Reader.tsx `choiceRefused` for this story. */
   refused: boolean;
   /** Recoverable budget hold, from `liveView?.blocked` (`blockedWhy`). */
   budgetHold: boolean;
@@ -105,29 +105,26 @@ export function waitIdentity(input: WaitIdentityInput): string {
 export type WaitLatch = { identity: string; firstUnreadTarget: string; ready: boolean };
 
 export type WaitCursor = {
-  identity: string;
   chapter: number;
   shown: number;
   targetChapter: number;
-  firstUnreadTarget: string;
 };
 
 export type WaitDestination = "passage" | "choices" | "ending";
 
-/** A passage is ready only after its boundary closes beyond the reader's saved point. */
+/** A passage is ready after its boundary closes or new readable material is visible beyond the saved point. */
 export function passageIsReady(
   cursor: WaitCursor | null,
-  activeIdentity: string | null,
   currentChapter: number | undefined,
   answer: number | undefined,
+  shown: number,
 ): boolean {
+  const savedPoint = cursor && currentChapter === cursor.chapter ? cursor.shown : 0;
   return Boolean(
     cursor &&
-      cursor.identity === activeIdentity &&
       currentChapter !== undefined &&
       currentChapter >= cursor.targetChapter &&
-      answer !== undefined &&
-      answer > (currentChapter === cursor.chapter ? cursor.shown : 0),
+      ((answer !== undefined && answer > savedPoint) || shown > savedPoint),
   );
 }
 
@@ -135,6 +132,7 @@ export function passageIsReady(
 export function waitReturnTargetFor(
   destination: WaitDestination,
   cursor: WaitCursor | null,
+  firstUnreadTarget: string | null,
   currentChapter?: number,
   paragraphs: ReadonlyArray<{ id: string }> = [],
 ): string {
@@ -143,7 +141,7 @@ export function waitReturnTargetFor(
   if (!cursor) return "reading-anchor";
   const paragraph =
     currentChapter === cursor.targetChapter
-      ? paragraphs.find((item) => `beat-${item.id}` === cursor.firstUnreadTarget) ??
+      ? (firstUnreadTarget ? paragraphs.find((item) => `beat-${item.id}` === firstUnreadTarget) : undefined) ??
         paragraphs[cursor.targetChapter === cursor.chapter ? cursor.shown : 0]
       : undefined;
   return paragraph ? `beat-${paragraph.id}` : `chapter-${cursor.targetChapter}`;

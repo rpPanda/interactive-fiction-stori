@@ -169,7 +169,8 @@ describe("where you are, in a longer book", () => {
 describe("waiting and failure on the page", () => {
   it("keeps a plain line and two quiet actions beside a wait for the next words", async () => {
     const html = await page("turn");
-    expect(html).toContain("Your place is kept.");
+    expect(html).toContain("This chapter is still being set.");
+    expect(html).not.toMatch(/Your place is (?:kept|saved)/);
     expect(html).toContain("Read the story so far</button>");
     expect(html).toContain(">Your books</a>");
   });

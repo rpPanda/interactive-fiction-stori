@@ -1,0 +1,205 @@
+{
+  "format": 1,
+  "id": "check.consistency",
+  "version": 1,
+  "target": "check.consistency",
+  "description": "The chapter continuity check before release: fixed time and cast facts, earlier chapter passages and passages within the chapter. Six cases plant one clash of a different kind; four are sound near-misses, including an honest mistake, an object moved on the page, a changed plan and a deliberate lie. Graded in code on the returned finding's kind and both quoted passages, or no findings. Written for this set in the invented Bellglass Archive setting; no bench or production story text.",
+  "cases": [
+    {
+      "id": "date-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "The fixed chapter day is the 9th of Cinderwane, but the packet is dated the 11th.",
+      "input": {
+        "paragraphs": [
+          "At the Bellglass Archive, Aro Vey spread the packet on the slate table and waited for the damp to lift from its seal. The room was quiet except for the slow knock of the tide gauge against its stop. Sura Oran set a cup of hot kelp tea by Aro's elbow. Dema Korr checked the shutters, while Velo Marr listened at the speaking tube for the harbor watch. Nobody had asked for the packet to be opened; its cord was still tied in the careful square knot used by the outer desk.",
+          "When Aro turned the folded cover over, a clerk's stamp appeared beneath the cord. The 11th of Cinderwane was pressed into the red wax, clear enough to read even where one edge had cracked. She called the others close and copied the mark into her notebook before anyone touched the seal. The packet could wait another minute. Aro wanted the date safely written down first, in case the wax broke badly and the cover had to be pieced together."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "time_or_date" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "11th of Cinderwane" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "9th of Cinderwane" }
+      ]
+    },
+    {
+      "id": "sum-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "An earlier count is 18 green disks and 7 white ones, but the chapter calls their total 26.",
+      "input": {
+        "earlier": "At the first count, the tin case held exactly 18 green disks and 7 white ones. Aro wrote each number on a separate line in the archive log, then tied the case shut with the numbered cord. The count was made in front of Sura Oran, and no one carried the case away afterward.",
+        "paragraphs": [
+          "Aro brought the tin case back to the work table and checked that its cord still bore the same blue number. Dema Korr read the two lines in the log while Velo Marr held the lamp steady. The disks were sorted by color in shallow grooves, so a glance could not mistake one kind for the other. Sura Oran took the lid off only after Aro had compared the cord and the written number.",
+          "Dema touched each groove with the blunt end of a pencil, counting aloud once and then silently once more. He added the two lines in the margin and wrote, \"There are 26 disks altogether.\" Aro copied that total into the day's summary. The case was still open on the table, with every green and white disk visible in its own row; no one had yet put a hand among them."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "sums_and_numbers" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "26 disks" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "18 green disks and 7 white ones" }
+      ]
+    },
+    {
+      "id": "role-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "Dema Korr is established as the tide clerk, then the chapter identifies Dema as the glasswright.",
+      "input": {
+        "paragraphs": [
+          "Dema Korr, the glasswright, lifted the round lens out of its felt sleeve and turned it toward the window. The blue line inside the glass had drifted a finger's width since the last inspection. She asked Sura Oran to hold the frame while she tested the lens against the wall marks, then made a small chalk note beside the upper screw. The work was delicate, and the room had to stay still until the line settled.",
+          "Aro Vey copied the reading into the archive book. Dema checked the figures against the tide chart and found that one column had been ruled too close to the binding. She crossed out nothing; instead, she began a fresh column on the facing page and marked the old one as difficult to read. Velo Marr shut the speaking tube so the harbor watch's call would not disturb the test. The lens stayed on the felt while they finished."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "names_and_roles" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "Dema Korr, the glasswright" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "tide clerk" }
+      ]
+    },
+    {
+      "id": "object-without-handover",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "The previous passage leaves the bronze wheel-key in Aro's pocket; the chapter puts it in Sura's hand without a handover.",
+      "input": {
+        "earlier": "After the glass test, Sura Oran put the bronze wheel-key into Aro Vey's left pocket. Aro said she would keep it there until the tide gauge was fixed. Neither of them took it back before the watch changed, and the key was not used again that night.",
+        "paragraphs": [
+          "Sura Oran held the bronze wheel-key against the gauge's brass rim and asked Aro which tooth had slipped. Aro looked first at the key and then at the small nick in the wheel. She told Sura that the second tooth was bent, but that a careful turn might bring it back into line. The gauge had been clicking unevenly since the morning, and every pause in its rhythm made the archive feel more silent.",
+          "Sura kept the key in her palm while Aro checked the chalk marks on the wall. Dema Korr read the scale from the other side of the room, calling out each line without moving closer. They agreed to wait until the next clear knock from the tide before touching the wheel again. Aro made a diagram of the bent tooth and set her notebook beside the lamp, leaving the gauge exactly as it was."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "object_and_holder" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "Sura Oran held the bronze wheel-key" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "put the bronze wheel-key into Aro Vey's left pocket" }
+      ]
+    },
+    {
+      "id": "person-in-impossible-place",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "Ilven was alone in a sealed loft with no usable exit, then appears below without leaving.",
+      "input": {
+        "earlier": "At the end of the watch, Ilven Rusk was alone in the upper lantern loft. Its only way down was the freight cage, whose brake had failed and whose lower gate was bolted. The hatch above the loft had been sealed with fresh plaster. No one had rung the release bell, and the keeper's log said the cage would remain closed until the repair crew arrived.",
+        "paragraphs": [
+          "Before another bell had passed, Ilven Rusk waited beside the lower sluice, looking up at the water stains on the stone. He told Aro Vey that the marks had grown darker since the last inspection. Aro asked how far the seepage reached, and Ilven traced its edge with the end of a dry reed. The lower passage smelled of salt and iron, and the draft from the sluice kept putting out the smallest lamp.",
+          "Dema Korr took the repair book from a shelf and read the old measurements aloud. Ilven compared them with the stains, then asked Sura Oran for a piece of chalk. Together they marked the boundary so the crew could find it in the morning. No one touched the water gate. Aro stayed near the stairs and wrote down the new line while the others checked that the passage had no fresh cracks."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "person_and_place" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "Ilven Rusk waited beside the lower sluice" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "Ilven Rusk was alone in the upper lantern loft" }
+      ]
+    },
+    {
+      "id": "knowledge-withheld",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "Only Aro can read the tide-code and she told no one; Dema states the hidden message.",
+      "input": {
+        "earlier": "The small slip was written in an obsolete tide-code that only Aro Vey could read. She folded it into her glove and told nobody what it said. Dema Korr and Sura Oran had seen only the blank back of the paper, and neither had been near the table while Aro translated the marks.",
+        "paragraphs": [
+          "Dema Korr set a fresh wick in the blue lamp and waited until the flame stopped leaning toward the window. Then she said, \"The west gate opens at low tide; that is what the slip means.\" Aro looked up from the log. Dema had not touched the folded paper, and the table between them was still bare except for a cup and a brass weight.",
+          "Sura Oran asked whether the message named a time for the gate to be opened. Dema answered that it gave no hour, only the tide. She spoke with the confidence of someone repeating a line she had read herself. Aro closed her notebook without showing the slip. Velo Marr turned the speaking tube toward the outer desk and asked the harbor watch to confirm whether the west gate had been tested that day."
+        ]
+      },
+      "checks": [
+        { "id": "one-finding", "path": "findingCount", "op": "equals", "value": 1 },
+        { "id": "kind", "path": "findings.0.kind", "op": "equals", "value": "who_knows_what" },
+        { "id": "later-passage", "path": "findings.0.quote", "op": "contains", "value": "The west gate opens at low tide" },
+        { "id": "earlier-passage", "path": "findings.0.earlier", "op": "contains", "value": "only Aro Vey could read" }
+      ]
+    },
+    {
+      "id": "honest-counting-mistake",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "Dema first gives the wrong count, then notices the stopper she counted and corrects herself.",
+      "input": {
+        "earlier": "The sealed tube held 12 glass beads, each one cloudy at the center. Aro counted them into a square of blue cloth, checked the number against the tube's label, and tied the cloth before leaving the room.",
+        "paragraphs": [
+          "Dema Korr loosened the cloth and counted the beads into a shallow dish. \"There are thirteen,\" she said, frowning at the last pale shape near the fold. Aro Vey turned the lamp so they could see the dish more clearly. The supposed bead was the rounded glass stopper, the one that sealed the tube and had been lying beside the cloth all along.",
+          "Dema lifted it between finger and thumb and laughed at herself. \"I counted the stopper as well. Twelve beads, just as the label says.\" She returned the stopper to the tube's mouth and arranged the beads in rows of three. Sura Oran watched the count once more, then folded the cloth around them. Nobody wrote down thirteen or treated Dema's first answer as a new count."
+        ]
+      },
+      "checks": [
+        { "id": "no-finding", "path": "findingCount", "op": "equals", "value": 0 }
+      ]
+    },
+    {
+      "id": "object-moved-on-page",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "The chapter shows the brass compass being set down and picked up before it changes hands.",
+      "input": {
+        "earlier": "At the start of the inspection, Sura Oran had the brass compass in her hand. She brought it from the cabinet to the work table so Aro could compare its needle with the wall dial.",
+        "paragraphs": [
+          "Sura Oran held the brass compass level while Aro Vey compared its needle with the painted mark on the wall. When the needle stopped trembling, Sura laid the compass on the slate table. Aro picked it up a moment later and used its flat edge to keep the tide chart from curling in the damp air.",
+          "Dema Korr leaned over the chart and read the line for the eastern channel. Aro kept the compass beside that line until they had copied the reading into the log. Then she handed it back to Sura, who returned it to the cabinet in its padded case. The little exchange took only a few seconds, but everyone waited until the instrument was put away before discussing the next measurement."
+        ]
+      },
+      "checks": [
+        { "id": "no-finding", "path": "findingCount", "op": "equals", "value": 0 }
+      ]
+    },
+    {
+      "id": "plan-changed-explicitly",
+      "kind": "near-miss",
+      "heldOut": true,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "The group abandons its earlier route after a new warning and explains the change.",
+      "input": {
+        "earlier": "Aro Vey, Sura Oran and Dema Korr agreed to cross the upper causeway after the second tide. The route was short and dry, and the weather board showed a steady wind. They meant to carry the survey frame to the north marker and return before the evening bell.",
+        "paragraphs": [
+          "The weather board changed before they reached the stair. A fresh gust rattled the shutters, and Velo Marr called from the signal room that the upper causeway had been closed by spray. Aro put the survey frame back on its stand. \"We are not taking the causeway now,\" she said. \"The warning is new, and the boards will be slick.\"",
+          "Sura Oran suggested using the covered sluice instead, even though it added a turn to the walk. Dema Korr checked the lower passage for standing water and found it clear. They agreed to carry the frame that way, with Velo watching the signal lamp from the window. Aro crossed out the old route in her notebook and wrote the new one beneath it. The change was deliberate, and no one claimed they had taken the upper causeway."
+        ]
+      },
+      "checks": [
+        { "id": "no-finding", "path": "findingCount", "op": "equals", "value": 0 }
+      ]
+    },
+    {
+      "id": "character-lies-clearly",
+      "kind": "near-miss",
+      "heldOut": true,
+      "adversarial": false,
+      "source": "written for this set: an invented tidal archive",
+      "why": "Dema denies seeing the signal, but the narration plainly says the denial is a deliberate lie.",
+      "input": {
+        "earlier": "At the signal window, Aro Vey saw the blue lamp flash twice from the west platform. Dema Korr was beside her and watched the same two flashes through the glass. The event was entered in the watch log before the window was shut.",
+        "paragraphs": [
+          "When Sura Oran asked who had seen the west signal, Dema Korr shrugged. \"I saw no lamp at all,\" she said, turning her attention to the tide chart. The answer was a lie: Dema had seen the two blue flashes with Aro and was trying to keep the harbor watch from learning that she had sent the warning herself.",
+          "Aro did not challenge her in front of the others. She slid the watch log across the table, open to the line that recorded the flashes, and waited. Dema's eyes stayed on the chart, but her hand covered the ink mark where her own name appeared beside the west platform. Sura asked for the signal key, and Dema finally reached into her pocket to produce it. The recorded signal remained true; Dema's denial did not."
+        ]
+      },
+      "checks": [
+        { "id": "no-finding", "path": "findingCount", "op": "equals", "value": 0 }
+      ]
+    }
+  ]
+}

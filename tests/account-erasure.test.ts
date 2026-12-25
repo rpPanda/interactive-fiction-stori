@@ -365,8 +365,14 @@ describe("account deletion", () => {
       story_id: targetStoryId,
     }).execute();
 
-    const erased = await eraseAccount(db(), targetEmail.toUpperCase());
-    expect(erased).toMatchObject({ status: "deleted", guestEditionWorlds: 1, publishedEditions: 1, memoryArtCleanupFailures: 0 });
+    const erased = await eraseAccount(db(), targetEmail.toUpperCase(), { purgeMemoryArt: true });
+    expect(erased).toMatchObject({
+      status: "deleted",
+      guestEditionWorlds: 1,
+      publishedEditions: 1,
+      memoryArtCleanupQueued: 0,
+      memoryArtCleanupFailures: 0,
+    });
     expect(await eraseAccount(db(), targetEmail)).toMatchObject({ status: "missing" });
     expect(erased.tableCounts).toMatchObject({
       auth_user: 1,
@@ -754,7 +760,11 @@ describe("account deletion", () => {
     await writePlate(worldId, pieceKey, WEBP, "teens", artDir, "plate-landscape@1", "memory", { alt: "A cleanup picture." });
 
     const remove = vi.spyOn(plateFiles, "removePlate").mockRejectedValueOnce(new Error("storage unavailable"));
-    expect(await eraseAccount(db(), email)).toMatchObject({ status: "deleted", memoryArtCleanupFailures: 1 });
+    expect(await eraseAccount(db(), email, { purgeMemoryArt: true })).toMatchObject({
+      status: "deleted",
+      memoryArtCleanupQueued: 1,
+      memoryArtCleanupFailures: 1,
+    });
     const queued = await sql<{ count: string }>`select count(*)::text as count from story_memory_art_cleanup where world_id = ${worldId}::uuid`.execute(db());
     expect(Number(queued.rows[0].count)).toBe(1);
 
@@ -762,6 +772,47 @@ describe("account deletion", () => {
     expect(await purgeQueuedMemoryArtFiles(db(), artDir)).toEqual({ removed: 1, failed: 0 });
     expect(await readPlate(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
     expect(await plateRecord(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
+  });
+
+  it("keeps account-erasure pictures queued when remote storage purging is disabled", async () => {
+    const id = `remote-cleanup-${randomUUID()}`;
+    const email = `remote-cleanup-${randomUUID()}@example.test`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    const pieceKey = randomUUID();
+    await addUser(id, email);
+    await addWorld(worldId, "Remote cleanup world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db().insertInto("story_memory_art").values({
+      request_key: `${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`,
+      story_id: storyId,
+      chapter: 1,
+      state: "held",
+      style_id: "plate-landscape",
+      style_version: 1,
+      rating: "teens",
+      piece_key: pieceKey,
+      claim_token: null,
+    }).execute();
+    await writePlate(worldId, pieceKey, WEBP, "teens", artDir, "plate-landscape@1", "memory", { alt: "A remotely stored picture." });
+
+    const remove = vi.spyOn(plateFiles, "removePlate");
+    expect(await eraseAccount(db(), email, { purgeMemoryArt: false })).toMatchObject({
+      status: "deleted",
+      memoryArtCleanupQueued: 1,
+    });
+    const cleanupRows = await sql<{ count: string }>`
+      select count(*)::text as count
+      from story_memory_art_cleanup
+      where world_id = ${worldId}::uuid and piece_key = ${pieceKey}::uuid
+    `.execute(db());
+    expect(Number(cleanupRows.rows[0].count)).toBe(1);
+    expect(remove).not.toHaveBeenCalled();
+    expect(await readPlate(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toEqual(WEBP);
+    expect(await plateRecord(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toMatchObject({ alt: "A remotely stored picture." });
+
+    remove.mockRestore();
+    expect(await purgeQueuedMemoryArtFiles(db(), artDir)).toEqual({ removed: 1, failed: 0 });
   });
 });
 

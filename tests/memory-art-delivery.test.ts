@@ -71,6 +71,7 @@ async function artRow(storyId: string, chapter: number, state: "ready" | "queued
 beforeAll(async () => {
   testDb = await createTestDb();
   artDir = await mkdtemp(path.join(tmpdir(), "memory-art-delivery-"));
+  vi.stubEnv("PLATES_DIR", artDir);
   (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb = db();
   (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb = db();
   await db()
@@ -86,6 +87,7 @@ beforeEach(() => as(READER));
 
 afterAll(async () => {
   as(null);
+  vi.unstubAllEnvs();
   delete (globalThis as { storyDb?: Db; viewerDb?: Db }).storyDb;
   delete (globalThis as { storyDb?: Db; viewerDb?: Db }).viewerDb;
   await rm(artDir, { recursive: true, force: true });
@@ -108,7 +110,6 @@ describe("private memory art delivery", () => {
     await artRow(storyId, 4, "held");
     await artRow(storyId, 5, "failed");
     await plateFiles.writePlate(worldId, pieceKey, WEBP, "teens", artDir, STYLE, "memory", { alt: "A quiet station beneath pale stone arches." });
-    vi.stubEnv("PLATES_DIR", artDir);
 
     const metadata = await getMemoryArt(new Request(`http://localhost/memory-art/${storyId}`), {
       params: Promise.resolve({ address: storyId }),
@@ -135,12 +136,41 @@ describe("private memory art delivery", () => {
     expect(image.headers.get("content-type")).toBe("image/webp");
     expect(Buffer.from(await image.arrayBuffer())).toEqual(WEBP);
 
+    as(OTHER);
+    const privateMetadata = await getMemoryArt(new Request("http://localhost"), {
+      params: Promise.resolve({ address: storyId }),
+    } as never);
+    const privateImage = await getMemoryArtImage(new Request("http://localhost"), {
+      params: Promise.resolve({ address: storyId, chapter: "2" }),
+    } as never);
+    expect(privateMetadata.status).toBe(404);
+    expect(privateImage.status).toBe(404);
+
     const publicId = newShareKey();
     await db().updateTable("story").set({ visibility: "public", public_id: publicId }).where("id", "=", storyId).execute();
-    as(OTHER);
     const shared = await getMemoryArt(new Request("http://localhost"), { params: Promise.resolve({ address: publicId }) } as never);
     expect(shared.status).toBe(200);
     expect(await shared.json()).toHaveLength(1);
+    await db().updateTable("story").set({ removed_at: new Date() }).where("id", "=", storyId).execute();
+    const takenDownMetadata = await getMemoryArt(new Request("http://localhost"), {
+      params: Promise.resolve({ address: publicId }),
+    } as never);
+    const takenDownImage = await getMemoryArtImage(new Request("http://localhost"), {
+      params: Promise.resolve({ address: publicId, chapter: "2" }),
+    } as never);
+    expect(takenDownMetadata.status).toBe(404);
+    expect(takenDownImage.status).toBe(404);
+    as(READER);
+    expect(
+      (
+        await getMemoryArt(new Request("http://localhost"), {
+          params: Promise.resolve({ address: storyId }),
+        } as never)
+      ).status,
+    ).toBe(200);
+    await db().updateTable("story").set({ removed_at: null }).where("id", "=", storyId).execute();
+
+    as(OTHER);
     await db().updateTable("world").set({ visibility: "private" }).where("id", "=", worldId).execute();
     expect((await getMemoryArt(new Request("http://localhost"), { params: Promise.resolve({ address: publicId }) } as never)).status).toBe(404);
     expect((await getMemoryArtImage(new Request("http://localhost"), { params: Promise.resolve({ address: publicId, chapter: "2" }) } as never)).status).toBe(404);
@@ -155,7 +185,13 @@ describe("private memory art delivery", () => {
 
   it("does not serve a memory file from the public plates route", async () => {
     const worldId = randomUUID();
-    const pieceKey = randomUUID();
+    const storyId = randomUUID();
+    await db().insertInto("world").values({ id: worldId, name: "Listed memory world", visibility: "public" }).execute();
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: READER }).execute();
+    const pieceKey = await artRow(storyId, 1, "ready");
+    await plateFiles.writePlate(worldId, pieceKey, WEBP, "teens", artDir, STYLE, "memory", { alt: "A real private memory picture." });
+    expect(await plateFiles.readPlate(worldId, pieceKey, artDir, STYLE, "memory")).toEqual(WEBP);
+
     const response = await getPlate(new Request("http://localhost"), {
       params: Promise.resolve({ world: worldId, place: `${pieceKey}.memory.plate-landscape.1.webp` }),
     } as never);

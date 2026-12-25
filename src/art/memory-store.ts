@@ -217,30 +217,6 @@ export async function readMemoryArt(db: Db, worldId: string, pieceKey: string): 
   return { pieceKey: row.piece_key, style: `${row.style_id}@${row.style_version}`, rating: drawnRating };
 }
 
-/** Lists every possible image and sidecar key before the owning story is deleted. */
-export async function listMemoryArtKeys(db: Db, storyId: string): Promise<MemoryArtFileKey[]> {
-  if (!UUID.test(storyId)) return [];
-  return listMemoryArtKeysForStories(db, [storyId]);
-}
-
-/** Lists all state files before stories and their memory-art rows cascade away. */
-export async function listMemoryArtKeysForStories(db: Db, storyIds: readonly string[]): Promise<MemoryArtFileKey[]> {
-  const ids = storyIds.filter((storyId) => UUID.test(storyId));
-  if (!ids.length) return [];
-  const rows = await db
-    .selectFrom("story_memory_art")
-    .innerJoin("story", "story.id", "story_memory_art.story_id")
-    .select(["story.world_id", "story_memory_art.piece_key", "story_memory_art.style_id", "story_memory_art.style_version"])
-    .where("story_memory_art.story_id", "in", ids)
-    .orderBy("story_memory_art.piece_key")
-    .execute();
-  return rows.map((row) => ({
-    worldId: row.world_id,
-    pieceKey: row.piece_key,
-    style: `${row.style_id}@${row.style_version}`,
-  }));
-}
-
 /** Removes each private picture and sidecar, then clears its cleanup entry. Failures remain queued for retry. */
 export async function purgeMemoryArtFiles(db: Db, keys: readonly MemoryArtFileKey[], dir?: string): Promise<MemoryArtCleanupResult> {
   let removed = 0;
@@ -261,14 +237,15 @@ export async function purgeMemoryArtFiles(db: Db, keys: readonly MemoryArtFileKe
 }
 
 /** Retries a bounded batch of cleanup keys left by failed file deletes or database cascades. */
-export async function purgeQueuedMemoryArtFiles(db: Db, dir?: string, limit = 100): Promise<MemoryArtCleanupResult> {
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new TypeError("Memory art cleanup limit is out of range.");
+export async function purgeQueuedMemoryArtFiles(db: Db, dir?: string, cleanupBatch?: string): Promise<MemoryArtCleanupResult> {
+  const batchFilter = cleanupBatch === undefined ? sql`` : sql`where cleanup_batch = ${cleanupBatch}::uuid`;
   const queued = await sql<MemoryArtFileKey>`
     select world_id as "worldId", piece_key as "pieceKey",
            style_id || '@' || style_version::text as style
     from story_memory_art_cleanup
+    ${batchFilter}
     order by queued_at, piece_key
-    limit ${limit}
+    limit 100
   `.execute(db);
   return purgeMemoryArtFiles(db, queued.rows, dir);
 }

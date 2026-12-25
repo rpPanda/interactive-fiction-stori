@@ -97,11 +97,17 @@ async function recover(env: Env, ctx: Context): Promise<void> {
   await runWithCloudflareRequestContext(new Request("https://ifstori.internal/internal/reconcile"), env, ctx, async () => {
     const db = createDb();
     try {
-      console.log("work recovery", await reconcileWork(db, queue));
-      console.log("private memory art cleanup", await purgeQueuedMemoryArtFiles(db));
-    } catch (error) {
-      console.error("work recovery failed");
-      throw error;
+      try {
+        console.log("work recovery", await reconcileWork(db, queue));
+      } catch (error) {
+        console.error("work recovery failed");
+        throw error;
+      }
+      try {
+        console.log("private memory art cleanup", await purgeQueuedMemoryArtFiles(db));
+      } catch {
+        console.error("private memory art cleanup failed");
+      }
     } finally {
       await db.destroy();
     }

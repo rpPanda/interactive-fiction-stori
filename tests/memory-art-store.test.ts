@@ -6,11 +6,11 @@ import {
   failMemoryArt,
   finishMemoryArt,
   holdMemoryArt,
-  listMemoryArtKeys,
   readMemoryArt,
   type MemoryArtIdentity,
 } from "@/src/art/memory-store";
 import { createTestDb, databaseNow } from "./test-db";
+import { sql } from "kysely";
 
 type TestReader = { id: string; kind: "user" | "anonymous"; isSuperadmin: boolean; isAuthor: boolean; canBuildOnSiteKeys: boolean };
 const mocked = vi.hoisted(() => ({ reader: null as unknown }));
@@ -141,14 +141,13 @@ describe("private memory art storage", () => {
     expect(await claimMemoryArt(db(), 60_000)).toBeNull();
   });
 
-  it("reads a ready asset only through current story access and rating, and lists keys before cascade deletion", async () => {
+  it("reads a ready asset only through current story access and rating, then queues its key on story deletion", async () => {
     const { worldId, storyId } = await edition();
     const row = await admitMemoryArt(db(), identity(storyId), "teens");
     const claim = await claimMemoryArt(db(), 60_000);
     expect(claim?.row.request_key).toBe(row.request_key);
     expect(await finishMemoryArt(db(), row.request_key, claim!.token, 60_000)).toBe(true);
 
-    expect(await listMemoryArtKeys(db(), storyId)).toEqual([{ worldId, pieceKey: row.piece_key, style: "plate-landscape@3" }]);
     as(readerId);
     expect(await readMemoryArt(db(), worldId, row.piece_key)).toEqual({ pieceKey: row.piece_key, style: "plate-landscape@3", rating: "teens" });
     as(otherId);
@@ -161,6 +160,11 @@ describe("private memory art storage", () => {
 
     await db().deleteFrom("story").where("id", "=", storyId).execute();
     expect(await db().selectFrom("story_memory_art").select("request_key").where("request_key", "=", row.request_key).execute()).toHaveLength(0);
-    expect(await listMemoryArtKeys(db(), storyId)).toEqual([]);
+    const queued = await sql<{ world_id: string; piece_key: string; style_id: string; style_version: number }>`
+      select world_id, piece_key, style_id, style_version
+      from story_memory_art_cleanup
+      where world_id = ${worldId}::uuid and piece_key = ${row.piece_key}::uuid
+    `.execute(db());
+    expect(queued.rows).toEqual([{ world_id: worldId, piece_key: row.piece_key, style_id: "plate-landscape", style_version: 3 }]);
   });
 });

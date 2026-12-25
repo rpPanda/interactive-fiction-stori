@@ -32,7 +32,7 @@ const props: CandidateReadingExperienceProps = {
   bases,
   worldDrafts: [],
   saved: { experience: null, revision: 0, damaged: false },
-  readOnly: false,
+  readOnlyReason: null,
   openingText: ["The lamp was lit before the rain began."],
   hasCover: false,
   published: false,
@@ -67,5 +67,17 @@ describe("candidate reading experience and publication", () => {
     ).toContain("Fix the marked");
     expect(readingExperiencePublishBlockReason(status({ valid: false }), props.saved)).toBeNull();
     expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: true })).toContain("replacement");
+  });
+
+  it("blocks publishing with the real unavailable reason and reserves the fixed summary for published stories", () => {
+    const reason = "This world is not open to new stories. Its reading experience remains visible, but cannot be changed or published.";
+    const blocked = renderToStaticMarkup(createElement(CandidateReadingExperience, { ...props, readOnlyReason: reason }));
+    expect(blocked).toContain(reason);
+    expect(blocked).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Publish to shelf<\/button>/);
+    expect(blocked).not.toContain("Published. The reading experience is fixed for this story.");
+
+    const published = renderToStaticMarkup(createElement(CandidateReadingExperience, { ...props, published: true }));
+    expect(published).toContain("Published. The reading experience is fixed for this story.");
+    expect(published).not.toContain("Publish to shelf");
   });
 });

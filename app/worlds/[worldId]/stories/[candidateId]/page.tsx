@@ -8,7 +8,9 @@ import { authorExperience, authorStoryPreview } from "@/src/story/author-story";
 import { TONE_LABEL } from "@/src/story/terms";
 import { plateForAuthorCandidate } from "@/src/plates";
 import { UUID, viewerDb } from "@/src/viewer/queries";
+import { looksFor } from "@/src/viewer/look";
 import { GENRES, knownGenre } from "@/lib/catalogue";
+import { kitOf } from "@/lib/kit";
 import { buildCustomExperience, composeCustomKit, readingRecipes } from "@/lib/reading-recipes";
 import { houseKits } from "@/lib/published-looks";
 import type { RecipeId, ReadingExperienceV1 } from "@/lib/reading-experience";
@@ -45,13 +47,19 @@ async function Preview({ params }: Props) {
   if (!UUID.test(worldId) || !UUID.test(candidateId)) notFound();
   const world = await requireWorld(worldId, "edit");
   const db = viewerDb();
-  const [story, experience, cover] = await Promise.all([
+  const [story, experience, cover, lookOptions] = await Promise.all([
     authorStoryPreview(db, worldId, candidateId),
     authorExperience(db, worldId, candidateId),
     plateForAuthorCandidate(db, worldId, candidateId),
+    looksFor(db, worldId),
   ]);
   if (!story || !experience) notFound();
 
+  const worldDrafts = lookOptions.choices.flatMap((choice) => {
+    if (choice.source === "published") return [];
+    const kit = kitOf(choice.look);
+    return kit ? [{ name: kit.name, kit, rationale: choice.rationale }] : [];
+  });
   const allRecipes = readingRecipes();
   const customExperiences: Partial<Record<RecipeId, ReadingExperienceV1>> = {};
   const recipes = allRecipes.filter((recipe) => {
@@ -130,7 +138,6 @@ async function Preview({ params }: Props) {
         </section>
 
         <CandidateReadingExperience
-          key={experience.saved.revision}
           worldId={worldId}
           storyId={story.id}
           storyTitle={story.title}
@@ -140,9 +147,9 @@ async function Preview({ params }: Props) {
           recipes={recipes}
           customExperiences={customExperiences}
           bases={bases}
-          worldDrafts={[]}
+          worldDrafts={worldDrafts}
           saved={experience.saved}
-          readOnly={experience.readOnly}
+          readOnlyReason={experience.readOnlyReason}
           openingText={story.opening}
           hasCover={Boolean(cover)}
           published={story.published}

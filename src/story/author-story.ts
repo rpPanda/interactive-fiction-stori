@@ -16,7 +16,7 @@ import { resolveReadingExperience, validateReadingExperience, type ReadingExperi
 import type { Db } from "@/src/db";
 import { loggedKitAt, NEUTRAL_KIT } from "@/src/looks/current";
 import { builderWorldFor } from "@/src/looks/world";
-import { unconfirmedSources } from "@/src/publishing/rights";
+import { rightsRefusal, unconfirmedSources } from "@/src/publishing/rights";
 import type { Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
@@ -484,8 +484,8 @@ export interface AuthorExperienceView {
   worldKit: Kit;
   /** The saved draft, or null when none was saved, or the saved one no longer checks (then `damaged`). */
   saved: { experience: ReadingExperienceV1 | null; revision: number; damaged: boolean };
-  /** On the shelf, not ready, in a world no longer open for a story, its pin no longer fitting, or its rights unconfirmed: shown, but not changeable. */
-  readOnly: boolean;
+  /** Why an unpublished candidate cannot be changed or published; null when it can, or is already published. */
+  readOnlyReason: string | null;
 }
 
 /** One candidate of the world, as its author may see its reading experience. Nothing is found for another world's candidate. */
@@ -501,7 +501,21 @@ export async function authorExperience(db: Db, worldId: string, id: string): Pro
   const plannedChapters = plan.data.acts.length;
   const worldKit = await worldKitAt(db, worldId, row.world_seq);
   const draft = row.experience === null ? null : checkExperience(row.experience, plannedChapters, worldKit);
-  const open = row.published_at === null && row.state === "ready" && (await worldIsReady(db, worldId)) && (await planFitsPublication(db, worldId, row.world_seq)) && (await unconfirmedSources(db, worldId)).length === 0;
+  let readOnlyReason: string | null = null;
+  if (row.published_at === null) {
+    if (row.state !== "ready") {
+      readOnlyReason = "This story is not ready for the shelf. Its reading experience remains visible, but cannot be changed or published.";
+    } else if (!(await worldIsReady(db, worldId))) {
+      readOnlyReason = "This world is not open to new stories. Its reading experience remains visible, but cannot be changed or published.";
+    } else if (!(await planFitsPublication(db, worldId, row.world_seq))) {
+      readOnlyReason = "The world changed after this story was planned. Its reading experience remains visible, but cannot be changed or published; ask for a new story to use the current version.";
+    } else {
+      const unconfirmed = await unconfirmedSources(db, worldId);
+      if (unconfirmed.length) {
+        readOnlyReason = `${rightsRefusal(unconfirmed)} This story cannot be changed or published until then.`;
+      }
+    }
+  }
   return {
     id,
     title: plan.data.title,
@@ -509,13 +523,13 @@ export async function authorExperience(db: Db, worldId: string, id: string): Pro
     plannedChapters,
     worldKit,
     saved: { experience: draft?.success ? draft.value : null, revision: row.experience_revision, damaged: draft !== null && !draft.success },
-    readOnly: !open,
+    readOnlyReason,
   };
 }
 
 export type SaveAuthorExperienceResult =
   | { ok: true; revision: number }
-  | { ok: false; reason: "missing" | "not-ready" | "published" | "world-changed" | "rights" | "stale" }
+  | { ok: false; reason: "missing" | "not-ready" | "world-closed" | "published" | "world-changed" | "rights" | "stale" }
   | { ok: false; reason: "invalid"; errors: ReadingExperienceIssue[] };
 
 /**
@@ -535,7 +549,8 @@ export async function saveAuthorExperience(db: Db, worldId: string, id: string, 
     if (!row) return { ok: false as const, reason: "missing" as const };
     if (row.published_at) return { ok: false as const, reason: "published" as const };
     const plan = StoryPlan.safeParse(row.plan);
-    if (row.state !== "ready" || !plan.success || !(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (row.state !== "ready" || !plan.success) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "world-closed" as const };
     if (!(await planFitsPublication(trx, worldId, row.world_seq))) return { ok: false as const, reason: "world-changed" as const };
     if ((await unconfirmedSources(trx, worldId)).length) return { ok: false as const, reason: "rights" as const };
     if (row.experience_revision !== expectedRevision) return { ok: false as const, reason: "stale" as const };
@@ -546,7 +561,9 @@ export async function saveAuthorExperience(db: Db, worldId: string, id: string, 
   });
 }
 
-type PublishResult = { ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" | "experience-stale" | "experience-invalid" };
+type PublishResult =
+  | { ok: true; poolId: string }
+  | { ok: false; reason: "missing" | "not-ready" | "world-closed" | "rights" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" | "experience-stale" | "experience-invalid" };
 
 /**
  * Puts a ready candidate on the shelf, the author's explicit act: one story_plan_pool row, free and counted like any title, with
@@ -564,7 +581,7 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
     if (row.published_at) return { ok: false as const, reason: "published" as const };
     const plan = StoryPlan.safeParse(row.plan);
     if (row.state !== "ready" || !row.story_id || !plan.success) return { ok: false as const, reason: "not-ready" as const };
-    if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "world-closed" as const };
     if (row.experience_revision !== expectedExperienceRevision) return { ok: false as const, reason: "experience-stale" as const };
     const plannedChapters = plan.data.acts.length;
     const worldKit = await worldKitAt(trx, worldId, row.world_seq);
@@ -574,6 +591,7 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };
     }
+    if ((await unconfirmedSources(trx, worldId)).length) return { ok: false as const, reason: "rights" as const };
     const opening = await candidateOpening(trx, row.story_id);
     const failed = openingFailure(opening);
     if (failed) {

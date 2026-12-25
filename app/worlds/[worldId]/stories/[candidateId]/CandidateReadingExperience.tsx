@@ -27,7 +27,7 @@ export type CandidateReadingExperienceProps = {
   bases: ReadingBase[];
   worldDrafts: WorldKitDraft[];
   saved: SavedExperience;
-  readOnly: boolean;
+  readOnlyReason: string | null;
   openingText: string[];
   hasCover: boolean;
   published: boolean;
@@ -35,6 +35,7 @@ export type CandidateReadingExperienceProps = {
 
 const NO_ISSUES: ReadingExperienceIssue[] = [];
 const STALE_EXPERIENCE = "This story changed. Reload the saved version before publishing.";
+const CLEAN_DRAFT_STATUS: ReadingExperienceDraftStatus = { dirty: false, valid: true, errors: NO_ISSUES };
 
 /** A never-saved inherited design may fail today's save floor; publication still follows the existing fallback. */
 export function readingExperiencePublishBlockReason(status: ReadingExperienceDraftStatus, saved: SavedExperience): string | null {
@@ -58,23 +59,31 @@ export function CandidateReadingExperience({
   bases,
   worldDrafts,
   saved: initialSaved,
-  readOnly,
+  readOnlyReason,
   openingText,
   hasCover,
   published,
 }: CandidateReadingExperienceProps) {
   const router = useRouter();
-  const [stored, setStored] = useState(initialSaved);
-  const [experience, setExperience] = useState<ReadingExperienceV1 | null>(initialSaved.experience);
-  const [draftStatus, setDraftStatus] = useState<ReadingExperienceDraftStatus>({ dirty: false, valid: true, errors: NO_ISSUES });
+  const [storedOverride, setStoredOverride] = useState<SavedExperience | null>(null);
+  const stored = storedOverride && storedOverride.revision > initialSaved.revision ? storedOverride : initialSaved;
+  const [draftSnapshot, setDraftSnapshot] = useState(() => ({
+    revision: initialSaved.revision,
+    experience: initialSaved.experience,
+    status: CLEAN_DRAFT_STATUS,
+  }));
+  const isDraftCurrent = draftSnapshot.revision === stored.revision;
+  const experience = isDraftCurrent ? draftSnapshot.experience : stored.experience;
+  const draftStatus = isDraftCurrent ? draftSnapshot.status : CLEAN_DRAFT_STATUS;
   const [saveResult, setSaveResult] = useState<ExperienceResult>(null);
+  const [publishResetKey, setPublishResetKey] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const serverErrors = saveResult?.ok === false ? (saveResult.errors ?? NO_ISSUES) : NO_ISSUES;
   const saveError = saveResult?.ok === false ? saveResult.error : null;
   const saveWasStale = saveError === STALE_EXPERIENCE;
-  const blockReason = readingExperiencePublishBlockReason(draftStatus, stored);
-  const canPublish = !pending && blockReason === null;
+  const blockReason = readOnlyReason ?? readingExperiencePublishBlockReason(draftStatus, stored);
+  const canPublish = !pending && !published && blockReason === null;
   const inheritedFallback =
     !draftStatus.valid &&
     !draftStatus.dirty &&
@@ -83,8 +92,7 @@ export function CandidateReadingExperience({
     !stored.damaged;
 
   function onDraftChange(next: ReadingExperienceV1 | null, status: ReadingExperienceDraftStatus) {
-    setExperience(next);
-    setDraftStatus(status);
+    setDraftSnapshot({ revision: stored.revision, experience: next, status });
   }
 
   function saveExperience(next: ReadingExperienceV1, expectedRevision: number) {
@@ -98,11 +106,18 @@ export function CandidateReadingExperience({
       try {
         const result = await saveAuthorExperienceAction(null, form);
         setSaveResult(result);
-        if (result?.ok) setStored({ experience: next, revision: result.revision, damaged: false });
+        if (result?.ok) setStoredOverride({ experience: next, revision: result.revision, damaged: false });
       } catch {
         setSaveResult({ ok: false, error: "The reading experience did not save. Your changes are still here; try again." });
       }
     });
+  }
+
+  function reloadSavedVersion() {
+    setDraftSnapshot({ revision: stored.revision, experience: stored.experience, status: CLEAN_DRAFT_STATUS });
+    setSaveResult(null);
+    setPublishResetKey((key) => key + 1);
+    router.refresh();
   }
 
   return (
@@ -118,13 +133,18 @@ export function CandidateReadingExperience({
           bases={bases}
           worldDrafts={worldDrafts}
           saved={stored}
-          readOnly={readOnly || published}
+          published={published}
+          readOnlyReason={readOnlyReason}
           pending={pending}
           error={saveError}
           stale={saveWasStale}
           serverErrors={serverErrors}
-          onDraftEdit={() => setSaveResult(null)}
-          onReload={() => router.refresh()}
+          onDraftEdit={() =>
+            setSaveResult((current) =>
+              current?.ok === false && current.error === STALE_EXPERIENCE ? current : null,
+            )
+          }
+          onReload={reloadSavedVersion}
           onDraftChange={onDraftChange}
           onSave={saveExperience}
         />
@@ -154,14 +174,14 @@ export function CandidateReadingExperience({
             ) : null}
             <div className={a.side}>
               <PublishStory
-                key={stored.revision}
+                key={publishResetKey}
                 worldId={worldId}
                 storyId={storyId}
                 hasCover={hasCover}
                 experienceRevision={stored.revision}
                 canPublish={canPublish}
                 blockedReason={blockReason}
-                onReload={() => router.refresh()}
+                onReload={reloadSavedVersion}
               />
             </div>
           </>

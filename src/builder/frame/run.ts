@@ -1,6 +1,7 @@
 // The rest of the survey: the world's own link types and its rules, from notes taken window by window and one combining
 // call. Runs before facts are extracted, so extraction can use the links it declares.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callOrReuse, pool } from "@/src/builder/extract/common";
 import { DEFAULT_BUDGET_TOKENS, paragraphWindows } from "@/src/builder/profile/run";
@@ -18,6 +19,7 @@ export interface FrameOptions {
   reuseRunIds?: string[];
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 export async function draftFrame(db: Db, options: FrameOptions) {
@@ -111,6 +113,7 @@ export async function draftFrame(db: Db, options: FrameOptions) {
   const ops: NewOperation[] = bodies.map((body) => ({ body, layer: "extracted", actor: STAGE }));
   // Checked again under the world lock: a frame drafted meanwhile, or rules added by hand, are not doubled.
   const appended = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", options.worldId).forUpdate().executeTakeFirstOrThrow();
     const now = replay(await loadOperations(trx, options.worldId));
     if (Object.keys(now.rules).length || Object.keys(now.links).length) throw new Error("this world gained rules or declared links while the frame was drafted; nothing was added");

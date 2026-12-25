@@ -194,6 +194,52 @@ describe("one runner at a time", () => {
   });
 });
 
+describe("a stage's commit from a runner that was replaced", () => {
+  it("is refused once the replacement holds the job, the replacement's profile stands once, and the stale call's cost is kept", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    try {
+      const { job } = await newJob(5);
+      const profile = STAGE_DEFS.find((d) => d.name === "profile")!;
+      const stages = stubs([]).map((d) => (d.name === "profile" ? profile : d));
+      const reply = (output: unknown) => ({ ...answer(), text: JSON.stringify(output), output });
+      const observed = reply({ observations: [{ topic: "setting", device: "", note: "A harbour town.", paragraphs: [1] }] });
+      const profiled = (text: string) => reply({ profile: [{ key: "setting", text, evidence: ["w1.1"] }], voice: [], devices: [] });
+      let reached: () => void = () => {};
+      const inCombine = new Promise<void>((resolve) => (reached = resolve));
+      let open: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let combines = 0;
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => {
+        if (!options.system.includes("write a world's profile")) return observed;
+        combines += 1;
+        if (combines > 1) return profiled("A fresh town.");
+        reached();
+        await gate;
+        return profiled("A stale town.");
+      }) as unknown as typeof generateText);
+
+      const stale = runJob(db, job.id, { stages });
+      await inCombine;
+      await db.updateTable("build_job").set({ lease_until: sql<Date>`now() - interval '1 minute'` }).where("id", "=", job.id).execute();
+      await runJob(db, job.id, { stages });
+      open();
+      await stale;
+
+      const { world_id } = await row(job.id);
+      expect(await row(job.id)).toMatchObject({ status: "done" });
+      const { profile: kept } = await db.selectFrom("world_profile").select("profile").where("world_id", "=", world_id!).executeTakeFirstOrThrow();
+      expect(kept).toMatchObject({ setting: { text: "A fresh town." } });
+      const committed = await db.selectFrom("operation").select("payload").where("world_id", "=", world_id!).where("kind", "=", "world.profile.set").execute();
+      expect(committed.map((o) => (o.payload as { text: string }).text)).toEqual(["A fresh town."]);
+      const calls = await db.selectFrom("model_call").innerJoin("builder_run", "builder_run.id", "model_call.run_id").select("model_call.id").where("builder_run.world_id", "=", world_id!).where("model_call.unit", "=", "combine").execute();
+      expect(calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("a build that reaches its time allowance", () => {
   it("yields before the next stage, and the next run goes on under the same cap", async () => {
     const { job } = await newJob(0.09);

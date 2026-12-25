@@ -12,7 +12,7 @@ import { safeMessage } from "@/src/llm/redact";
 import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
-import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
+import { createWorldFor, type Fence, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
 import type { JobRecord, StageRecord } from "./types";
 
 /** A runner works a job under a lease this long, extended every beat; a runner that stops beating has died. */
@@ -125,6 +125,11 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
     const done = await owned().set(values).executeTakeFirst();
     if (!done.numUpdatedRows) throw new LeaseLost();
   };
+  /** Checked inside a stage's committing transaction. The job's row stays share-locked until it ends, so a takeover waits for it. */
+  const fence: Fence = async (trx) => {
+    const held = await trx.selectFrom("build_job").select("id").where("id", "=", jobId).where(mine).forShare().executeTakeFirst();
+    if (!held) throw new LeaseLost();
+  };
   const beat = setInterval(() => {
     void owned()
       .set({ lease_until: sql<Date>`clock_timestamp() + ${leaseSeconds} * interval '1 second'` })
@@ -169,7 +174,7 @@ export async function runJob(db: Db, jobId: string, options: RunnerOptions = {})
       const done = await owned().set({ report: sql`report || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)` }).executeTakeFirst();
       if (!done.numUpdatedRows) throw new LeaseLost();
     };
-    const ctx: StageContext = { db, worldId, jobId, log, keep };
+    const ctx: StageContext = { db, worldId, jobId, log, keep, fence };
     const save = (stage: StageName | null) => write({ progress: JSON.stringify(progress), stage });
     const record = (name: StageName) => (progress[name] ??= fresh());
     const usable = (name: StageName) => record(name).state === "done" || record(name).state === "partial";

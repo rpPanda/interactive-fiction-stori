@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
-import type { NewOperation } from "@/src/world/log";
+import { appendInTransaction, type NewOperation } from "@/src/world/log";
 import { normalizeForMatch } from "@/src/world/mentions";
-import { appendAndProject } from "@/src/world/projection";
+import { projectInTransaction } from "@/src/world/projection";
 import { assembleSurvey, type SurveyAssembly } from "./assemble";
 import { surveyPrompt, type SurveyInput, type SurveyOutput } from "./prompt";
 import { buildWindows, type SurveyWindow } from "./windows";
@@ -20,6 +21,7 @@ export interface SurveyOptions {
   /** Use the stored model outputs of an earlier run instead of calling the model. */
   reuseRunId?: string;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -150,24 +152,6 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
       reason: r.reason,
     })),
   ];
-  for (let i = 0; i < proposalRows.length; i += 500) {
-    await db
-      .insertInto("proposal")
-      .values(
-        proposalRows.slice(i, i + 500).map((p) => ({
-          id: p.id,
-          run_id: runId,
-          world_id: options.worldId,
-          stage: STAGE,
-          unit: p.unit,
-          payload: JSON.stringify(p.payload),
-          status: p.status,
-          reason: p.reason,
-        })),
-      )
-      .execute();
-  }
-
   const ops: NewOperation[] = assembly.entities.map((e) => ({
     body: {
       kind: "entity.add",
@@ -182,11 +166,33 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
     actor: STAGE,
     proposalId: proposalIds.get(e.candidateKeys[0]) ?? null,
   }));
-  const appended = await appendAndProject(db, options.worldId, ops);
-  for (const r of appended.rejected) {
-    const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
-    if (keys.length) await db.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
-  }
+  // The proposals and the entities they lead to commit together, and only while this runner still holds the job.
+  const appended = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
+    for (let i = 0; i < proposalRows.length; i += 500) {
+      await trx
+        .insertInto("proposal")
+        .values(
+          proposalRows.slice(i, i + 500).map((p) => ({
+            id: p.id,
+            run_id: runId,
+            world_id: options.worldId,
+            stage: STAGE,
+            unit: p.unit,
+            payload: JSON.stringify(p.payload),
+            status: p.status,
+            reason: p.reason,
+          })),
+        )
+        .execute();
+    }
+    const result = await appendInTransaction(trx, options.worldId, ops);
+    for (const r of result.rejected) {
+      const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
+      if (keys.length) await trx.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
+    }
+    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+  });
   const { hash } = appended;
   log(`appended ${appended.applied.length} operations, ${appended.rejected.length} rejected`);
 

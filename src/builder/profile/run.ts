@@ -1,11 +1,12 @@
 // Drafts a world's profile, voice and devices from its books: one call per window, then one call that combines the notes.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { estimateTokens } from "@/src/builder/survey/windows";
-import type { NewOperation } from "@/src/world/log";
+import { appendInTransaction, type NewOperation } from "@/src/world/log";
 import { PASSAGES_MAX, TEXT_MAX } from "@/src/world/operations";
-import { appendAndProject } from "@/src/world/projection";
+import { projectInTransaction } from "@/src/world/projection";
 import { setAnchor } from "@/src/builder/anchor/run";
 import { combinePrompt, observePrompt, type WindowOutput } from "./prompt";
 
@@ -56,6 +57,7 @@ export interface ProfileOptions {
   budgetTokens?: number;
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 export async function draftProfile(db: Db, options: ProfileOptions) {
@@ -150,7 +152,11 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
       }),
     ),
   ];
-  const appended = await appendAndProject(db, options.worldId, ops);
+  const appended = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
+    const result = await appendInTransaction(trx, options.worldId, ops);
+    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+  });
   // The anchor is the book's own cadence and a passage that shows it: code only, so it cannot fail the profile.
   const anchor = await setAnchor(db, options.worldId).catch((e: unknown) => ({ set: false as const, reason: e instanceof Error ? e.message : String(e) }));
   log(anchor.set ? `anchor: ${anchor.paragraphs} paragraphs, ${anchor.words} words` : `no anchor: ${anchor.reason}`);

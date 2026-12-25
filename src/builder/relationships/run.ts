@@ -1,6 +1,7 @@
 // Relationships from the book: one call per part proposes interactions, code checks the evidence, a second model judges
 // whether each passage supports its claim, and what passes becomes operations. The rest waits for a person.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { STANDING_LABEL } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
@@ -114,6 +115,7 @@ export interface RelationshipOptions {
   force?: boolean;
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 export async function extractRelationships(db: Db, options: RelationshipOptions): Promise<RelationshipRunReport & { runId: string }> {
@@ -214,6 +216,7 @@ export async function extractRelationships(db: Db, options: RelationshipOptions)
   );
   // One transaction under the world lock: another run that finished first is refused, and the projections never lag the log.
   const hash = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     await refuseDone(trx);
     for (let i = 0; i < rows.length; i += 200) {

@@ -44,9 +44,9 @@ export const VisualBrief = z
 export type VisualBrief = z.infer<typeof VisualBrief>;
 
 /** What the no-face rule forbids a brief to ask for, in whatever field. */
-const FACE = /\b(faces?|facial|portraits?|likeness(?:es)?|features|eyes?|smil\w+|frown\w*|expressions?|resembl\w+|looks? like|photograph\w*|photo)\b/i;
+export const FACE = /\b(faces?|facial|portraits?|likeness(?:es)?|features|eyes?|smil\w+|frown\w*|expressions?|resembl\w+|looks? like|photograph\w*|photo)\b/i;
 
-const LOOSENESS: Record<Rating, number> = { everyone: 0, teens: 1, adults: 2 };
+export const LOOSENESS: Record<Rating, number> = { everyone: 0, teens: 1, adults: 2 };
 
 export interface BriefBudget {
   /** What the kind's cap leaves for the site's keys. */

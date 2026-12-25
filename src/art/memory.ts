@@ -1,16 +1,14 @@
-import type { PlateSubject } from "@/lib/plate-prompt";
+import { lookOfKit } from "@/lib/kit";
+import { placeText, plateInstruction, type PlateSubject } from "@/lib/plate-prompt";
 import { validateReadingExperience } from "@/lib/reading-experience";
-import { asData } from "@/src/builder/as-data";
+import type { Paragraph } from "@/lib/story";
+import { FACE, LOOSENESS } from "@/src/art/brief";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
-const FACE = /\b(faces?|facial|portraits?|likeness(?:es)?|features|eyes?|smil\w+|frown\w*|expressions?|resembl\w+|looks? like|photograph\w*|photo)\b/i;
 const STYLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
-const SUBJECT_MAX = 320;
 const DETAILS_MAX = 4;
 const OBJECTS_MAX = 4;
-const DESCRIPTION_MAX = 1_200;
 const ALT_MAX = 280;
-const INSTRUCTION = "Illustrate the place and objects only. Do not show people, faces, portraits, or likenesses.";
 
 export interface MemoryArtInput {
   /** The stored experience snapshot. It is revalidated against this edition's chapter count. */
@@ -21,16 +19,21 @@ export interface MemoryArtInput {
     complete: boolean;
     error: string | null;
     gate: "held" | "released" | null;
+    paragraphs: readonly Pick<Paragraph, "place" | "plate">[];
   };
-  /** The ordered choices from the accepted story route; chapter one has none. */
-  route: { committed: boolean; actions: readonly string[] };
+  /** The ordered, committed choices before this chapter; chapter one has none. */
+  preChapterPrefix: { committed: boolean; actions: readonly string[] };
   /** Private identity inputs. These are returned separately and must not be sent to an image provider. */
   edition: { id: string; snapshot: number };
   style: { id: string; version: number; allowed: boolean };
-  rating: { value: Rating | null; allowed: boolean };
+  currentRating: Rating;
+  briefRating: Rating;
   interiorArtEnabled: boolean;
-  /** World place/object subjects only; their names are deliberately never included in the brief. */
-  visuals: { place?: PlateSubject | null; objects?: readonly PlateSubject[] };
+  /** World place subjects and objects whose chapter association is explicit. Subject names are not used. */
+  visuals: {
+    places: readonly { id: string; subject: PlateSubject }[];
+    objects?: readonly { chapter: number; subject: PlateSubject }[];
+  };
 }
 
 export type MemoryArtIneligibleReason =
@@ -51,8 +54,6 @@ export type MemoryArtIneligibleReason =
 export interface MemoryArtBrief {
   rating: Rating;
   instruction: string;
-  description: string;
-  alt: string;
 }
 
 export type MemoryArtSelection =
@@ -69,29 +70,14 @@ export type MemoryArtSelection =
       };
       /** The only part of this result that may be sent to an image provider. */
       brief: MemoryArtBrief;
-      fallback: { kind: "text-only"; text: string };
+      alt: string;
+      fallback: string;
     };
 
 const ineligible = (reason: MemoryArtIneligibleReason): MemoryArtSelection => ({ eligible: false, reason });
 
-function safeDescription(subject: PlateSubject | null | undefined): string | null {
-  if (!subject) return null;
-  const seen = new Set<string>();
-  const details = subject.details.slice(0, DETAILS_MAX).flatMap((detail) => {
-    const text = detail?.replace(/\s+/gu, " ").trim();
-    if (!text || FACE.test(text) || seen.has(text)) return [];
-    seen.add(text);
-    return [asData(text).replace(/<{3,}/gu, (marker) => "‹".repeat(marker.length)).replace(/>{3,}/gu, (marker) => "›".repeat(marker.length))];
-  });
-  const joined = details.join(" ").trim();
-  if (!joined) return null;
-  return joined.length <= SUBJECT_MAX ? joined : `${joined.slice(0, SUBJECT_MAX).replace(/\s+\S*$/u, "")}…`;
-}
-
-function clipped(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max).replace(/\s+\S*$/u, "")}…`;
-}
+const safeDetails = (subject: PlateSubject) =>
+  subject.details.filter((detail): detail is string => typeof detail === "string" && Boolean(detail.trim()) && !FACE.test(detail)).slice(0, DETAILS_MAX);
 
 /**
  * Selects a private chapter-memory art job without I/O. Keep `identity` away from providers and pass only `brief`.
@@ -107,47 +93,50 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   if (number > input.plannedChapters) return ineligible("chapter-out-of-range");
   if (!experience.value.chapters.includes(number)) return ineligible("chapter-not-selected");
   if (!input.chapter.complete || input.chapter.error !== null || input.chapter.gate !== "released") return ineligible("chapter-not-verified");
-  if (!input.route.committed || input.route.actions.length !== number - 1 || input.route.actions.some((action) => !action.trim())) {
+  if (!input.preChapterPrefix.committed || input.preChapterPrefix.actions.length !== number - 1 || input.preChapterPrefix.actions.some((action) => !action.trim())) {
     return ineligible("route-not-committed");
   }
   if (!input.interiorArtEnabled) return ineligible("interior-art-disabled");
   if (!input.style.allowed || !STYLE_ID.test(input.style.id) || !Number.isInteger(input.style.version) || input.style.version < 1) {
     return ineligible("style-not-allowed");
   }
-  if (!input.rating.allowed || !input.rating.value || !RATINGS.includes(input.rating.value)) return ineligible("rating-not-allowed");
+  if (
+    !RATINGS.includes(input.currentRating) ||
+    !RATINGS.includes(input.briefRating) ||
+    LOOSENESS[input.briefRating] > LOOSENESS[input.currentRating]
+  ) {
+    return ineligible("rating-not-allowed");
+  }
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
-  const place = safeDescription(input.visuals.place);
-  const objects = [...new Set((input.visuals.objects ?? []).slice(0, OBJECTS_MAX).flatMap((subject) => {
-    const description = safeDescription(subject);
-    return description ? [description] : [];
-  }))].filter((description) => description !== place);
-  if (!place && objects.length === 0) return ineligible("no-safe-material");
+  const shownPlaceIds = new Set(
+    input.chapter.paragraphs.flatMap((paragraph) => {
+      const id = paragraph.place ?? paragraph.plate;
+      return id?.trim() ? [id] : [];
+    }),
+  );
+  const place = input.visuals.places.find((candidate) => shownPlaceIds.has(candidate.id) && safeDetails(candidate.subject).length > 0);
+  if (!place) return ineligible("no-safe-material");
 
-  const description = clipped(
-    [place ? `Place: ${place}` : null, objects.length ? `Objects: ${objects.join("; ")}` : null]
-      .filter((line): line is string => line !== null)
-      .join("\n"),
-    DESCRIPTION_MAX,
-  );
-  const alt = clipped(
-    `${[place, ...objects]
-      .filter((material): material is string => material !== null)
-      .map((material) => material.replace(/[.!?]+$/u, ""))
-      .join("; ")}.`,
-    ALT_MAX,
-  );
+  const objectDetails = (input.visuals.objects ?? [])
+    .filter((object) => object.chapter === number)
+    .flatMap((object) => safeDetails(object.subject))
+    .slice(0, OBJECTS_MAX);
+  const subject: PlateSubject = { name: "The place", details: [...safeDetails(place.subject), ...objectDetails] };
+  const instruction = plateInstruction(lookOfKit(experience.value.kit), subject, input.briefRating);
+  const alt = placeText(subject, ALT_MAX);
 
   return {
     eligible: true,
     identity: {
       editionId: input.edition.id,
       chapter: number,
-      acceptedRoute: [...input.route.actions],
+      acceptedRoute: [...input.preChapterPrefix.actions],
       snapshot: input.edition.snapshot,
       style: { id: input.style.id, version: input.style.version },
     },
-    brief: { rating: input.rating.value, instruction: INSTRUCTION, description, alt },
-    fallback: { kind: "text-only", text: "This chapter is available without an illustration." },
+    brief: { rating: input.briefRating, instruction },
+    alt,
+    fallback: "This chapter is available without an illustration.",
   };
 }

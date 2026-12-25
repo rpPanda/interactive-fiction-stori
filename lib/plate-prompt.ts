@@ -48,7 +48,7 @@ const data = (text: string) => asData(text).replace(/\s+/g, " ").trim();
 /** One marked block of material. Everything inside is data; the rules are never inside one. */
 const block = (name: string, about: string, text: string) => `<<<${name}: ${about}\n${text}\nEND ${name}>>>`;
 
-function placeText({ name, details }: PlateSubject, max = SUBJECT_MAX): string {
+export function placeText({ name, details }: PlateSubject, max = SUBJECT_MAX): string {
   const parts = details.filter((t): t is string => Boolean(t?.trim()));
   const text = data([...new Set(parts.map((t) => t.trim()))].join(" "));
   const about = text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;

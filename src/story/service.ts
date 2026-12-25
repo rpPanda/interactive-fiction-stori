@@ -33,7 +33,7 @@ import { repairCaps } from "./memory/repair";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare, type StoryPosition } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
-import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, releaseCandidate, startTry, writeCandidate } from "./author-story";
+import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, releaseCandidate, startTry, thrownTry, writeCandidate } from "./author-story";
 import { ASK_PREFIX, planAhead, planFromPremise, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
 import { shelfSlots, type ShelfSlot } from "./genres";
 import { Terms, type Canon, type Length } from "./terms";
@@ -600,7 +600,8 @@ async function refusedWhy(db: Db, payer: Payer): Promise<string> {
 /**
  * Plans, then writes, a candidate story an author asked for (author-story.ts), paid by the author: on their own key, or the
  * site's for an author the superadmin allowed them. Returns "retry" when a planning try failed and another is left, so the
- * caller runs it again (at most AUTHOR_ATTEMPTS tries in all). A candidate is on no shelf and read by no one until published.
+ * caller runs it again. A run that throws for a reason that may pass is rethrown, so the queue runs the candidate again, while
+ * tries are left (thrownTry); a candidate is on no shelf and read by no one until published.
  */
 export async function advanceAuthorStory(id: string): Promise<"done" | "retry"> {
   const db = storyDb();
@@ -615,9 +616,9 @@ export async function advanceAuthorStory(id: string): Promise<"done" | "retry"> 
     if (!row?.author_id || (row.state !== "planning" && row.state !== "writing")) return "done";
     return await runAuthorStory(db, claim, { ...row, author_id: row.author_id });
   } catch (e: unknown) {
-    // A planner that throws is a try, handled inside the run. Anything else fails the candidate, so nothing retries it forever.
+    // A planner that throws is a try, handled inside the run. Logged by its redacted message only; the queue gets no story text.
     console.error(`author story ${id} stopped`, safeMessage(e));
-    await failCandidate(db, claim, ["the story could not be made; ask again"]);
+    if (await thrownTry(db, claim)) throw new Error(`author story ${id} stopped; it will be tried again`);
     return "done";
   } finally {
     await releaseCandidate(db, claim);
@@ -631,41 +632,40 @@ async function runAuthorStory(db: Db, claim: Claim, row: CandidateRow & { author
     return "done";
   }
   let outcome: "done" | "retry" = "done";
-  await paid(`author/${claim.id}`, payer.readerPaid ? null : 0, async () => {
-    if (row.state === "planning") {
-      const planned = await pay(payer, planReserve("short"), async () => {
-        // Checked again with the reservation held, just before the paid call: a run that has lost its claim makes no call.
-        if (!(await holdsClaim(db, claim))) return;
-        const problem = await candidateProblem(db, row);
-        if (problem) return failCandidate(db, claim, [problem]);
-        const tries = await startTry(db, claim);
-        if (tries === null) return;
-        const made = await planFromPremise(db, row.world_id, row.premise, { genre: row.genre, tone: row.tone ?? undefined }).catch((e: unknown) => {
-          console.error(`author story ${claim.id} could not be planned`, safeMessage(e));
-          return { ok: false as const, problems: ["the plan could not be made"] };
-        });
-        if (!made.ok) {
-          outcome = (await missedTry(db, claim, tries, made.problems)) ? "retry" : "done";
-          return;
-        }
-        await keepCandidatePlan(db, claim, row.world_id, made.plan, made.pin);
-      });
-      if (planned !== "ran") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
-    }
-    const next = await candidateRow(db, claim.id);
-    if (next?.state !== "writing") return;
-    const written = await pay(payer, COST.unwatchedFirst, async () => {
+  if (row.state === "planning") {
+    const planned = await pay(payer, planReserve("short"), async () => {
+      // Checked again with the reservation held, just before the paid call: a run that has lost its claim makes no call.
       if (!(await holdsClaim(db, claim))) return;
-      const problem = await candidateProblem(db, next);
+      const problem = await candidateProblem(db, row);
       if (problem) return failCandidate(db, claim, [problem]);
-      await writeCandidate(db, claim).catch(async (e: unknown) => {
-        console.error(`author story ${claim.id} failed`, safeMessage(e));
-        await failCandidate(db, claim, ["the first chapter could not be written"]);
+      const tries = await startTry(db, claim);
+      if (tries === null) return;
+      const made = await planFromPremise(db, row.world_id, row.premise, { genre: row.genre, tone: row.tone ?? undefined }).catch((e: unknown) => {
+        console.error(`author story ${claim.id} could not be planned`, safeMessage(e));
+        return { ok: false as const, problems: ["the plan could not be made"] };
       });
+      if (!made.ok) {
+        outcome = (await missedTry(db, claim, tries, made.problems)) ? "retry" : "done";
+        return;
+      }
+      await keepCandidatePlan(db, claim, row.world_id, made.plan, made.pin);
     });
-    if (written !== "ran") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+    // A budget refusal ends a first run, as it always has. A later run is left as it is, for recovery to send again when the budget allows.
+    if (planned !== "ran") {
+      if (row.attempts === 0) await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+      return "done";
+    }
+  }
+  const next = await candidateRow(db, claim.id);
+  if (next?.state !== "writing") return outcome;
+  const written = await pay(payer, COST.unwatchedFirst, async () => {
+    if (!(await holdsClaim(db, claim))) return;
+    const problem = await candidateProblem(db, next);
+    if (problem) return failCandidate(db, claim, [problem]);
+    await writeCandidate(db, claim);
   });
-  return outcome;
+  if (written !== "ran" && row.state === "planning") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+  return "done";
 }
 
 /**

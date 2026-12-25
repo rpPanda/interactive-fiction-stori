@@ -26,7 +26,7 @@ import type { Settings } from "./state";
 import { plateForAuthorCandidate } from "@/src/plates";
 
 export const AUTHOR_PREMISE_MAX = 300;
-/** Planning tries for one candidate: a try that fails is tried once more, then the candidate is failed. */
+/** Tries for one candidate, planning and writing alike: a try that fails is tried again while one is left, then the candidate is failed. */
 export const AUTHOR_ATTEMPTS = 2;
 export const STALE_PIN = "the world was published again with changes since this story was asked for; ask again";
 
@@ -190,6 +190,36 @@ export async function missedTry(db: Db, claim: Claim, tries: number, problems: s
     .returning("id")
     .executeTakeFirst();
   return row !== undefined && again;
+}
+
+/**
+ * A run that threw, rather than a planner's answer (a database blip, a network error). A planning run's try was counted when it
+ * began; a writing run takes one here. While one is left the candidate is kept for a retry (the caller rethrows, and the queue or
+ * the scheduled recovery runs it again). With none left it is failed, if the run still holds it. Returns true only when it may be tried again.
+ */
+export async function thrownTry(db: Db, claim: Claim): Promise<boolean> {
+  const took = await db
+    .updateTable("author_story")
+    .set({ attempts: sql`attempts + 1`, updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "=", "writing")
+    .where("attempts", "<", AUTHOR_ATTEMPTS)
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  if (took) return true;
+  const failed = await db
+    .updateTable("author_story")
+    .set({ state: "failed", problems: JSON.stringify(["the story could not be made; ask again"]), updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "in", ["planning", "writing"])
+    .where("attempts", ">=", AUTHOR_ATTEMPTS)
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  return failed === undefined;
 }
 
 /** Fails the candidate, if the run still holds it. Returns whether it did. */

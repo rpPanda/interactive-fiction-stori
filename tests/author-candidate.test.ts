@@ -590,4 +590,33 @@ describe("an author's candidate story: a request from a premise, private until p
     await runWork({ kind: "author", authorStoryId: made.id });
     expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "ready", attempts: 1, published: false });
   });
+
+  it("keeps a candidate whose writer threw for a retry, then makes it ready on the next try", async () => {
+    const worldId = await world("Transient writer world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    vi.mocked(writeChapter).mockRejectedValueOnce(new Error("the writer lost its connection"));
+
+    await expect(advanceAuthorStory(made.id)).rejects.toThrow("it will be tried again");
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "writing", attempts: 2 });
+    expect(await advanceAuthorStory(made.id)).toBe("done");
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "ready", attempts: 2 });
+    expect(await publishCandidate(db, worldId, made.id, false)).toMatchObject({ ok: true });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toHaveLength(1);
+  });
+
+  it("fails a candidate for good once its writer has thrown at every try it has", async () => {
+    const worldId = await world("Repeated writer failure world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    const callsBefore = vi.mocked(writeChapter).mock.calls.length;
+    vi.mocked(writeChapter).mockRejectedValueOnce(new Error("the writer lost its connection")).mockRejectedValueOnce(new Error("the writer lost its connection"));
+
+    await expect(advanceAuthorStory(made.id)).rejects.toThrow("it will be tried again");
+    expect(await advanceAuthorStory(made.id)).toBe("done");
+    expect(await advanceAuthorStory(made.id)).toBe("done");
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", attempts: AUTHOR_ATTEMPTS, problems: ["the story could not be made; ask again"] });
+    expect(vi.mocked(writeChapter).mock.calls.length - callsBefore).toBe(2);
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+  });
 });

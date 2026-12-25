@@ -190,10 +190,10 @@ function sentFor(state: StoryState, brief: Brief) {
 /** The same brief and grader inputs still go out when a plan has no deadline; the writer uses the tested prompt version. */
 const BEFORE_DEADLINE = {
   brief: "241d350733508d79",
-  writer: ["telling.chapter", 90, "d82832f11b538ffb", "f256f83f3352b107"],
-  writerTelling: ["telling.chapter", 90, "d82832f11b538ffb", "bc25b470dbfdb2fc"],
-  scene: ["telling.chapter", 90, "d82832f11b538ffb", "06491d125d86a02f"],
-  sceneTelling: ["telling.chapter", 90, "d82832f11b538ffb", "e31d254006a5658d"],
+  writer: ["telling.chapter", 92, "bf165b87fc51baf3", "f256f83f3352b107"],
+  writerTelling: ["telling.chapter", 92, "bf165b87fc51baf3", "bc25b470dbfdb2fc"],
+  scene: ["telling.chapter", 92, "bf165b87fc51baf3", "06491d125d86a02f"],
+  sceneTelling: ["telling.chapter", 92, "bf165b87fc51baf3", "e31d254006a5658d"],
   grade: ["bedc75ac444e3031", "528da8908a37523b", "95c3d6bff81b1f24", "95c3d6bff81b1f24"],
   gradeSections: "92edd2b8d01ee28b",
 };
@@ -233,7 +233,7 @@ describe("what the writer and the strict grader are told", () => {
     expect(prompt).toMatch(/<prose_anchor>\nThe anchor passage\.\n<\/prose_anchor>/);
     expect(prompt).toContain("<who_knows_what>");
     expect(system).toContain("You are a novelist writing one chapter of a novel for one reader.");
-    expect(version).toBe(90);
+    expect(version).toBe(92);
   });
 
   it("makes head-hopping a strict failure, named for the focal character", () => {

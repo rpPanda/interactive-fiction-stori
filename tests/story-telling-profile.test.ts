@@ -160,7 +160,7 @@ describe("a chapter told in three sections: a diary, a third-party witness and t
     expect(sections[1].voice.join("\n")).not.toContain("Form: a diary");
     expect(sections[0].voice.join("\n")).not.toContain("Dr. Watson is a witness");
     const prompt = writerPrompt(ctx);
-    expect([prompt.id, prompt.version]).toEqual(["telling.chapter", 90]);
+    expect([prompt.id, prompt.version]).toEqual(["telling.chapter", 92]);
     expect(prompt.prompt).toContain('<section number="2" of="3">');
     expect(prompt.prompt).toContain("Lands must items: 3, 4.");
     expect(prompt.prompt).toContain("1. Hester comes without an appointment");
@@ -168,7 +168,7 @@ describe("a chapter told in three sections: a diary, a third-party witness and t
     expect(prompt.prompt).toContain("Sections: this chapter changes teller, form or author inside itself");
     // Stories begun before use the same current writer prompt.
     const old = chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false);
-    expect(writerPrompt(old).version).toBe(90);
+    expect(writerPrompt(old).version).toBe(92);
     expect(old.voice.telling).toBeUndefined();
   });
 
@@ -772,7 +772,7 @@ describe("the reader's narration settings reach the plan and the writer", () => 
     expect(ctx.voice.telling!.author.join("\n")).toContain("Author: Gothic");
     expect(ctx.voice.cadence?.[0]).toContain("550");
     const prompt = writerPrompt(ctx);
-    expect(prompt.version).toBe(90);
+    expect(prompt.version).toBe(92);
     expect(prompt.prompt).toContain("Narration: first person");
     expect(prompt.prompt).toContain("Author: Gothic");
     // A third party the reader chose is in every scene, though chapter 2's act does not bring them on; a chronicler, who was told, is not.
@@ -780,7 +780,7 @@ describe("the reader's narration settings reach the plan and the writer", () => 
     expect(briefFor(partied).present).toContain("Dr. Watson");
     expect(briefFor(at(PLAN, ["ask-lisle"], settings)).present).not.toContain("Dr. Watson");
     // A story begun without settings keeps the version 11 prompt, whatever the plan.
-    expect(writerPrompt(chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false)).version).toBe(90);
+    expect(writerPrompt(chapterContext(at(PLAN), briefFor(at(PLAN)), world, [], "so far", false)).version).toBe(92);
   });
 
   it("is chosen on the edition page from what the plan allows, and sends only what the reader changed", () => {
@@ -831,7 +831,7 @@ describe("the grader and the bench read sections as the plan does", () => {
       expect(briefSectionProblems(brief, mystery), scenario.id).toEqual([]);
       const context = withTelling({ voice: { profile: "p", genreNotes: [], tone: "tense", narration: { person: "third", tense: "past", focus: hero } }, characters: [], places: [], voicePassages: [], storySoFar: "", brief }, scenario);
       const prompt = writerPrompt(context);
-      expect(prompt.version, scenario.id).toBe(90);
+      expect(prompt.version, scenario.id).toBe(92);
       expect(context.voice.telling?.sections?.length, scenario.id).toBe(scenario.sections?.length);
       if (scenario.id.startsWith("author-")) expect(context.voice.telling!.author.join("\n")).toContain(`Author: ${scenario.id.slice(7)[0].toUpperCase()}${scenario.id.slice(8)}`);
     }

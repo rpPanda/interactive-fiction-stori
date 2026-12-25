@@ -706,6 +706,7 @@ export const ROMANCE_SHORT: StoryPlan = {
     whyItMatters: "Her brother's fees depend on her wages.",
     contradiction: "She decides what people mean before they finish, then avoids asking what she most needs to know.",
     vulnerability: "Her family's finances depend on her keeping her place at Purvis Lodge.",
+    speech: "She turns a question she dislikes into a joke, and breaks off when she is moved.",
   },
   acts: ROMANCE_SHORT_BASE.acts.map((act) => ({
     ...act,

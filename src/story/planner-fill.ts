@@ -41,7 +41,7 @@ export const FillOutputSchema = z.object({
           event: line.describe("One of the chapter's events, word for word, in the order given; the turns added to reach the number needed go between them"),
           situationChange: line.describe("How the event changes the protagonist's circumstances, options or understanding"),
           viewpointWant: line.describe("The viewpoint's immediate objective in this turn"),
-          obstacle: line.describe("A concrete resistance: a thing or a circumstance, never a cast member"),
+          obstacle: line.describe("Usually a person on stage acting openly on an ordinary public want different from the viewpoint's; say who and what they want"),
         }),
       ),
     }),
@@ -65,7 +65,7 @@ const SYSTEM = `You complete a story plan that is already written. Its title, pr
 
 - hero: the protagonist as a person. Choose he/him or she/her to match the protagonist's name and the forms of address used for them in the world and book; do not use they/them. The structured answer accepts only those two values. Use the story evidence, not a name list or a text-matching rule. standing, why they are present in this story and what has put them here, in terms the protagonist's public line does not already give (their relations with others are the book's and the sheets', not yours to restate); fear, what they are most afraid of in this story, concretely.
 - cast: for each cast member, by key. agenda: what they want in this story, plainly and in full, with what they hold back and why. speech: how they talk, in a few concrete features (register, rhythm, a habit of phrase), left empty where the sheet or the book's notes already say how they talk.
-- chapters: for each chapter, by number. throughline: the protagonist's own want in this chapter (never the story's stakes), their personal stake, the opposition (a situation or force, never a person) and the change it brings. turns: the chapter's events in the order given, each word for word, with the extra turns the chapter needs added between them (the number needed is on its line). Each turn has a situationChange (how it changes the protagonist's circumstances, options or understanding, never a restatement of the event), a viewpointWant (the viewpoint's immediate objective) and an obstacle (a concrete resistance, never a cast member).
+- chapters: for each chapter, by number. throughline: the protagonist's own want in this chapter (never the story's stakes), their personal stake, the opposition (which may name a person on stage under the same rule as an obstacle) and the change it brings. turns: the chapter's events in the order given, each word for word, with the extra turns the chapter needs added between them (the number needed is on its line). Each turn has a situationChange (how it changes the protagonist's circumstances, options or understanding, never a restatement of the event), a viewpointWant (the viewpoint's immediate objective) and an obstacle. In most turns the obstacle is a person on stage who wants something different from the viewpoint and acts openly on it; say who and what they want. That want is ordinary and plain to everyone present, never a hint about guilt, a secret or the ending, and this resistance is spread across guilty and innocent cast members alike. A deadline, missing paper or procedure may add pressure, but is itself the obstacle on no more than one turn in a chapter. Scope, privacy, attendance and promises in a conversation are not obstacles.
 
 An added turn is a real change in the protagonist's situation, and it never answers the question or reveals the answer. In the first chapter, the first turn's change shows what the story has at stake. Never copy a hidden text into any field.`;
 
@@ -97,7 +97,7 @@ Write the fields.`;
 
 export const fillPrompt: PromptModule<FillInput, FillOutput> = {
   id: "story.plan-fill",
-  version: 2,
+  version: 3,
   system: SYSTEM,
   schemaName: "story_plan_fill",
   schema: FillOutputSchema,

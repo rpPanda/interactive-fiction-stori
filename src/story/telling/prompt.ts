@@ -75,6 +75,8 @@ The story brief is the contract for this chapter. Must items happen on the page,
 
 Tell the chapter in the person, tense and focal character the voice sheet sets, and keep each character's speech in their own register. The source passages and the prose anchor show the book's voice and rhythm: match that, and never copy their events, people or phrasing. Keep facts consistent from one line to the next. Aim near the middle of the target length.
 
+An action or gesture belongs on the page only if it changes something, shows what someone wants, or helps the reader follow the scene; no one handles an object just to pause or undo the handling, and someone who reads something reacts to what it says instead of reading it again. Do not end a chapter with someone arranging objects or with a sound outside.
+
 Output only the chapter as prose paragraphs separated by blank lines, with no title, heading, notes or commentary. Mark italic text with single asterisks around the words; do not use other Markdown.`;
 
 const PLANNER_SYSTEM = `You plan one chapter of a novel before it is written. A separate writer will write the prose from your plan, so make the plan useful to a writer: concrete, ordered, and short.
@@ -225,7 +227,7 @@ function protagonistText(b: Brief, turns?: PlotTurn[], includeWriterDetails = fa
     : "";
   const craftArc = includeWriterDetails && Boolean(protagonist.externalWant);
   return `<protagonist_throughline>
-Name: ${data(protagonist.name)}${includePronouns && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}${craftArc ? `\nExternal want: ${data(protagonist.externalWant!)}\nPersonal want: ${data(protagonist.personalWant!)}\nFear: ${data(protagonist.fear!)}\nContradiction: ${data(protagonist.contradiction!)}\nVulnerability: ${data(protagonist.vulnerability!)}` : ""}
+Name: ${data(protagonist.name)}${includePronouns && protagonist.pronouns ? `\nPronouns: ${data(protagonist.pronouns)}. Use these for the protagonist everywhere on the page: in narration and in what every character says of them.` : ""}${includeWriterDetails && protagonist.standing ? `\nStanding: ${data(protagonist.standing)}` : ""}${craftArc ? `\nExternal want: ${data(protagonist.externalWant!)}\nPersonal want: ${data(protagonist.personalWant!)}\nFear: ${data(protagonist.fear!)}\nContradiction: ${data(protagonist.contradiction!)}\nVulnerability: ${data(protagonist.vulnerability!)}` : ""}${includeWriterDetails && protagonist.speech ? `\nSpeech: ${data(protagonist.speech)}` : ""}
 Want: ${data(protagonist.throughline.want)}
 Personal stake: ${data(protagonist.throughline.personalStake)}${includeWriterDetails && !craftArc && protagonist.fear ? `\nFear: ${data(protagonist.fear)}` : ""}
 Opposition: ${data(protagonist.throughline.opposition)}
@@ -332,7 +334,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     : "\n\nWrite the chapter.";
   return {
     id: "telling.chapter",
-    version: c.characters.some((character) => character.speechSamples?.length) ? 91 : 90,
+    version: c.characters.some((character) => character.speechSamples?.length) ? 93 : 92,
     system: WRITER_SYSTEM_SHORT,
     prompt: `${chapterInput(c, briefOf(c, true), true)}${craft ? offeredOf(c) : ""}${planned}${begun}`,
   };
@@ -431,7 +433,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.${retry}`;
   return {
     id: "telling.chapter",
-    version: c.characters.some((character) => character.speechSamples?.length) ? 91 : 90,
+    version: c.characters.some((character) => character.speechSamples?.length) ? 93 : 92,
     system: WRITER_SYSTEM_SHORT,
     prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised, true)}${craft ? offeredOf(c) : ""}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };

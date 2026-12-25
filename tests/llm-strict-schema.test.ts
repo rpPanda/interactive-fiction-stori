@@ -247,6 +247,7 @@ describe("the schema every prompt sends", () => {
         whyItMatters: "Her brother's fees depend on her wages.",
         contradiction: "She asks for help, then hides the evidence.",
         vulnerability: "She cannot afford to lose the post.",
+        speech: "She answers a hard question with another question.",
       };
       const cast = form.cast.map((c) => ({ ...c, speech: "Short, dry sentences.", agenda: "To keep the house's good name." }));
       const romance = plannedFrom(getPack("genre", "romance")!, ROMANCE_SHORT);

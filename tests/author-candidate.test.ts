@@ -13,6 +13,7 @@ import { advanceAuthorStory } from "@/src/story/service";
 import { AUTHOR_ATTEMPTS, authorStoriesOf, authorStoryPreview, authorStoryStatus, AUTHOR_PREMISE_MAX, type Claim, claimCandidate, failCandidate, holdsClaim, keepCandidatePlan, missedTry, publishCandidate, releaseCandidate, requestAuthorStory, startTry, STALE_PIN } from "@/src/story/author-story";
 import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner";
+import { claim as claimChapter, writeChapter } from "@/src/story/telling/write";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { plateFor, plateForAuthorCandidate } from "@/src/plates";
@@ -211,6 +212,44 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await freePlans(db, worldId)).toBe(1);
     expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "published" });
     expect(await publishCandidate(db, randomUUID(), made.id, false)).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("does not ready or publish a candidate when its unfinished opening cannot be claimed", async () => {
+    const worldId = await world("Busy opening world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    vi.mocked(writeChapter).mockImplementationOnce(async (writerDb, key) => {
+      // Another writer still owns this unfinished chapter, so this writer cannot claim it.
+      await writerDb
+        .updateTable("story_chapter")
+        .set({ lease_until: new Date(Date.now() + 60_000) })
+        .where("story_id", "=", key.storyId)
+        .where("number", "=", key.number)
+        .where("branch", "=", key.branch)
+        .execute();
+      expect(await claimChapter(writerDb, key)).toBeNull();
+    });
+
+    await advanceAuthorStory(made.id);
+    const beforePublish = await db.selectFrom("author_story").select(["state", "published_at", "story_id"]).where("id", "=", made.id).executeTakeFirstOrThrow();
+    const storyId = beforePublish.story_id;
+    if (!storyId) throw new Error("the candidate has no template story");
+    const opening = await db
+      .selectFrom("story_chapter")
+      .select(["complete", "paragraphs", "error", "gate", "lease_until"])
+      .where("story_id", "=", storyId)
+      .where("number", "=", 1)
+      .where("branch", "=", "")
+      .executeTakeFirstOrThrow();
+    const publication = await publishCandidate(db, worldId, made.id, false);
+    const pool = await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute();
+
+    expect({ candidate: beforePublish, opening, publication, pool }).toMatchObject({
+      candidate: { state: "writing", published_at: null },
+      opening: { complete: false, paragraphs: [], error: null, gate: null, lease_until: expect.any(Date) },
+      publication: { ok: false, reason: "not-ready" },
+      pool: [],
+    });
   });
 
   it("lets the author include the exact one-time candidate cover, while rejecting a missing image", async () => {

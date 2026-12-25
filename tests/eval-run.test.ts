@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
@@ -9,10 +10,10 @@ import { chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
 import { lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { runChecks } from "@/eval/runner/checks";
 import { GoldenSet, loadGoldenSet, selectCases, setProblems, type GoldenCase } from "@/eval/runner/golden";
-import { pairingProblems, renderComparison, renderReport, type GoldenResult } from "@/eval/runner/report";
+import { forSaving, pairingProblems, promotionProblems, renderComparison, renderReport, type GoldenResult } from "@/eval/runner/report";
 import { makeJudge } from "@/eval/runner/judge";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type Judge, type Target, type TargetRun } from "@/eval/runner/run";
-import { bernoulliVariance, compare, signTestP } from "@/eval/runner/stats";
+import { bernoulliVariance, compare, signTestP, summarizeCase, type RunRecord } from "@/eval/runner/stats";
 import { TARGET_INPUTS, choicesState, makeTargets } from "@/eval/runner/targets";
 import { currentBudget, withBudget } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
@@ -309,6 +310,116 @@ describe("evaluation targets propagate spending-cap halts", () => {
       await drop();
     }
   });
+});
+
+describe("saved runs are judged before they count as evidence", () => {
+  const RUNS = (caseId: string, passes: boolean[]): RunRecord[] => passes.map((pass, i) => ({ caseId, run: i + 1, pass, errored: false, failed: pass ? [] : ["ok"], costUsd: 0.01, ms: 1 }));
+  /** A result as the runner saves it: its cases summarised from their records, the held-out ones named by id. */
+  const saved = (label: string, records: RunRecord[], held: string[] = [], over: Partial<GoldenResult> = {}): GoldenResult => ({
+    format: 1,
+    set: "t",
+    setVersion: 1,
+    label,
+    startedAt: "",
+    model: "openai/gpt-6-luna",
+    judge: null,
+    prompts: [{ id: "t.prompt", version: 3 }],
+    runsPerCase: 2,
+    capUsd: 1,
+    spentUsd: 0.04,
+    halted: null,
+    cases: [...new Set(records.map((r) => r.caseId))].map((id) => summarizeCase({ id, kind: "typical", heldOut: held.includes(id), adversarial: false }, records)),
+    records,
+    revision: "abc1234",
+    split: "no",
+    ...over,
+  });
+  const today = { setVersion: 1, prompts: [{ id: "t.prompt", version: 3 }], revision: "abc1234", devCases: ["a", "b"], heldOutCases: 0 };
+
+  it("keeps a pair out of the evidence when a result is stale, has no revision, stopped, misses a case or verdict, or adds a mandatory failure", () => {
+    const before = saved("before", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])]);
+    const after = saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])]);
+    expect(promotionProblems(before, after, { ...today, setVersion: 2, prompts: [{ id: "t.prompt", version: 4 }] })).toEqual([
+      "before is stale: set v1, the code has v2",
+      "before is stale: t.prompt v3, the code has v4",
+      "after is stale: set v1, the code has v2",
+      "after is stale: t.prompt v3, the code has v4",
+    ]);
+    expect(promotionProblems(saved("before", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { revision: undefined }), after, today)).toEqual(["the code revision is unknown for a run (not recorded, or uncommitted changes)"]);
+    expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { halted: { reason: "cap", message: "the cap of $0.04 is reached" } }), today)).toEqual(["after was STOPPED (cap)"]);
+    expect(promotionProblems(before, saved("after", RUNS("a", [true, true])), today)).toEqual(["after does not cover the set's development cases: b"]);
+    const targetError: RunRecord = { caseId: "b", run: 2, pass: false, errored: true, failed: [], costUsd: 0, ms: 1 };
+    expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true]), targetError]), today)).toEqual(["missing mandatory verdicts: b"]);
+    expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, false])]), today)).toEqual(["new mandatory failures: b"]);
+  });
+
+  it("does not count two runs of the same subset as evidence: each covers every development case, and the held-out ones when its split ran them", () => {
+    expect(promotionProblems(saved("before", RUNS("a", [true, true])), saved("after", RUNS("a", [true, true])), today)).toEqual([
+      "before does not cover the set's development cases: b",
+      "after does not cover the set's development cases: b",
+    ]);
+    const withHeldOut = (label: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true]), ...RUNS("held-7", [true, true])], ["held-7"], { split: "also" });
+    expect(promotionProblems(withHeldOut("before"), withHeldOut("after"), { ...today, heldOutCases: 2 })).toEqual([
+      "before does not cover the set's held-out cases: 1 of 2",
+      "after does not cover the set's held-out cases: 1 of 2",
+    ]);
+  });
+
+  it("compares both results with the commit the code is at now, and a dirty or unknown current state is not evidence", () => {
+    const run = (label: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { revision: "old1111" });
+    expect(promotionProblems(run("before"), run("after"), { ...today, revision: "new2222" })).toEqual([
+      "before is stale: run at old1111, the code is at new2222",
+      "after is stale: run at old1111, the code is at new2222",
+    ]);
+    expect(promotionProblems(run("before"), run("after"), { ...today, revision: null })).toEqual(["the code's revision is unknown or uncommitted"]);
+  });
+
+  it("requires the same judge effort on both sides of a judged pair, and rejects a judged run that does not record one", () => {
+    const judged = (label: string, judgeEffort?: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { judge: "anthropic/claude-haiku-5-5", judgeEffort });
+    expect(promotionProblems(judged("before", "low"), judged("after", "high"), today)).toEqual(["the judge effort differs: low and high"]);
+    expect(promotionProblems(judged("before"), judged("after", "low"), today)).toEqual(["the judge effort is unknown for a run that had a judge"]);
+  });
+
+  it("keeps a held-out case as one aggregate: its id, records and answers are neither saved nor printed", () => {
+    const run = saved("held", [...RUNS("a", [true, true]), ...RUNS("held-7", [true, false]).map((r) => ({ ...r, note: "names Ned Kettle" }))], ["held-7"], { split: "also" });
+    const kept = forSaving(run);
+    expect(JSON.stringify(kept)).not.toMatch(/held-7|Ned Kettle/);
+    expect(kept.heldOut).toMatchObject({ cases: 1, runs: 2, passes: 1, fails: 1, missing: 0 });
+    expect(renderReport(run)).toMatch(/held out, aggregate only: 1 cases · 1 passed, 1 failed/);
+    expect(renderReport(kept)).toMatch(/held out, aggregate only: 1 cases · 1 passed, 1 failed/);
+    expect(renderReport(run)).not.toMatch(/held-7|Ned Kettle/);
+  });
+
+  it("reads a comparable pair as evidence, and reports a stopped run's spend that no record holds", () => {
+    const before = saved("before", [...RUNS("a", [true, false]), ...RUNS("b", [true, true])]);
+    const after = saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])]);
+    expect(renderComparison(before, after, today)).toMatch(/Promotion evidence: meets the approval gate/);
+    const stopped = saved("stopped", RUNS("a", [true, true]), [], { spentUsd: 0.05, halted: { reason: "cap", message: "the cap of $0.04 is reached" } });
+    expect(renderReport(stopped)).toMatch(/STOPPED \(cap\):.*\$0\.030 of the spend is in no record/);
+    expect(renderComparison(before, stopped, today)).toMatch(/Not promotion evidence: stopped was STOPPED \(cap\)/);
+  });
+
+  it("is compared from the command line against the set and prompts the code runs today", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "eval-compare-"));
+    const env = { ...process.env, DATABASE_URL: "postgres://nobody@127.0.0.1:1/none" };
+    try {
+      const set = await loadGoldenSet(path.join(process.cwd(), "eval", "golden"), "story.choices");
+      const prompts = makeTargets(undefined as never)["story.choices"].prompts();
+      const write = async (label: string, over: Partial<GoldenResult> = {}) => {
+        const file = path.join(dir, `${label}.json`);
+        await writeFile(file, JSON.stringify(saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, false])], [], { set: "story.choices", setVersion: set.version, prompts, ...over })));
+        return file;
+      };
+      const before = await write("before");
+      const old = await write("old", { prompts: [{ ...prompts[0], version: prompts[0].version - 1 }, ...prompts.slice(1)] });
+      const stale = await run("npx", ["tsx", "scripts/eval-run.ts", "--compare", before, old], { env, cwd: process.cwd() });
+      const now = prompts.filter((p) => p.id === prompts[0].id).map((p) => `v${p.version}`).join(", ");
+      expect(stale.stdout).toContain(`old is stale: ${prompts[0].id} v${prompts[0].version - 1}, the code has ${now}`);
+      expect(stale.stdout).toMatch(/Not promotion evidence/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });
 
 describe("models and the judge", () => {

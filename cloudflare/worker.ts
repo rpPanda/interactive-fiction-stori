@@ -5,6 +5,7 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { createDb } from "@/src/db";
 import { applyPrivacyRetention } from "@/src/privacy/retention";
+import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
 import type { CloudflareBindings } from "@/src/cloudflare/env";
 import { reconcileWork } from "@/src/work/reconcile";
 
@@ -95,14 +96,25 @@ async function recover(env: Env, ctx: Context): Promise<void> {
   if (!queue) throw new Error("the work queue is not bound");
   await runWithCloudflareRequestContext(new Request("https://ifstori.internal/internal/reconcile"), env, ctx, async () => {
     const db = createDb();
+    let workRecoveryFailed = false;
+    let workRecoveryError: unknown;
     try {
-      console.log("work recovery", await reconcileWork(db, queue));
-    } catch (error) {
-      console.error("work recovery failed");
-      throw error;
+      try {
+        console.log("work recovery", await reconcileWork(db, queue));
+      } catch (error) {
+        console.error("work recovery failed");
+        workRecoveryFailed = true;
+        workRecoveryError = error;
+      }
+      try {
+        console.log("private memory art cleanup", await purgeQueuedMemoryArtFiles(db));
+      } catch {
+        console.error("private memory art cleanup failed");
+      }
     } finally {
       await db.destroy();
     }
+    if (workRecoveryFailed) throw workRecoveryError;
     return new Response(null, { status: 204 });
   });
 }

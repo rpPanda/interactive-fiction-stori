@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatNumber, type Genre } from "@/lib/catalogue";
+import type { Cloth } from "@/lib/cloth";
 import { sortBooks } from "@/lib/books";
 import { useEditions } from "@/lib/edition";
 import type { StoryTags } from "@/src/story/tags";
@@ -27,6 +28,7 @@ export type InProgress = {
   href: string;
   title: string;
   genre: Genre;
+  cloth?: Cloth | null;
   thread?: Genre;
   number: number;
   chapter: number;
@@ -163,13 +165,14 @@ function useInProgress(inProgress: InProgress | "browser" | null): InProgress | 
     href: book.href,
     title: book.title,
     genre: book.genre,
+    cloth: book.cloth,
     number: book.number ?? 0,
     chapter: book.edition.chapter ?? 1,
   };
 }
 
 // A story's length is a target, so the shelf never promises an exact count.
-function Continue({ href, title, genre, thread, number, chapter, of, elsewhere, finished }: InProgress) {
+function Continue({ slug, href, title, genre, cloth, thread, number, chapter, of, elsewhere, finished }: InProgress) {
   const where = elsewhere ? "Last read on another device. " : "";
   const progress = of === undefined ? `Chapter ${chapter}` : `Chapter ${chapter} of about ${of}`;
   const label = finished
@@ -177,7 +180,7 @@ function Continue({ href, title, genre, thread, number, chapter, of, elsewhere, 
     : `Continue ${title}, ${formatNumber(number)}, ${progress.toLowerCase()}. ${where}`;
   return (
     <div className={styles.continueItem}>
-      <Link href={href} className={styles.spine} style={bandStyle({ genre, thread })} aria-label={label}>
+      <Link href={href} className={styles.spine} style={bandStyle({ slug, genre, cloth, thread })} aria-label={label}>
         <Mark className={styles.spineMark} />
         <span className={styles.spineTitle}>{title}</span>
         <span className={styles.spineNumber}>{formatNumber(number)}</span>

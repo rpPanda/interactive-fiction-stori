@@ -13,6 +13,7 @@ import { withAdvisoryLock } from "@/src/db/lock";
 import type { Rating, TitleDesk, WorldControls } from "@/src/world/operations";
 import { assignAddressesInTransaction, readyWorlds } from "@/src/world/ready";
 import { publishedPin, snapshotPart, snapshotProfile, topEntities, type WorldSnapshot } from "@/src/world/snapshot";
+import { clothOf, type Cloth } from "@/lib/cloth";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { titleLeadProblem } from "./casting";
@@ -55,6 +56,8 @@ export interface Title {
   defaults: { tone: string; canon: Canon };
   /** The genre pack the plan was made in (its id), which sets the cover's band and the word the shelf prints. */
   genre: Genre;
+  /** The cloth its world's books are bound in. */
+  cloth: Cloth;
   rating: Rating;
   /** The author's title-desk set, when present, otherwise the plan's tags. */
   tags?: StoryTags;
@@ -127,6 +130,13 @@ async function openings(db: Db, rows: Row[]): Promise<Map<string, Opening>> {
 
 const gateOf = (w: WorldGate): WorldGate => ({ owner_id: w.owner_id, visibility: w.visibility, share_key: w.share_key, removed_at: w.removed_at });
 
+/** The cloth each of these worlds' books are bound in: its author's choice, else one taken from its look. */
+export async function worldCloths(db: Db, worldIds: string[]): Promise<Map<string, Cloth>> {
+  const rows = worldIds.length ? await db.selectFrom("world_derived").select(["world_id", "look"]).where("world_id", "in", worldIds).execute() : [];
+  const looks = new Map(rows.map((r) => [r.world_id, (r.look as { look?: Parameters<typeof clothOf>[0] } | null)?.look]));
+  return new Map(worldIds.map((id) => [id, clothOf(looks.get(id), id)]));
+}
+
 /** A title as a browser may hold it: the world without its gate (owner and share key). */
 export type PublicTitle = Omit<Title, "world"> & { world: { id: string; name: string; slug: string } };
 export const publicTitle = ({ world, ...rest }: Title): PublicTitle => ({ ...rest, world: { id: world.id, name: world.name, slug: world.slug } });
@@ -134,6 +144,7 @@ export const publicTitle = ({ world, ...rest }: Title): PublicTitle => ({ ...res
 type ReadyWorld = Awaited<ReturnType<typeof readyWorlds>>[number] & {
   /** Stable address word for /w/[world], stored independently of the display name. */
   slug: string;
+  cloth: Cloth;
 };
 
 /**
@@ -154,7 +165,8 @@ export async function readySlugged(db: Db): Promise<ReadyWorld[]> {
     await assignAddresses(db);
     worlds = await readyWorlds(db);
   }
-  return worlds.flatMap((world) => (world.address === null ? [] : [{ ...world, slug: world.address }]));
+  const cloths = await worldCloths(db, worlds.map((world) => world.id));
+  return worlds.flatMap((world) => (world.address === null ? [] : [{ ...world, slug: world.address, cloth: cloths.get(world.id)! }]));
 }
 
 /** A ready world's address word, or null if it is not ready. */
@@ -239,6 +251,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     firstSentence: displayCopy(read.opening.sentence),
     defaults: { tone: read.opening.tone, canon: plan.canon === "after" ? "after" : (defaultCanon(ctx.controls) ?? DEFAULT_CANON) },
     genre: plan.genre.id as Genre,
+    cloth: world.cloth,
     rating: world.rating,
     ...(tags ? { tags } : {}),
     length: plan.length ?? "short",
@@ -294,7 +307,7 @@ export async function eligibleTitles(db: Db, worldId: string, slot?: ShelfSlot):
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return 0;
-  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot, false);
+  const listed = await shelf(db, [world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", cloth: clothOf(null, worldId), rating: "teens", readyAt: new Date(0), owner_id: null, visibility: "private", share_key: null, removed_at: null }], slot, false);
   return listed.length + (await titlesAwaitingFirstChapter(db, worldId, slot)).length;
 }
 
@@ -343,7 +356,7 @@ export async function deskTitles(db: Db, worldId: string): Promise<DeskRow[]> {
   const world = (await readySlugged(db)).find((w) => w.id === worldId);
   const named = world ? null : await db.selectFrom("world").select(["name", "address"]).where("id", "=", worldId).executeTakeFirst();
   if (!world && !named) return [];
-  const here = world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", rating: "teens" as Rating, readyAt: new Date(0), owner_id: null, visibility: "private" as const, share_key: null, removed_at: null };
+  const here = world ?? { id: worldId, name: named!.name, address: named!.address, slug: named!.address ?? "", cloth: clothOf(null, worldId), rating: "teens" as Rating, readyAt: new Date(0), owner_id: null, visibility: "private" as const, share_key: null, removed_at: null };
   const all = await db
     .selectFrom("story_plan_pool")
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])

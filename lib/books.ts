@@ -2,6 +2,7 @@
 // Pure: the browser's records go in, so the rules can be tested without a browser.
 
 import { getTitle, knownGenre, type Length } from "./catalogue";
+import { clothOf, type Cloth } from "./cloth";
 import { readProgress, splitKey, type Edition } from "./edition";
 
 export type Book = {
@@ -16,6 +17,8 @@ export type Book = {
   hook: string;
   question: string;
   genre: "mystery" | "romance" | "adventure";
+  /** The cloth its world's books are bound in; null for a sample, which wears its genre's band. */
+  cloth: Cloth | null;
   world: string | null;
   telling: string | null;
   length: Length | null;
@@ -37,9 +40,10 @@ const ASK = "ask:";
  * Which records are books. A record counts once it has a story in the engine: the synthetic samples are read in
  * the browser and never have one, so they stay out. A title asked for and still being planned has no story yet and
  * is listed apart, and so is one that has been planned and not yet opened (it kept its title, and has no story). A
- * record from before titles were stored takes its title from the catalogue, when the catalogue has it.
+ * record from before titles were stored takes its title from the catalogue, when the catalogue has it. One from before
+ * editions kept their cloth takes it from `cloths`, by its world's name, else one of the world's own.
  */
-export function sortBooks(records: readonly [string, Edition][]): Shelf {
+export function sortBooks(records: readonly [string, Edition][], cloths: Record<string, Cloth> = {}): Shelf {
   const reading: Book[] = [];
   const finished: Book[] = [];
   const ready: Book[] = [];
@@ -62,6 +66,7 @@ export function sortBooks(records: readonly [string, Edition][]): Shelf {
       hook: edition.hook ?? known?.hook ?? "",
       question: edition.question ?? known?.question ?? "",
       genre: known?.genre ?? knownGenre(edition.genre),
+      cloth: known ? null : (edition.cloth ?? cloths[edition.world ?? ""] ?? clothOf(null, edition.world ?? "")),
       world: edition.world ?? null,
       telling: edition.telling ?? null,
       length: edition.length ?? null,

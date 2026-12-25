@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { formatNumber, typeCoverLine, type Title } from "@/lib/catalogue";
+import { bindingOf, type Cloth } from "@/lib/cloth";
 import { CoverPicture } from "./CoverPicture";
 import { Mark } from "./Mark";
 import styles from "./Cover.module.css";
@@ -16,7 +17,7 @@ export type CoverStage = "blank" | "titled" | "developing" | "ready";
 export type CoverPictureProps = { src: string; alt: string; unoptimized?: boolean };
 
 /** What a cover prints: a sample title, a live one (src/story/titles), or a book kept from one; a live picture comes in `picture`. */
-export type CoverTitle = Pick<Title, "slug" | "title" | "hook" | "question" | "genre"> & { thread?: Title["thread"]; cover?: Title["cover"] };
+export type CoverTitle = Pick<Title, "slug" | "title" | "hook" | "question" | "genre"> & { thread?: Title["thread"]; cover?: Title["cover"]; cloth?: Cloth | null };
 
 type Props = {
   title: CoverTitle;
@@ -31,8 +32,25 @@ type Props = {
   className?: string;
 };
 
-export function bandStyle(t: Pick<CoverTitle, "genre" | "thread">): CSSProperties {
+/**
+ * A title's colours for whatever wears them: its own binding in its world's cloth, or, with no cloth (a sample, a blank cover, a page
+ * about a genre), the genre's band.
+ */
+export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: string; cloth?: Cloth | null }): CSSProperties {
+  const binding = t.slug ? bindingOf(t.slug, t.cloth) : null;
+  if (binding) {
+    return {
+      "--band": binding.band,
+      "--band-ink": binding.ink,
+      "--type-ground": binding.figure,
+      "--type-line": binding.figureInk,
+      "--cloth": binding.image,
+      "--cloth-repeat": binding.repeat,
+    } as CSSProperties;
+  }
   return {
+    "--cloth": "none",
+    "--type-ground": "var(--ink)",
     "--band": `var(--${t.genre})`,
     "--band-ink": `var(--${t.genre}-ink)`,
     // A type-only cover's line sits on ink: yellow reads there, so mystery keeps its band colour and the others use their light ink.
@@ -40,6 +58,9 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread">): CSSPropertie
     ...(t.thread ? { "--thread": `var(--${t.thread})` } : {}),
   } as CSSProperties;
 }
+
+/** Whether the ink on the title's band is light, for a drawing that has to be printed in it. */
+export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">) => (bindingOf(t.slug, t.cloth)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
 
 export function Cover({
   title: t,
@@ -57,9 +78,9 @@ export function Cover({
   const showPicture = stage === "developing" || stage === "ready";
 
   const typeCover = (
-    <p className={styles.typeCover}>
-      {typeCoverLine[t.slug] ?? t.question}
-    </p>
+    <div className={styles.typeCover}>
+      <p>{typeCoverLine[t.slug] ?? t.question}</p>
+    </div>
   );
 
   return (
@@ -83,7 +104,7 @@ export function Cover({
           )}
         </span>
       </div>
-      {t.thread ? <div className={styles.thread} data-part="thread" /> : null}
+      {t.thread ? <div className={styles.thread} data-part="thread" /> : t.cloth && picture ? <div className={styles.cloth} /> : null}
       <div className={styles.picture} data-part="picture">
         {showPicture && picture ? (
           <CoverPicture src={picture.src} alt={picture.alt} unoptimized={picture.unoptimized} sizes={sizes} priority={priority} fallback={typeCover} />

@@ -3,6 +3,7 @@
 // only what is printed.
 import type { CoverTitle } from "@/components/Cover";
 import type { Genre } from "@/lib/catalogue";
+import type { Cloth } from "./cloth";
 import { LENGTH_CHAPTERS, type Canon, type Length, type Tone } from "@/src/story/terms";
 import type { Title } from "@/src/story/titles";
 
@@ -26,6 +27,7 @@ export type TitleCard = {
   rating: Title["rating"];
   /** The genre pack it was planned in (its id), which sets its cover's band. */
   genre: Genre;
+  cloth: Cloth;
   /** The terms a reader is offered by default. */
   tone: Tone;
   canon: Canon;
@@ -41,7 +43,7 @@ export type TitleCard = {
  * large on ink). Every cover in the app takes what this returns.
  */
 export function coverOf(
-  t: { slug: string; title: string; hook: string; question: string; genre?: Genre; picture?: { src: string; alt: string; unoptimized?: boolean } | null },
+  t: { slug: string; title: string; hook: string; question: string; genre?: Genre; cloth?: Cloth | null; picture?: { src: string; alt: string; unoptimized?: boolean } | null },
 ): CoverTitle {
   return {
     slug: t.slug,
@@ -49,6 +51,7 @@ export function coverOf(
     hook: t.hook,
     question: t.question,
     genre: t.genre ?? "mystery",
+    cloth: t.cloth,
     cover: t.picture ?? { src: null, alt: "" },
   };
 }

@@ -4,6 +4,7 @@
 
 import type { CSSProperties } from "react";
 import { z } from "zod";
+import { ClothSchema } from "./cloth";
 import { GENRE_BANDS } from "@/src/packs/genres.generated";
 import fontCatalog from "./font-catalog.json";
 import type { Kit } from "./kit";
@@ -61,6 +62,7 @@ export const LookSchema = z.object({
     direction: z.string().trim().min(1).max(900), // the art direction every plate prompt starts with
     blend: z.enum(["multiply", "normal"]),
   }),
+  cover: ClothSchema.optional(), // the cloth the world's books are bound in; none, and it is taken from the look (lib/cloth.ts)
 });
 
 export type Look = z.infer<typeof LookSchema>;

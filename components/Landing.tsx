@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AUTHOR_STEPS, CHOOSE, ENDINGS, ENDINGS_CAPTION, SPREAD, type Run } from "@/lib/landing";
-import { bandStyle, Cover, type CoverTitle } from "./Cover";
+import { bandStyle, Cover, lightInk, type CoverTitle } from "./Cover";
 import { CoverPicture } from "./CoverPicture";
 import { LandingChoice } from "./LandingChoice";
 import { Masthead } from "./Masthead";
@@ -32,7 +32,7 @@ export function Landing({ lead = null, covers, worlds, preview, signUpOpen, pick
     ? { href: `/t/${preview.slug}/first`, label: `Read chapter one of ${preview.title}` }
     : null;
   const begin = signUpOpen ? "Make an account or sign in to begin." : "Sign-up is closed for now. Sign in to begin.";
-  const band = lead ? { style: bandStyle(lead), "data-lead": lead.genre } : {};
+  const band = lead ? { style: bandStyle(lead), "data-lead": lead.genre, "data-ink": lightInk(lead) ? "light" : undefined } : {};
   const question = lead ? <p className={styles.leadLine}>{lead.question}</p> : null;
   return (
     <>

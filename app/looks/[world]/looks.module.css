@@ -149,6 +149,25 @@ select.blank {
   cursor: pointer;
 }
 
+/* A few of the world's books, side by side. */
+.spines {
+  display: flex;
+  height: 6rem;
+  margin: 1rem 0;
+  border-bottom: 2px solid var(--ink);
+}
+
+/* The motif under the cloth, and what follows it. */
+.colorRow + .choiceGroup,
+.choiceGroup + .detail {
+  margin-top: 1.1rem;
+}
+
+.spines li {
+  flex: 1;
+  border-right: 1px solid rgb(17 17 17 / 0.28);
+}
+
 .swatch {
   flex: none;
   width: 2.75rem;

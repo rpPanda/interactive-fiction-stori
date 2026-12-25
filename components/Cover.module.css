@@ -59,6 +59,17 @@
   background: var(--thread);
 }
 
+/* The world's motif, on the book's own two colours. */
+.cloth,
+.typeCover {
+  background: var(--cloth) center top / calc(var(--cloth-repeat, 1) * 0.42cqw);
+}
+
+.cloth {
+  grid-row: 2;
+  height: 7cqw;
+}
+
 /* Picture panel: the world's. */
 .picture {
   grid-row: 3;
@@ -115,8 +126,13 @@
   inset: 0;
   display: flex;
   align-items: flex-end;
-  padding: 6cqw;
-  background: var(--ink);
+  background-color: var(--band);
+}
+
+.typeCover p {
+  width: 100%;
+  padding: 5cqw 6cqw 6cqw;
+  background: var(--type-ground);
   color: var(--type-line);
   font-size: 12.5cqw;
   font-weight: 800;

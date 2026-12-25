@@ -2,6 +2,7 @@
 // book whose title has since left the shelf. The page reads this, never a catalogue entry or an engine Title.
 import type { CoverTitle } from "@/components/Cover";
 import { knownGenre, type Genre, type Title, type Tone, type WorldId } from "./catalogue";
+import { clothOf, type Cloth } from "./cloth";
 import type { Edition } from "./edition";
 import { firstSentence, coverOf, lengthKind, type TitleCard } from "./titles";
 
@@ -10,6 +11,8 @@ export type ReadTitle = {
   title: string;
   genre: Genre;
   thread?: Genre;
+  /** The cloth its world's books are bound in; none for a sample. */
+  cloth?: Cloth | null;
   /** The story's already-published cover art; used as a non-spoiling wait-scene fallback. */
   picture?: { src: string; alt: string; unoptimized?: boolean } | null;
   /** A synthetic title's world, for its place plates and look drafts; null for every other. */
@@ -60,6 +63,7 @@ export function liveReadTitle(t: TitleCard): ReadTitle {
     slug: t.slug,
     title: t.title,
     genre: t.genre,
+    cloth: t.cloth,
     picture: t.picture,
     world: null,
     cast: t.cast,
@@ -80,6 +84,7 @@ export function keptReadTitle(slug: string, e: Edition | null | undefined): Read
     slug,
     title: e.title,
     genre: knownGenre(e.genre),
+    cloth: e.cloth ?? clothOf(null, e.world ?? ""),
     picture: e.picture ?? null,
     world: null,
     cast: [],

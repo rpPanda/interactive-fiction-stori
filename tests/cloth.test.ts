@@ -1,0 +1,54 @@
+// The cloth books are bound in (lib/cloth.ts): readable on any colour an author picks, steady, and told apart within a world.
+import { describe, expect, it } from "vitest";
+import { bindingOf, clothOf, MOTIFS, spineWidth } from "@/lib/cloth";
+import { kitFromLook, kitOf, lookOfKit } from "@/lib/kit";
+import { contrast } from "@/lib/look";
+import { NEUTRAL_LOOK } from "@/src/looks/current";
+
+describe("a book's binding", () => {
+  it("keeps its ink readable on both its colours, whatever colour and motif the author chose", () => {
+    const colours = ["#000000", "#ffffff", "#808080", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#a34d17", "#4664b3"];
+    for (const color of colours) {
+      for (const motif of MOTIFS) {
+        for (let i = 0; i < 12; i++) {
+          const b = bindingOf(`a-book-${i}`, { color, motif })!;
+          expect(contrast(b.ink, b.band)).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(b.figureInk, b.figure)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("is the same every time for one book, and differs between a world's books", () => {
+    const cloth = clothOf(NEUTRAL_LOOK, "a world");
+    expect(bindingOf("the-lamp-room", cloth)).toEqual(bindingOf("the-lamp-room", cloth));
+    const looks = Array.from({ length: 20 }, (_, i) => bindingOf(`book-${i}`, cloth)!);
+    expect(new Set(looks.map((b) => b.band)).size).toBeGreaterThan(4);
+    expect(new Set(looks.map((b) => `${b.image}${b.repeat}${b.spine}`)).size).toBeGreaterThan(15);
+  });
+
+  it("is none for a cloth that is not one, so a damaged record cannot put its text on the page", () => {
+    expect(bindingOf("a", { color: "red;background:url(x)", motif: "scales" })).toBeNull();
+    expect(bindingOf("a", { color: "#112233", motif: "plaid" as never })).toBeNull();
+    expect(bindingOf("a", null)).toBeNull();
+  });
+});
+
+describe("a world's cloth", () => {
+  it("is the author's when the kit names one, through both forms a look is kept in", () => {
+    const cover = { color: "#225588", motif: "fans" as const };
+    const kit = kitOf({ ...kitFromLook(NEUTRAL_LOOK), cover })!;
+    expect(clothOf(kit, "w")).toEqual(cover);
+    expect(clothOf(kitFromLook(lookOfKit(kit)), "w")).toEqual(cover);
+  });
+
+  it("is taken from the look otherwise, and two worlds with the same look or none do not match", () => {
+    expect(clothOf(NEUTRAL_LOOK, "one")).not.toEqual(clothOf(NEUTRAL_LOOK, "two"));
+    expect(clothOf(null, "one")).not.toEqual(clothOf(null, "two"));
+  });
+});
+
+it("makes a longer book thicker without letting a very long one dwarf the shelf", () => {
+  expect([4, 7, 12, 30, 100].map(spineWidth)).toEqual([45, 52, 60, 72, 88]);
+  expect(spineWidth(5000)).toBe(96);
+});

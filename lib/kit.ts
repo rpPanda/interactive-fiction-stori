@@ -70,14 +70,14 @@ export const isKit = (look: LookOrKit): look is Kit => "kit" in look;
 
 /** An old look as a kit: every new variable at its default, which is today's page; every lock fixed; no night variant. Pure. */
 export function kitFromLook(look: Look): Kit {
-  const { name, colors, heading, body, marks, plate } = look;
-  return { kit: KIT_VERSION, name, colors, heading, body, marks, plate, ...defaultGroups(), locks: {} };
+  const { name, colors, heading, body, marks, plate, cover } = look;
+  return { kit: KIT_VERSION, name, colors, heading, body, marks, plate, ...(cover ? { cover } : {}), ...defaultGroups(), locks: {} };
 }
 
 /** The fields of a Look inside a kit, for whatever still reads only a Look. */
 export function lookOfKit(kit: Kit): Look {
-  const { name, colors, heading, body, marks, plate } = kit;
-  return { name, colors, heading, body, marks, plate };
+  const { name, colors, heading, body, marks, plate, cover } = kit;
+  return { name, colors, heading, body, marks, plate, ...(cover ? { cover } : {}) };
 }
 
 /** A stored look or kit as a kit, or null when it is neither. An old look gets the defaults. */

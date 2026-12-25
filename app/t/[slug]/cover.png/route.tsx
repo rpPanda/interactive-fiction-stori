@@ -1,13 +1,14 @@
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
-import { GENRES, type Genre } from "@/lib/catalogue";
+import { GENRES } from "@/lib/catalogue";
+import { bindingOf } from "@/lib/cloth";
 import { canDrawEditionCard, drawable } from "@/lib/drawable";
 import { authorizeStoryOwner } from "@/src/auth/access";
 import { COVER_FALLBACK_PNG } from "@/src/story/cover-fallback";
 import { storyDb } from "@/src/story/service";
 import { pictureOf, sharedSample } from "@/src/story/share";
 import { loadStoryOperations } from "@/src/story/store";
-import type { Title } from "@/src/story/titles";
+import { worldCloths, type Title } from "@/src/story/titles";
 
 // A title's cover for a shared link: 1200 × 630, the book at its own ratio (1 : 1.55) with its title and world printed beside it.
 // Only a title a visitor with no account may sample has one (sharedSample). An edition card is the sole private variant: its story
@@ -45,7 +46,8 @@ export async function GET(request: Request, { params }: RouteContext<"/t/[slug]/
     const db = storyDb();
     const start = (await loadStoryOperations(db, storyId)).find((operation) => operation.body.kind === "story.start")?.body;
     if (!start || start.kind !== "story.start") return privateMissing();
-    const band = BAND[start.plan.genre.id as Genre];
+    const worldId = owner.story.world.id;
+    const band = bindingOf(slug, (await worldCloths(db, [worldId])).get(worldId));
     if (!band || !canDrawEditionCard(start.plan.title, owner.story.world.name, start.plan.genre.id)) return privateMissing();
     const title = drawable(start.plan.title, 120);
     const world = drawable(owner.story.world.name, 120);
@@ -86,15 +88,8 @@ const GREYBOARD = "#c6c8c3";
 const INK = "#111111";
 const INK_2 = "#363833";
 
-// The genre bands of app/globals.css, in hex: an image cannot read a page's variables.
-const BAND: Record<Genre, { band: string; ink: string }> = {
-  mystery: { band: "#f2b705", ink: "#111111" },
-  romance: { band: "#b3123a", ink: "#ffffff" },
-  adventure: { band: "#2337c6", ink: "#ffffff" },
-};
-
 function Sheet({ title: t, picture }: { title: Title; picture: Uint8Array | null }) {
-  const { band, ink } = BAND[t.genre];
+  const { band, ink, figure, figureInk } = bindingOf(t.slug, t.cloth)!;
   const title = drawable(t.title, 120) || "A sample from ifstori";
   const world = drawable(t.world.name, 120);
   const hook = drawable(t.hook, 160);
@@ -108,11 +103,11 @@ function Sheet({ title: t, picture }: { title: Title; picture: Uint8Array | null
           <Mark color={ink} height={28} />
           <div style={{ display: "flex", fontSize: 20, fontWeight: 800 }}>ifstori</div>
         </div>
-        <div style={{ display: "flex", flex: 1, overflow: "hidden", background: src ? undefined : INK }}>
+        <div style={{ display: "flex", flex: 1, overflow: "hidden", background: src ? undefined : figure }}>
           {src ? (
             <div style={{ display: "flex", width: 330, height: 336, backgroundImage: `url(${src})`, backgroundSize: "cover", backgroundPosition: "center" }} />
           ) : (
-            <div style={{ display: "flex", padding: 22, fontSize: 40, fontWeight: 800, lineHeight: 0.94, color: band }}>{question}</div>
+            <div style={{ display: "flex", padding: 22, fontSize: 40, fontWeight: 800, lineHeight: 0.94, color: figureInk }}>{question}</div>
           )}
         </div>
         <div style={{ display: "flex", flexDirection: "column", padding: "18px 22px 22px" }}>

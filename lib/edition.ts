@@ -22,6 +22,7 @@ import {
 import type { CastSettings } from "@/src/story/cast-policy";
 import type { NarrationTerms, ProtagonistPronounPreference } from "@/src/story/terms";
 import type { Canon, Length, Tone } from "./catalogue";
+import type { Cloth } from "./cloth";
 import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie } from "./comfort-cookie";
 import type { TextStep } from "./reading-kit";
 
@@ -36,6 +37,7 @@ export type Edition = {
   protagonistPronouns?: ProtagonistPronounPreference;
   narration?: NarrationTerms; // how the reader asked to have it told: person, tense, teller and author (only what they changed)
   genre?: string; // the genre pack the title was planned in, for its cover's band in Your books
+  cloth?: Cloth; // the cloth its world's books were bound in when it was opened, for its cover and spine
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
   chapter?: number; // set once the book is opened; the chapter the reader is in
@@ -339,6 +341,7 @@ export const PRINTED_FOR_DEFAULT = "a reader";
 type Opening = {
   slug: string;
   genre?: string;
+  cloth?: Cloth | null;
   title: string;
   hook: string;
   question: string;
@@ -371,6 +374,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     world: t.world.name,
     telling: t.telling,
     ...(t.genre ? { genre: t.genre } : {}),
+    ...(t.cloth ? { cloth: t.cloth } : {}),
     viewpoint: t.viewpoints[0]?.name,
     picture: t.picture ?? undefined,
     name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
@@ -392,7 +396,7 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
 export function keepAskedTitle(
   askKey: string,
   world: string,
-  t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length; genre?: string },
+  t: { slug: string; title: string; hook: string; question: string; tellingLine: string; length?: Length; genre?: string; cloth?: Cloth | null },
   narration?: NarrationTerms,
   readyNoticeAskKey?: string,
 ) {
@@ -404,6 +408,7 @@ export function keepAskedTitle(
     telling: t.tellingLine,
     ...(t.length ? { length: t.length } : {}),
     ...(t.genre ? { genre: t.genre } : {}),
+    ...(t.cloth ? { cloth: t.cloth } : {}),
     ...(narration ? { narration } : {}),
     ...(readyNoticeAskKey ? { readyNoticeAskKey } : {}),
   });

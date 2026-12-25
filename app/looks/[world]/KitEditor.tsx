@@ -16,6 +16,7 @@ import type { DraftKit } from "@/src/looks/author";
 import type { DraftOffer } from "@/src/looks/draft";
 import { sameKit, setAt, takeGroup } from "@/src/looks/kit-edit";
 import { GROUP_ORDER, variablesOf, type GroupKey } from "@/src/looks/variables";
+import { bindingOf, clothOf, MOTIF_LABEL, MOTIFS } from "@/lib/cloth";
 import type { Rating } from "@/src/world/operations";
 import { draftKitsAction, redrawPicturesAction, saveKitAction } from "./actions";
 import { Section, Select } from "./controls";
@@ -113,6 +114,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
     setSource((s) => from ?? (s === "published" ? "by hand" : s));
   }
 
+  const cloth = clothOf(kit, worldId);
   const setValue = (path: string, value: unknown) => change(setAt(kit, path, value));
   const setLock = (path: string, lock: Lock) => {
     const locks = { ...kit.locks };
@@ -451,6 +453,41 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
               <span className="visually-hidden">Name of the kit</span>
               <input className={styles.blank} value={kit.name} maxLength={40} onChange={(e) => setValue("name", e.target.value)} />
             </label>
+          </Section>
+
+          <Section id="covers" title="Covers and spines">
+            <p className={styles.detail}>Every book from this world is bound in this colour and motif, each in its own version of them. Books already opened keep the binding they were opened in.</p>
+            <ul className={styles.spines} aria-hidden="true">
+              {["one", "two", "three", "four", "five", "six", "seven", "eight"].map((n) => {
+                const b = bindingOf(n, cloth);
+                return b ? <li key={n} style={{ background: `${b.band} ${b.image} center / ${b.repeat}px` }} /> : null;
+              })}
+            </ul>
+            <label className={styles.colorRow}>
+              <input type="color" className={styles.swatch} value={cloth.color} onChange={(e) => change({ ...kit, cover: { ...cloth, color: e.target.value } })} />
+              <span>
+                <span className={styles.label}>Cloth</span>
+                <span className={styles.detail}>The colour the books’ own colours are taken from · {cloth.color}</span>
+              </span>
+            </label>
+            <fieldset className={styles.choiceGroup}>
+              <legend className={styles.label}>Motif</legend>
+              <div className={styles.choiceRow}>
+                {MOTIFS.map((m) => (
+                  <label key={m} className={styles.option}>
+                    <input type="radio" name="cover-motif" className={styles.radio} checked={cloth.motif === m} onChange={() => change({ ...kit, cover: { ...cloth, motif: m } })} />
+                    {MOTIF_LABEL[m]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {kit.cover ? (
+              <button type="button" className="textlink" onClick={() => change({ ...kit, cover: undefined })}>
+                Take them from the look instead
+              </button>
+            ) : (
+              <p className={styles.detail}>Taken from this world’s look until you choose.</p>
+            )}
           </Section>
 
           {GROUP_ORDER.map((group) => (

@@ -46,7 +46,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
 
   return (
     <>
-      <Masthead band={bandStyle({ genre: t.genre })} aside={<YourBooksLink />}>
+      <Masthead band={bandStyle(t)} aside={<YourBooksLink />}>
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>

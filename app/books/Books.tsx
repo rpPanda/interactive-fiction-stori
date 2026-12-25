@@ -23,9 +23,11 @@ import { readLiveProgress } from "@/app/t/[slug]/read/actions";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askedStatus } from "@/app/w/actions";
 import { savedTitleStatus, type SavedTitleStatus } from "@/app/library/actions";
-import { cancelReadyNotice } from "./actions";
+import { cancelReadyNotice, worldClothsByName } from "./actions";
 import type { ReadyNotice } from "@/src/story/ask";
 import { askPhase, POLL_MS } from "@/app/w/[world]/rules";
+import { bindingOf, spineWidth, type Cloth } from "@/lib/cloth";
+import { LENGTH_CHAPTERS } from "@/src/story/terms";
 import styles from "./books.module.css";
 
 const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
@@ -59,7 +61,12 @@ export function Books({ tonight }: { tonight: ReactNode }) {
   const saved = useSaved();
   const router = useRouter();
   const now = useOpenedAt();
-  const shelf = useMemo(() => (records ? sortBooks(records) : null), [records]);
+  const [cloths, setCloths] = useState<Record<string, Cloth>>({}); // by world, for books opened before editions kept theirs
+  const shelf = useMemo(() => (records ? sortBooks(records, cloths) : null), [records, cloths]);
+  const unclothed = Boolean(records?.some(([, edition]) => edition.title && !edition.cloth));
+  useEffect(() => {
+    if (unclothed) void worldClothsByName().then(setCloths, () => {});
+  }, [unclothed]);
   const [stories, setStories] = useState<Record<string, StoryGlance | null>>({});
   const [closed, setClosed] = useState<Record<string, boolean>>({}); // stories whose world has been closed by its author
   const [readyNotices, setReadyNotices] = useState<Record<string, ReadyNotice>>({});
@@ -246,6 +253,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
               ) : null}
               <FinishedShelf
                 books={shelf.finished}
+                chapters={(b) => stories[b.storyId ?? ""]?.target ?? LENGTH_CHAPTERS[b.length ?? "short"].target}
                 row={(b) => (
                   <FinishedRow
                     key={b.key}
@@ -407,8 +415,8 @@ export function arrivingBook(books: readonly Book[], seen: string | null): strin
   return fresh ? newest.key : null;
 }
 
-/** The finished books, spine out in the order they were finished, a longer book thicker; the one taken down is shown whole beneath. */
-export function FinishedShelf({ books, row }: { books: Book[]; row: (book: Book) => ReactNode }) {
+/** The finished books, spine out in the order they were finished, each in its own binding and a longer book thicker; the one taken down is shown whole beneath. */
+export function FinishedShelf({ books, chapters, row }: { books: Book[]; chapters: (book: Book) => number; row: (book: Book) => ReactNode }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [arriving] = useState(() => arrivingBook(books, readLocal(SHELVED_KEY)));
   const taken = useRef<HTMLUListElement>(null);
@@ -425,16 +433,19 @@ export function FinishedShelf({ books, row }: { books: Book[]; row: (book: Book)
     <>
       <ul className={styles.spines}>
         {books.toReversed().map((b) => (
-          <li key={b.key} data-length={b.length ?? "short"} data-arriving={b.key === arriving || undefined}>
+          <li key={b.key} style={{ width: spineWidth(chapters(b)) }} data-arriving={b.key === arriving || undefined}>
             <button
               type="button"
               className={styles.spine}
               style={bandStyle(b)}
+              data-spine={bindingOf(b.slug, b.cloth)?.spine}
               aria-pressed={b === shown}
               aria-label={b.number ? `${b.title}, ${formatNumber(b.number)}` : b.title}
               onClick={() => setPicked(b.key)}
             >
-              <span className={styles.spineTitle}>{b.title}</span>
+              <span className={styles.spineTitle}>
+                <span>{b.title}</span>
+              </span>
               {b.number ? <span className={styles.spineNumber}>{String(b.number).padStart(4, "0")}</span> : null}
             </button>
           </li>

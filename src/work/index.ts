@@ -41,9 +41,9 @@ export async function runWork(work: Work): Promise<void> {
       return;
     case "plates": {
       const report = await drawPlates(storyDb(), { worldId: work.worldId, limit: 5 });
-      if (report.failed.length || report.unmatched.length || report.noLook.length || report.stoppedBy) {
-        throw new Error(`cover pictures incomplete: ${JSON.stringify({ failed: report.failed.map((f) => f.error), unmatched: report.unmatched, noLook: report.noLook, stoppedBy: report.stoppedBy })}`);
-      }
+      // A picture that failed is thrown so the queue tries it again. A run stopped by its limit, the cap or a changed world,
+      // and a title with nothing to draw from, are outcomes the queue must not repeat.
+      if (report.failed.length) throw new Error(`cover pictures failed: ${JSON.stringify(report.failed.map((f) => f.error))}`);
       return;
     }
     case "ask":
@@ -55,7 +55,7 @@ export async function runWork(work: Work): Promise<void> {
     case "headpieces":
       return drawPartHeadpieces(work.storyId);
     case "build":
-      return runJob(storyDb(), work.jobId).catch((e: unknown) => console.error(`build ${work.jobId} failed`, safeMessage(e)));
+      return runJob(storyDb(), work.jobId);
     case SPIKE_KIND:
       await runWallclockSpike(work, beatsInto(storyDb()));
       return;

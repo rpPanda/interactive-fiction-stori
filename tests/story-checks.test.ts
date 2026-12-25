@@ -124,8 +124,13 @@ describe("the output check", () => {
   });
 
   it("keeps a quote whose prose begins with a bracketed number on the paragraph that has it", () => {
-    const listed = ["Nell went down the stair for the constable.", "[1] Nell went down the stair for the constable."];
+    const listed = ["The lamp was low.", "[1] Nell went down the stair for the constable."];
     expect(issuesOf(verdict({ rating: { found: true, paragraph: 0, quote: "[1] Nell went down the stair for the constable." } }), listed, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
+  });
+
+  it("a paragraph whose own prose begins with [2] does not take a quote the model meant for paragraph 2", () => {
+    const listed = ["The lamp was low.", "Nell went down the stair for the constable.", "[2] Nell went down the stair for the constable."];
+    expect(issuesOf(verdict({ rating: { found: true, paragraph: 2, quote: "[2] Nell went down the stair for the constable." } }), listed, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
   });
 
   it("finds eight words copied from what the story keeps, whatever the model said; short texts are left to the model", () => {

@@ -171,7 +171,7 @@ export async function consistencyCheck(
     const found: EarlierFinding[] = [];
     for (const f of result.output.findings.slice(0, MAX_FINDINGS)) {
       let quote = plain(withoutParagraphNumber(f.quote, chapter));
-      let earlier = plain(withoutParagraphNumber(f.earlier, [...shown, ...hidden]));
+      let earlier = plain(withoutParagraphNumber(f.earlier, chapter));
       const at = firstIn(chapter, quote);
       if (at < 0) continue;
       // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must stand first.

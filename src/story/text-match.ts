@@ -3,11 +3,13 @@ export function proseForExactMatch(text: string): string {
   return text.replace(/[*_]/g, "");
 }
 
-/** The quote as written when a text has its words word for word (emphasis marks aside); otherwise without a leading "[n]", the number a chapter's paragraphs are listed under. */
-export function withoutParagraphNumber(quote: string, texts: string[]): string {
-  const q = proseForExactMatch(quote).trim();
-  if (texts.some((text) => proseForExactMatch(text).includes(q))) return quote;
-  return quote.replace(/^\s*\[\d+\]\s*/, "");
+/** The quote without a leading "[n]" when paragraph n of the chapter holds the rest of it: that number is the listing's label. Otherwise the quote as written. */
+export function withoutParagraphNumber(quote: string, paragraphs: string[]): string {
+  const label = quote.match(/^\s*\[(\d+)\]\s*/);
+  if (!label) return quote;
+  const rest = quote.slice(label[0].length);
+  const n = Number(label[1]);
+  return n >= 1 && n <= paragraphs.length && quoteIn([paragraphs[n - 1]], rest).length ? rest : quote;
 }
 
 /** A text's words. A chapter is typeset with curly marks and a plan is not, so both are read with straight ones; a mark inside a word is its apostrophe, and one around it is a quotation's. */

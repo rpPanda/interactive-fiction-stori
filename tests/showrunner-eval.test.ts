@@ -4,7 +4,9 @@ import { evalStory } from "@/eval/golden/agent.showrunner/spine";
 import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner/target";
 import { runChecks } from "@/eval/runner/checks";
 import { loadGoldenSet, selectCases, setProblems } from "@/eval/runner/golden";
+import { capBudget, runGolden } from "@/eval/runner/run";
 import type { Db } from "@/src/db";
+import { withBudget } from "@/src/llm/budget";
 import type { ModelChoice } from "@/src/llm/providers";
 import { readIntentions } from "@/src/story/intentions";
 import type { PartOutputWithTurns } from "@/src/story/planner-long";
@@ -79,6 +81,24 @@ describe("the agent.showrunner set", () => {
     expect(runChecks({ beatKeys: [] }, checks).map((r) => r.pass)).toEqual([true]);
     expect(runChecks({ beatKeys: ["witness-wavers", "help-with-a-price"] }, checks).map((r) => r.pass)).toEqual([true]);
     expect(runChecks({ beatKeys: ["witness-wavers", "made-up"] }, checks).map((r) => r.pass)).toEqual([false]);
+  });
+
+  it("reports an exhausted spending cap as a halt, not an errored run", async () => {
+    const set = await loadGoldenSet("eval/golden", "agent.showrunner");
+    const target = showrunnerTarget(db);
+    const testCase = set.cases.find((k) => k.id === "part-1-plain")!;
+    const out = await withBudget(capBudget(0.01, async () => 0.01), () =>
+      runGolden({
+        set,
+        cases: [testCase],
+        runs: 2,
+        targets: { "agent.showrunner": target },
+        unitPrefix: "eval/test/cap-halt",
+        concurrency: 1,
+      }),
+    );
+    expect(out.halted).toMatchObject({ reason: "cap" });
+    expect(out.records).toEqual([]);
   });
 
   it("runs every case of the set to a part that passes its own checks, with a model that plans from the fixture's part", async () => {

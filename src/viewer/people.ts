@@ -34,7 +34,9 @@ export function sheetLines(kind: string): readonly SheetLine[] {
 /** One entity's sheet, and the paragraphs it cites. */
 export async function getSheet(db: Db, worldId: string, entityId: string) {
   const row = await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst();
-  const sheet = ((row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>)[entityId] ?? {};
+  const sheet = Object.fromEntries(
+    Object.entries(((row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>)[entityId] ?? {}).filter(([field]) => field !== "samples"),
+  );
   const addresses = [...new Set(Object.values(sheet).flatMap((l) => l.passages))];
   const blocks = addresses.length ? await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute() : [];
   return { sheet, texts: new Map(blocks.map((b) => [b.address!, b.text])) };

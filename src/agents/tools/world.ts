@@ -447,7 +447,7 @@ export async function worldEntity(db: Db, view: WorldView, ref: string) {
   if (isError(found)) return found;
   const entity = l.state.entities[found.id];
   const lines = Object.entries(l.state.sheets[entity.id] ?? {})
-    .filter(([, line]) => l.wholly(line.passages))
+    .filter(([field, line]) => field !== "samples" && l.wholly(line.passages))
     .sort(([a], [b]) => (a < b ? -1 : 1));
   const { age, status, ...sheet } = Object.fromEntries(lines.map(([field, line]) => [field, d(line.text)]));
   return {

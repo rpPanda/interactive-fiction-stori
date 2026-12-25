@@ -7,7 +7,7 @@ import { callOrReuse, pool } from "@/src/builder/extract/common";
 import { linkLabel, PROFILE_LABEL } from "@/src/world/describe";
 import { currentState } from "@/src/world/edits";
 import { appendInTransaction, loadOperations } from "@/src/world/log";
-import { PASSAGES_MAX, PROFILE_FIELDS, SHEET_FIELDS, TEXT_MAX, type OperationBody } from "@/src/world/operations";
+import { DERIVE_SHEET_FIELDS, PASSAGES_MAX, PROFILE_FIELDS, TEXT_MAX, type OperationBody } from "@/src/world/operations";
 import { projectInTransaction } from "@/src/world/projection";
 import { storyOrder } from "@/src/viewer/facts";
 import { replay, resolveEntity, resolveForFacts, snapshotToken, type WorldState } from "@/src/world/reducer";
@@ -214,7 +214,7 @@ export async function derive(db: Db, options: DeriveOptions) {
   // asked for its age alone, with those paragraphs, and keeps the rest.
   const targets: { id: string; fields: string[] }[] = [];
   for (const id of candidates) {
-    const fields = [...SHEET_FIELDS[state.entities[id].kind as keyof typeof SHEET_FIELDS]];
+    const fields = [...DERIVE_SHEET_FIELDS[state.entities[id].kind as keyof typeof DERIVE_SHEET_FIELDS]];
     if (options.force || required(id).some((f) => !state.sheets[id]?.[f])) targets.push({ id, fields });
     else if (unknownAge(state.sheets[id]?.age?.text) && !curated.has(`${id}:age`) && (await agePassages(id, true)).length) targets.push({ id, fields: ["age"] });
   }
@@ -280,7 +280,7 @@ export async function derive(db: Db, options: DeriveOptions) {
   const rewritten = new Set(sheetOps.flat().map((o) => (o.kind === "sheet.set" ? `${o.entityId}:${o.field}` : "")));
   const cleaned: OperationBody[] = Object.entries(state.sheets).flatMap(([entityId, sheet]) =>
     Object.entries(sheet)
-      .filter(([field, line]) => withoutNumbers(line.text) && withoutNumbers(line.text) !== line.text && !curated.has(`${entityId}:${field}`) && !rewritten.has(`${entityId}:${field}`))
+      .filter(([field, line]) => field !== "samples" && withoutNumbers(line.text) && withoutNumbers(line.text) !== line.text && !curated.has(`${entityId}:${field}`) && !rewritten.has(`${entityId}:${field}`))
       .map(([field, line]) => ({ kind: "sheet.set" as const, entityId, field, text: withoutNumbers(line.text), passages: line.passages })),
   );
 

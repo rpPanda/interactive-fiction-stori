@@ -96,7 +96,7 @@ describe("the estimate", () => {
     expect(book.usd).toBeLessThan(1.1);
     expect(book.minutes).toBeGreaterThanOrEqual(28);
     expect(book.minutes).toBeLessThanOrEqual(32);
-    expect(book.stages).toHaveLength(8);
+    expect(book.stages).toHaveLength(9);
     expect(book.stages.reduce((n, s) => n + s.usd, 0)).toBeCloseTo(book.usd, 1);
     const story = estimateBuild(8_000);
     expect(story.usd).toBeLessThan(0.15);
@@ -168,7 +168,7 @@ describe("one runner at a time", () => {
     await running;
     await db.updateTable("build_job").set({ lease_until: sql<Date>`now() - interval '1 minute'` }).where("id", "=", job.id).execute();
     await runJob(db, job.id, { stages: stubs(second) });
-    expect(second).toHaveLength(8);
+    expect(second).toHaveLength(9);
     const after = await row(job.id);
     expect(after.status).toBe("done");
 
@@ -223,14 +223,14 @@ describe("runJob", () => {
     const { job, workId } = await newJob();
     const log: string[] = [];
     await runJob(db, job.id, { stages: stubs(log) });
-    expect(log).toEqual(["survey", "profile", "relationships", "frame", "facts", "chronology", "derive", "looks"]);
+    expect(log).toEqual(["survey", "profile", "relationships", "frame", "facts", "chronology", "derive", "speech", "looks"]);
     const done = await row(job.id);
     expect(done).toMatchObject({ status: "done", error: null, lease_until: null });
     expect(done.finished_at).not.toBeNull();
     const source = await db.selectFrom("world_source").select("work_id").where("world_id", "=", done.world_id!).executeTakeFirst();
     expect(source?.work_id).toBe(workId);
     const view = await jobProgress(db, job.id);
-    expect(view?.stages.map((s) => s.view)).toEqual(Array(8).fill("done"));
+    expect(view?.stages.map((s) => s.view)).toEqual(Array(9).fill("done"));
   });
 
   it("carries on from what a lost runner left, without running a finished stage again", async () => {
@@ -245,7 +245,7 @@ describe("runJob", () => {
     const log: string[] = [];
     expect(await jobProgress(db, job.id)).toMatchObject({ held: false, status: "running" });
     await runJob(db, job.id, { stages: stubs(log) });
-    expect(log).toEqual(["profile", "relationships", "frame", "facts", "chronology", "derive", "looks"]);
+    expect(log).toEqual(["profile", "relationships", "frame", "facts", "chronology", "derive", "speech", "looks"]);
     expect(await row(job.id)).toMatchObject({ status: "done" });
   });
 
@@ -270,7 +270,7 @@ describe("runJob", () => {
         },
       }),
     });
-    expect(log).toEqual(["survey", "profile", "relationships", "frame", "looks", "frame", "facts", "chronology", "derive"]);
+    expect(log).toEqual(["survey", "profile", "relationships", "frame", "looks", "frame", "facts", "chronology", "derive", "speech"]);
     const done = await row(job.id);
     expect(done.status).toBe("done");
     expect((done.progress as Record<string, { attempts: number }>).frame.attempts).toBe(2);
@@ -697,7 +697,7 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
         relationships: async () => (++tries === 1 ? { unread: ["chapter 2"] } : { unread: [], changed: true }),
       }),
     });
-    expect(log).toEqual(["survey", "profile", "relationships", "frame", "facts", "chronology", "derive", "looks", "relationships", "derive"]);
+    expect(log).toEqual(["survey", "profile", "relationships", "frame", "facts", "chronology", "derive", "speech", "looks", "relationships", "derive", "speech"]);
     expect(await row(job.id)).toMatchObject({ status: "done", error: null });
   });
 

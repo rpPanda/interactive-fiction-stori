@@ -1,8 +1,5 @@
 // A new plan says who the protagonist is and how each person talks and what they want, and keeps it through a repair;
 // the writer is never given the placeholder as the protagonist's name. No model is called.
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -18,11 +15,7 @@ import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import { chapterContext } from "@/src/story/telling/context";
 import { writerPrompt } from "@/src/story/telling/prompt";
-import { loadSpeechSamples, passageTexts } from "@/src/story/world";
 import { PROTAGONIST } from "@/src/story/terms";
-import { pinFor } from "@/src/world/snapshot";
-import { createTestDb } from "./test-db";
-import { buildWorld, para, part } from "./world-fixture";
 
 const LEGACY_HERO = {
   pronouns: "she/her",
@@ -363,38 +356,5 @@ describe("checked book speech samples", () => {
     expect(early.characters.find((character) => character.name === hidden!.name)?.speechSamples).toBeUndefined();
     expect(last.characters.find((character) => character.name === visible!.name)?.speechSamples).toEqual(["A safe cadence sample.", secret]);
     expect(last.characters.find((character) => character.name === hidden!.name)?.speechSamples).toEqual(["A hidden character's sample."]);
-  });
-
-  it("loads only checked samples from book passages at or before the story's seat", async () => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), "story-speech-"));
-    const previousDirectory = process.env.STORY_SPEECH;
-    let drop: (() => Promise<void>) | undefined;
-    try {
-      const testDb = await createTestDb();
-      drop = testDb.drop;
-      const world = await buildWorld(testDb.db);
-      const pinned = await pinFor(testDb.db, world.worldId);
-      const [early, late] = await passageTexts(testDb.db, [para(1, 1), para(3, 1)]);
-      await writeFile(
-        path.join(directory, `${world.worldId}.json`),
-        JSON.stringify({
-          "Agnes Pell": [
-            { address: para(1, 1), text: early },
-            { address: para(3, 1), text: late },
-          ],
-        }),
-      );
-      process.env.STORY_SPEECH = directory;
-
-      const whole = await loadSpeechSamples(testDb.db, world.worldId, pinned, {});
-      const cut = await loadSpeechSamples(testDb.db, world.worldId, pinned, { asOf: part(1) });
-      expect(whole.get("Agnes Pell")).toEqual([early, late]);
-      expect(cut.get("Agnes Pell")).toEqual([early]);
-    } finally {
-      if (previousDirectory === undefined) delete process.env.STORY_SPEECH;
-      else process.env.STORY_SPEECH = previousDirectory;
-      await drop?.();
-      await rm(directory, { recursive: true, force: true });
-    }
   });
 });

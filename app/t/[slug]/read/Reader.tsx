@@ -3006,7 +3006,7 @@ export function BoundEdition({
         <ul className={styles.afterCovers}>
           {others.map((x) => (
             <li key={x.slug}>
-              <Link href={`${root}/${x.slug}`} className={styles.afterLink} aria-label={`${x.title}. ${x.hook} Read the back cover.`}>
+              <Link href={`${root}/${x.slug}`} className={styles.afterLink}>
                 <Cover title={x} heading="p" sizes="(max-width: 700px) 42vw, 12rem" />
               </Link>
               <p className={styles.afterCaption}>

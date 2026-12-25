@@ -117,6 +117,12 @@ describe("the ending's next actions", () => {
     expect(share).toBeLessThan(onward);
   });
 
+  it("names a cover link by the words the cover shows, not by a replacement label", () => {
+    const html = endScreen({ samples: true });
+    expect(html).toContain('href="/samples/');
+    expect(html).not.toContain("Read the back cover.");
+  });
+
   it("offers tonight's titles and Your books when no other title is in the world", () => {
     const html = endScreen({ after: { next: null, yours: null } });
     expect(html).not.toContain("Read next:");

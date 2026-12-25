@@ -302,15 +302,15 @@
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 700;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .confirm {
   display: grid;
   gap: 0.5rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .confirm:focus-visible {
@@ -346,8 +346,8 @@
 .problem {
   margin: 0;
   font-size: 0.8125rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .problem:focus-visible {

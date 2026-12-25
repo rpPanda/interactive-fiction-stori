@@ -85,6 +85,77 @@ const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
 const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
 const FRONTISPIECE_POLLS = 8; // how many more times a finished story is read for its frontispiece, at the settled rate (about two minutes)
+
+type StatusRead = {
+  read: () => Promise<boolean>;
+  canRead: () => boolean;
+  cadence: () => number | null;
+};
+
+/**
+ * The live status reads of one edition, one at a time. Next.js runs one Server Action per client at once, so a read asked while
+ * another is out would only queue behind it and pile up while the answer is slow: a request meanwhile runs once, after it. The
+ * next read is timed from the end of the last; a failing one is retried after a delay that doubles, up to the settled cadence.
+ */
+export function createStatusReadScheduler() {
+  let current: StatusRead | null = null;
+  let inFlight = false;
+  let again = false;
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  function cancel() {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  }
+
+  function request() {
+    cancel();
+    if (!current) return;
+    if (inFlight) {
+      again = true;
+      return;
+    }
+    if (!current.canRead()) return;
+    inFlight = true;
+    void current.read().then(
+      (ok) => settle(ok),
+      () => settle(false),
+    );
+  }
+
+  function settle(ok: boolean) {
+    inFlight = false;
+    failures = ok ? 0 : failures + 1;
+    if (!current) return;
+    if (again) {
+      again = false;
+      request();
+      return;
+    }
+    const cadence = current.cadence();
+    if (cadence === null || !current.canRead()) return;
+    timer = setTimeout(request, failures === 0 ? cadence : Math.min(LIVE_POLL * 2 ** (failures - 1), LIVE_POLL * 6));
+  }
+
+  return {
+    start(read: StatusRead) {
+      current = read;
+      request();
+    },
+    refresh: request,
+    stop() {
+      current = null;
+      again = false;
+      cancel();
+    },
+  };
+}
+
+export function shouldPollLiveStory(ending: boolean, frontispiecePending: boolean, frontPolls: number) {
+  return !ending || (frontispiecePending && frontPolls < FRONTISPIECE_POLLS);
+}
+
 const RETIRED_TEXT =
   "This sample’s live story is retired: it can no longer be begun here. An edition begun earlier still reads, from its place.";
 
@@ -994,6 +1065,7 @@ function Book({
   const heldLive = useRef("");
   // Each read is numbered when asked; one that comes back after a later one was applied is stale.
   const reads = useRef({ asked: 0, applied: 0 });
+  const [statusReads] = useState(createStatusReadScheduler);
   const frontPolls = useRef(0);
   const holdLive = useCallback((id: string, next: LiveReaderStory) => {
     const json = JSON.stringify({ id, next });
@@ -1020,23 +1092,19 @@ function Book({
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
     const missing = missingStory === storyId;
     const recheckingMissing = missing && missingRecheck === storyId;
-    if (
-      !storyId ||
-      (missing && !recheckingMissing) ||
-      (liveView?.ending && !recheckingMissing && !(liveView.frontispiecePending && frontPolls.current < FRONTISPIECE_POLLS))
-    ) {
+    const stillPolling = () => shouldPollLiveStory(Boolean(liveView?.ending), Boolean(liveView?.frontispiecePending), frontPolls.current);
+    if (!storyId || (missing && !recheckingMissing) || (!recheckingMissing && !stillPolling())) {
       return;
     }
     let stop = false;
-    const tick = async () => {
-      if (document.hidden && !recheckingMissing) return;
+    const tick = async (): Promise<boolean> => {
       const turn = ++reads.current.asked;
       const attempt = recheckingMissing ? ++missingRecheckAttempt.current : 0;
       if (liveView?.ending) frontPolls.current += 1;
       try {
-        if (document.hidden) return;
+        if (document.hidden) return true;
         const next = await readLiveStory(storyId);
-        if (stop || turn < reads.current.applied) return;
+        if (stop || turn < reads.current.applied) return true;
         reads.current.applied = turn;
         setReadIssue((current) => (current === storyId ? null : current));
         if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
@@ -1051,7 +1119,7 @@ function Book({
             moveFocusToUnavailableExit.current = true;
           }
           setMissingStory(storyId);
-          return;
+          return true;
         }
         if (missing && document.activeElement?.id === "unavailable-edition-exit") restoreFocusAfterRecovery.current = true;
         setMissingStory(null);
@@ -1060,17 +1128,20 @@ function Book({
           clearRefusedChoiceNote(turn);
           pendingReading.current = null;
           setChoicePending((pending) => (pending === storyId ? null : pending));
-          return setClosedStory(storyId);
+          setClosedStory(storyId);
+          return true;
         }
         if (next.failed) pendingReading.current = null;
         clearRefusedChoiceNote(turn, next.chapters);
         setClosedStory(null);
         holdLive(storyId, next);
+        return true;
       } catch {
         if (!stop && turn >= reads.current.applied) {
           pendingReading.current = null;
           setReadIssue(storyId);
         }
+        return false;
       } finally {
         if (recheckingMissing && attempt === missingRecheckAttempt.current) {
           if (missingRecheckStarted.current === storyId) missingRecheckStarted.current = null;
@@ -1078,17 +1149,20 @@ function Book({
         }
       }
     };
-    // A hidden tab reads nothing; coming back reads at once.
-    const back = () => void tick();
-    void tick();
-    const every = missing ? null : window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    statusReads.start({
+      read: tick,
+      canRead: () => recheckingMissing || (!document.hidden && stillPolling()),
+      cadence: () => (missing ? null : liveSettled ? LIVE_POLL * 6 : LIVE_POLL),
+    });
+    // A hidden tab reads nothing; coming back reads at once, or as soon as the read in flight has answered.
+    const back = () => statusReads.refresh();
     if (!missing) document.addEventListener("visibilitychange", back);
     return () => {
       stop = true;
-      if (every !== null) window.clearInterval(every);
+      statusReads.stop();
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote, statusReads]);
 
   useLayoutEffect(() => {
     if (unavailableEdition) {

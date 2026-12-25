@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WORLD_CLOSED } from "@/src/publishing/messages";
 import { askStatusFailure } from "@/app/books/Books";
-import { choiceFailureIsStale, READ_MISSING_STORY_NOTICE, READ_POLL_NOTICE, UnavailableEdition } from "@/app/t/[slug]/read/Reader";
+import {
+  choiceFailureIsStale,
+  READ_MISSING_STORY_NOTICE,
+  READ_POLL_NOTICE,
+  shouldPollLiveStory,
+  UnavailableEdition,
+} from "@/app/t/[slug]/read/Reader";
 import { askStatusError } from "@/app/w/[world]/Another";
 
 describe("reader polling errors", () => {
@@ -49,5 +55,12 @@ describe("reader polling errors", () => {
     expect(html).toContain(">Your books</a>");
     expect(html).not.toContain("owner");
     expect(html).not.toContain("removed");
+  });
+
+  it("stops ending reads after the bounded frontispiece checks", () => {
+    expect(shouldPollLiveStory(true, true, 7)).toBe(true);
+    expect(shouldPollLiveStory(true, true, 8)).toBe(false);
+    expect(shouldPollLiveStory(true, false, 0)).toBe(false);
+    expect(shouldPollLiveStory(false, false, 8)).toBe(true);
   });
 });

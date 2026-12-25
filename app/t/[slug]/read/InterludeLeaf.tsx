@@ -224,7 +224,7 @@ export type InterludeLeafProps = {
   effect: ReadingEffect;
   interior: InteriorMode;
   material: InterludeMaterial;
-  /** The reader's own chapter pictures. The passage's chapter shows at the scene stage only if it was ready when that stage first showed; none in quiet mode or with interior off. */
+  /** The reader's own chapter pictures, undefined until the page has read them. The passage's chapter shows at the scene stage only if it was there when that stage first rendered with them; none in quiet mode or with interior off. */
   pictures?: InterludePicture[];
   /** A part-end leaf hides collection history and may use its own plate without cloning all material. */
   partEnd?: boolean;
@@ -256,7 +256,7 @@ export function InterludeLeaf({
   effect,
   interior,
   material,
-  pictures = [],
+  pictures,
   partEnd = false,
   partPlate,
   partStage,
@@ -291,11 +291,12 @@ export function InterludeLeaf({
   const fail = (src: string) => setFailed((list) => (list.includes(src) ? list : [...list, src]));
   const usable = (plate: InterludePlate | null) => (plate && !failed.includes(plate.src) ? plate : null);
 
-  if (sceneChoice === undefined && rank >= 1) {
-    setSceneChoice(mode === "quiet" || interior === "off" ? null : (pictures.find((picture) => picture.chapter === material.passage?.chapter) ?? null));
+  const noScene = mode === "quiet" || interior === "off";
+  if (sceneChoice === undefined && rank >= 1 && (noScene || pictures !== undefined)) {
+    setSceneChoice(noScene ? null : (pictures?.find((picture) => picture.chapter === material.passage?.chapter) ?? null));
   }
   const scene = sceneChoice && !skipped && !failed.includes(sceneChoice.src) ? sceneChoice : null;
-  const shownPictures = interior === "off" ? [] : pictures.filter((picture) => !failed.includes(picture.src));
+  const shownPictures = interior === "off" ? [] : (pictures ?? []).filter((picture) => !failed.includes(picture.src));
   const art = !skipped && rank >= 1 && block.kind === "memory" && !scene ? usable(block.plate) : null;
   const animated: WaitingEffectKind | null = art && effect !== "still" && !reducedMotion ? effect : null;
   const activityLabel = !skipped && rank >= 2 && block.kind !== "quiet" && !(block.kind === "memory" && !block.excerpt)

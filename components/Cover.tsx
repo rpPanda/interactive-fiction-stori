@@ -70,7 +70,7 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
 export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">) => (bindingOf(t.slug, t.cloth)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
 
 /** The size of a type-only cover's line, in hundredths of the cover's width: a longer line is set smaller, to stay inside its panel. */
-const lineSize = (line: string) => Math.min(12.5, 90 / Math.sqrt(line.length)).toFixed(2);
+const lineSize = (line: string) => Math.min(12.5, 84 / Math.sqrt(line.length)).toFixed(2);
 
 export function Cover({
   title: t,

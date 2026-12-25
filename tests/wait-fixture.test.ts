@@ -3,10 +3,14 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getStory } from "@/lib/reading";
 import { compile, passageEnds } from "@/lib/story";
-import { stepAt, waitJourney, WAIT_EXCLUSIONS, WAIT_ROUTE, type WaitStep } from "@/app/samples/[slug]/read/wait-fixture";
+import { stepAt, waitJourney, WAIT_ROUTE, type WaitStep } from "@/app/samples/[slug]/read/wait-fixture";
 
 const root = path.join(import.meta.dirname, "..");
 const fixture = readFileSync(path.join(root, "app", "samples", "[slug]", "read", "wait-fixture.ts"), "utf8");
+const WAIT_EXCLUSIONS = {
+  siblingName: "Watson",
+  futureParagraph: "turned the Mount Street lamps back on at ten",
+};
 
 describe("the synthetic wait journey", () => {
   afterEach(() => {

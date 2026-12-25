@@ -94,6 +94,7 @@ export function PartEnd({
   stage,
   onWho,
   blankRef,
+  hideWait = false,
 }: {
   recap: string[];
   people: { name: string; entry: boolean }[];
@@ -101,6 +102,8 @@ export function PartEnd({
   stage?: "planning" | "writing";
   onWho: (name: string, from: HTMLElement) => void;
   blankRef: (el: HTMLElement | null) => void;
+  /** The reader's interlude owns the wait sentence and its controls. */
+  hideWait?: boolean;
 }) {
   return (
     <div className={styles.partEnd}>
@@ -136,10 +139,12 @@ export function PartEnd({
           <Image src={picture} alt="" width={1536} height={1024} sizes="(max-width: 700px) 100vw, 38rem" unoptimized />
         </figure>
       ) : null}
-      <div className={styles.partEndWait} ref={blankRef} tabIndex={-1}>
-        <span className={styles.partEndRule} aria-hidden="true" />
-        <p className={styles.waiting}>{partEndWords(stage)}</p>
-      </div>
+      {!hideWait ? (
+        <div className={styles.partEndWait} ref={blankRef} tabIndex={-1}>
+          <span className={styles.partEndRule} aria-hidden="true" />
+          <p className={styles.waiting}>{partEndWords(stage)}</p>
+        </div>
+      ) : null}
     </div>
   );
 }

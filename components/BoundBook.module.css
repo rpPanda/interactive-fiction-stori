@@ -67,14 +67,21 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 1rem;
+  overflow: hidden;
   background: var(--band);
   color: var(--band-ink);
   transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
 }
 
+/* Sized to the space by the component; clamped only when the smallest size is still too long. */
 .back p {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
   font-size: max(0.9375rem, 12cqw);
   font-weight: 800;
   line-height: 1.02;
@@ -83,8 +90,17 @@
 }
 
 .back small {
+  flex: none;
+  margin-top: auto;
   font-size: 0.75rem;
   line-height: 1.4;
+}
+
+/* A small back gives its room to the ending; the date is printed beside the book. */
+@container (max-width: 10rem) {
+  .back small span {
+    display: none;
+  }
 }
 
 .spine,

@@ -18,6 +18,19 @@ const TILT = -6;
 const SPINE_ON = 520;
 const limit = (n: number) => Math.max(-32, Math.min(32, n));
 
+/** The smallest type the back is set in, in pixels; a line still too long for the board then ends in an ellipsis. */
+const SMALLEST = 12;
+
+/** Sets the words as large as the space left to them allows, from the size their style gives down to the smallest. */
+function fit(words: HTMLElement) {
+  words.style.fontSize = "";
+  words.style.webkitLineClamp = "";
+  // One pixel of give: glyphs reach a little past a tight line.
+  const over = () => words.scrollHeight > words.clientHeight + 2 || words.scrollWidth > words.clientWidth;
+  for (let size = Math.floor(parseFloat(getComputedStyle(words).fontSize)); size >= SMALLEST && over(); size--) words.style.fontSize = `${size}px`;
+  if (over()) words.style.webkitLineClamp = String(Math.max(1, Math.floor(words.clientHeight / parseFloat(getComputedStyle(words).lineHeight))));
+}
+
 type Props = {
   title: CoverTitle;
   number?: number | null;
@@ -40,6 +53,7 @@ export function BoundBook({ title: t, number, printedFor, chapters, ending, fini
   const spine = useRef<HTMLDivElement>(null);
   const pose = useRef({ x: TILT, y: FRONT });
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const words = useRef<HTMLParagraphElement>(null);
   const speed = useRef(0);
   const leaving = useRef(false);
   const frame = useRef(0);
@@ -56,6 +70,15 @@ export function BoundBook({ title: t, number, printedFor, chapters, ending, fini
     }
     return () => cancelAnimationFrame(frame.current);
   }, [enter]);
+
+  const said = ending || t.question;
+  useEffect(() => {
+    const el = words.current;
+    if (!el?.parentElement) return;
+    const watch = new ResizeObserver(() => fit(el));
+    watch.observe(el.parentElement);
+    return () => watch.disconnect();
+  }, [said]);
 
   function coast() {
     speed.current *= 0.93;
@@ -136,11 +159,11 @@ export function BoundBook({ title: t, number, printedFor, chapters, ending, fini
             <Cover title={t} number={number} printedFor={printedFor} heading="p" sizes="14rem" />
           </div>
           <div className={styles.back} style={bandStyle(t)} aria-hidden={!back}>
-            <p>{ending || t.question}</p>
+            <p ref={words}>{said}</p>
             <small>
               ifstori{number ? ` · ${formatNumber(number)}` : ""}
               <br />
-              One copy{printedFor ? `, printed for ${printedFor}` : ""}.{finishedOn ? ` Finished ${finishedOn}.` : ""}
+              One copy{printedFor ? `, printed for ${printedFor}` : ""}.{finishedOn ? <span> Finished {finishedOn}.</span> : null}
             </small>
           </div>
           <div className={styles.spine} aria-hidden="true" ref={spine}>

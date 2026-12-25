@@ -64,6 +64,9 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
 /** Whether the ink on the title's band is light, for a drawing that has to be printed in it. */
 export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">) => (bindingOf(t.slug, t.cloth)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
 
+/** The size of a type-only cover's line, in hundredths of the cover's width: a longer line is set smaller, to stay inside its panel. */
+const lineSize = (line: string) => Math.min(12.5, 95 / Math.sqrt(line.length)).toFixed(2);
+
 export function Cover({
   title: t,
   picture: given,
@@ -81,7 +84,7 @@ export function Cover({
   const showPicture = stage === "developing" || stage === "ready";
 
   const line = typeCoverLine[t.slug] ?? t.question;
-  const typeCover = <div className={styles.typeCover}>{line ? <p>{line}</p> : null}</div>;
+  const typeCover = <div className={styles.typeCover}>{line ? <p style={{ "--line": lineSize(line) } as CSSProperties}>{line}</p> : null}</div>;
 
   return (
     <figure

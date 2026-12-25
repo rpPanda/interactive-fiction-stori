@@ -134,7 +134,7 @@
   padding: 5cqw 6cqw 6cqw;
   background: var(--type-ground);
   color: var(--type-line);
-  font-size: 12.5cqw;
+  font-size: max(0.75rem, calc(var(--line, 12.5) * 1cqw));
   font-weight: 800;
   line-height: 0.94;
   letter-spacing: -0.03em;

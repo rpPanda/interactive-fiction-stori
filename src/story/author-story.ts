@@ -26,9 +26,11 @@ import type { Settings } from "./state";
 import { plateForAuthorCandidate } from "@/src/plates";
 
 export const AUTHOR_PREMISE_MAX = 300;
-/** Planning tries for one candidate: a try that fails is tried once more, then the candidate is failed. */
+/** Tries for one candidate, planning and writing alike: a try that fails is tried again while one is left, then the candidate is failed. */
 export const AUTHOR_ATTEMPTS = 2;
 export const STALE_PIN = "the world was published again with changes since this story was asked for; ask again";
+export const PLAN_FAILED = "the plan could not be made";
+export const OPENING_FAILED = "the first chapter could not be written";
 
 /** A premise is one line of plain text, bounded: it is data in every prompt (planner.ts premiseText), never instructions. */
 export const AuthorPremise = z
@@ -192,6 +194,37 @@ export async function missedTry(db: Db, claim: Claim, tries: number, problems: s
   return row !== undefined && again;
 }
 
+/**
+ * A run that threw, rather than a planner's answer (a database blip, a network error). A planning run's try was counted when it
+ * began; a writing run takes one here. While one is left the candidate is kept for a retry (the caller rethrows, and the queue or
+ * the scheduled recovery runs it again). With none left it is failed, if the run still holds it, with why its stage failed. Returns true only when it may be tried again.
+ */
+export async function thrownTry(db: Db, claim: Claim): Promise<boolean> {
+  const took = await db
+    .updateTable("author_story")
+    .set({ attempts: sql`attempts + 1`, updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "=", "writing")
+    .where("attempts", "<", AUTHOR_ATTEMPTS)
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  if (took) return true;
+  const stage = await candidateRow(db, claim.id);
+  const failed = await db
+    .updateTable("author_story")
+    .set({ state: "failed", problems: JSON.stringify([stage?.state === "planning" ? PLAN_FAILED : OPENING_FAILED]), updated_at: sql`now()` })
+    .where("id", "=", claim.id)
+    .where("state", "in", ["planning", "writing"])
+    .where("attempts", ">=", AUTHOR_ATTEMPTS)
+    .where("claim_token", "=", claim.token)
+    .where("claimed_until", ">", NOW)
+    .returning("id")
+    .executeTakeFirst();
+  return failed === undefined;
+}
+
 /** Fails the candidate, if the run still holds it. Returns whether it did. */
 export async function failCandidate(db: Db, claim: Claim, problems: string[]): Promise<boolean> {
   const row = await db
@@ -276,7 +309,6 @@ async function templateStoryOf(db: Db, claim: Claim): Promise<string | null> {
   });
 }
 
-const OPENING_FAILED = "the first chapter could not be written";
 const OPENING_UNCHECKED = "the first chapter was not checked";
 
 interface CandidateOpening {

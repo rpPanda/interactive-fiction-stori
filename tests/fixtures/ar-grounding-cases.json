@@ -1,6 +1,6 @@
 {
   "about": "Labeled synthetic cases for source grounding and who-knows-what (AR card C2). Everything is invented; no real book is used. Each entry in cases[] is one labeled case: a stable caseId, the world pin (worldPin) and the chapter it sits in, the knower and allowed facts, events or knowledge (or, for a view with no knower, allowed names or passages), notVisibleKnowledge (records a knower must not get when asking for their owner's knowledge), choice, expectedEffect and duePoint, actualEvidence and verdict, and an uncertainty. Expected values are the allowed values. actualEvidence is never stored here: the test named in checkedBy computes it at run time and compares it with the allowed values. verdict is the outcome of that comparison at this commit: pass when the named test asserts the whole case, unknown when only a human or approved-model judgment can decide it, fail when an asserting test does not pass. Expected values were written from the book text and the visibility rules in src/agents/tools/world.ts, not copied from a tool's output. choice is null in every case, because none offers a reader or story choice; expectedEffect and duePoint are filled only where a case has one. Consumers: C4 (tests/story-director-v2.test.ts) and C6 (tests/world-passage-index.test.ts) read this file from tests only. Product code must never import it.",
-  "version": 3,
+  "version": 4,
   "scoring": {
     "factPrecision": "Returned fact labels that are expected, divided by returned fact labels. 1 when nothing is returned.",
     "factRecall": "Expected fact labels that are returned, divided by expected fact labels. 1 when nothing is expected.",
@@ -186,6 +186,7 @@
       "knower": "agnes",
       "allowedFacts": ["lives", "claim"],
       "allowedEvents": ["carry"],
+      "allowedEventTold": { "carry": "now" },
       "allowedKnowledge": ["reveal"],
       "notVisibleKnowledge": ["witness", "correction"],
       "choice": null,
@@ -222,6 +223,7 @@
       "knower": "agnes",
       "allowedFacts": ["lives", "claim"],
       "allowedEvents": ["carry", "flood"],
+      "allowedEventTold": { "carry": "now", "flood": "recalled" },
       "allowedKnowledge": ["reveal"],
       "notVisibleKnowledge": ["witness", "correction"],
       "choice": null,

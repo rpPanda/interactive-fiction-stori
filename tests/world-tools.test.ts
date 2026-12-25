@@ -406,6 +406,7 @@ type Grounding = {
     missingPassages?: string[];
     allowedNames?: Record<string, { name: string; aliases: string[] } | null>;
     notVisibleKnowledge?: string[];
+    allowedEventTold?: Record<string, string>;
   }[];
   quotations: { id: string; passage: string; quote: string }[];
 };
@@ -465,12 +466,11 @@ describe("labeled grounding cases (tests/fixtures/ar-grounding-cases.json)", () 
     for (const c of grounding.cases) {
       const view: WorldView = { worldId: g.worldId, seq: g.seq, asOf: c.worldPin, ...(c.knower ? { knower: g.ref[c.knower] } : {}) };
       if (c.kind === "addressing") {
-        const before = every.filter((a) => partOf(a) <= partOf(c.worldPin));
         const plain: WorldView = { worldId: g.worldId, seq: g.seq, asOf: c.worldPin };
         const shown = (await worldPassages(db, plain, every)) as { passages: { address: string; text: string }[]; missing: string[] };
-        expect(shown, c.caseId).toMatchObject({ passages: before.map((address) => ({ address })), missing: every.filter((a) => !before.includes(a)) });
+        expect(shown, c.caseId).toMatchObject({ passages: (c.allowedPassages ?? []).map((address) => ({ address })), missing: c.missingPassages });
         const retrieved = new Map(shown.passages.map((p) => [p.address, p.text]));
-        for (const p of shown.passages) expect(p.text, `${c.caseId} ${p.address}`).toBe(authored.get(p.address));
+        for (const address of c.allowedPassages ?? []) expect(retrieved.get(address), `${c.caseId} ${address}`).toBe(authored.get(address));
         const rows = async (r: Promise<unknown>) => ((await r) as { items?: { id: string; quote: string; passages: string[] }[] }).items ?? [];
         const recorded = [
           ...(await rows(worldFacts(db, plain, {}))),
@@ -486,13 +486,14 @@ describe("labeled grounding cases (tests/fixtures/ar-grounding-cases.json)", () 
       }
       if (c.kind === "visibility" && c.knower) {
         const facts = ((await worldFacts(db, view, {})) as { items: { id: string; passages: string[] }[] }).items;
-        const events = ((await worldTimeline(db, view)) as { items: { id: string; passages: string[] }[] }).items;
+        const events = ((await worldTimeline(db, view)) as { items: { id: string; passages: string[]; told: string }[] }).items;
         const knowledge = ((await worldKnowledge(db, view, g.ref[c.knower])) as { items: { id: string; passages: string[] }[] }).items;
         const got = facts.map((f) => label.get(f.id)!);
         expect(measure(got, c.allowedFacts ?? []), `${c.caseId} facts`).toEqual({ precision: 1, recall: 1 });
-        expect([...got].sort(), `${c.caseId} facts`).toEqual([...(c.allowedFacts ?? [])].sort());
-        expect(events.map((e) => label.get(e.id)!).sort(), `${c.caseId} events`).toEqual([...(c.allowedEvents ?? [])].sort());
-        expect(knowledge.map((k) => label.get(k.id)!).sort(), `${c.caseId} knowledge`).toEqual([...(c.allowedKnowledge ?? [])].sort());
+        expect(got, `${c.caseId} facts, in the order returned`).toEqual(c.allowedFacts ?? []);
+        expect(events.map((e) => label.get(e.id)!), `${c.caseId} events, in story order`).toEqual(c.allowedEvents ?? []);
+        expect(events.map((e) => e.told), `${c.caseId} told`).toEqual((c.allowedEvents ?? []).map((k) => c.allowedEventTold?.[k]));
+        expect(knowledge.map((k) => label.get(k.id)!), `${c.caseId} knowledge`).toEqual(c.allowedKnowledge ?? []);
         for (const f of facts) expect(f.passages).toEqual(grounding.records.facts[label.get(f.id)!].passages);
         const cited = [...facts, ...events, ...knowledge].flatMap((r) => r.passages);
         expect(cited.every((a) => partOf(a) <= partOf(c.worldPin)), `${c.caseId} chronology`).toBe(true);

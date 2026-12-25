@@ -2180,6 +2180,7 @@ function Book({
           effect={pinnedWait?.effect ?? waitingEffectFor(t.genre)}
           interior={pinnedWait?.interior ?? "existing"}
           material={interludeMaterial}
+          pictures={liveView?.memoryArt}
           partEnd={partEnd}
           partPlate={partPlate}
           partStage={partStage}

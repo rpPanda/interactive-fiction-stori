@@ -7,7 +7,7 @@ import styles from "./memory-picture.module.css";
 export type MemoryPictureData = {
   src: string;
   alt: string;
-  placeName: string;
+  placeName?: string;
   width: number;
   height: number;
 };
@@ -20,6 +20,8 @@ type MemoryPictureProps = {
   reserve?: MemoryPictureReservation;
   variant?: "plate" | "thumbnail";
   off?: boolean;
+  /** Called once with the source when it fails to load or decode, so the parent can stop offering it. */
+  onFail?: (src: string) => void;
 };
 
 type PictureResult = {
@@ -56,7 +58,7 @@ async function decodePicture(
   }
 }
 
-export function MemoryPicture({ picture, reserve, variant = "plate", off = false }: MemoryPictureProps) {
+export function MemoryPicture({ picture, reserve, variant = "plate", off = false, onFail }: MemoryPictureProps) {
   const [slot] = useState<PictureSlot | null>(() => {
     if (reserve && hasDimensions(reserve)) return { ...reserve, reserved: true };
     return picture?.src && hasDimensions(picture) ? { ...picture, reserved: false } : null;
@@ -73,6 +75,10 @@ export function MemoryPicture({ picture, reserve, variant = "plate", off = false
     const image = imageRef.current;
     if (sourceUrl && image?.complete) void decodePicture(image, sourceUrl, setResult);
   }, [off, sourceUrl]);
+
+  useEffect(() => {
+    if (sourceUrl && state === "failed") onFail?.(sourceUrl);
+  }, [sourceUrl, state, onFail]);
 
   if (off || !slot || state === "failed") return null;
 
@@ -105,7 +111,7 @@ export function MemoryPicture({ picture, reserve, variant = "plate", off = false
           aria-hidden="true"
         />
       )}
-      {variant === "plate" ? <figcaption aria-hidden={!ready}>{slot.placeName}</figcaption> : null}
+      {variant === "plate" && slot.placeName ? <figcaption aria-hidden={!ready}>{slot.placeName}</figcaption> : null}
     </figure>
   );
 }

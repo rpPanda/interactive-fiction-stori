@@ -238,9 +238,9 @@ describe("look and image packs", () => {
     expect(skillSource(["look", "image"]).list().map((s) => s.name)).toEqual(["commonplace", "field-notes", "fog-proof", "inscription", "plain-proof", "plate-landscape", "plate-pieces", "silhouette", "woodcut"]);
   });
 
-  it("lets plate-pieces draw a chapter's memory picture, and keeps the default style from drawing one", () => {
+  it("lets the default style and plate-pieces draw a chapter's memory picture, and the default style no other kind", () => {
+    expect(getPack("image", "plate-landscape")!.kinds).toEqual(["place", "memory"]);
     expect(getPack("image", "plate-pieces")!.kinds).toContain("memory");
-    expect(getPack("image", "plate-landscape")!.kinds).not.toContain("memory");
   });
 
   it("refuses a look pack whose kit breaks the floor, naming the field", () => {

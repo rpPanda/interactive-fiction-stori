@@ -556,7 +556,7 @@ describe("image-style packs", () => {
 
   it("holds today's request in the default pack, and gives any world without a style of its own that one", () => {
     const style = defaultImageStyle();
-    expect(style).toMatchObject({ provider: "openai", model: "gpt-image-2.5-flare", size: PLATE_SIZE, quality: "medium", medium: "", avoid: [], references: [], kinds: ["place"] });
+    expect(style).toMatchObject({ provider: "openai", model: "gpt-image-2.5-flare", size: PLATE_SIZE, quality: "medium", medium: "", avoid: [], references: [], kinds: ["place", "memory"] });
     expect(PLATE_CEILING_USD).toBe(0.06);
     expect(ceilingOf(style)).toBe(PLATE_CEILING_USD);
     expect(imageStyleOf(PUBLISHED.holmes)).toBe(style);

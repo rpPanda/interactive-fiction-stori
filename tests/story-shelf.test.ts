@@ -5,14 +5,16 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { askForTitle } from "@/src/story/ask";
 import { PROTAGONIST } from "@/src/story/pool";
 import { shelveStory } from "@/src/story/shelf";
 import { DIRECTOR_VERSION } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
-import { titlesInWorld } from "@/src/story/titles";
+import { titleSlug, titlesInWorld } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { createTestDb } from "./test-db";
+import { writeTemplate } from "./shelf-fixture";
 
 // Every model call is answered here: nothing in this file may reach a provider.
 const answers = vi.hoisted(() => ({
@@ -160,8 +162,25 @@ describe("shelving a story already made", () => {
     expect((await view(template.story_id!))[0].paragraphs).toEqual(["Hester came to Hurd's at nine.", "The door was locked."]);
     expect(new Set([a.storyId, b.storyId, template.story_id, source]).size).toBe(4);
 
-    // Another mood is written fresh: nothing is copied.
-    const wry = await begin(title.slug, { tone: "wry" }, randomUUID());
+    // The shelf's approved tone cannot be overridden, and the refusal creates no story or title work.
+    const storiesBeforeRefusal = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+    const callsBeforeRefusal = answers.calls.length;
+    const writesBeforeRefusal = written.chapters.length;
+    expect(await begin(title.slug, { tone: "wry" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms", worldId });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toHaveLength(storiesBeforeRefusal.length);
+    expect(answers.calls).toHaveLength(callsBeforeRefusal);
+    expect(written.chapters).toHaveLength(writesBeforeRefusal);
+
+    // The same creative choice remains available on a request-linked title; it differs from the prepared opening.
+    const askKey = randomUUID();
+    expect(await askForTitle(db, worldId, askKey)).toMatchObject({ ok: true, fresh: true });
+    const asked = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${askKey}`).executeTakeFirstOrThrow();
+    const sourcePlan = (await db.selectFrom("story_plan_pool").select("plan").where("id", "=", title.planId).executeTakeFirstOrThrow()).plan;
+    if (!sourcePlan || typeof sourcePlan !== "object" || Array.isArray(sourcePlan)) throw new Error("shelf plan was missing");
+    const requestedPlan = { ...sourcePlan, title: "The Wry Ask" };
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(requestedPlan) }).where("id", "=", asked.id).execute();
+    await writeTemplate(db, asked.id);
+    const wry = await begin(titleSlug("The Wry Ask", asked.id), { tone: "wry" }, randomUUID());
     if (!wry.ok) throw new Error("begin failed");
     const rows = await view(wry.storyId);
     expect(rows[0]).toMatchObject({ number: 1, complete: false, paragraphs: [] });

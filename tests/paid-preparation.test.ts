@@ -6,6 +6,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import { reservedSpend } from "@/src/llm/spend";
+import { askForTitle } from "@/src/story/ask";
 import { prepare } from "@/src/story/play";
 import type { Viewer } from "@/src/publishing/visibility";
 import { previewOf } from "@/src/story/prepared";
@@ -14,7 +15,7 @@ import { titleSlug } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { ingestConfirmedBook } from "./rights-fixture";
-import { shelvePlan } from "./shelf-fixture";
+import { shelvePlan, writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
 // A story's first chapter is titled by one paid call here, counted. The call can be held open while another request runs, or fail once.
@@ -62,6 +63,14 @@ describe("a story's paid preparation", () => {
   });
   const storyOf = async (key: string) => (await db.selectFrom("story_plan_pool").select("story_id").where("begin_key", "=", key).executeTakeFirstOrThrow()).story_id!;
   const leaseOf = async (storyId: string) => (await db.selectFrom("story").select("preparing_until").where("id", "=", storyId).executeTakeFirstOrThrow()).preparing_until;
+  const requestTitle = async (title: string) => {
+    const askKey = randomUUID();
+    expect(await askForTitle(db, worldId, askKey)).toMatchObject({ ok: true, fresh: true });
+    const row = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${askKey}`).executeTakeFirstOrThrow();
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(shelved(title)) }).where("id", "=", row.id).execute();
+    await writeTemplate(db, row.id);
+    return { planId: row.id, slug: titleSlug(title, row.id) };
+  };
   /** Holds the next title call open: `entered` resolves once it has started, and `release` lets it finish. */
   const holdTitle = () => {
     let release!: () => void;
@@ -103,9 +112,20 @@ describe("a story's paid preparation", () => {
     expect(model.titles).toBe(0);
   });
 
+  it("refuses a creative override on a shelf title before creating a story or calling its title model", async () => {
+    const planId = await shelvePlan(db, worldId, shelved("Locked Shelf Start"));
+    const before = await snapshot();
+    expect(await service.begin(titleSlug("Locked Shelf Start", planId), { tone: "wry" }, randomUUID())).toEqual({
+      ok: false,
+      reason: "bad-terms",
+      worldId,
+    });
+    expect(await snapshot()).toEqual(before);
+    expect(model.titles).toBe(0);
+  });
+
   it("gives concurrent begins with one key one story and one title call", async () => {
-    const planId = await shelvePlan(db, worldId, shelved("Raced Start"));
-    const slug = titleSlug("Raced Start", planId);
+    const { slug } = await requestTitle("Raced Start");
     const key = randomUUID();
     const { entered, release } = holdTitle();
 
@@ -124,8 +144,7 @@ describe("a story's paid preparation", () => {
   });
 
   it("lets a write for a story whose title is being made run without a second title call or a failure", async () => {
-    const planId = await shelvePlan(db, worldId, shelved("Written Start"));
-    const slug = titleSlug("Written Start", planId);
+    const { slug } = await requestTitle("Written Start");
     const key = randomUUID();
     const { entered, release } = holdTitle();
 
@@ -144,8 +163,7 @@ describe("a story's paid preparation", () => {
   });
 
   it("makes the title again after a failed preparation, but not under another holder's live lease", async () => {
-    const planId = await shelvePlan(db, worldId, shelved("Retried Start"));
-    const slug = titleSlug("Retried Start", planId);
+    const { slug } = await requestTitle("Retried Start");
     const key = randomUUID();
     model.failNext = true;
     await expect(service.begin(slug, { tone: "wry" }, key)).rejects.toThrow("the title call failed");

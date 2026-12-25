@@ -2,16 +2,18 @@
 // checkKit as applied (the day inks and the night inks); the page applies it through the kit's own variables; it is kept in
 // the story's settings and handed to the page by the story's view.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { checkKit, VARIABLES, type Kit, type Lock } from "@/lib/kit";
 import { applyMood, MoodSchema, setVariable, type Mood } from "@/lib/kit-mood";
 import { lookData, lookStyle } from "@/lib/look";
 import type { Db } from "@/src/db";
+import { askForTitle } from "@/src/story/ask";
 import { moodFor, MOODS, pickMood, variantFor } from "@/src/story/mood";
-import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { PROTAGONIST } from "@/src/story/pool";
 import { Settings } from "@/src/story/state";
 import { createStory, loadStory } from "@/src/story/store";
+import { titleSlug } from "@/src/story/titles";
 import { storyView } from "@/src/story/view";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
@@ -20,6 +22,8 @@ import { holmesKit, withPath } from "./kit-author-fixture";
 import { writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 import { buildWorld } from "./world-fixture";
+
+vi.mock("@/src/story/play", async (original) => ({ ...(await original<typeof import("@/src/story/play")>()), prepare: vi.fn(async () => ({})) }));
 
 /** The kit with these variables open, each to the lock given, and nothing else. */
 const opened = (locks: Record<string, Lock>): Kit => ({ ...holmesKit(), locks });
@@ -159,8 +163,12 @@ describe("a mood is kept with the story and handed to the page", () => {
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
     ({ worldId } = await buildWorld(db));
+    (globalThis as { storyDb?: Db }).storyDb = db;
   });
-  afterAll(async () => drop());
+  afterAll(async () => {
+    delete (globalThis as { storyDb?: Db }).storyDb;
+    await drop();
+  });
 
   it("is part of the story's settings: a mood of the vocabulary is kept, and one that is not is refused", () => {
     expect(Settings.safeParse({ ...SETTINGS, mood: { id: "hush", set: { "motion.tempo": "slow" } } }).success).toBe(true);
@@ -188,14 +196,27 @@ describe("a mood is kept with the story and handed to the page", () => {
     // The world's kit is the one the test before this set: two open variables.
     await markReady(db, worldId, "author:test");
     await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
-    const planId = randomUUID();
     const plan = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
-    await db.insertInto("story_plan_pool").values({ id: planId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
-    await writeTemplate(db, planId);
-    const started = await startFromTitle(db, planId, { tone: "dark" }, randomUUID());
-    expect(started).toMatchObject({ fresh: true });
-    const { storyId } = started as { storyId: string };
-    expect((await loadStory(db, storyId)).settings).toMatchObject({ tone: "dark", mood: { id: "lamplit", set: { "paper.vignette": 0.5, "breaks.scene": "fleuron" } } });
+    const shelfId = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id: shelfId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
+    await writeTemplate(db, shelfId);
+    const storiesBefore = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+    const { begin } = await import("@/src/story/service");
+    const { prepare } = await import("@/src/story/play");
+    const prepareCalls = vi.mocked(prepare).mock.calls.length;
+    expect(await begin(titleSlug(plan.title, shelfId), { tone: "dark" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms", worldId });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toEqual(storiesBefore);
+    expect(vi.mocked(prepare).mock.calls).toHaveLength(prepareCalls);
+
+    const askKey = randomUUID();
+    expect(await askForTitle(db, worldId, askKey)).toMatchObject({ ok: true, fresh: true });
+    const request = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${askKey}`).executeTakeFirstOrThrow();
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: await pinFor(db, worldId) }).where("id", "=", request.id).execute();
+    await writeTemplate(db, request.id);
+    const started = await begin(titleSlug(plan.title, request.id), { tone: "dark" }, randomUUID());
+    if (!started.ok) throw new Error("requested title did not begin");
+    expect(vi.mocked(prepare).mock.calls).toHaveLength(prepareCalls + 1);
+    expect((await loadStory(db, started.storyId)).settings).toMatchObject({ tone: "dark", mood: { id: "lamplit", set: { "paper.vignette": 0.5, "breaks.scene": "fleuron" } } });
   });
 
   it("reaches the page in the story's view, and is none for a story that has none", async () => {

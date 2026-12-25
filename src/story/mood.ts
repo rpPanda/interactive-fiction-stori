@@ -71,10 +71,11 @@ export function pickMood(kit: Kit, { tone, genre }: { tone: string; genre?: stri
 
 /**
  * The mood for a story about to begin on this world as it stood at `seq` (the pin the story takes), read from the kit its log
- * records. A world with no kit of its own, or whose look cannot be read, gives none: the story wears the house style.
+ * records unless a validated title experience supplies its frozen effective kit. A world with no kit of its own, or whose look cannot be read,
+ * gives none: the story wears the house style.
  */
-export async function moodFor(db: Db, worldId: string, seq: number | string | null, ctx: { tone: string; genre?: string | null }): Promise<Mood | null> {
-  const stored = await storedLook(db, worldId, seq).catch(() => undefined);
-  const kit = kitOf(stored);
+export async function moodFor(db: Db, worldId: string, seq: number | string | null, ctx: { tone: string; genre?: string | null }, effectiveKit?: Kit): Promise<Mood | null> {
+  const stored = effectiveKit ? undefined : await storedLook(db, worldId, seq).catch(() => undefined);
+  const kit = effectiveKit ?? kitOf(stored);
   return kit && isKit(kit) ? pickMood(kit, ctx) : null;
 }

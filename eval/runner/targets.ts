@@ -8,6 +8,7 @@ import { ShowrunnerCase, showrunnerTarget } from "@/eval/golden/agent.showrunner
 import { ChroniclerCase, chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
 import { SeedCase, builderSeedsTarget } from "@/eval/golden/builder.seeds/target";
 import { SituationCase, builderSituationsTarget } from "@/eval/golden/builder.situations/target";
+import { ConsistencyCase, consistencyTarget } from "@/eval/golden/check.consistency/target";
 import { FixedCase, invariantsTarget } from "@/eval/golden/check.invariants/target";
 import { RatingCase, ratingTarget } from "@/eval/golden/check.rating/target";
 import { VillainCase, villainTarget } from "@/eval/golden/check.villain/target";
@@ -397,11 +398,12 @@ export const TARGET_INPUTS: Record<string, z.ZodType> = {
   "story.memory.confirm": ConfirmCase,
   "check.invariants": FixedCase,
   "check.rating": RatingCase,
+  "check.consistency": ConsistencyCase,
   "check.villain": VillainCase,
 };
 
 export function makeTargets(db: Db): Record<string, Target> {
-  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), builderSituationsTarget(db), builderSeedsTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db), villainTarget(db)];
+  const all = [choicesTarget(db), leaksTarget(db), plannerTarget(db), romanceTarget(db), writerTarget(db), lookDraftTarget(db), castingTarget(db), showrunnerTarget(db), chroniclerTarget(db), builderSituationsTarget(db), builderSeedsTarget(db), confirmTarget(db), invariantsTarget(db), ratingTarget(db), consistencyTarget(db), villainTarget(db)];
   // Every world a run builds is taken away when the run ends (clean.ts), so the database holds none of them after.
   return Object.fromEntries(all.map((t) => [t.id, cleaningUp(db, t)]));
 }

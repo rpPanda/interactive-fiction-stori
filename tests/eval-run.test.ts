@@ -9,7 +9,7 @@ import { pairingProblems, renderComparison, renderReport, type GoldenResult } fr
 import { makeJudge } from "@/eval/runner/judge";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type Judge, type Target, type TargetRun } from "@/eval/runner/run";
 import { bernoulliVariance, compare, signTestP } from "@/eval/runner/stats";
-import { TARGET_INPUTS, choicesState } from "@/eval/runner/targets";
+import { TARGET_INPUTS, choicesState, makeTargets } from "@/eval/runner/targets";
 import { currentBudget } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
 import { presetModels } from "@/src/llm/catalog";
@@ -290,16 +290,17 @@ describe("the seed sets", () => {
 
   it("are well-formed, each has 10 to 20 cases with a held-out slice, and every input parses for its target", async () => {
     const ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
-    expect(ids.sort()).toEqual(["agent.casting", "agent.chronicler", "agent.showrunner", "builder.seeds", "builder.situations", "check.invariants", "check.rating", "check.villain", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
+    expect(ids.sort()).toEqual(["agent.casting", "agent.chronicler", "agent.showrunner", "builder.seeds", "builder.situations", "check.consistency", "check.invariants", "check.rating", "check.villain", "injection", "look.draft", "story.choices", "story.memory.confirm", "story.plan.leaks", "story.plan.romance"]);
     for (const id of ids) {
       const s = await loadGoldenSet(root, id);
       // The builder's sets and the villain test are small on purpose: each builder case writes a world of its own.
-      const [fewest, most] = id.startsWith("builder.") ? [6, 8] : id === "check.villain" ? [6, 20] : [10, 20];
+      const [fewest, most] = id.startsWith("builder.") ? [6, 8] : id === "check.villain" ? [6, 20] : id === "check.consistency" ? [10, 10] : [10, 20];
       expect(s.cases.length, id).toBeGreaterThanOrEqual(fewest);
       expect(s.cases.length, id).toBeLessThanOrEqual(most);
       expect(s.cases.some((k) => k.heldOut), id).toBe(true);
       for (const k of s.cases) expect(() => TARGET_INPUTS[k.target ?? s.target].parse(k.input), `${id}/${k.id}`).not.toThrow();
     }
+    expect(makeTargets(undefined as never)["check.consistency"]).toBeDefined();
   });
 
   it("holds the romance planner's plans to the chapters of the pack new stories are planned in, not to those of the version before", async () => {

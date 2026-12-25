@@ -427,9 +427,14 @@ async function worldKitAt(db: Db, worldId: string, seq: number | string): Promis
   return NEUTRAL_KIT;
 }
 
+/** A draft saved as the world's own look, which takes the world's kit at the pin. */
+function isWorldDraft(input: unknown): input is { source: "world" } {
+  return typeof input === "object" && input !== null && (input as { source?: unknown }).source === "world";
+}
+
 /** A world draft wears the world's kit at the pin, whatever kit was stored or sent; any other draft keeps its own. */
 function wearingWorldKit(input: unknown, worldKit: Kit): unknown {
-  return typeof input === "object" && input !== null && (input as { source?: unknown }).source === "world" ? { ...input, kit: worldKit } : input;
+  return isWorldDraft(input) ? { ...input, kit: worldKit } : input;
 }
 
 /**
@@ -447,6 +452,25 @@ function checkExperience(input: unknown, plannedChapters: number, worldKit: Kit)
   if (kit.pictures.cover !== worldKit.pictures.cover) errors.push({ field: "kit.pictures.cover", message: "The world's cover treatment cannot change in a story." });
   if (interior === "selected") errors.push({ field: "interior", message: "Selected illustrations are not available yet." });
   return errors.length ? { success: false, errors } : checked;
+}
+
+type Snapshot = { ok: true; experience: ReadingExperienceV1 | null } | { ok: false };
+
+/**
+ * What a publication freezes, checked against the plan and the world's kit at the pin. A custom draft must check. With nothing
+ * saved, or a world draft, the world's own snapshot is frozen when it checks; when it does not (an old pinned kit that fails the save
+ * floor), the title publishes with no snapshot, as legacy titles do, and a world draft's own settings must still check.
+ */
+function snapshotToFreeze(saved: unknown, revision: number, { worldKit, genre, plannedChapters }: { worldKit: Kit; genre: Genre; plannedChapters: number }): Snapshot {
+  const check = (input: unknown): Snapshot => {
+    const checked = checkExperience(input, plannedChapters, worldKit);
+    return checked.success ? { ok: true, experience: checked.value } : { ok: false };
+  };
+  if (saved !== null && !isWorldDraft(saved)) return check(saved);
+  if (saved === null && revision !== 0) return { ok: false };
+  const inherited = check(resolveReadingExperience(null, { worldKit, genre, plannedChapters }).experience);
+  if (!inherited.ok) return { ok: true, experience: null };
+  return saved === null ? inherited : check(saved);
 }
 
 /** What an author sees of a candidate's reading experience: its title and chapters, the world's kit at its pin, and the saved draft. */
@@ -544,9 +568,8 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
     if (row.experience_revision !== expectedExperienceRevision) return { ok: false as const, reason: "experience-stale" as const };
     const plannedChapters = plan.data.acts.length;
     const worldKit = await worldKitAt(trx, worldId, row.world_seq);
-    const draft = row.experience ?? (row.experience_revision === 0 ? resolveReadingExperience(null, { worldKit, genre: knownGenre(row.genre), plannedChapters }).experience : null);
-    const checked = draft === null ? null : checkExperience(draft, plannedChapters, worldKit);
-    if (!checked?.success) return { ok: false as const, reason: "experience-invalid" as const };
+    const snapshot = snapshotToFreeze(row.experience, row.experience_revision, { worldKit, genre: knownGenre(row.genre), plannedChapters });
+    if (!snapshot.ok) return { ok: false as const, reason: "experience-invalid" as const };
     if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };
@@ -583,8 +606,8 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
       .insertInto("story_plan_pool")
       .values({ id: poolId, world_id: worldId, plan: JSON.stringify(row.plan), world_seq: row.world_seq, story_id: row.story_id })
       .execute();
-    // Checked above, so a refusal here is a fault: thrown, it takes the title and its snapshot back together.
-    if (!(await freezeTitleExperience(trx, poolId, checked.value, plannedChapters)).ok) throw new Error("the reading experience could not be frozen");
+    // Checked above, so a refusal here is a fault: thrown, it takes the title and its snapshot back together. No snapshot is a legacy title.
+    if (snapshot.experience !== null && !(await freezeTitleExperience(trx, poolId, snapshot.experience, plannedChapters)).ok) throw new Error("the reading experience could not be frozen");
     await trx.updateTable("author_story").set({ published_at: sql`now()`, pool_id: poolId, updated_at: sql`now()` }).where("id", "=", id).execute();
     return { ok: true as const, poolId };
   });

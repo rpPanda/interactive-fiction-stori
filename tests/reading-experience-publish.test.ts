@@ -44,6 +44,13 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", () => ({ after: () => {}, connection: async () => {} }));
 vi.mock("@/src/identity/reader", async (original) => ({ ...(await original<typeof import("@/src/identity/reader")>()), currentReader: async () => mocked.reader }));
 
+// The save floor, which a kit already logged may no longer pass: one test switches it on to publish against such a kit.
+const floor = vi.hoisted(() => ({ rejecting: false }));
+vi.mock("@/lib/kit", async (original) => {
+  const actual = await original<typeof import("@/lib/kit")>();
+  return { ...actual, checkKitForSave: (kit: Parameters<typeof actual.checkKitForSave>[0]) => (floor.rejecting ? { kit: null, problems: [{ field: "fonts", message: "This kit no longer passes the save floor." }] } : actual.checkKitForSave(kit)) };
+});
+
 const AUTHOR = "reading-experience-author";
 const OTHER_AUTHOR = "reading-experience-other";
 const actor = "author:test";
@@ -219,6 +226,29 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
         allowPronouns: false,
       },
     });
+  });
+
+  it("publishes without a snapshot when the inherited world snapshot no longer passes the save floor, unless a custom draft is saved", async () => {
+    const plain = await readyCandidate("Floor plain world");
+    const worldDrafted = await readyCandidate("Floor world draft world");
+    const customDrafted = await readyCandidate("Floor custom draft world");
+    expect(await save(worldDrafted.worldId, worldDrafted.id, "0", worldDraft)).toEqual({ ok: true, revision: 1 });
+    const worldKit = (await authorExperienceAction(customDrafted.worldId, customDrafted.id))?.worldKit;
+    expect(await save(customDrafted.worldId, customDrafted.id, "0", { version: 1, source: "custom", recipe: "quiet-reading", kit: worldKit, interlude: "quiet", effect: "still", interior: "off", chapters: [], allowPronouns: false })).toEqual({ ok: true, revision: 1 });
+
+    floor.rejecting = true;
+    try {
+      expect(await publish(plain.worldId, plain.id)).toEqual({ ok: true, id: plain.id });
+      expect(await publish(worldDrafted.worldId, worldDrafted.id, "1")).toEqual({ ok: true, id: worldDrafted.id });
+      expect(await publish(customDrafted.worldId, customDrafted.id, "1")).toEqual({ ok: false, error: "The saved reading experience no longer checks, so this story cannot be published. Save it again." });
+    } finally {
+      floor.rejecting = false;
+    }
+    expect(await titlesOf(customDrafted.worldId)).toEqual([]);
+    for (const { worldId } of [plain, worldDrafted]) {
+      const [title] = await titlesOf(worldId);
+      expect(await db.selectFrom("story_plan_pool_experience").select("pool_id").where("pool_id", "=", title.id).executeTakeFirst()).toBeUndefined();
+    }
   });
 
   it("rolls the title, its frozen experience and the candidate's publication back together when the experience cannot be written", async () => {

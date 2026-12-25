@@ -1,16 +1,19 @@
 // The prepared first chapter a visitor with no account may read (previewOf and preparedFirstChapter, src/story/prepared.ts), against the
 // real schema. Only a title on the shelf for everyone, in a world open to the viewer, with its chapter written, is read. Private and
 // unlisted-without-key worlds, taken-down worlds, titles the author took off the shelf, asks, a reader's own world's titles, a reader's
-// copy and an unwritten title are not.
+// copy and an unwritten title are not. A reader's story is begun with a copy of the chapter only when its protagonist is the title's own.
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
+import { SHELF_ADULT_ABOUT } from "@/src/story/age";
 import { askForTitle } from "@/src/story/ask";
-import { PROTAGONIST } from "@/src/story/pool";
+import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { preparedFirstChapter, previewOf } from "@/src/story/prepared";
+import type { Terms } from "@/src/story/terms";
 import { titleSlug } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { markReady } from "@/src/world/ready";
@@ -179,5 +182,52 @@ describe("the prepared first chapter a visitor with no account may read", () => 
 
   it("reads nothing for a slug that names no title", async () => {
     expect(await previewOf(db, "no-such-title-00000000", anonymous)).toBeNull();
+  });
+});
+
+describe("the prepared first chapter a reader's story is begun with", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let w: Awaited<ReturnType<typeof buildWorld>>;
+  let pronounced: string;
+  let romance: string;
+
+  /** A title on the shelf: a pool row with this plan and its template (first chapter and offer) written. */
+  async function shelve(plan: unknown) {
+    const id = randomUUID();
+    await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(plan), world_seq: await pinFor(db, w.worldId) }).execute();
+    await writeTemplate(db, id, SENTENCE);
+    return id;
+  }
+
+  /** Whether a story begun from the title on these terms is given a copy of its prepared first chapter, not a fresh one. */
+  async function copiesFirstChapter(planId: string, terms: Terms) {
+    const started = await startFromTitle(db, planId, terms, randomUUID());
+    if (!("storyId" in started)) throw new Error(`the title did not begin: ${started.none}`);
+    const chapter = await db.selectFrom("story_chapter").select("number").where("story_id", "=", started.storyId).where("number", "=", 1).executeTakeFirst();
+    return chapter !== undefined;
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    w = await buildWorld(db);
+    await applyEdits(db, w.worldId, [{ kind: "look.set", look: PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED], source: "published" }], w.actor);
+    await markReady(db, w.worldId, w.actor);
+    const shelfTelling = (about: string) => ({ mode: "close", viewpoints: [{ name: "Agnes Pell", about }], person: "third" });
+    pronounced = await shelve({ ...shelfPlan("The Pronoun Room", "Quill"), telling: shelfTelling("A typewriter girl at a City shipping office."), hero: { pronouns: "she/her" } });
+    const romancePlan = JSON.parse(JSON.stringify(ROMANCE_SHORT).split("Harriet Long").join(PROTAGONIST).split("Harriet").join(PROTAGONIST));
+    romance = await shelve({ ...romancePlan, title: "The Assembly Room", telling: shelfTelling(SHELF_ADULT_ABOUT) });
+  });
+  afterAll(async () => drop());
+
+  it("copies the prepared first chapter to a reader who chose the plan's pronouns or none, and not to one who chose others", async () => {
+    expect(await copiesFirstChapter(pronounced, {}), "a reader who chose nothing").toBe(true);
+    expect(await copiesFirstChapter(pronounced, { protagonistPronouns: "she" }), "a reader who chose the plan's pronouns").toBe(true);
+    expect(await copiesFirstChapter(pronounced, { protagonistPronouns: "he" }), "a reader who chose other pronouns").toBe(false);
+  });
+
+  it("does not copy the prepared first chapter to a reader whose own description of an adult protagonist took effect", async () => {
+    expect(await copiesFirstChapter(romance, {}), "a reader who chose nothing, in an adult-only genre").toBe(true);
+    expect(await copiesFirstChapter(romance, { protagonistAbout: "I am 23 years old." }), "a reader whose own description took effect").toBe(false);
   });
 });

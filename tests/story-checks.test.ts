@@ -195,7 +195,10 @@ describe("what the checks add to a reservation", () => {
     else if (haikuAsDefaultFallback) process.env.ANTHROPIC_API_KEY = "test-key";
     vi.resetModules();
     try {
-      return await import("@/src/story/service");
+      const service = await import("@/src/story/service");
+      const { RUN_OVERSHOOT_USD } = await import("@/src/story/showrunner");
+      const { ACT_LIMITS } = await import("@/src/story/showrunner/acts");
+      return { ...service, RUN_OVERSHOOT_USD, ACT_LIMITS };
     } finally {
       for (const [name, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[name];
@@ -203,6 +206,15 @@ describe("what the checks add to a reservation", () => {
       }
     }
   }
+
+  it("reserves one public-text tie-break in each model-leak round", async () => {
+    const { COST, ACT_USD, RESERVE_PARTS, RUN_OVERSHOOT_USD, ACT_LIMITS } = await reservesWith(null);
+    const { LEAK_INPUT_CAP, LEAK_OUTPUT_CAP } = await import("@/src/story/leaks");
+    const leak = usd(luna, LEAK_INPUT_CAP, LEAK_OUTPUT_CAP);
+
+    expect(COST.plan).toBeCloseTo(2 * RESERVE_PARTS.planRequest + 8 * leak, 10);
+    expect(ACT_USD).toBeCloseTo(ACT_LIMITS.maxCostUsd + RUN_OVERSHOOT_USD + 2 * RESERVE_PARTS.planRequest + 8 * leak, 10);
+  });
 
   it("covers the worst case: every attempt of the fixed-facts check, and every reading and the repair of every chapter in hand, at the dearer writer", async () => {
     const { COST, RESERVE_PARTS, planReserve } = await reservesWith(null);
@@ -271,7 +283,7 @@ describe("what the checks add to a reservation", () => {
     expect(usd("gpt-6.1-terra", 0, 100_000)).toBeCloseTo(0.5, 10);
   });
 
-  it("reserves one developmental reading and one possible revision for held chapters, never for a live first chapter", async () => {
+  it("reserves one developmental reading and one possible revision for a prepared first chapter", async () => {
     const { COST, RESERVE_PARTS } = await reservesWith(null, true);
     const { DEVELOPMENTAL_INPUT_CAP, DEVELOPMENTAL_NOTES_OUTPUT_CAP, DEVELOPMENTAL_REVISION_OUTPUT_CAP } = await import("@/src/story/telling/developmental");
     const { POLISH_INPUT_CAP, POLISH_OUTPUT_CAP } = await import("@/src/story/telling/polish");
@@ -284,8 +296,9 @@ describe("what the checks add to a reservation", () => {
 
     expect(RESERVE_PARTS.developmental).toBeCloseTo(developmental, 10);
     expect(RESERVE_PARTS.writerFallback).toBeCloseTo(usd("gpt-6-luna", CHAPTER_INPUT_CAP, raisedOutputCap(CHAPTER_OUTPUT_CAP)), 10);
-    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
-    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck + RESERVE_PARTS.developmental);
+    expect(COST.preparedFirst).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.editor + RESERVE_PARTS.developmental + RESERVE_PARTS.outputCheck + COST.prepare);
+    expect(COST.ahead).toBeGreaterThanOrEqual(RESERVE_PARTS.chapterWrite + RESERVE_PARTS.outputCheck);
+    expect(COST.aheadScenes).toBeGreaterThanOrEqual(RESERVE_PARTS.sceneChapterWrite + RESERVE_PARTS.outputCheck);
     expect(COST.first).toBeCloseTo(RESERVE_PARTS.chapterWrite + usd(siteModelFor("prose"), POLISH_INPUT_CAP, POLISH_OUTPUT_CAP) + RESERVE_PARTS.reading + COST.prepare, 10);
     expect(COST.firstScenes).toBeCloseTo(RESERVE_PARTS.sceneChapterWrite + scenePolish + RESERVE_PARTS.reading + COST.prepare, 10);
   });

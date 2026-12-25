@@ -48,7 +48,7 @@ interface NotesInput {
   chapter: ChapterMaterial;
 }
 
-const developmentalNotesPrompt: PromptModule<NotesInput, z.infer<typeof DevelopmentalOutput>> = {
+export const developmentalNotesPrompt: PromptModule<NotesInput, z.infer<typeof DevelopmentalOutput>> = {
   id: "telling.chapter.developmental.notes",
   version: 1,
   schemaName: "developmental_notes",
@@ -69,17 +69,18 @@ interface RevisionInput extends ChapterMaterial {
   notes: DevelopmentalNote[];
 }
 
+export const developmentalRevisionPrompt = { id: "telling.chapter.developmental.revision", version: 2 } as const;
+
 function revisionPrompt(input: RevisionInput): PromptText {
   return {
-    id: "telling.chapter.developmental.revision",
-    version: 2,
+    ...developmentalRevisionPrompt,
     system: REVISION_SYSTEM,
     prompt: `<chapter_data>\n${asData(JSON.stringify(input))}\n</chapter_data>`,
   };
 }
 
 export const DEVELOPMENTAL_INPUT_CAP = 80_000;
-export const DEVELOPMENTAL_NOTES_OUTPUT_CAP = 2_000;
+export const DEVELOPMENTAL_NOTES_OUTPUT_CAP = 6_000;
 export const DEVELOPMENTAL_REVISION_OUTPUT_CAP = 16_000;
 const NOTES_MS = 90_000;
 const REVISION_MS = 4 * 60_000;

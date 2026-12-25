@@ -7,6 +7,8 @@ import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN } from "@/fixtures/stories/settlement";
 import * as judge from "@/eval/runner/judge";
 import * as proseJudge from "@/eval/prose-quality/judge";
+import * as continuity from "@/eval/story-quality/continuity";
+import * as qualityStats from "@/eval/story-quality/stats";
 import * as script from "@/eval/stress/script";
 import * as optimize from "@/src/botrun/optimize";
 import * as derive from "@/src/builder/derive/prompt";
@@ -45,6 +47,7 @@ import * as long from "@/src/story/planner-long";
 import * as review from "@/src/story/review";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
 import * as tellingEdit from "@/src/story/telling/edit";
+import * as gate from "@/src/story/telling/gate";
 import * as telling from "@/src/story/telling/prompt";
 
 // Every prompt asks for its answer in a JSON schema made from its zod schema, and OpenAI refuses a request whose schema
@@ -56,7 +59,7 @@ import * as telling from "@/src/story/telling/prompt";
 const isPrompt = (x: unknown): x is PromptModule<unknown, unknown> =>
   typeof x === "object" && x !== null && "schemaName" in x && "schema" in x && "system" in x && typeof (x as { render?: unknown }).render === "function";
 
-const modules = { judge, proseJudge, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, developmental, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, tellingEdit, telling };
+const modules = { judge, proseJudge, continuity, qualityStats, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, developmental, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, tellingEdit, telling, gate };
 
 /** Every prompt that is a value of a module, and every one a factory makes (for every pack, form and mode it has). */
 function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
@@ -161,14 +164,14 @@ describe("the schema every prompt sends", () => {
     };
     for (const dir of ["src", "eval", "app", "scripts", "lib"]) walk(path.join(root, dir));
     const covered = new Set([
-      "eval/runner/judge.ts", "eval/prose-quality/judge.ts", "eval/stress/script.ts", "src/botrun/optimize.ts", "src/quality/villain.ts",
+      "eval/runner/judge.ts", "eval/prose-quality/judge.ts", "eval/story-quality/continuity.ts", "eval/story-quality/stats.ts", "eval/stress/script.ts", "src/botrun/optimize.ts", "src/quality/villain.ts",
       "src/builder/seeds/prompt.ts", "src/builder/situations/prompt.ts", "src/builder/standings/prompt.ts",
       "src/builder/derive/prompt.ts", "src/builder/edit/prompt.ts", "src/builder/facts/order.ts", "src/builder/facts/prompt.ts", "src/builder/frame/prompt.ts",
       "src/builder/profile/prompt.ts", "src/builder/relationships/prompt.ts", "src/builder/survey/prompt.ts", "src/looks/prompt.ts",
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
       "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-fill.ts", "src/story/planner-long.ts", "src/story/planner.ts",
-       "scripts/backfill-tags.ts", "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/prompt.ts",
+       "scripts/backfill-tags.ts", "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/gate.ts", "src/story/telling/prompt.ts",
       // Not prompts: they send and store a prompt's request.
       "src/llm/call.ts", "src/builder/extract/common.ts",
       // The prompt a reader's key is tested with: a "use server" file can export only actions, and its schema is { ok: boolean }.

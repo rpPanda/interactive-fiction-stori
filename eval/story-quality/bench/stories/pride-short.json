@@ -1,0 +1,912 @@
+{
+  "id": "pride-short",
+  "world": "902907b5-edd4-463d-b188-05a1c6cf2e9c",
+  "plan": {
+    "genre": {
+      "id": "romance",
+      "version": 3
+    },
+    "title": "The Room on Market Street",
+    "hook": "A notice threatens a new school before its first pupil has entered the room.",
+    "question": "Will Catherine Ashby and Mr. Ashcombe find a way to be together?",
+    "stakes": "The schoolroom offers Catherine Ashby an income and a life of her own; losing it would put both out of reach.",
+    "blurb": "Catherine Ashby is a twenty-five-year-old teacher seeking a room for a small school in Meryton. On a visit to Gracechurch Street, she learns that the room may be let to someone else before her subscribers have paid. Mr. Ashcombe, an engraver with business in Hertfordshire, becomes involved in the difficulty. Can they find a future together before the room and its possibilities are lost?",
+    "telling": {
+      "mode": "alternating",
+      "viewpoints": [
+        {
+          "name": "Catherine Ashby",
+          "about": "A protagonist aged twenty-five."
+        },
+        {
+          "name": "Mr. Gardiner",
+          "about": "A London merchant whose easy manners and practical judgment make him a valued friend."
+        }
+      ],
+      "person": "third",
+      "span": null
+    },
+    "hero": {
+      "pronouns": "she/her",
+      "standing": "Miss Catherine Ashby has come to Gracechurch Street with a letter of introduction and a proposal for a small Meryton school; Mr. Gardiner has agreed to put her in touch with possible subscribers.",
+      "externalWant": "Secure the Market Street schoolroom before its owner lets it to another tenant.",
+      "personalWant": "Be valued as a companion as well as a capable teacher, without giving up her independent work.",
+      "fear": "That the owner will let the room before she can raise the deposit and that her subscribers will regard her scheme as a foolish imposition.",
+      "thingAtRisk": "The lease of the Market Street schoolroom.",
+      "whyItMatters": "Its pupils would give her a regular income under her own direction rather than leave her dependent on securing another household position.",
+      "contradiction": "When she fears disappointing a supporter, she conceals the immediate difficulty and undertakes more than she can safely promise, making the help she wants harder to obtain.",
+      "vulnerability": "She has too little ready money to pay the deposit herself and must ask people she scarcely knows to commit theirs."
+    },
+    "cast": [
+      {
+        "key": "ashcombe",
+        "name": "Mr. Ashcombe",
+        "part": "An engraver who supplies prints and teaching materials to booksellers in London and Hertfordshire.",
+        "sheet": "An adult man with ink-stained fingers and a deliberate manner. He wants steady commissions and takes care over the usefulness as well as the appearance of his work.",
+        "worldName": null,
+        "age": "adult",
+        "role": "love-interest",
+        "speech": "Courteous and exact, with practical questions, short pauses before committing himself and occasional dry observations.",
+        "agenda": "He wants reliable commissions and a sound order for the proposed school. He keeps his private accounts to himself because he considers another household's finances no subject for public conversation."
+      },
+      {
+        "key": "gardiner",
+        "name": "Mr. Gardiner",
+        "part": "A London merchant and a connection of the Bennets.",
+        "sheet": "An adult man of easy, well-bred manners, accustomed to assessing business calmly. He enjoys agreeable company and looks for practical ways to be useful.",
+        "worldName": "Mr. Gardiner",
+        "age": "adult",
+        "role": "confidant",
+        "speech": "Pleasant and unhurried; he asks direct questions without making an inquiry sound like an examination.",
+        "agenda": "He wants a promising school to obtain fair terms and his Hertfordshire connections to receive reliable information. He holds back an opinion until he has checked the figures, because an impulsive recommendation could damage another person's credit."
+      },
+      {
+        "key": "bennet",
+        "name": "Mr. Bennet",
+        "part": "The owner of Longbourn, visiting his London relations.",
+        "sheet": "An adult gentleman whose reserved manner gives way to dry amusement. He values the good sense of his family and prefers a quiet life, though he can be generous in an immediate difficulty.",
+        "worldName": "Mr. Bennet",
+        "age": "adult",
+        "role": null,
+        "speech": "Compact, teasing and ironic, particularly when someone is impressed by their own importance.",
+        "agenda": "He wants the proposed school judged on its merits and intends to ask sensible neighbours whether they will subscribe. He keeps his first assessment brief because his wife's enthusiasm has already made the project much discussed."
+      },
+      {
+        "key": "mrs-bennet",
+        "name": "Mrs. Bennet",
+        "part": "Mr. Bennet's wife and Mr. Gardiner's sister.",
+        "sheet": "A sociable woman with an emphatic manner, eager for the advantage and notice of her family and neighbourhood. She takes pleasure in news and in being able to announce a useful arrangement.",
+        "worldName": "Mrs. Bennet",
+        "age": "unknown",
+        "role": null,
+        "speech": "Plain, energetic and full of emphatic judgments about people and prospects.",
+        "agenda": "She wants Meryton families to have a school near at hand and wants credit for bringing the proposal to their attention. She postpones speaking to some acquaintances until she has an address and a date, because an unfinished scheme is difficult to recommend."
+      }
+    ],
+    "threads": [
+      {
+        "key": "will-they",
+        "kind": "will-they",
+        "question": "Will Catherine Ashby and Mr. Ashcombe find a way to be together?",
+        "answer": {
+          "target": null,
+          "text": "Mr. Ashcombe's regular income is committed to supporting his late sister's child, while Catherine Ashby needs the school to provide an income of her own. He has not wished to invite her into an attachment on terms that might require her to surrender that independence; she has taken his caution for a judgment on her company.",
+          "details": [
+            {
+              "key": "obstacle",
+              "text": "His fixed family obligation and her need to make the school pay leave no easy provision for a shared household; neither initially knows whether the other would accept a modest, uncertain arrangement."
+            },
+            {
+              "key": "hidden-feeling",
+              "text": "He has hoped to know her more intimately and imagined a future in her company, but has not said so while his means and her prospects seem unsettled."
+            }
+          ]
+        },
+        "suspects": [],
+        "reveals": [
+          {
+            "key": "quarterly-sums",
+            "text": "A folded sheet lists four equal payments for board and schooling, each entered before Mr. Ashcombe's other expenses.",
+            "meaning": "A regular family commitment has first claim on his income.",
+            "pointsTo": "the-obstacle"
+          },
+          {
+            "key": "repaired-plate",
+            "text": "At the workshop, Catherine Ashby sees that a damaged engraving for the proposed school has been carefully repaired without a charge entered beside it.",
+            "meaning": "He has given her project private thought and care.",
+            "pointsTo": "their-heart"
+          },
+          {
+            "key": "marked-rents",
+            "text": "A set of figures compares the schoolroom rent with the cost of a modest adjoining lodging; several totals, including an allowance for board and schooling, have been worked twice.",
+            "meaning": "He has considered the practical cost of a life in Meryton while allowing for an existing commitment.",
+            "pointsTo": "the-obstacle"
+          },
+          {
+            "key": "thursday-note",
+            "text": "A note in his hand reserves Thursday evening for a family engagement and asks that no other invitation be accepted.",
+            "meaning": "The engagement concerns a family responsibility, not a rival attachment.",
+            "pointsTo": "the-misreading"
+          }
+        ],
+        "proofNeeded": 2,
+        "opensIn": 1,
+        "resolvesIn": 4,
+        "outcomes": [
+          {
+            "key": "understood",
+            "when": {
+              "kind": "revealed",
+              "thread": "will-they",
+              "atLeast": "proof"
+            },
+            "line": ""
+          },
+          {
+            "key": "by-events",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "revealed",
+                "thread": "will-they",
+                "atLeast": "proof"
+              }
+            },
+            "line": "A letter about the child's next quarterly payment arrives with the corrected account, and Mr. Ashcombe reads the relevant passage aloud. He explains the obligation and why he could not responsibly propose a shared household without discussing its cost."
+          }
+        ]
+      }
+    ],
+    "acts": [
+      {
+        "number": 1,
+        "place": "Mr. Gardiner's sitting room, Gracechurch Street, London",
+        "time": "Monday, 10 in the morning",
+        "present": [
+          "gardiner",
+          "bennet",
+          "mrs-bennet",
+          "ashcombe"
+        ],
+        "beats": [
+          "A notice arrives that the Market Street room will be offered to another tenant unless a deposit is paid.",
+          "Catherine Ashby produces the subscription list, and Mr. Bennet observes that several names are expressions of interest rather than promises to pay.",
+          "The messenger brings the owner's conditional extension to Tuesday noon."
+        ],
+        "throughline": {
+          "want": "Catherine Ashby wants to keep the Meryton schoolroom available.",
+          "personalStake": "The room is her chance to earn an independent income.",
+          "opposition": "The owner wants a deposit before the subscribers have committed their money.",
+          "change": "Her attempt to appear secure delays useful help, but a short extension gives her several distinct ways to proceed."
+        },
+        "turns": [
+          {
+            "event": "A notice arrives that the Market Street room will be offered to another tenant unless a deposit is paid.",
+            "situationChange": "The school and Catherine Ashby's prospective income are suddenly at risk; her reassurance that all is in hand prevents the company from addressing the shortfall at once.",
+            "viewpointWant": "Keep the assembled supporters confident in the school.",
+            "obstacle": "The deposit is due before the promised subscriptions have been collected.",
+            "attempt": "Rather than admit the shortfall, she says the arrangements are nearly complete and asks that the notice be put aside.",
+            "problemCreated": "The others cannot offer suitable help while the actual deadline remains unexamined.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants a sound account of the proposal and asks to see the notice."
+              },
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants to know whether local families will be asked for more than they expect and requests the figures."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants an opening date she can announce and presses for one."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the teaching materials ready in time and offers to revise his estimate."
+              }
+            ]
+          },
+          {
+            "event": "Catherine Ashby produces the subscription list, and Mr. Bennet observes that several names are expressions of interest rather than promises to pay.",
+            "situationChange": "The shortfall is acknowledged in company, and Catherine Ashby must ask for time rather than pretend the deposit is ready.",
+            "viewpointWant": "Repair the misunderstanding before the proposal loses its supporters.",
+            "obstacle": "The list cannot be turned into ready money by calling it complete.",
+            "attempt": "She admits what the list contains and asks Mr. Gardiner to send the owner an immediate request for an extension.",
+            "problemCreated": "Until the reply arrives, the company must decide which papers and people can supply a practical answer.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants reliable commitments and offers to write to two neighbours rather than promise their subscriptions himself."
+              },
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants a clear bargain and sends the request with the deadline stated plainly."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants to be useful in Meryton and begins listing families with daughters of an age to attend."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the school estimate to be accurate and separates necessary materials from more expensive ornaments."
+              }
+            ]
+          },
+          {
+            "event": "The messenger brings the owner's conditional extension to Tuesday noon.",
+            "situationChange": "The room remains available for one more day, and the company can pursue help rather than abandon the project.",
+            "viewpointWant": "Use the extension before its terms expire.",
+            "obstacle": "The deposit still has no settled source.",
+            "attempt": "She asks Mr. Gardiner to help decide which inquiry should be made first.",
+            "problemCreated": "The next inquiry may obtain a useful fact or a supporter, but there is not enough time to pursue every lead.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants each inquiry to be useful and sets the relevant papers apart."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants to complete his work order and gathers the papers he brought."
+              },
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants to dispatch his letters while the post is still available and asks for writing materials."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants a definite proposal for her acquaintances and asks for a copy of the school prospectus."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Interpret the private papers or the engraving.",
+          "Resolve the schoolroom question or the romance."
+        ],
+        "hook": "A messenger returns with the owner's offer to hold the room until Tuesday noon if a deposit can be found; the paper gives Catherine Ashby a chance to act, but leaves her to decide where to seek help."
+      },
+      {
+        "number": 2,
+        "place": "Mr. Gardiner's sitting room, Gracechurch Street, London",
+        "time": "Monday, noon",
+        "present": [
+          "gardiner",
+          "ashcombe",
+          "bennet",
+          "mrs-bennet"
+        ],
+        "beats": [
+          "After the chosen inquiry, Mr. Gardiner brings the company together with the papers it has produced.",
+          "Mrs. Bennet obtains permission to circulate the corrected prospectus among the Meryton families she knows.",
+          "The agent's reply appoints Tuesday morning for a final discussion and encloses the rent and deposit schedule."
+        ],
+        "throughline": {
+          "want": "Mr. Gardiner wants an accurate deposit account and a credible proposal for the agent.",
+          "personalStake": "He has offered his judgment and connections to Catherine Ashby, who needs both.",
+          "opposition": "Promises, expenses and the remaining time do not yet add up to an agreement.",
+          "change": "The company obtains an appointment and a workable account, but must decide what can honestly be offered."
+        },
+        "turns": [
+          {
+            "event": "After the chosen inquiry, Mr. Gardiner brings the company together with the papers it has produced.",
+            "situationChange": "The day's work now rests on a specific account rather than a general hope of subscriptions.",
+            "viewpointWant": "Turn the first inquiry into a practical proposal.",
+            "obstacle": "The available promises do not yet cover the whole deposit.",
+            "attempt": "He asks each person who has information to state what is certain and what remains to be confirmed.",
+            "problemCreated": "The uncovered balance must be presented to potential subscribers without exaggeration.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants an accurate materials bill and supplies his revised estimate."
+              },
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants his neighbours approached fairly and distinguishes their interest from a promise."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants to secure families for the school and offers to make calls once terms are known."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants the room without misleading anyone and corrects the subscription list."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Bennet obtains permission to circulate the corrected prospectus among the Meryton families she knows.",
+            "situationChange": "The school can seek support openly, though no further money is yet guaranteed.",
+            "viewpointWant": "Give subscribers a proposal they can trust.",
+            "obstacle": "An invitation that promises an opening date would overstate the present position.",
+            "attempt": "Mr. Gardiner revises the prospectus with Catherine Ashby and asks Mrs. Bennet to use that version.",
+            "problemCreated": "They need a definite opportunity to put the resulting figures before the owner's agent.",
+            "characterSubtext": [
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants an announcement worth making and insists on taking several copies."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants families to know precisely what she proposes to teach and corrects the description."
+              },
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants to protect the proposal's credit and removes an unsupported opening date."
+              }
+            ]
+          },
+          {
+            "event": "The agent's reply appoints Tuesday morning for a final discussion and encloses the rent and deposit schedule.",
+            "situationChange": "The company has a definite meeting and the landlord's figures, but not yet a deposit or an accepted bargain.",
+            "viewpointWant": "Secure an opportunity to negotiate before the extension expires.",
+            "obstacle": "The owner will not hold the room beyond Tuesday noon without an agreement.",
+            "attempt": "Mr. Gardiner accepts the appointment and makes the schedule available for examination.",
+            "problemCreated": "Someone must decide which terms can be accepted and how the remaining money might be found.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants the figures checked before the meeting and sets aside the schedule."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants to complete the materials estimate before the agent is seen and takes a copy of the relevant dimensions."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Explain the significance of the discoveries.",
+          "Settle the relationship or the schoolroom question."
+        ],
+        "hook": "A reply fixes a Tuesday appointment with the owner's agent and encloses the figures needed for a decision; the deposit is still incomplete."
+      },
+      {
+        "number": 3,
+        "place": "Mr. Gardiner's sitting room, Gracechurch Street, London",
+        "time": "Tuesday, 10 in the morning",
+        "present": [
+          "gardiner",
+          "ashcombe",
+          "bennet",
+          "mrs-bennet"
+        ],
+        "beats": [
+          "Following the chosen inquiry, Catherine Ashby sets the corrected school estimate beside the agent's schedule.",
+          "Mr. Bennet offers to send the corrected figures to the two neighbours he has approached, while Mrs. Bennet undertakes the other calls.",
+          "The agent sends his final terms ahead of the appointment: the room and lodging can be let separately, but a deposit is required by noon."
+        ],
+        "throughline": {
+          "want": "Catherine Ashby wants to arrive at the appointment knowing what she can responsibly offer.",
+          "personalStake": "An agreement beyond her means could ruin the school she hopes to establish.",
+          "opposition": "The schoolroom deadline and incomplete funds leave little space for an error.",
+          "change": "She stops treating an appearance of certainty as an adequate plan and asks for terms she can actually examine."
+        },
+        "turns": [
+          {
+            "event": "Following the chosen inquiry, Catherine Ashby sets the corrected school estimate beside the agent's schedule.",
+            "situationChange": "She can see the amount still required instead of relying on the original optimistic list.",
+            "viewpointWant": "Determine whether the room is within reach.",
+            "obstacle": "The estimate and the promised subscriptions still leave a balance.",
+            "attempt": "She asks Mr. Gardiner to check her calculation rather than assuring the company it will somehow be met.",
+            "problemCreated": "The balance requires either further commitments or different terms.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants the calculation to withstand an agent's scrutiny and checks each sum."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the materials estimate to remain useful at a smaller scale and identifies items that may be postponed."
+              },
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants subscribers to know their precise obligations and asks for the balance per pupil."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants the school to open respectably and objects to omitting every decorative item."
+              }
+            ]
+          },
+          {
+            "event": "Mr. Bennet offers to send the corrected figures to the two neighbours he has approached, while Mrs. Bennet undertakes the other calls.",
+            "situationChange": "The company has a means of seeking the balance, but no right to count the answers before they arrive.",
+            "viewpointWant": "Give prospective subscribers an honest choice.",
+            "obstacle": "The neighbours cannot be consulted in person before the London appointment.",
+            "attempt": "She supplies a short written statement of the sum needed and the deadline.",
+            "problemCreated": "The agent must still say whether a smaller deposit or separate letting is possible.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants an answer from his neighbours rather than a guess and sends the statement."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants her acquaintances approached before they hear a garbled account and prepares her own list."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants to retain the supporters' confidence and states the uncertainty plainly."
+              }
+            ]
+          },
+          {
+            "event": "The agent sends his final terms ahead of the appointment: the room and lodging can be let separately, but a deposit is required by noon.",
+            "situationChange": "A smaller arrangement is possible, although accepting it still requires money and a decision.",
+            "viewpointWant": "Find a bargain that does not promise more than she can pay.",
+            "obstacle": "The final deadline is now close and the replies from Meryton are not guaranteed.",
+            "attempt": "She asks Mr. Gardiner to bring the papers to the appointment and allows time for the remaining conversation.",
+            "problemCreated": "The company's next approach will shape both the bargain and what can be said between the two principals.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants the agent to receive a coherent offer and arranges the papers."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the revised estimate considered alongside the terms and offers his copy."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Explain the significance of the discoveries.",
+          "Resolve whether the pair will be together."
+        ],
+        "hook": "The agent's final terms are delivered: the deposit must be settled by noon, and the room and adjoining lodging may be considered separately. The company must choose what to put before him."
+      },
+      {
+        "number": 4,
+        "place": "Mr. Gardiner's sitting room, Gracechurch Street, London",
+        "time": "Tuesday, 11 in the morning",
+        "present": [
+          "gardiner",
+          "ashcombe",
+          "bennet",
+          "mrs-bennet"
+        ],
+        "beats": [
+          "Mr. Gardiner brings the chosen approach and the corrected accounts to the final meeting.",
+          "A letter concerning the child's next payment arrives, and the regular obligation and the Meryton calculations are discussed.",
+          "The company sends its answer to the agent before noon."
+        ],
+        "throughline": {
+          "want": "Mr. Gardiner wants the final offer and the people making it to be treated fairly.",
+          "personalStake": "His recommendation has brought a young teacher and his connections into an arrangement that must now be settled.",
+          "opposition": "The noon deadline, limited means and the consequences of earlier choices leave no perfect bargain.",
+          "change": "The private financial difficulty is understood, the agent receives an answer, and the relationship reaches a definite conclusion."
+        },
+        "turns": [
+          {
+            "event": "Mr. Gardiner brings the chosen approach and the corrected accounts to the final meeting.",
+            "situationChange": "The company has a concrete offer to consider, including any shortfall or damage to confidence caused by earlier choices.",
+            "viewpointWant": "Put the proposed terms before everyone accurately.",
+            "obstacle": "Earlier promises and any costs cannot simply be erased from the account.",
+            "attempt": "He states the figures and asks for corrections before the agent receives them.",
+            "problemCreated": "A private item in the accounts must be explained before the proposal can be judged.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants a fair account and invites correction."
+              },
+              {
+                "character": "Mr. Bennet",
+                "wantOrSuspicion": "He wants no neighbour committed beyond an actual promise and checks the names."
+              },
+              {
+                "character": "Mrs. Bennet",
+                "wantOrSuspicion": "She wants news she can accurately take home and asks what is settled."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the materials figures correctly represented and checks the revised bill."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants an offer she can honour and corrects any amount she cannot promise."
+              }
+            ]
+          },
+          {
+            "event": "A letter concerning the child's next payment arrives, and the regular obligation and the Meryton calculations are discussed.",
+            "situationChange": "The actual limits on the proposed arrangements become clear. With enough earlier discoveries, Catherine Ashby connects the figures herself and explains her understanding aloud; otherwise Mr. Ashcombe explains them after reading the relevant passage.",
+            "viewpointWant": "Establish what money is genuinely available before the answer is sent.",
+            "obstacle": "The account includes a commitment whose purpose has not previously been discussed in company.",
+            "attempt": "Mr. Gardiner asks for the uncertain entry to be explained and listens while Catherine Ashby and Mr. Ashcombe address it.",
+            "problemCreated": "Knowing the truth does not determine whether the available terms or the relationship can be accepted.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the account understood accurately and identifies the recurring family payment."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants to know what she can responsibly undertake and asks how the figures affect the proposed terms."
+              },
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants to prevent a bargain based on a false assumption and checks the totals again."
+              }
+            ]
+          },
+          {
+            "event": "The company sends its answer to the agent before noon.",
+            "situationChange": "The room is secured or relinquished in the applicable ending, and the two principals can no longer postpone their answer to one another.",
+            "viewpointWant": "Ensure the deadline is met with a definite answer.",
+            "obstacle": "An incomplete or dishonest offer would leave the same difficulty unresolved.",
+            "attempt": "Mr. Gardiner carries the agreed written answer to the messenger and returns to witness the closing decision.",
+            "problemCreated": "The closing passage must show the resulting relationship, the school decision and every lasting cost.",
+            "characterSubtext": [
+              {
+                "character": "Mr. Gardiner",
+                "wantOrSuspicion": "He wants the answer delivered in time and gives it directly to the messenger."
+              },
+              {
+                "character": "Catherine Ashby",
+                "wantOrSuspicion": "She wants to make a decision she can live by and signs the answer herself."
+              },
+              {
+                "character": "Mr. Ashcombe",
+                "wantOrSuspicion": "He wants the final materials order to match the actual decision and waits for the signed answer."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Assume a standing that no action established.",
+          "Omit a lasting cost incurred on the route.",
+          "Make the common turns depend on any one ending."
+        ],
+        "hook": null
+      }
+    ],
+    "actions": [
+      {
+        "key": "return-paper",
+        "after": 1,
+        "kind": "deed",
+        "label": "Mr. Gardiner returns the folded paper",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "quarterly-sums"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Mr. Gardiner gives Catherine Ashby the paper to return; both see the outer list of sums, but she keeps the folded contents private. Mr. Ashcombe thanks her, while the deposit remains to be found elsewhere.",
+        "place": null,
+        "present": [
+          "ashcombe"
+        ]
+      },
+      {
+        "key": "workshop-walk",
+        "after": 1,
+        "kind": "course",
+        "label": "Walk to the workshop",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "repaired-plate"
+          ],
+          "flags": [],
+          "cost": "Mr. Gardiner misses a collection appointment and must pay for a second collection; the charge remains in his business account."
+        },
+        "outcome": "Mr. Gardiner accompanies Catherine Ashby to the workshop instead of keeping his collection appointment. Both see the repaired plate while she helps Mr. Ashcombe sort the school prints; Mr. and Mrs. Bennet remain at Gracechurch Street until the company reconvenes.",
+        "place": "Mr. Ashcombe's workshop, London",
+        "present": [
+          "ashcombe"
+        ]
+      },
+      {
+        "key": "circulate-notice",
+        "after": 1,
+        "kind": "deed",
+        "label": "Mr. Gardiner circulates the first prospectus",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "thursday-note"
+          ],
+          "flags": [],
+          "cost": "The premature prospectus reaches prospective subscribers with an inaccurate opening date, and correcting it consumes their goodwill."
+        },
+        "outcome": "Mr. Gardiner sends the first prospectus at once, gaining attention for the school before its terms are settled. While collecting the related papers with him, Catherine Ashby sees the Thursday note; the inaccurate date must subsequently be corrected.",
+        "place": null,
+        "present": [
+          "ashcombe"
+        ]
+      },
+      {
+        "key": "help-catalogue",
+        "after": 2,
+        "kind": "deed",
+        "label": "Catherine Ashby helps sort the prints",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "repaired-plate"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "She gives up an hour of soliciting subscriptions to help with the catalogue, finding the repaired plate as they work. She returns to Gracechurch Street with the revised estimate, but no new subscription.",
+        "place": "Mr. Ashcombe's workshop, London",
+        "present": [
+          "gardiner",
+          "ashcombe"
+        ]
+      },
+      {
+        "key": "examine-rents",
+        "after": 2,
+        "kind": "course",
+        "label": "Examine the rent schedule",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "marked-rents"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Catherine Ashby and Mr. Gardiner examine the schedule with Mr. Ashcombe, finding his calculations for a modest lodging. She respects his request not to circulate his working figures, leaving the other subscribers with only the owner's schedule.",
+        "place": null,
+        "present": [
+          "ashcombe",
+          "gardiner"
+        ]
+      },
+      {
+        "key": "seek-subscribers",
+        "after": 2,
+        "kind": "deed",
+        "label": "Catherine Ashby sends for subscribers",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "thursday-note"
+          ],
+          "flags": [],
+          "cost": "The urgent express letters consume part of Catherine Ashby's small reserve, leaving less money available for the school."
+        },
+        "outcome": "She pays for express letters in the hope of obtaining faster answers, reducing the reserve available for the deposit. In gathering addresses with Mr. Gardiner, she comes upon the Thursday note, but the replies cannot be counted on yet.",
+        "place": null,
+        "present": [
+          "gardiner"
+        ]
+      },
+      {
+        "key": "private-conversation",
+        "after": 3,
+        "kind": "deed",
+        "label": "Mr. Gardiner offers a private conversation",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "standings": [
+            {
+              "from": "protagonist",
+              "toward": "ashcombe",
+              "axis": "affection",
+              "word": "fond"
+            },
+            {
+              "from": "ashcombe",
+              "toward": "protagonist",
+              "axis": "affection",
+              "word": "fond"
+            },
+            {
+              "from": "ashcombe",
+              "toward": "protagonist",
+              "axis": "trust",
+              "word": "trusts"
+            }
+          ]
+        },
+        "outcome": "Mr. Gardiner gives the pair an opportunity to speak, within his hearing but apart from the larger company. Catherine Ashby plainly asks for closer acquaintance; Mr. Ashcombe responds warmly and entrusts her with a private account to consider before the meeting.",
+        "place": null,
+        "present": [
+          "ashcombe",
+          "gardiner"
+        ]
+      },
+      {
+        "key": "riverside-return",
+        "after": 3,
+        "kind": "course",
+        "label": "Return by the riverside",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "standings": [
+            {
+              "from": "protagonist",
+              "toward": "ashcombe",
+              "axis": "affection",
+              "word": "fond"
+            },
+            {
+              "from": "ashcombe",
+              "toward": "protagonist",
+              "axis": "affection",
+              "word": "fond"
+            },
+            {
+              "from": "ashcombe",
+              "toward": "protagonist",
+              "axis": "trust",
+              "word": "trusts"
+            }
+          ]
+        },
+        "outcome": "Mr. Gardiner accompanies the pair on the longer return. Catherine Ashby guardedly says she would welcome more walks together; Mr. Ashcombe agrees with evident warmth and asks her to keep a private account for him, which she does before they return to the sitting room.",
+        "place": "The riverside near Gracechurch Street, London",
+        "present": [
+          "ashcombe",
+          "gardiner"
+        ]
+      },
+      {
+        "key": "written-reply",
+        "after": 3,
+        "kind": "deed",
+        "label": "Mr. Gardiner requests a written reply",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "A paid messenger must be retained to carry the formal reply, adding a charge to the school account."
+        },
+        "outcome": "Mr. Gardiner asks for the response in writing, and Catherine Ashby confines hers to the business terms. The formal approach gives the agent a clear answer but leaves her feelings unspoken and adds the messenger's charge.",
+        "place": null,
+        "present": [
+          "gardiner"
+        ]
+      }
+    ],
+    "endings": {
+      "hopeful": "The schoolroom is taken on modest terms, and Catherine Ashby and Mr. Ashcombe agree to a courtship with the child's support and her work openly reckoned into their plans. Mr. Gardiner sees her refuse an easier promise in favour of an honest one; the household has lost a quiet day to the business, but gained a hopeful beginning.",
+      "bittersweet": "The room goes to another tenant, but Catherine Ashby accepts a teaching position and she and Mr. Ashcombe agree to continue their acquaintance by letters. Their affection has survived the reckoning, though their uncertain means and the distance between them have cost them the life they had briefly imagined.",
+      "dark": "Catherine Ashby declines the room when the money cannot be assembled on terms she can accept, and she and Mr. Ashcombe part without a promise. She asks Mr. Gardiner for an introduction to another school instead of concealing her need; the lost room and the painful division remain, but she has a definite course before her."
+    },
+    "signature": null,
+    "book": {
+      "bonds": [
+        {
+          "from": "mrs-bennet",
+          "toward": "bennet",
+          "standings": [
+            {
+              "axis": "respect",
+              "word": "respects"
+            }
+          ],
+          "moment": "Mrs. Bennet praises Mr. Bennet as a good, kind father for visiting Bingley on their daughters’ behalf."
+        },
+        {
+          "from": "bennet",
+          "toward": "mrs-bennet",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "doubts"
+            },
+            {
+              "axis": "respect",
+              "word": "disdains"
+            }
+          ],
+          "moment": "Mr Bennet has lost confidence and respect for Mrs Bennet and treats her folly as a source of amusement."
+        },
+        {
+          "from": "gardiner",
+          "toward": "mrs-bennet",
+          "standings": [
+            {
+              "axis": "affection",
+              "word": "loves"
+            }
+          ],
+          "moment": "Mr. Gardiner assures Mrs. Bennet of his affection and offers to help find Lydia."
+        },
+        {
+          "from": "mrs-bennet",
+          "toward": "gardiner",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "trusts"
+            },
+            {
+              "axis": "affection",
+              "word": "fond"
+            }
+          ],
+          "moment": "Mrs. Bennet warmly praises Mr. Gardiner and says she knew he would manage everything."
+        },
+        {
+          "from": "bennet",
+          "toward": "gardiner",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "trusts"
+            },
+            {
+              "axis": "respect",
+              "word": "admires"
+            }
+          ],
+          "moment": "Mr. Bennet is struck by how little Mr. Gardiner asks in return for his help."
+        }
+      ],
+      "notes": [
+        {
+          "key": "gardiner",
+          "note": "Mr. Gardiner is Mrs. Bennet’s brother, Elizabeth and Jane’s uncle, and a London merchant. He is a steady, capable support to the Bennet family, especially when Lydia’s elopement requires urgent help. Traits: Sensible, well-bred, and agreeable, he is practical in a crisis and readily offers help to his relations. He is measured rather than alarmist, urging moderation when hopes and fears run high. He is generous but modest about his part, asking that the matter not be brought up again. Wants: He wants the welfare of his extended family, especially a safe and settled outcome for Lydia. He joins the effort to find her and helps bring about her marriage. He does not want praise or repeated thanks for his assistance. Fears: The book names no personal fear of his. In Lydia’s crisis, he recognises that the family does not know where she has gone and urges caution rather than feeding either hope or alarm. Speech: His manner is easy and pleasant, and he draws others out with questions and remarks. His few direct words are measured and practical; his letters are businesslike and restrained, with little wish to claim credit."
+        },
+        {
+          "key": "bennet",
+          "note": "Mr. Bennet is the witty, reserved father of the Bennet family and master of Longbourn. He often meets family commotion with dry amusement, but is deeply attached to Elizabeth and takes pleasure in visiting her after her marriage. Traits: He is dryly witty and amused by pomposity, and often withdraws to the library rather than joining family talk. He is affectionate toward Elizabeth and trusts her judgment, but his detachment from his younger daughters’ conduct has serious consequences; after Lydia’s crisis, he accepts responsibility for his part in it. Wants: He seems to prize quiet, independence, and amusement, while wanting his daughters to be happy. When Lydia’s marriage is arranged, he approves the terms and promises to honour the commitments made on his behalf. Fears: The book does not clearly state a personal fear of his. Lydia’s crisis exposes the danger of neglecting his daughters’ conduct, and he later blames himself, but that does not establish a specific fear. Speech: He speaks in a dry, teasing, ironic manner, often using mock congratulations or pointed questions. He is usually sparing with words and can seem reserved, though his happiness for his daughters shows plain…"
+        },
+        {
+          "key": "mrs-bennet",
+          "note": "Mrs. Bennet is Mr. Bennet’s wife and the mother of their daughters at Longbourn. She is intent on securing advantageous marriages for them, especially Jane’s match with Bingley. Traits: She is intensely marriage-minded, meddlesome, and quick to make a scene when her plans are frustrated. She can be hospitable and attentive to household arrangements, but her worries often spill into self-pitying complaints and officious interference. She is outspoken when she feels her family or the country has been slighted. Wants: She wants advantageous husbands for her daughters, especially Bingley for Jane, and presses Elizabeth to accept Collins when he offers to marry one of them. She is willing to push family members toward matches she thinks will secure their futures. Fears: She fears that a desirable suitor will leave or that Jane has lost her chance with Bingley; she worries he may keep flying about and later says there is no chance of his returning to Jane. Lydia’s elopement also brings her intense distress and lamentation. Speech: She speaks in plain, emphatic social conversation, often through exclamations, complaints, and appeals for sympathy. She repeats her anxieties and dramatizes…"
+        }
+      ]
+    },
+    "length": "short",
+    "canon": "keep"
+  },
+  "settings": {
+    "protagonist": {
+      "name": "Catherine Ashby",
+      "about": "A protagonist aged twenty-five."
+    },
+    "tone": "tense",
+    "person": "third",
+    "canon": "keep",
+    "length": "short",
+    "outputCheck": true
+  },
+  "route": [
+    "return-paper",
+    "help-catalogue",
+    "private-conversation"
+  ],
+  "planningCostUsd": 0.16810052500000003
+}

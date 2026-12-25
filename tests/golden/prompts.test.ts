@@ -1,16 +1,16 @@
 // The planners' and checkers' prompts are what they were before the port: the same id, version and text for the mystery
 // genre, now built from packs/genre/mystery@1. Each hash is of a prompt as the old engine (a08986a) wrote it: the system
 // text, and a render over the sample input below. A change to any of them is a prompt change, which bumps its version.
-// The spoiler check's two (leaks, leaksLong) are the exception: their text was changed on 10 December 2026 (versions 10 and 4, from
-// 7 and 1), and the hashes are of that text. So are the spine (version 90, from 6) and the part and its repair (version 4, from 3),
-// reworded on 19 December 2026 so that the cover, the cast's parts and the early beats keep the answer out.
+// The spoiler check's four mystery prompts were reworded on 24 December 2026 to allow last-choice labels that do not give away the
+// culprit (versions 12 and 6, and 13 and 7 with tellings). So are the spine (version 90, from 6) and the part and its repair (version
+// 4, from 3), reworded on 19 December 2026 so that the cover, the cast's parts and the early beats keep the answer out.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { getPack } from "@/src/packs";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { plannerPrompt, repairPrompt } from "@/src/story/planner";
 import { spinePrompt, partPrompt, partRepairPrompt } from "@/src/story/planner-long";
-import { leakPrompt, leakLongPrompt } from "@/src/story/leaks";
+import { leakPrompt, leakLongPrompt, leakTellingPrompt, leakTellingLongPrompt } from "@/src/story/leaks";
 import { choicesPromptFor, titlePrompt } from "@/src/story/telling/choices";
 import { coverPromptFor } from "@/src/story/cover";
 import { gradePrompt } from "@/src/story/grade";
@@ -36,6 +36,8 @@ const prompts: Record<string, unknown[]> = {
   partRepair: [partRepairPrompt.id, partRepairPrompt.version, partRepairPrompt.system],
   leaks: [leakPrompt.id, leakPrompt.version, leakPrompt.system, (leakPrompt.render as (i: never) => string)(leakInput({ solution }))],
   leaksLong: [leakLongPrompt.id, leakLongPrompt.version, leakLongPrompt.system],
+  leaksTelling: [leakTellingPrompt.id, leakTellingPrompt.version, leakTellingPrompt.system, (leakTellingPrompt.render as (i: never) => string)(leakInput({ solution }))],
+  leaksLongTelling: [leakTellingLongPrompt.id, leakTellingLongPrompt.version, leakTellingLongPrompt.system],
   choices: [choices.id, choices.version, choices.system, choices.render({ hero: "H", tone: "t", count: 2, actions: [], chapter: "c" } as never)],
   title: [title.id, title.version, title.system, title.render({ brief } as never)],
   cover: [cover.id, cover.version, cover.system],
@@ -75,14 +77,25 @@ const expected: Record<string, unknown[]> = {
   ],
   "leaks": [
     "9977cd7833396279",
-    10,
-    "99c4d539c13a2396",
+    12,
+    "4359cf557f61bf6a",
     "1d19016505d76629"
   ],
   "leaksLong": [
     "8299a637bb48bd7e",
-    4,
-    "5c408a1de3adafd9"
+    6,
+    "c50ae35e110ccf45"
+  ],
+  "leaksTelling": [
+    "9977cd7833396279",
+    13,
+    "7174cefb54cc75ce",
+    "1d19016505d76629"
+  ],
+  "leaksLongTelling": [
+    "8299a637bb48bd7e",
+    7,
+    "1b1f6e576d669597"
   ],
   "choices": [
     "f0ee4bca9378c6c4",
@@ -308,5 +321,28 @@ describe("the writer's prompts for stories begun before the telling profile", ()
       }
     }
     expect(got).toEqual(WRITER_BEFORE);
+  });
+
+  it("pins the writer prompt variant with checked speech samples", () => {
+    const state = at(plans.close, []);
+    const member = state.plan!.cast.find((candidate) => candidate.name !== state.plan!.telling!.viewpoints[0]!.name)!;
+    const bookName = "Agnes Pell";
+    const sampledState = {
+      ...state,
+      plan: {
+        ...state.plan!,
+        cast: state.plan!.cast.map((candidate) => (candidate.key === member.key ? { ...candidate, worldName: bookName } : candidate)),
+      },
+    };
+    const brief = { ...briefFor(sampledState), present: [member.name] };
+    const ctx = chapterContext(sampledState, brief, material, ["voice passage"], "so far", false, ["anchor"], new Map([[bookName, ["“A checked line that shows her speech.”"]]]));
+    const prompt = writerPrompt(ctx);
+
+    expect([prompt.id, prompt.version, hash(prompt.system), hash(prompt.prompt)]).toEqual([
+      "telling.chapter",
+      91,
+      "81c775461489d1f3",
+      "adeba93eec162aab",
+    ]);
   });
 });

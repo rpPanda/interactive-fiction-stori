@@ -171,6 +171,13 @@ describe("the developmental send-back of a held chapter", () => {
     expect(streamProse).not.toHaveBeenCalled();
   });
 
+  it("keeps the draft when the notes answer is cut off at its output cap", async () => {
+    vi.mocked(callStructured).mockResolvedValueOnce({ ok: false, error: "truncated: finish reason length", callId: "test-call", attemptIds: [] });
+
+    await expect(developmentalSendBack(db, context(), "chapter/dev", DRAFT)).resolves.toEqual({ paragraphs: DRAFT, notes: [], revised: false });
+    expect(streamProse).not.toHaveBeenCalled();
+  });
+
   it("keeps every structural mark, moves the scene start to its mark, and stays in each scene's range", async () => {
     scripted.notes = { notes: [NOTE] };
     scripted.revision = { text: SCENE_REVISED.join("\n\n") };

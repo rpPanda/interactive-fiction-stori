@@ -51,10 +51,10 @@ describe("what a new story and a new world cost", () => {
     }
   });
 
-  it("builds a short story from one plan and eleven chapter writes, and a world from the measured novel at the strong model's price", () => {
+  it("builds a short story from one plan and four chapter writes, and a world from the measured novel at the strong model's price", () => {
     const planning = planningEstimateUsd(luna)!;
     const chapter = chapterEstimateUsd(luna)!;
-    expect(storyEstimateUsd(luna)).toBeCloseTo(planning + 11 * chapter, 8);
+    expect(storyEstimateUsd(luna)).toBeCloseTo(planning + 4 * chapter, 8);
     expect(openingEstimateUsd(luna)).toBeCloseTo(planning + chapter, 8);
     expect(openingEstimateUsd(luna)).toBeLessThan(storyEstimateUsd(luna)!);
     expect(worldEstimateUsd(luna)).toBeCloseTo(estimateBuild(121_571).usd, 8);

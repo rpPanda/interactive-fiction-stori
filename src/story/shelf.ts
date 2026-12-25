@@ -129,15 +129,16 @@ async function templateStory(db: Db, planId: string): Promise<string | null> {
 /**
  * Writes a title's first chapter and the offer after it, once, on the title's default terms. Paid work: the caller
  * holds a budget reservation (service.ts). A chapter that fails keeps its error and is left alone until a person looks.
+ * `prepared` (a title written ahead of any reader) holds the chapter whole and gives it the developmental review (write.ts).
  */
-export async function writeFirstChapter(db: Db, planId: string): Promise<void> {
+export async function writeFirstChapter(db: Db, planId: string, options: { prepared?: true } = {}): Promise<void> {
   // A title on the shelf planned against another version than the one new stories read is not worth a chapter: it is about to leave.
   const pooled = await db.selectFrom("story_plan_pool").select(["world_id", "world_seq", "taken_at"]).where("id", "=", planId).executeTakeFirst();
   if (pooled && pooled.taken_at === null && !(await planFitsPublication(db, pooled.world_id, pooled.world_seq))) return;
   const storyId = await templateStory(db, planId);
   if (!storyId) return;
   await prepare(db, storyId);
-  await writeChapter(db, { storyId, number: 1, branch: "" });
+  await writeChapter(db, { storyId, number: 1, branch: "" }, options);
   // The choices are worded from the chapter's text, so they follow it; this also plans the chapters behind them.
   await prepare(db, storyId);
 }

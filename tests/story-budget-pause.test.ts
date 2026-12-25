@@ -7,7 +7,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { reserveSiteSpend } from "@/src/llm/spend";
-import { OFFER_MAX } from "@/src/story/state";
 import { createStory } from "@/src/story/store";
 import { createTestDb } from "./test-db";
 
@@ -130,7 +129,7 @@ describe("three stories writing at once after $5.5 has been spent", () => {
   it("admits all three when the monthly limit covers each worst-case run", async () => {
     await spend(5.5);
     const { COST, ACT_USD } = service;
-    const run = COST.writeScenes + OFFER_MAX * COST.aheadScenes + ACT_USD;
+    const run = COST.writeScenes + ACT_USD;
     const monthlyUsd = Number((5.5 + 3 * run + EDGE).toFixed(6));
     const admitted = await Promise.all(["a", "b", "c"].map((reader) => reserveSiteSpend(db, run, { dailyUsd: null, monthlyUsd }, reader)));
     expect(admitted.every((release) => release !== null)).toBe(true);

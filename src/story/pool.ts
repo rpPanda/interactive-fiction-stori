@@ -366,7 +366,7 @@ export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "bu
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
  * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
  */
-export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
+export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; pronouns?: Settings["protagonist"]["pronouns"]; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
   if (!templateId) return { tone, first: null, offer: null };
   const ops = await loadStoryOperations(db, templateId);
   const start = ops.find((op) => op.body.kind === "story.start")?.body;
@@ -375,6 +375,7 @@ export async function templateOf(db: Db, templateId: string | null, tone: string
   return {
     tone: start?.kind === "story.start" ? start.settings.tone : tone,
     ...(start?.kind === "story.start" && start.settings.canon ? { canon: start.settings.canon } : {}),
+    ...(start?.kind === "story.start" && start.settings.protagonist.pronouns ? { pronouns: start.settings.protagonist.pronouns } : {}),
     first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[] } : null,
     offer,
   };
@@ -469,8 +470,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
       await trx.updateTable("story").set({ key_owner: who.keyOwner, reader_id: who.readerId, reader_world_id: own.id, read_world_id: read.id, read_world_ops: read.ops }).where("id", "=", storyId).execute();
     }
     // On the title's own terms the first chapter is already written: the reader's story gets a copy of it, and of the
-    // offer after it, in rows of its own. On any other terms it is written fresh.
-    if (template.first && template.offer && tone === template.tone && canon === planned && !told.narration && told.person === (plan?.telling?.person ?? "third")) {
+    // offer after it, in rows of its own. On any other terms it is written fresh. The protagonist is one of the terms: the
+    // chapter is written in the pronouns the title's settings chose, else the plan's, and with the title's own description.
+    const pronounsFor = (chosen: Terms["protagonistPronouns"]) => (chosen ? (chosen === "he" ? "he/him" : "she/her") : parsed.data.hero?.pronouns);
+    const sameProtagonist = protagonistAbout === viewpoint.about && pronounsFor(terms.protagonistPronouns) === pronounsFor(template.pronouns);
+    if (template.first && template.offer && tone === template.tone && canon === planned && !told.narration && told.person === (plan?.telling?.person ?? "third") && sameProtagonist) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

@@ -1,0 +1,1335 @@
+{
+  "id": "sherlock-medium",
+  "world": "5350d4ee-c3fe-4d0b-bc58-1a95eecbb789",
+  "plan": {
+    "genre": {
+      "id": "mystery",
+      "version": 3
+    },
+    "title": "The Ashes at the Registry",
+    "hook": "One act of destruction threatens to erase a young woman’s future.",
+    "question": "Who destroyed the acceptance at the registry, and why?",
+    "stakes": "Unless the truth is established, a client may lose her position and Margaret Ashworth her place at the registry.",
+    "blurb": "Through the eyes of Dr. Watson, Margaret Ashworth, a young clerk determined to make herself useful, confronts a disturbing mystery in London in 1890. An acceptance entrusted to her registry has been deliberately destroyed, putting both a client’s prospects and her own livelihood in jeopardy. As the people connected with the office press for different answers, she must decide how much she can risk to find the truth. Who destroyed the acceptance, and why?",
+    "telling": {
+      "mode": "narrator",
+      "viewpoints": [
+        {
+          "name": "Margaret Ashworth",
+          "about": "A young London registry clerk, conscientious and eager to prove that she can be trusted."
+        },
+        {
+          "name": "Dr. Watson",
+          "about": "A doctor and observant friend of Sherlock Holmes, ready to help those in difficulty."
+        }
+      ],
+      "person": "third",
+      "span": null
+    },
+    "hero": {
+      "pronouns": "she/her",
+      "standing": "She has recently taken responsibility for handling correspondence at Mrs. Cresswell’s small registry and is on duty when Watson visits about household help.",
+      "externalWant": "Establish who destroyed the acceptance and secure a fair answer from the prospective employer.",
+      "personalWant": "Earn Mrs. Cresswell’s lasting confidence and a secure place in the working life of the registry.",
+      "fear": "She fears being dismissed as incapable after a client loses an opportunity entrusted to her care.",
+      "thingAtRisk": "Her position at Cresswell’s Registry.",
+      "whyItMatters": "It offers her independent work and the chance to be relied upon for more than routine errands.",
+      "contradiction": "When she fears being judged incompetent, she tries to conceal disorder and manage it alone, even when immediate help would better protect the work.",
+      "vulnerability": "She has little authority over the registry’s resources or reputation, so a damaged client relationship can cost her the position she is trying to secure."
+    },
+    "cast": [
+      {
+        "key": "watson",
+        "name": "Dr. Watson",
+        "part": "A London physician acquainted with the registry.",
+        "sheet": "A solidly built, attentive man whose professional courtesy gives way to energy when someone needs practical help. He values fairness and the confidence placed in him.",
+        "worldName": "Dr. Watson",
+        "age": "adult",
+        "role": null,
+        "speech": "Measured and courteous, with direct questions and a physician’s preference for particulars.",
+        "agenda": "He wants to assist Margaret Ashworth without taking charge of her work. He keeps the registry’s private affairs out of his conversations with outsiders because its clients depend on discretion."
+      },
+      {
+        "key": "windibank",
+        "name": "Mr. James Windibank",
+        "part": "A commercial traveller with family interests in London.",
+        "sheet": "A neatly dressed man with a controlled manner, quick to present himself as a practical guardian of household order. He values authority within his family and the appearance of respectability.",
+        "worldName": "Mr. James Windibank",
+        "age": "adult",
+        "role": "culprit",
+        "speech": "Businesslike and dismissive, with short qualifications when pressed and an air of treating objections as impractical.",
+        "agenda": "He wants his family’s affairs dealt with privately and dislikes outside interference in arrangements he regards as his responsibility. He withholds details of the household accounts because he considers them nobody else’s business."
+      },
+      {
+        "key": "rucastle",
+        "name": "Mr. Rucastle",
+        "part": "A country gentleman visiting London.",
+        "sheet": "A large, expressive man who can be hearty and entertaining, but whose manner grows formidable when his wishes meet resistance. He wants the conveniences of his household arranged on his own terms.",
+        "worldName": "Mr. Rucastle",
+        "age": "adult",
+        "role": "false-suspect",
+        "speech": "Expansive and anecdotal when agreeable; abrupt and emphatic when crossed.",
+        "agenda": "He wants a private household matter handled without public discussion. He restricts what he tells the registry because he dislikes surrendering control of his affairs."
+      },
+      {
+        "key": "cresswell",
+        "name": "Mrs. Eleanor Cresswell",
+        "part": "Proprietor of a London employment registry.",
+        "sheet": "A spare, brisk woman with carefully dressed grey hair and a habit of setting papers square before she speaks. She wants her small business to be regarded as dependable.",
+        "worldName": null,
+        "age": "adult",
+        "role": null,
+        "speech": "Precise and economical, often giving the practical consequence before the explanation.",
+        "agenda": "She wants to protect her clients and preserve the registry’s standing. She is reluctant to discuss its financial fragility because any impression of instability could drive customers away."
+      }
+    ],
+    "threads": [
+      {
+        "key": "whodunit",
+        "kind": "whodunit",
+        "question": "Who destroyed the acceptance at the registry, and why?",
+        "answer": {
+          "target": "windibank",
+          "text": "Mary had entrusted her signed acceptance to the registry for forwarding. Windibank’s false telegram and destruction of the original were intended to make the position lapse and prevent the registry from contradicting the withdrawal in time. Rucastle had visited to retrieve his own draft advertisement, which he did not want circulated; his reluctance to explain that visit has nothing to do with the damaged acceptance.",
+          "details": [
+            {
+              "key": "motive",
+              "text": "Windibank wanted Mary Sutherland to remain in the family home, where he could continue to benefit from her income. A residential typewriting position would have given her an independent household and control over her earnings."
+            },
+            {
+              "key": "means",
+              "text": "After sending the prospective employer a telegram falsely withdrawing Mary’s acceptance in the registry’s name, Windibank visited the registry and obtained access to the signed acceptance. He lit it in the cold office grate and dropped his marked matchbox into the ashes."
+            }
+          ]
+        },
+        "suspects": [
+          "windibank",
+          "rucastle"
+        ],
+        "reveals": [
+          {
+            "key": "collection-slip",
+            "text": "A registry counterfoil records that Mr. Windibank asked to inspect the client’s acceptance at twenty-five minutes past ten, saying that he wished to copy an address.",
+            "meaning": "Windibank arranged access to the acceptance shortly before it burned.",
+            "pointsTo": "culprit"
+          },
+          {
+            "key": "allowance-note",
+            "text": "In a signed note to a creditor, Windibank writes that a young woman’s departure from his household would end a payment on which he counts for his bills.",
+            "meaning": "Windibank had a financial reason to oppose Mary’s independent position.",
+            "pointsTo": "motive"
+          },
+          {
+            "key": "blotted-order",
+            "text": "An indentation on a registry blotter carries the words ‘send word before noon’ and Windibank’s initials, alongside the prospective employer’s address.",
+            "meaning": "Windibank was preparing to communicate with the employer before the acceptance could be forwarded.",
+            "pointsTo": "means"
+          },
+          {
+            "key": "street-view",
+            "text": "A porter describes Windibank entering the inner office with a large white envelope after another visitor had come out, during the interval when the office clock was approaching half-past ten.",
+            "meaning": "Windibank had the acceptance-sized envelope near the grate at the relevant time.",
+            "pointsTo": "culprit"
+          },
+          {
+            "key": "draft-advertisement",
+            "text": "A receipt signed by Rucastle acknowledges the return of a draft advertisement bearing his corrections and a request that it not be printed.",
+            "meaning": "Rucastle had a separate reason to collect a paper and be guarded about his visit.",
+            "pointsTo": "false-suspect"
+          },
+          {
+            "key": "matchbox",
+            "text": "A partly scorched matchbox recovered from the retained ashes bears the trade stamp of Westhouse & Marbank, Windibank’s firm.",
+            "meaning": "An object associated with Windibank was used or dropped at the scene of the burning.",
+            "pointsTo": "means"
+          },
+          {
+            "key": "household-letter",
+            "text": "In a letter signed by Windibank, he insists that a proposed residential post would unsettle his household and asks to be told before any answer is sent.",
+            "meaning": "Windibank opposed the move and sought advance knowledge of the acceptance.",
+            "pointsTo": "motive"
+          }
+        ],
+        "proofNeeded": 3,
+        "opensIn": 1,
+        "resolvesIn": 7,
+        "outcomes": [
+          {
+            "key": "pieced-together",
+            "when": {
+              "kind": "revealed",
+              "thread": "whodunit",
+              "atLeast": "proof"
+            },
+            "line": ""
+          },
+          {
+            "key": "by-events",
+            "when": {
+              "kind": "not",
+              "rule": {
+                "kind": "revealed",
+                "thread": "whodunit",
+                "atLeast": "proof"
+              }
+            },
+            "line": "A reply arrives from the telegraph office with the original withdrawal form: it is in Windibank’s hand, though signed in the registry’s name. Confronted with it and the account of the burned acceptance, he admits what he did and why; Watson records Margaret Ashworth’s questions and the answers that establish the sequence."
+          }
+        ]
+      }
+    ],
+    "acts": [
+      {
+        "number": 1,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Monday 10 February 1890, 10:40 a.m.",
+        "present": [
+          "watson",
+          "cresswell"
+        ],
+        "beats": [
+          "Watson, visiting about household help, sees a paper burning in the cold inner-office grate as Margaret Ashworth, the recently appointed correspondence clerk, enters. She closes the door against the waiting room before helping him put it out.",
+          "Mrs. Cresswell comes from the waiting room, identifies the docket among the remains and sends notice to the prospective employer.",
+          "Margaret Ashworth asks for time to account for the loss, and Mrs. Cresswell opens the appointment book to her."
+        ],
+        "throughline": {
+          "want": "Save the client’s acceptance and protect the registry’s confidence in her.",
+          "personalStake": "Her position handling correspondence offers independent work and the chance to be relied upon, but the loss of a client’s paper may cost her that position.",
+          "opposition": "A spreading flame, a public waiting room and an approaching forwarding deadline.",
+          "change": "The acceptance is lost, but Margaret Ashworth gains permission to investigate rather than surrendering the matter immediately."
+        },
+        "turns": [
+          {
+            "event": "Watson, visiting about household help, sees a paper burning in the cold inner-office grate as Margaret Ashworth, the recently appointed correspondence clerk, enters. She closes the door against the waiting room before helping him put it out.",
+            "situationChange": "The paper burns beyond use, threatening a client’s opportunity and Margaret Ashworth’s position. Watson retains the ashes; Mrs. Cresswell is still attending the waiting room.",
+            "viewpointWant": "Prevent injury and preserve as much of the paper as possible.",
+            "obstacle": "The flame has taken hold while the office door is being shut.",
+            "attempt": "Watson helps extinguish the fire and saves the ashes from being swept away.",
+            "problemCreated": "The ruined paper must be identified and its loss reported before the forwarding deadline.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She closes the door to keep the waiting clients from seeing disorder before she asks for help."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Cresswell comes from the waiting room, identifies the docket among the remains and sends notice to the prospective employer.",
+            "situationChange": "The employer is being contacted, but the registry has no second signed acceptance ready to forward.",
+            "viewpointWant": "Make certain the client’s loss is reported without delay.",
+            "obstacle": "The damaged paper cannot be forwarded, and the deadline is approaching.",
+            "attempt": "Watson supports notifying the employer as soon as Mrs. Cresswell identifies the docket.",
+            "problemCreated": "The registry must account for the loss while there is still time to protect the client’s opportunity.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She brings the remains to Mrs. Cresswell so the client’s paper can be identified accurately."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She sends notice promptly to protect the client and the registry’s reputation."
+              }
+            ]
+          },
+          {
+            "event": "Margaret Ashworth asks for time to account for the loss, and Mrs. Cresswell opens the appointment book to her.",
+            "situationChange": "A short inquiry is permitted. The records and a creditor’s card requesting verification of the client’s household address offer several places to begin.",
+            "viewpointWant": "Give the registry a practical way to account for the damaged paper.",
+            "obstacle": "The forwarding deadline leaves time for only a limited initial inquiry.",
+            "attempt": "Watson supports Margaret Ashworth’s request to inspect the day’s records.",
+            "problemCreated": "They must choose which available account of the morning to pursue first.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She asks for the records so she can demonstrate that she is useful in the crisis."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She grants a short inquiry while keeping the client’s deadline in view."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Identify anyone as the person who lit the paper.",
+          "Show any of the first-choice clues before the reader chooses it.",
+          "Explain what an available record or inquiry might prove."
+        ],
+        "hook": "Mrs. Cresswell brings out the appointment book and permits Margaret Ashworth to examine its entries. The records offer places to begin, but do not account for the ruined paper."
+      },
+      {
+        "number": 2,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Monday 10 February 1890, 2 p.m.",
+        "present": [
+          "watson",
+          "cresswell"
+        ],
+        "beats": [
+          "Margaret Ashworth reports the result of her chosen inquiry, and Mrs. Cresswell agrees to reserve the ashes and office papers.",
+          "The employer’s messenger arrives and reports that a telegram withdrawing the acceptance has already been received.",
+          "Mrs. Cresswell authorizes a request that the appointment be held briefly, and the messenger takes it to the employer."
+        ],
+        "throughline": {
+          "want": "Keep the position available while accounting for the morning’s visitors.",
+          "personalStake": "A failed placement may cost Margaret Ashworth Mrs. Cresswell’s confidence and her position.",
+          "opposition": "Incomplete records and the time required for correspondence.",
+          "change": "The inquiry expands from a damaged paper to a disputed communication."
+        },
+        "turns": [
+          {
+            "event": "Margaret Ashworth reports the result of her chosen inquiry, and Mrs. Cresswell agrees to reserve the ashes and office papers.",
+            "situationChange": "Material that might otherwise have been discarded remains available, although the office must continue serving clients.",
+            "viewpointWant": "Preserve a reliable account and the material needed to check it.",
+            "obstacle": "The registry needs its room and papers for ordinary business.",
+            "attempt": "Watson helps mark and set aside the relevant material without interrupting appointments.",
+            "problemCreated": "The employer still needs an answer before the position is offered elsewhere.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She gives a careful report to show that her inquiry has practical value."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She keeps the office operating so its clients can continue to depend on it."
+              }
+            ]
+          },
+          {
+            "event": "The employer’s messenger arrives and reports that a telegram withdrawing the acceptance has already been received.",
+            "situationChange": "The registry learns that the employer has instructions it did not authorize, as well as notice of the damaged acceptance.",
+            "viewpointWant": "Find out how the employer has responded to the registry’s notice.",
+            "obstacle": "The employer has received apparently definite instructions about the position.",
+            "attempt": "Watson receives the messenger’s report with Margaret Ashworth and Mrs. Cresswell.",
+            "problemCreated": "The position may be filled before the disputed message can be examined.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She asks what the employer received so the registry can respond accurately."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She listens for what the employer needs before deciding how the registry should reply."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Cresswell authorizes a request that the appointment be held briefly, and the messenger takes it to the employer.",
+            "situationChange": "The registry has asked for time, but must wait for an answer and account for the disputed communication.",
+            "viewpointWant": "Prevent the position being filled before the message can be examined.",
+            "obstacle": "The employer has received a withdrawal and may not agree to wait.",
+            "attempt": "Watson helps Margaret Ashworth prepare the request for the messenger.",
+            "problemCreated": "Someone must trace the communication and examine the remaining accounts of the office.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She presses for a delay so the client does not suffer while the registry investigates."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She authorizes the request despite the risk that the registry will appear unreliable."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Present all first-choice findings on the same route.",
+          "Identify the person who burned the acceptance.",
+          "Interpret a selected finding as proof of an allegation."
+        ],
+        "hook": "After reporting that a withdrawal has already arrived, the employer’s messenger carries a request for delay. The employer’s answer and the source of the communication remain unknown."
+      },
+      {
+        "number": 3,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Tuesday 11 February 1890, 10 a.m.",
+        "present": [
+          "watson",
+          "cresswell"
+        ],
+        "beats": [
+          "Margaret Ashworth reports her chosen inquiry and asks Mrs. Cresswell to request the telegraph office’s original form; Mrs. Cresswell signs the request.",
+          "A messenger takes the request to the telegraph office and returns with acknowledgment of its delivery, but no estimate for a reply.",
+          "A messenger delivers the employer’s reply: the position will be held until Friday morning, and the registry must provide an explanation."
+        ],
+        "throughline": {
+          "want": "Trace the withdrawal without sacrificing the client’s chance.",
+          "personalStake": "The inquiry is consuming time and money that Mrs. Cresswell cannot easily spare.",
+          "opposition": "The telegraph record is held elsewhere, and the employer controls how long the position remains open.",
+          "change": "A formal request and a brief reprieve make further inquiry possible under a fixed deadline."
+        },
+        "turns": [
+          {
+            "event": "Margaret Ashworth reports her chosen inquiry and asks Mrs. Cresswell to request the telegraph office’s original form; Mrs. Cresswell signs the request.",
+            "situationChange": "The registry has a formal request ready, but it still needs to reach the telegraph office.",
+            "viewpointWant": "Secure an independent record of the withdrawal.",
+            "obstacle": "The original form is held outside the registry, and a request must identify the message precisely.",
+            "attempt": "She and Watson use the employer’s account to prepare a written request for Mrs. Cresswell’s signature.",
+            "problemCreated": "The request must be delivered while the registry remains open for clients.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She gives a careful report and asks for a written record to make the inquiry useful to Mrs. Cresswell."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He helps specify the message so the request can be acted on promptly."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She authorizes the expense to obtain an accurate account for the client."
+              }
+            ]
+          },
+          {
+            "event": "A messenger takes the request to the telegraph office and returns with acknowledgment of its delivery, but no estimate for a reply.",
+            "situationChange": "The request is lodged without closing the registry, but its staff cannot count on receiving the form before the employer’s deadline.",
+            "viewpointWant": "Get the request delivered promptly without interrupting the registry’s work.",
+            "obstacle": "The office must continue serving clients, and the telegraph office controls its own response time.",
+            "attempt": "Margaret Ashworth arranges a messenger with Mrs. Cresswell’s approval, and Watson checks that the written request goes to the proper office.",
+            "problemCreated": "They need the employer to allow time for inquiries that may outlast the expected reply.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She organizes the delivery so the request does not compete with the registry’s appointments."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He checks the destination to prevent a delay in delivery."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She keeps the office open while paying for the request to be delivered."
+              }
+            ]
+          },
+          {
+            "event": "A messenger delivers the employer’s reply: the position will be held until Friday morning, and the registry must provide an explanation.",
+            "situationChange": "The registry gains a definite reprieve but must answer by a fixed deadline.",
+            "viewpointWant": "Keep the client’s opportunity open while avoiding an unsupported promise.",
+            "obstacle": "The employer cannot keep the work vacant indefinitely.",
+            "attempt": "With Watson and Mrs. Cresswell, she sends an acknowledgment accepting the deadline without offering an unverified account.",
+            "problemCreated": "The visitors’ accounts must be sought and compared before Friday.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She presses for a reply that gives the client more time without claiming facts the registry cannot yet establish."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He helps make the acknowledgment clear enough for the employer to act on."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She insists on a measured reply to protect the registry’s credibility."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "State what any selected clue proves.",
+          "Show the telegraph office’s original withdrawal form.",
+          "Identify anyone as responsible for the damage or withdrawal."
+        ],
+        "hook": "The employer’s reply holds the position until Friday morning and asks for an explanation; the registry has time to investigate but no assurance that its answer will satisfy the employer."
+      },
+      {
+        "number": 4,
+        "place": "A private sitting room at the Holborn Hotel, London",
+        "time": "Wednesday 12 February 1890, 11 a.m.",
+        "present": [
+          "watson",
+          "rucastle"
+        ],
+        "beats": [
+          "Rucastle receives Margaret Ashworth and Watson in his sitting room but objects to a public discussion of his visit; Mrs. Cresswell remains at the registry to attend to clients.",
+          "Rucastle describes arriving at and leaving the registry on Monday morning, but cannot fix the precise minutes.",
+          "Margaret Ashworth asks Rucastle to repeat his account at the registry; after disagreement over who may attend, he agrees to a private meeting."
+        ],
+        "throughline": {
+          "want": "Obtain a usable account of a visitor’s movements.",
+          "personalStake": "An indiscreet interview could damage the registry’s relationships when its reputation is already under pressure.",
+          "opposition": "The timetable is incomplete, and the parties have different expectations of privacy.",
+          "change": "A restricted interview produces an agreement to meet, while leaving Margaret Ashworth responsible for making the discussion fair."
+        },
+        "turns": [
+          {
+            "event": "Rucastle receives Margaret Ashworth and Watson in his sitting room but objects to a public discussion of his visit; Mrs. Cresswell remains at the registry to attend to clients.",
+            "situationChange": "The interview can proceed on the subject of times and movements, but Margaret Ashworth cannot promise what Mrs. Cresswell will eventually need to report.",
+            "viewpointWant": "Obtain an account without provoking a quarrel.",
+            "obstacle": "The scope and audience of the questions have not been agreed.",
+            "attempt": "She asks about the visit’s timing, and Watson proposes keeping the present interview to movements rather than private affairs.",
+            "problemCreated": "They must establish a useful timetable within the agreed limits.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She seeks a timetable while avoiding a promise she has no authority to make."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He proposes a manageable scope so the conversation can continue."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He sets conditions for the discussion to keep its audience limited."
+              }
+            ]
+          },
+          {
+            "event": "Rucastle describes arriving at and leaving the registry on Monday morning, but cannot fix the precise minutes.",
+            "situationChange": "Margaret Ashworth has an account to record, although its timing remains incomplete.",
+            "viewpointWant": "Put the visit’s movements in an order that Mrs. Cresswell can check.",
+            "obstacle": "The interview has produced no exact times for the visit.",
+            "attempt": "She asks Rucastle to place his arrival and departure in sequence, while Watson notes the limits of his account.",
+            "problemCreated": "Mrs. Cresswell is not present to ask her own questions about the limited account.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She records the account carefully enough to repeat it without filling in uncertain times."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He makes the limits of the timetable plain in his notes."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He gives an account of his movements within the agreed scope."
+              }
+            ]
+          },
+          {
+            "event": "Margaret Ashworth asks Rucastle to repeat his account at the registry; after disagreement over who may attend, he agrees to a private meeting.",
+            "situationChange": "Mrs. Cresswell can hear him directly, but the restricted attendance places responsibility on Margaret Ashworth to arrange a fair discussion.",
+            "viewpointWant": "Make the account available to the person responsible for the registry.",
+            "obstacle": "The parties disagree over how widely the visit should be discussed.",
+            "attempt": "Watson supports a meeting limited to those directly concerned, and Margaret Ashworth offers to put the arrangement to Mrs. Cresswell.",
+            "problemCreated": "The other interested parties must be approached and an appointment arranged before Friday’s deadline.",
+            "characterSubtext": [
+              {
+                "character": "Margaret Ashworth",
+                "wantOrSuspicion": "She seeks a direct account for Mrs. Cresswell rather than making her rely on second-hand notes."
+              },
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He supports a workable attendance limit so the proposed meeting can take place."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He accepts the meeting once its audience is restricted."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Explain Rucastle’s private business.",
+          "Clear or accuse either suspect.",
+          "Interpret a selected clue or suggest who caused the damage.",
+          "Treat the proposed meeting as a place where the central question will necessarily be answered."
+        ],
+        "hook": "Rucastle agrees to attend a private meeting at the registry, provided his affairs are not aired before strangers; the other interested parties have yet to be approached."
+      },
+      {
+        "number": 5,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Thursday 13 February 1890, 3 p.m.",
+        "present": [
+          "watson",
+          "windibank"
+        ],
+        "beats": [
+          "Windibank gives an account of his Monday visit after Margaret Ashworth confines her questions to the registry; Mrs. Cresswell is away on an appointment.",
+          "Windibank accepts Margaret Ashworth’s invitation to the private meeting after Watson confirms who is expected.",
+          "After Windibank leaves, a packet arrives from Mary Sutherland, who has authorized the registry to examine it."
+        ],
+        "throughline": {
+          "want": "Obtain Windibank’s account and secure his attendance at the meeting.",
+          "personalStake": "The client’s position may be lost if the registry cannot answer the employer by morning.",
+          "opposition": "The late hour, the employer’s deadline and competing expectations about who may speak for the client.",
+          "change": "Windibank agrees to attend a private meeting, leaving Margaret Ashworth with one remaining opportunity to prepare."
+        },
+        "turns": [
+          {
+            "event": "Windibank gives an account of his Monday visit after Margaret Ashworth confines her questions to the registry; Mrs. Cresswell is away on an appointment.",
+            "situationChange": "Margaret Ashworth has an account of the visit, but her employer has not heard it directly.",
+            "viewpointWant": "Hear the account without turning the interview into a public dispute.",
+            "obstacle": "The interview is taking place in a working office, and family arrangements fall outside its agreed scope.",
+            "attempt": "Margaret Ashworth asks about the visit and its timing, while Watson notes the answers.",
+            "problemCreated": "Mrs. Cresswell needs a chance to hear the account before answering the employer.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He takes notes to make the interview useful to everyone who must rely on it."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He asks that family arrangements remain outside a public discussion."
+              }
+            ]
+          },
+          {
+            "event": "Windibank accepts Margaret Ashworth’s invitation to the private meeting after Watson confirms who is expected.",
+            "situationChange": "Both visitors can give their accounts in Mrs. Cresswell’s presence, but little time remains to prepare.",
+            "viewpointWant": "Give Mrs. Cresswell a direct opportunity to hear the accounts.",
+            "obstacle": "The meeting must fit before the employer’s Friday deadline and within the available private room.",
+            "attempt": "Margaret Ashworth proposes an early appointment, and Watson confirms its restricted attendance.",
+            "problemCreated": "Margaret Ashworth must decide what can usefully be checked before the meeting.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He settles the practical arrangements so that the parties can be heard together."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He seeks assurance that the meeting will not become a public discussion."
+              }
+            ]
+          },
+          {
+            "event": "After Windibank leaves, a packet arrives from Mary Sutherland, who has authorized the registry to examine it.",
+            "situationChange": "The packet offers another line of inquiry alongside the retained ashes and any documents already collected, but the scheduled meeting leaves time to follow only one.",
+            "viewpointWant": "Identify what can still be examined before the visitors return.",
+            "obstacle": "The remaining office appointments and the early meeting limit the time available.",
+            "attempt": "Margaret Ashworth checks Mary’s authorization and asks Watson to help set out the available lines of inquiry without opening the packet.",
+            "problemCreated": "She must choose which line to pursue and leave the others for the moment.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He helps arrange the materials so that Margaret Ashworth can make practical use of the time left."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "State that Windibank destroyed the acceptance.",
+          "Show both final-part clues on the same route.",
+          "Explain what any clue means or suggest that either visitor has been cleared.",
+          "Disclose anyone’s hidden motive or describe where a secret is kept."
+        ],
+        "hook": "Windibank agrees to the meeting, and a packet from Mary Sutherland arrives for the inquiry. The retained ashes are also available, but there is time to pursue only one line before the meeting."
+      },
+      {
+        "number": 6,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Friday 14 February 1890, 9 a.m.",
+        "present": [
+          "watson",
+          "windibank",
+          "rucastle",
+          "cresswell"
+        ],
+        "beats": [
+          "Margaret Ashworth reports her chosen inquiry, and the visitors give their accounts in Mrs. Cresswell’s presence.",
+          "Watson reads back the disputed times, and Margaret Ashworth asks for any corrections to his notes.",
+          "Mrs. Cresswell asks Margaret Ashworth whether she will name someone in the account or decline to name anyone."
+        ],
+        "throughline": {
+          "want": "Give Mrs. Cresswell a fair account before the employer’s deadline.",
+          "personalStake": "A reckless allegation could injure another person and damage the registry’s standing.",
+          "opposition": "Disputed recollections, limited time and the missing telegraph record.",
+          "change": "The meeting reaches a decision about what to say to the employer without settling the central question."
+        },
+        "turns": [
+          {
+            "event": "Margaret Ashworth reports her chosen inquiry, and the visitors give their accounts in Mrs. Cresswell’s presence.",
+            "situationChange": "Everyone can hear the accounts directly, but a disagreement over the times threatens to end the meeting.",
+            "viewpointWant": "Ensure that each account is heard and recorded.",
+            "obstacle": "The recollections of the morning do not agree in every particular.",
+            "attempt": "Margaret Ashworth asks each visitor to finish, while Watson notes the disputed times.",
+            "problemCreated": "The disagreement must be recorded without forcing the visitors to agree on an account.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He records the disputed details so the parties can refer to the same notes."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She keeps the meeting directed toward an account she can send to the employer."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He asks that the discussion remain within the agreed private company."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He asks that family matters not be included in a public report."
+              }
+            ]
+          },
+          {
+            "event": "Watson reads back the disputed times, and Margaret Ashworth asks for any corrections to his notes.",
+            "situationChange": "The differences are recorded side by side, allowing the meeting to continue without either visitor adopting the other’s account.",
+            "viewpointWant": "Keep an accurate record without letting the disagreement end the meeting.",
+            "obstacle": "There is no complete timetable against which to check every recollection.",
+            "attempt": "Margaret Ashworth has Watson mark the disputed points separately and offers each visitor a chance to correct his own words.",
+            "problemCreated": "The employer still expects an answer before the absent telegraph record can be checked.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He reads the notes aloud so that each speaker can check them."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She keeps the notes available for an accurate report."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He makes sure his own account is recorded in his words."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He checks that the notes distinguish his account from the other recollections."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Cresswell asks Margaret Ashworth whether she will name someone in the account or decline to name anyone.",
+            "situationChange": "Margaret Ashworth must decide what she is prepared to put before the employer while the record remains outstanding.",
+            "viewpointWant": "Give an answer that separates recorded facts from an allegation.",
+            "obstacle": "The employer’s deadline allows no indefinite postponement.",
+            "attempt": "Margaret Ashworth studies Watson’s notes and asks Mrs. Cresswell what the immediate report must contain.",
+            "problemCreated": "Her decision will affect the people in the room before the telegraph reply arrives.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He puts his notes at Margaret Ashworth’s disposal so she can make her own decision."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She needs an account she can send without abandoning her client."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He wants the meeting concluded without wider publicity."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He asks for the report to distinguish what was said from what was established."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Reveal who destroyed the acceptance or why.",
+          "Treat the final choice as a way to find a clue.",
+          "State that any person is cleared or convicted.",
+          "Explain the significance of a clue or suggest that an account settles the question.",
+          "Show a final-part clue that the chosen action did not find."
+        ],
+        "hook": "Mrs. Cresswell asks Margaret Ashworth what name, if any, she is prepared to put in the account to the employer. The requested telegraph record has not arrived."
+      },
+      {
+        "number": 7,
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "time": "Friday 14 February 1890, 9:30 a.m.",
+        "present": [
+          "watson",
+          "windibank",
+          "rucastle",
+          "cresswell"
+        ],
+        "beats": [
+          "The telegraph office’s reply arrives with the original withdrawal form, signed in the registry’s name and written in Windibank’s hand.",
+          "Margaret Ashworth questions Windibank about the form and acceptance; he admits sending the withdrawal and burning the paper.",
+          "Mrs. Cresswell sends the corrected account and seeks restitution; a messenger returns with the employer’s reply, and the registry’s future becomes clear."
+        ],
+        "throughline": {
+          "want": "Establish what happened and give the employer an accurate account.",
+          "personalStake": "The truth may save Mary’s opportunity, but it cannot erase the damage to the registry or guarantee Margaret Ashworth’s post.",
+          "opposition": "The consequences of the allegation or silence, the registry’s losses and the short time remaining.",
+          "change": "The wrong is accounted for, Mary receives a path forward, and Margaret Ashworth faces the lasting results of her choices."
+        },
+        "turns": [
+          {
+            "event": "The telegraph office’s reply arrives with the original withdrawal form, signed in the registry’s name and written in Windibank’s hand.",
+            "situationChange": "The meeting has the independent record it requested, regardless of the name Margaret Ashworth did or did not put in the draft account.",
+            "viewpointWant": "Check the disputed communication before the parties separate.",
+            "obstacle": "The meeting has already been strained by the decision about an allegation.",
+            "attempt": "Margaret Ashworth compares the form with Windibank’s writing and shows it to the people present; Watson records the comparison.",
+            "problemCreated": "The form must be put to Windibank alongside questions about the damaged acceptance.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He records the form accurately for the employer."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She wants the original document checked before sending the account."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He asks that his separate business remain outside the employer’s report."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He asks to see the form before responding to questions."
+              }
+            ]
+          },
+          {
+            "event": "Margaret Ashworth questions Windibank about the form and acceptance; he admits sending the withdrawal and burning the paper.",
+            "situationChange": "Watson records the established sequence: Windibank sent the telegram in the registry’s name, obtained access to the acceptance, burned it in the cold grate and dropped his firm’s matchbox in the ashes. Windibank explains that Mary’s residential post would have given her an independent household and control of her earnings, ending his benefit from her income. Rucastle accounts for collecting his own corrected draft advertisement, which he did not want circulated.",
+            "viewpointWant": "Obtain a precise account that can correct the message sent to the employer.",
+            "obstacle": "The form alone does not give a full account of the damaged acceptance or the reason for the withdrawal.",
+            "attempt": "Margaret Ashworth asks about the telegram, the office visit and Mary’s proposed post in turn, while Watson records the questions and answers.",
+            "problemCreated": "The employer must be told at once, and the people affected must decide what can still be repaired.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He records the questions and answers accurately for the employer."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She prepares to protect Mary’s opportunity with an accurate report."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He gives an account of his own visit and asks that his private business not be circulated."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He seeks to limit the public consequences of the meeting."
+              }
+            ]
+          },
+          {
+            "event": "Mrs. Cresswell sends the corrected account and seeks restitution; a messenger returns with the employer’s reply, and the registry’s future becomes clear.",
+            "situationChange": "In a hopeful ending, Mary receives a renewed offer, the registry bears the repair expense, and Margaret Ashworth keeps her post with greater responsibility. In a bittersweet ending, Mary receives a fresh opportunity and Windibank makes restitution, but lost business reduces Margaret Ashworth’s position. In a dark ending, Mary is offered another interview, but the registry closes and Margaret Ashworth leaves with Mrs. Cresswell’s reference. Earlier costs remain visible: any gossip from the receipt check persists, and Rucastle withdraws his custom if named. A correct accusation supported by",
+            "viewpointWant": "Give Mary the best opportunity still available and face the consequences at the registry.",
+            "obstacle": "A corrected account cannot immediately undo lost business or injured trust.",
+            "attempt": "Margaret Ashworth accepts Watson’s help with the urgent communication while Mrs. Cresswell pursues restitution.",
+            "problemCreated": "None; the closing passage shows the lasting consequences.",
+            "characterSubtext": [
+              {
+                "character": "Dr. Watson",
+                "wantOrSuspicion": "He helps get the corrected account to the employer without delay."
+              },
+              {
+                "character": "Mrs. Eleanor Cresswell",
+                "wantOrSuspicion": "She pursues restitution and a fair response for Mary."
+              },
+              {
+                "character": "Mr. Rucastle",
+                "wantOrSuspicion": "He attends to the future of his dealings with the registry."
+              },
+              {
+                "character": "Mr. James Windibank",
+                "wantOrSuspicion": "He seeks to settle the immediate claims made against him."
+              }
+            ]
+          }
+        ],
+        "mustNot": [
+          "Make the truth depend on the reader naming a particular person.",
+          "Treat the final choice as evidence.",
+          "End without addressing the client’s opportunity and the registry’s future.",
+          "Count the receipt concerning Rucastle as proof against Windibank.",
+          "Show the matchbox or household letter as previously discovered unless the corresponding action was taken."
+        ],
+        "hook": null
+      }
+    ],
+    "parts": [
+      {
+        "title": "The Cold Grate",
+        "from": 1,
+        "to": 2,
+        "purpose": "The burned paper threatens a client’s opportunity and Margaret Ashworth’s standing; the registry’s visitors and records offer competing lines of inquiry."
+      },
+      {
+        "title": "Visitors and Messages",
+        "from": 3,
+        "to": 4,
+        "purpose": "The inquiry follows the disputed withdrawal and the visitors’ movements, while the registry’s need for discretion makes every interview more difficult."
+      },
+      {
+        "title": "The Last Account",
+        "from": 5,
+        "to": 7,
+        "purpose": "The people concerned are brought together under the employer’s deadline; Margaret Ashworth must decide what, if anything, to allege before the final account arrives."
+      }
+    ],
+    "actions": [
+      {
+        "key": "p1-inspect-counterfoils",
+        "after": 1,
+        "kind": "deed",
+        "label": "Margaret Ashworth inspects the visitor counterfoils",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "collection-slip"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "At the records desk, Margaret Ashworth reports a counterfoil recording that Mr. Windibank asked to inspect the client’s acceptance at 10:25, saying he wished to copy an address. She has left the other inquiries for another time.",
+        "place": "Cresswell’s Registry, Southampton Row, London — records desk",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p1-visit-creditor",
+        "after": 1,
+        "kind": "course",
+        "label": "Visit the creditor about the client’s household",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "allowance-note"
+          ],
+          "flags": [],
+          "cost": "The creditor tells other clients about Margaret Ashworth’s inquiry, making them less willing to entrust the registry with confidential matters."
+        },
+        "outcome": "The creditor, seeking confirmation of an address, shows Margaret Ashworth a signed note from Mr. Windibank: a young woman’s departure from his household would end a payment on which he counts for his bills. Back at the counter, she reports the visit rather than having examined the office records.",
+        "place": "Cresswell’s Registry, Southampton Row, London — front counter",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p1-examine-blotter",
+        "after": 1,
+        "kind": "deed",
+        "label": "Margaret Ashworth examines the office blotter",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "blotted-order"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "In the inner office, Margaret Ashworth reports an indentation on the blotter: ‘send word before noon,’ Mr. Windibank’s initials and the prospective employer’s address. Examining it has taken the time she might have spent on another inquiry.",
+        "place": "Cresswell’s Registry, Southampton Row, London — inner office",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p1-borrow-appointment-book",
+        "after": 2,
+        "kind": "deed",
+        "label": "Margaret Ashworth takes the appointment book home",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "Mrs. Cresswell must reconstruct evening appointments from loose cards and becomes less willing to entrust Margaret Ashworth with office records."
+        },
+        "outcome": "After checking the book overnight, Margaret Ashworth returns it and reports that several entries lack arrival times; the book cannot establish the order of visits. She has not visited the telegraph office.",
+        "place": "Cresswell’s Registry, Southampton Row, London — records desk",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p1-telegraph-procedure",
+        "after": 2,
+        "kind": "course",
+        "label": "Go to the telegraph office",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "A clerk explains that the registry must make a formal request for the original form. Margaret Ashworth returns the next morning with the procedure, but has had no time for another records examination.",
+        "place": "Cresswell’s Registry, Southampton Row, London — front counter",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p1-compare-counterfoil",
+        "after": 2,
+        "kind": "deed",
+        "label": "Margaret Ashworth compares the counterfoil with the appointment book",
+        "requires": {
+          "reveals": [
+            "collection-slip"
+          ],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "The comparison shows that scheduled appointments cannot establish the order in which visitors actually arrived. Margaret Ashworth reports that limit the next morning, having left the telegraph inquiry for later.",
+        "place": "Cresswell’s Registry, Southampton Row, London — inner office",
+        "present": [
+          "watson",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p2-ask-porter",
+        "after": 3,
+        "kind": "deed",
+        "label": "Margaret Ashworth asks the porter about Monday",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "street-view"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "At the hotel, Margaret Ashworth has the porter’s account in her notes: he saw Mr. Windibank enter the inner office with a large white envelope after another visitor came out, as the office clock approached half-past ten. Rucastle receives her and Watson before she can pursue the account further.",
+        "place": "A private sitting room at the Holborn Hotel, London",
+        "present": [
+          "watson",
+          "rucastle"
+        ]
+      },
+      {
+        "key": "p2-go-hotel",
+        "after": 3,
+        "kind": "course",
+        "label": "Go directly to the Holborn Hotel",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Margaret Ashworth and Watson reach the sitting room ready to devote their time to Rucastle’s account, rather than making another inquiry first.",
+        "place": "A private sitting room at the Holborn Hotel, London",
+        "present": [
+          "watson",
+          "rucastle"
+        ]
+      },
+      {
+        "key": "p2-check-receipts",
+        "after": 3,
+        "kind": "deed",
+        "label": "Margaret Ashworth checks the registry receipts",
+        "requires": {
+          "reveals": [
+            "collection-slip"
+          ],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "draft-advertisement"
+          ],
+          "flags": [],
+          "cost": "Mrs. Cresswell requires Margaret Ashworth to have supervision when consulting client files."
+        },
+        "outcome": "Using the counterfoil to locate the relevant group of papers, Margaret Ashworth copies a receipt without first asking permission. At the hotel she has its wording: Rucastle signed for the return of a draft advertisement bearing his corrections and a request that it not be printed; Mrs. Cresswell has since learned of the unauthorized copying.",
+        "place": "A private sitting room at the Holborn Hotel, London",
+        "present": [
+          "watson",
+          "rucastle"
+        ]
+      },
+      {
+        "key": "p2-ask-cresswell-receipts",
+        "after": 4,
+        "kind": "deed",
+        "label": "Margaret Ashworth asks Mrs. Cresswell to check the receipts",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "draft-advertisement"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "At the registry, Mrs. Cresswell produces a receipt signed by Rucastle for the return of a draft advertisement bearing his corrections and a request that it not be printed. Windibank arrives as they finish examining it.",
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "present": [
+          "watson",
+          "cresswell",
+          "windibank"
+        ]
+      },
+      {
+        "key": "p2-return-registry",
+        "after": 4,
+        "kind": "course",
+        "label": "Return to the registry",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Margaret Ashworth returns to prepare for Windibank’s visit instead of pursuing another account first. His arrival gives her the opportunity to ask him directly about Monday.",
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "present": [
+          "watson",
+          "cresswell",
+          "windibank"
+        ]
+      },
+      {
+        "key": "p2-registry-entrance",
+        "after": 4,
+        "kind": "course",
+        "label": "Go to the registry entrance",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "street-view"
+          ],
+          "flags": [],
+          "cost": "The porter no longer trusts Margaret Ashworth to keep his name out of public discussion."
+        },
+        "outcome": "The porter says he saw Mr. Windibank enter the inner office with a large white envelope after another visitor came out, as the office clock approached half-past ten. When Margaret Ashworth repeats his account to Mrs. Cresswell within earshot of waiting clients, he objects; Windibank arrives shortly afterward.",
+        "place": "Cresswell’s Registry, Southampton Row, London",
+        "present": [
+          "watson",
+          "cresswell",
+          "windibank"
+        ]
+      },
+      {
+        "key": "p3-examine-ashes",
+        "after": 5,
+        "kind": "deed",
+        "label": "Margaret Ashworth examines the retained ashes",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "matchbox"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "At the registry before the meeting, Margaret Ashworth recovers a partly scorched matchbox bearing the trade stamp of Westhouse & Marbank, Windibank’s firm. She brings it to the meeting rather than examining Mary’s packet.",
+        "place": "Cresswell’s Registry, inner office",
+        "present": [
+          "watson"
+        ]
+      },
+      {
+        "key": "p3-correspondence-desk",
+        "after": 5,
+        "kind": "course",
+        "label": "Go to the correspondence desk",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [
+            "household-letter"
+          ],
+          "flags": [],
+          "cost": null
+        },
+        "outcome": "Margaret Ashworth reads the packet Mary has authorized the registry to examine. In a signed letter, Windibank says a residential post would unsettle his household and asks to be told before any answer is sent; she brings the letter to the meeting rather than examining the ashes.",
+        "place": "Cresswell’s Registry, correspondence desk",
+        "present": [
+          "watson"
+        ]
+      },
+      {
+        "key": "p3-check-receipt",
+        "after": 5,
+        "kind": "deed",
+        "label": "Margaret Ashworth checks the receipt with Rucastle",
+        "requires": {
+          "reveals": [
+            "draft-advertisement"
+          ],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "Waiting clients hear the exchange and gossip about the registry’s dispute."
+        },
+        "outcome": "As Rucastle arrives, Margaret Ashworth asks him in the waiting room to confirm his signature on the receipt; he does so before they join the meeting. The exchange gives her a checked document but draws the attention of waiting clients.",
+        "place": "Cresswell’s Registry, waiting room",
+        "present": [
+          "rucastle",
+          "watson"
+        ]
+      },
+      {
+        "key": "p3-name-windibank",
+        "after": 6,
+        "kind": "deed",
+        "label": "Margaret Ashworth names Mr. James Windibank to Mrs. Cresswell",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "names": {
+            "thread": "whodunit",
+            "target": "windibank"
+          }
+        },
+        "outcome": "Mrs. Cresswell enters Windibank’s name in a draft account. He disputes the allegation, and the meeting continues while the telegraph record remains outstanding.",
+        "place": "Cresswell’s Registry, private office",
+        "present": [
+          "watson",
+          "windibank",
+          "rucastle",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p3-name-rucastle",
+        "after": 6,
+        "kind": "deed",
+        "label": "Margaret Ashworth names Mr. Rucastle to Mrs. Cresswell",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": "Rucastle loses trust in Margaret Ashworth and withdraws his custom from the registry.",
+          "names": {
+            "thread": "whodunit",
+            "target": "rucastle"
+          }
+        },
+        "outcome": "Mrs. Cresswell enters Rucastle’s name in a draft account. He protests and declares that he will take his business elsewhere.",
+        "place": "Cresswell’s Registry, private office",
+        "present": [
+          "watson",
+          "windibank",
+          "rucastle",
+          "cresswell"
+        ]
+      },
+      {
+        "key": "p3-send-no-name",
+        "after": 6,
+        "kind": "course",
+        "label": "Go to the writing desk without naming anyone",
+        "requires": {
+          "reveals": [],
+          "flags": []
+        },
+        "effects": {
+          "reveals": [],
+          "flags": [],
+          "cost": null,
+          "names": {
+            "thread": "whodunit",
+            "target": null
+          }
+        },
+        "outcome": "Margaret Ashworth helps Mrs. Cresswell draft an account of the known events without naming anyone. It prepares an immediate response for the employer but leaves the disputed question open.",
+        "place": "Cresswell’s Registry, writing desk",
+        "present": [
+          "watson",
+          "windibank",
+          "rucastle",
+          "cresswell"
+        ]
+      }
+    ],
+    "endings": {
+      "hopeful": "Margaret Ashworth helps secure a renewed offer for the client and keeps her post, though the registry must bear the expense of repairing the damage. She has learned to seek help before protecting appearances, and Mrs. Cresswell gives her greater responsibility.",
+      "bittersweet": "The client receives a fresh opportunity and Windibank must make restitution, but the registry loses business and Margaret Ashworth’s position is reduced. She remains in work with less certainty and a more honest understanding of what silence can cost.",
+      "dark": "The client is offered another interview, and Windibank’s deception is exposed, but the registry cannot survive the loss of confidence and closes. Margaret Ashworth leaves with a reference from Mrs. Cresswell and the knowledge that she acted too late to save the place she hoped to build her life around."
+    },
+    "signature": {
+      "crime": "arson-or-damage",
+      "hiding": "destroyed-or-altered"
+    },
+    "book": {
+      "bonds": [
+        {
+          "from": "rucastle",
+          "toward": "watson",
+          "standings": [
+            {
+              "axis": "trust",
+              "word": "distrusts"
+            }
+          ],
+          "moment": "Rucastle calls Watson a spy and thief when he finds him in the house."
+        }
+      ],
+      "notes": [
+        {
+          "key": "watson",
+          "note": "Dr. Watson is a married physician, Holmes’s friend and colleague, an occasional assistant in his cases, and the narrator of their adventures. He is a trusted companion and sounding board for Holmes. Traits: He is a dependable, discreet companion who assists Holmes and is willing to offer advice. Holmes calls his silence invaluable, but also teases him for being too timid in drawing inferences. Wants: The book shows no private ambition for Watson. He seems willing to help Holmes with cases and values their companionship. Fears: No specific fear is shown. Holmes calls Watson too timid in drawing inferences, but this describes his reasoning rather than establishing a fear. Speech: Watson’s distinctive verbal habits are not established in these passages. Holmes describes him as notably silent, and the record identifies him as the narrator of the events."
+        },
+        {
+          "key": "windibank",
+          "note": "James Windibank is Mary Sutherland’s stepfather and a travelling wine salesman. To keep Mary from marrying and leaving home with her income, he disguised himself as Hosmer Angel and staged a romance that ended in a fake disappearance. Traits: He is controlling, barring Mary from outings, and calculating enough to build a disguise and elaborate deception around her. Holmes calls the trick selfish and heartless; when exposed, Windibank bolts rather than face him. Wants: He wants Mary to stay at home and not marry, so her money remains available to the household. He sustains the deception by making her devoted to Hosmer Angel and uncertain about his fate. Fears: He visibly fears being exposed: he turns white when Holmes names him and runs when Holmes confronts him. The book does not establish any broader fear. Speech: The book gives little of his speech. When Holmes presses him, he uses a dismissive, brisk register—calling the explanation “fantastic talk” and telling Holmes to catch the man—while his earlier polite reply follows a startled reaction."
+        },
+        {
+          "key": "rucastle",
+          "note": "Jephro Rucastle is Violet Hunter’s employer and the master of the Copper Beeches household. He is Alice Rucastle’s father and secretly confines her after she refuses to give up control of her money; he uses Violet’s appearance to disguise Alice’s absence. Traits: He presents himself as amiable, jovial, and entertaining, but is secretive and coercive in his treatment of Alice. His anger shows sharply when Violet encounters the locked wing; he then resumes his jovial manner. He puts control of Alice’s money ahead of her welfare, persisting until she becomes gravely ill and later imprisoning her. Wants: He wants Alice to sign away her rights so he can use her money, and seeks to prevent a prospective husband from claiming it for her. He also wants Alice’s absence kept hidden, using Violet’s dress and appearance as a disguise. Fears: The book does not state a private fear directly. His actions show him trying to avert the loss of control over Alice’s money through her marriage, and to keep her confinement from being discovered. Speech: Violet describes him as a lively storyteller who tells funny stories and seems jovial. One of his few quoted remarks is a coaxing question—“Is he not a…"
+        }
+      ]
+    },
+    "length": "medium",
+    "canon": "keep"
+  },
+  "settings": {
+    "protagonist": {
+      "name": "Margaret Ashworth",
+      "about": "A young London registry clerk, conscientious and eager to prove that she can be trusted."
+    },
+    "tone": "tense",
+    "person": "third",
+    "canon": "keep",
+    "length": "medium",
+    "outputCheck": true
+  },
+  "route": [
+    "p1-inspect-counterfoils",
+    "p1-borrow-appointment-book",
+    "p2-ask-porter",
+    "p2-ask-cresswell-receipts",
+    "p3-examine-ashes",
+    "p3-name-windibank"
+  ],
+  "planningCostUsd": 0.358
+}

@@ -12,9 +12,9 @@ const { cloudflareEnv, runWork, buildIsIdle, resumeIfIdle, runJob, drawPlates } 
 vi.mock("@/src/cloudflare/env", () => ({ cloudflareEnv }));
 vi.mock("@/src/builder/job", () => ({ buildIsIdle, resumeIfIdle, runJob }));
 vi.mock("next/server", () => ({ after: (work: () => unknown) => void work() }));
-vi.mock("@/src/story/service", () => ({ writeOn: runWork, refillPool: runWork, planAsked: runWork, storyDb: () => ({}) }));
+vi.mock("@/src/story/service", () => ({ writeOn: runWork, refillPool: runWork, askBudgetBlock: vi.fn(), planAsked: runWork, storyDb: () => ({}) }));
 vi.mock("@/src/plates/draw", () => ({ drawPlatesForTitle: vi.fn(), drawPlates }));
-vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn() }));
+vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn(), runAskWork: (_db: unknown, askKey: string, plan: (askKey: string) => unknown) => plan(askKey) }));
 
 import { POST } from "@/app/internal/work/route";
 import { later, startBuildRunner } from "@/src/work";

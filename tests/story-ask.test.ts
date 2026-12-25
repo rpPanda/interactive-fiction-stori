@@ -5,7 +5,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { askedTitle, askForTitle, waitingRequest } from "@/src/story/ask";
+import { ASK_ATTEMPTS, askedTitle, askForTitle, askRecoveryEligible, failRequest, runAskWork, waitingRequest } from "@/src/story/ask";
 import { planStory } from "@/src/story/planner";
 import { PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
@@ -276,6 +276,88 @@ describe("asking for another title", () => {
     expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["The one real plan"]);
   });
 
+  const attemptsOf = async (key: string) => (await db.selectFrom("story_plan_pool").select("ask_attempts").where("begin_key", "=", `ask/${key}`).executeTakeFirstOrThrow()).ask_attempts;
+  /** A ready world open to others: its rights are confirmed first, as the database requires. */
+  const publicWorld = async (name: string) => {
+    const confirmer = randomUUID();
+    await db.insertInto("auth_user").values({ id: confirmer, name: "Confirmer", email: `${confirmer}@example.com`, email_verified: true }).execute();
+    await db.updateTable("work").set({ rights_confirmed_by: confirmer, rights_confirmed_at: new Date() }).where("id", "=", workId).execute();
+    const id = await world(name);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", id).execute();
+    return id;
+  };
+
+  it("makes the first run whatever the budget says, so a spent budget fails it, and holds a retry while the budget is spent", async () => {
+    const worldId = await publicWorld("Held world");
+    const spent = async () => "the day's budget for new stories is spent";
+    const clear = async () => null;
+    // Stands in for planAsked's refusal (service.ts), which fails the request with this same reason.
+    const refused = randomUUID();
+    await askForTitle(db, worldId, refused);
+    const refuse = vi.fn(async () => failRequest(db, (await waitingRequest(db, refused))!.id, ["the day's budget for new stories is spent"]));
+    await runAskWork(db, refused, refuse, spent);
+    expect(refuse).toHaveBeenCalledTimes(1);
+    expect(await askedTitle(db, refused)).toMatchObject({ status: "failed", why: "the day's budget for new stories is spent" });
+
+    // One run at a time: a run that starts while this one holds the claim does nothing.
+    const retry = randomUUID();
+    await askForTitle(db, worldId, retry);
+    const inner = vi.fn(async () => {});
+    await expect(runAskWork(db, retry, async () => runAskWork(db, retry, inner, clear), clear)).rejects.toThrow();
+    expect(inner).not.toHaveBeenCalled();
+    expect(await attemptsOf(retry)).toBe(1);
+
+    // A retry under a spent budget is held: no run, no attempt, nothing failed.
+    const again = vi.fn(async () => {});
+    expect(await askRecoveryEligible(db, retry, spent)).toBe(false);
+    await runAskWork(db, retry, again, spent);
+    expect(again).not.toHaveBeenCalled();
+    expect(await attemptsOf(retry)).toBe(1);
+    expect(await askedTitle(db, retry)).toMatchObject({ status: "planning" });
+  });
+
+  it("queues a first run and a spent request whatever the budget says, and holds a retry while the budget is spent", async () => {
+    const worldId = await publicWorld("Queued world");
+    const spent = async () => "the day's budget for new stories is spent";
+    const first = randomUUID();
+    await askForTitle(db, worldId, first);
+    expect(await askRecoveryEligible(db, first, spent)).toBe(true);
+
+    const exhausted = randomUUID();
+    await askForTitle(db, worldId, exhausted);
+    await db.updateTable("story_plan_pool").set({ ask_attempts: ASK_ATTEMPTS }).where("begin_key", "=", `ask/${exhausted}`).execute();
+    expect(await askRecoveryEligible(db, exhausted, spent)).toBe(true);
+
+    const retry = randomUUID();
+    await askForTitle(db, worldId, retry);
+    await db.updateTable("story_plan_pool").set({ ask_attempts: 1 }).where("begin_key", "=", `ask/${retry}`).execute();
+    expect(await askRecoveryEligible(db, retry, spent)).toBe(false);
+  });
+
+  it("counts planning and first-chapter runs alike, and fails a request for good once its attempts are spent", async () => {
+    const worldId = await publicWorld("Spent world");
+    const planning = randomUUID();
+    const writing = randomUUID();
+    await askForTitle(db, worldId, planning);
+    await askForTitle(db, worldId, writing);
+    // Planned, with its first chapter not yet written.
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(ahead()) }).where("begin_key", "=", `ask/${writing}`).execute();
+    const clear = async () => null;
+    // Each run leaves the request owed, as a failure that paid() swallows does.
+    const unfinished = vi.fn(async () => {});
+    for (const key of [planning, writing]) {
+      await expect(runAskWork(db, key, unfinished, clear)).rejects.toThrow();
+      await runAskWork(db, key, unfinished, clear);
+      expect(await attemptsOf(key)).toBe(2);
+      expect(await askRecoveryEligible(db, key, clear)).toBe(false);
+    }
+    expect(unfinished).toHaveBeenCalledTimes(4);
+    await runAskWork(db, planning, unfinished, clear);
+    expect(unfinished).toHaveBeenCalledTimes(4);
+    expect(await askedTitle(db, planning)).toMatchObject({ status: "failed", why: "it could not be planned after 2 tries" });
+    expect(await askedTitle(db, writing)).toMatchObject({ status: "failed", why: "its first chapter failed to write" });
+  });
+
   it("names a world by its slug and describes it for its page without a secret", async () => {
     const worldId = await world("The Brook Street Books");
     expect(await worldSlug(db, worldId)).toBe("the-brook-street-books");
@@ -431,6 +513,27 @@ describe("asking for another title", () => {
       expect(await notice(key)).toBe("pending");
       await service.planAsked(key);
       expect(mail.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends a ready email left pending once, and never requeues one that was attempted or failed", async () => {
+      const free = async () => null;
+      const { key } = await asked();
+      await service.planAsked(key);
+      expect(await notice(key)).toBe("sent");
+      mail.send.mockClear();
+      const setNotice = (ready_notice: string) => db.updateTable("story_plan_pool").set({ ready_notice }).where("begin_key", "=", `ask/${key}`).execute();
+      await setNotice("pending");
+      expect(await askRecoveryEligible(db, key, free)).toBe(true);
+      await runAskWork(db, key, service.planAsked, free);
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect(await notice(key)).toBe("sent");
+      for (const state of ["attempting", "failed"]) {
+        await setNotice(state);
+        expect(await askRecoveryEligible(db, key, free)).toBe(false);
+        await runAskWork(db, key, service.planAsked, free);
+      }
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect(await notice(key)).toBe("failed");
     });
   });
 });

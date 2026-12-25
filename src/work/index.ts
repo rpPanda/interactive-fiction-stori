@@ -10,8 +10,9 @@ import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
 import { safeMessage } from "@/src/llm/redact";
 import { drawPlates } from "@/src/plates/draw";
+import { runAskWork } from "@/src/story/ask";
 import { beatsInto, runWallclockSpike, SPIKE_KIND, SpikeWork } from "@/src/spike/wallclock";
-import { advanceAuthorStory, drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
+import { advanceAuthorStory, askBudgetBlock, drawAskedCover, drawEditionFrontispiece, drawPartHeadpieces, planAsked, refillPool, storyDb, writeOn } from "@/src/story/service";
 
 export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("write"), storyId: z.uuid() }),
@@ -47,7 +48,7 @@ export async function runWork(work: Work): Promise<void> {
       return;
     }
     case "ask":
-      return plan(work.askKey);
+      return runAskWork(storyDb(), work.askKey, plan, askBudgetBlock);
     case "author":
       return authorStory(work.authorStoryId);
     case "frontispiece":

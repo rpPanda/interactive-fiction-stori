@@ -12,7 +12,7 @@ import type { Viewer } from "@/src/publishing/visibility";
 import { cardOf } from "./card";
 import { indexableTitles } from "./discovery";
 import { previewOf } from "./prepared";
-import { readyWorldsWithTitles, titlesInWorld, tonightsTitles, type Title } from "./titles";
+import { listedTitles, readyWorldsWithTitles, tonightsTitles, type Title } from "./titles";
 
 const WORLDS = 3;
 const START_GROUP = 3;
@@ -24,16 +24,15 @@ export async function landingData(
   db: Db,
   now: Date,
 ): Promise<{ covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
-  const [tonight, listed] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db)]);
-  const plates = await platesFor(db, tonight);
-  const { picks, covers } = await startGroup(db, tonight.map((t) => shelfCover(t, plates)));
+  // One read of the shelf and its pictures serves every part of the page.
+  const shelf = await listedTitles(db);
+  const [tonight, listed, plates] = await Promise.all([tonightsTitles(db, now, shelf), readyWorldsWithTitles(db, shelf), platesFor(db, shelf)]);
+  const { picks, covers } = await startGroup(db, tonight.map((t) => shelfCover(t, plates)), shelf, plates);
   const preview = firstPreview(db, tonight);
 
   const worlds: LandingWorld[] = [];
   for (const w of listed) {
-    const own = await titlesInWorld(db, w.id);
-    const own_plates = own.length ? await platesFor(db, own) : {};
-    const plate = Object.values(own_plates).find((p) => p) ?? null;
+    const plate = shelf.filter((t) => t.world.id === w.id).map((t) => plates[t.slug]).find((p) => p) ?? null;
     worlds.push({ name: w.name, from: sourceLine(w.name, w.book, w.author), about: w.setting ?? w.summary, picture: plate ? { src: plate.src, alt: plate.alt } : null });
   }
   // Worlds with a picture first, then the rest, three at most.
@@ -46,12 +45,11 @@ export async function landingData(
  * taken off the shelf below, so no title shows twice on the front page. Nothing while discovery is off, and nothing when that would
  * leave the shelf empty.
  */
-async function startGroup(db: Db, shelf: LandingCover[]): Promise<{ picks: LandingCover[]; covers: LandingCover[] }> {
-  const samples = (await indexableTitles(db)).slice(0, START_GROUP);
+async function startGroup(db: Db, tonight: LandingCover[], shelf: Title[], plates: Record<string, Plate | null>): Promise<{ picks: LandingCover[]; covers: LandingCover[] }> {
+  const samples = await indexableTitles(db, { most: START_GROUP, shelf });
   const hrefs = new Set(samples.map((t) => `/t/${t.slug}`));
-  const covers = shelf.filter((c) => !hrefs.has(c.href));
-  if (!samples.length || !covers.length) return { picks: [], covers: shelf };
-  const plates = await platesFor(db, samples);
+  const covers = tonight.filter((c) => !hrefs.has(c.href));
+  if (!samples.length || !covers.length) return { picks: [], covers: tonight };
   return { picks: samples.map((t) => shelfCover(t, plates)), covers };
 }
 
@@ -69,7 +67,7 @@ function shelfCover(t: Title, plates: Record<string, Plate | null>): LandingCove
 async function firstPreview(db: Db, titles: Title[]): Promise<LandingPreview | null> {
   for (const t of titles) {
     try {
-      const preview = await previewOf(db, t.slug, VISITOR);
+      const preview = await previewOf(db, t.slug, VISITOR, t);
       if (preview) return { slug: preview.title.slug, title: preview.title.title };
     } catch {
       console.warn("front page: a title's preview could not be checked");

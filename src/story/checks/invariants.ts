@@ -35,7 +35,7 @@ export async function fixedFactsAt(db: Db, worldId: string, seq: number): Promis
   ];
 }
 
-/** What a plan says, as labelled lines: everything a reader or the writer is given of it, and what it keeps for the end. */
+/** What a plan says, as labelled lines: everything a reader or the writer is given of it, and what it keeps for the end. What a chapter must not show is left out: read as a line of the plan it says the opposite. */
 export function planLines(plan: StoryPlan): { where: string; text: string }[] {
   return [
     { where: "title", text: plan.title },
@@ -44,7 +44,7 @@ export function planLines(plan: StoryPlan): { where: string; text: string }[] {
     ...(plan.stakes ? [{ where: "stakes", text: plan.stakes }] : []),
     ...(plan.blurb ? [{ where: "blurb", text: plan.blurb }] : []),
     ...plan.cast.map((c) => ({ where: `cast: ${c.name}`, text: `${c.part}. ${c.sheet}` })),
-    ...plan.acts.map((a) => ({ where: `chapter ${a.number}`, text: [a.place, a.time, ...a.beats, ...a.mustNot].join(" ") })),
+    ...plan.acts.map((a) => ({ where: `chapter ${a.number}`, text: [a.place, a.time, ...a.beats].join(" ") })),
     ...plan.actions.map((a) => ({ where: `choice: ${a.label}`, text: `${a.label}. ${a.outcome}` })),
     ...plan.threads.map((t) => ({ where: "what the story keeps for its end", text: [t.answer.text, ...t.answer.details.map((d) => d.text), ...t.reveals.map((r) => `${r.text} ${r.meaning}`)].join(" ") })),
     { where: "endings", text: Object.values(plan.endings).join(" ") },

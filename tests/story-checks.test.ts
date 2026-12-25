@@ -83,6 +83,11 @@ describe("fixed facts and hard rules", () => {
     expect(text).toContain(PLAN.threads[0].answer.text);
     expect(text).toContain(PLAN.endings.dark);
   });
+
+  it("leaves out what a chapter must not show, which would read as what the plan does", () => {
+    const acts = PLAN.acts.map((a) => ({ ...a, mustNot: ["Convict the ferryman before the choice."] }));
+    expect(planLines({ ...PLAN, acts } as StoryPlan).map((l) => l.text).join("\n")).not.toContain("Convict the ferryman");
+  });
 });
 
 describe("the output check", () => {

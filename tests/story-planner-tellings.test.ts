@@ -110,7 +110,7 @@ describe("the mystery planner that may write sections", () => {
     expect(plannerTellingsPrompt.system).toContain("form:diary");
     expect(plannerTellingsPrompt.system).toContain("chronicler, comic, gothic, hardboiled");
     const current = shortPlannersOf(getPack("genre", "mystery")!);
-    expect([current.plan.version, current.tellings.version]).toEqual([222, 233]);
+    expect([current.plan.version, current.tellings.version]).toEqual([236, 247]);
     expect(current.tellings.system).toContain("use no more sections than turns");
     expect(current.tellings.system).toContain("assign a distinct turn beat index");
     const released = shortPlannersOf(getPack("genre", "mystery", 2)!);
@@ -366,6 +366,7 @@ describe("the generic planner that may write sections", () => {
         whyItMatters: "She wants to be valued for who she is, not only for her place in the family.",
         contradiction: "She wants to be understood but decides what others mean before hearing them out.",
         vulnerability: "She has little freedom to make a choice without her family's approval.",
+        speech: "She turns a question she dislikes into a joke, and breaks off when she is moved.",
       },
       acts: plan.acts.map((act) => {
         const target = briefFor({ ...emptyStory(), plan: ROMANCE_SHORT, settings: ROMANCE_SETTINGS, chapter: act.number }).targetWords;

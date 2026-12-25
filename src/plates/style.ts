@@ -7,7 +7,7 @@ import type { Db } from "@/src/db";
 import { imageCeilingUsd } from "@/src/llm/prices";
 import { getPack } from "@/src/packs";
 import type { ImagePack } from "@/src/packs/image";
-import { snapshotAt } from "@/src/world/snapshot";
+import { snapshotLook } from "@/src/world/snapshot";
 
 export function defaultImageStyle(): ImagePack {
   const pack = getPack("image", DEFAULT_IMAGE_STYLE);
@@ -34,7 +34,7 @@ export function imageStyleOf(stored: unknown): ImagePack {
 
 /** The world's recorded look, or kit, as the log holds it at `seq` (the pin of the plan a picture is for), or live when no seq is given. */
 export async function storedLook(db: Db, worldId: string, seq?: number | string | null): Promise<unknown> {
-  if (seq != null) return (await snapshotAt(db, worldId, Number(seq))).state.look.look?.look;
+  if (seq != null) return snapshotLook(db, worldId, Number(seq));
   const row = await db.selectFrom("world_derived").select("look").where("world_id", "=", worldId).executeTakeFirst();
   return (row?.look as { look?: unknown } | null)?.look;
 }

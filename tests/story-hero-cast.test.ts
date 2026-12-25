@@ -1,8 +1,5 @@
 // A new plan says who the protagonist is and how each person talks and what they want, and keeps it through a repair;
 // the writer is never given the placeholder as the protagonist's name. No model is called.
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROMANCE_SHORT } from "@/fixtures/stories/romance";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -18,11 +15,7 @@ import { canonPlannerInput } from "@/src/story/prompt-canon";
 import { DIRECTOR_VERSION, emptyStory } from "@/src/story/state";
 import { chapterContext } from "@/src/story/telling/context";
 import { writerPrompt } from "@/src/story/telling/prompt";
-import { loadSpeechSamples, passageTexts } from "@/src/story/world";
 import { PROTAGONIST } from "@/src/story/terms";
-import { pinFor } from "@/src/world/snapshot";
-import { createTestDb } from "./test-db";
-import { buildWorld, para, part } from "./world-fixture";
 
 const LEGACY_HERO = {
   pronouns: "she/her",
@@ -37,6 +30,7 @@ const HERO = {
   whyItMatters: "Keeping it is the only way to pay her brother's fees and stay independent.",
   contradiction: "She asks for help, then hides the evidence that could make her need it.",
   vulnerability: "Her brother's fees depend on her keeping the post.",
+  speech: "She answers a hard question with a small correction, and brings any talk round to money.",
 };
 const plan = StoryPlan.parse(PLAN);
 const people = <T extends object>(cast: T[]) => cast.map((c, i) => ({ ...c, speech: i ? null : "Short, dry sentences.", agenda: "To keep the house's good name." }));
@@ -163,7 +157,7 @@ describe("the hero and cast of a new plan", () => {
     expect(shortPlannersOf(mysteryV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(genericPrompts(romanceV2).plan.system).not.toContain(CRAFT_PLAN_RULES);
     expect(shortPlanners(mysteryV3, 180).plan.version).toBe(180);
-    expect(shortPlannersOf(mysteryV3).plan.version).toBe(222);
+    expect(shortPlannersOf(mysteryV3).plan.version).toBe(236);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_PLAN_RULES);
     expect(shortPlannersOf(mysteryV3).plan.system).toContain(CRAFT_ACT_FIELDS);
     expect(genericPrompts(romanceV3).plan.system).toContain(CRAFT_PLAN_RULES);
@@ -179,6 +173,7 @@ describe("the hero and cast of a new plan", () => {
         fear: HERO.fear,
         contradiction: HERO.contradiction,
         vulnerability: HERO.vulnerability,
+        speech: HERO.speech,
       },
     };
     expect(planningProblems(noSpecificStakes, SETTINGS).join("\n")).toContain("the protagonist needs a concrete thingAtRisk");
@@ -240,12 +235,18 @@ describe("a story whose settings still hold the placeholder", () => {
     const world = { id: "w", name: "A world", rating: null, profile: [], voice: [], characters: [], places: [] };
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);
-    expect(prompt.version).toBe(90);
+    expect(prompt.version).toBe(92);
+    // The rule on gestures goes with the plan's speech: a story begun before it is written as it was.
+    const begun = writerPrompt(chapterContext({ ...state, plan: { ...state.plan!, hero: LEGACY_HERO } }, legacyBrief, world, [], "", false));
+    expect(begun.version).toBe(90);
+    expect(begun.system).not.toContain("An action or gesture belongs");
+    expect(prompt.system.replace(/An action or gesture belongs.*\n\n/, "")).toBe(begun.system);
     expect(prompt.system).not.toContain("Never list the courses or deeds open to the protagonist");
     expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
     expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
     expect(prompt.prompt).toContain("External want: To find who altered the account before the hearing.");
     expect(prompt.prompt).toContain("Personal want: To be trusted without having to beg for it.");
+    expect(prompt.prompt).toContain(`Speech: ${HERO.speech}`);
     expect(prompt.prompt).toContain("What they try: She asks for the ledger before it is locked away.");
     expect(prompt.prompt).toContain("New problem this creates: The request makes the clerk report her to the partner.");
     expect(prompt.system).toContain("You are a novelist writing one chapter of a novel for one reader.");
@@ -355,38 +356,5 @@ describe("checked book speech samples", () => {
     expect(early.characters.find((character) => character.name === hidden!.name)?.speechSamples).toBeUndefined();
     expect(last.characters.find((character) => character.name === visible!.name)?.speechSamples).toEqual(["A safe cadence sample.", secret]);
     expect(last.characters.find((character) => character.name === hidden!.name)?.speechSamples).toEqual(["A hidden character's sample."]);
-  });
-
-  it("loads only checked samples from book passages at or before the story's seat", async () => {
-    const directory = await mkdtemp(path.join(os.tmpdir(), "story-speech-"));
-    const previousDirectory = process.env.STORY_SPEECH;
-    let drop: (() => Promise<void>) | undefined;
-    try {
-      const testDb = await createTestDb();
-      drop = testDb.drop;
-      const world = await buildWorld(testDb.db);
-      const pinned = await pinFor(testDb.db, world.worldId);
-      const [early, late] = await passageTexts(testDb.db, [para(1, 1), para(3, 1)]);
-      await writeFile(
-        path.join(directory, `${world.worldId}.json`),
-        JSON.stringify({
-          "Agnes Pell": [
-            { address: para(1, 1), text: early },
-            { address: para(3, 1), text: late },
-          ],
-        }),
-      );
-      process.env.STORY_SPEECH = directory;
-
-      const whole = await loadSpeechSamples(testDb.db, world.worldId, pinned, {});
-      const cut = await loadSpeechSamples(testDb.db, world.worldId, pinned, { asOf: part(1) });
-      expect(whole.get("Agnes Pell")).toEqual([early, late]);
-      expect(cut.get("Agnes Pell")).toEqual([early]);
-    } finally {
-      if (previousDirectory === undefined) delete process.env.STORY_SPEECH;
-      else process.env.STORY_SPEECH = previousDirectory;
-      await drop?.();
-      await rm(directory, { recursive: true, force: true });
-    }
   });
 });

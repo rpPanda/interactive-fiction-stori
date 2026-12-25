@@ -12,8 +12,10 @@ import { cut } from "./wording";
 export async function EntitySheet({ worldId, entityId, kind, unit, editing }: { worldId: string; entityId: string; kind: string; unit: string; editing: boolean }) {
   const db = viewerDb();
   const row = await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst();
-  const sheet = ((row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>)[entityId] ?? {};
-  const fields = (SHEET_FIELDS[kind as keyof typeof SHEET_FIELDS] ?? []) as readonly string[];
+  const sheet = Object.fromEntries(
+    Object.entries(((row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>)[entityId] ?? {}).filter(([field]) => field !== "samples"),
+  );
+  const fields = ((SHEET_FIELDS[kind as keyof typeof SHEET_FIELDS] ?? []) as readonly string[]).filter((field) => field !== "samples");
   if (!Object.keys(sheet).length && !editing) return null;
   const addresses = [...new Set(Object.values(sheet).flatMap((l) => l.passages))];
   const texts = new Map(addresses.length ? (await db.selectFrom("block").select(["address", "text"]).where("address", "in", addresses).execute()).map((b) => [b.address!, b.text]) : []);

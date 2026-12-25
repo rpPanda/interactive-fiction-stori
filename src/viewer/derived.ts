@@ -4,7 +4,10 @@ import type { InvariantSnapshot, SeatSnapshot, SheetSnapshot, TensionSnapshot } 
 
 export async function getDerived(db: Db, worldId: string) {
   const row = await db.selectFrom("world_derived").selectAll().where("world_id", "=", worldId).executeTakeFirst();
-  const sheets = (row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>;
+  const storedSheets = (row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>;
+  const sheets = Object.fromEntries(
+    Object.entries(storedSheets).map(([id, sheet]) => [id, Object.fromEntries(Object.entries(sheet).filter(([field]) => field !== "samples"))]),
+  );
   const seats = (row?.seats ?? {}) as unknown as Record<string, SeatSnapshot>;
   const tensions = (row?.tensions ?? {}) as unknown as Record<string, TensionSnapshot>;
   const dependencies = (row?.dependencies ?? {}) as unknown as Record<string, string[]>;

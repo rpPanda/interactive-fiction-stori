@@ -3,6 +3,7 @@
 // (pool.ts). Everything here is what a page may show before the first page: nothing from the plan's secrets, clues,
 // truth, acts or actions. Server only.
 import { createHash } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import { defaultCanon, onShelf } from "@/src/world/controls";
@@ -11,7 +12,7 @@ import { slugWords, WORLD_ADDRESS_LOCK } from "@/src/world/address";
 import { withAdvisoryLock } from "@/src/db/lock";
 import type { Rating, TitleDesk, WorldControls } from "@/src/world/operations";
 import { assignAddressesInTransaction, readyWorlds } from "@/src/world/ready";
-import { publishedPin, snapshotAt, topEntities } from "@/src/world/snapshot";
+import { publishedPin, snapshotPart, snapshotProfile, topEntities, type WorldSnapshot } from "@/src/world/snapshot";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { titleLeadProblem } from "./casting";
@@ -104,15 +105,16 @@ async function openings(db: Db, rows: Row[]): Promise<Map<string, Opening>> {
   const ids = rows.flatMap((r) => (r.story_id ? [r.story_id] : []));
   const out = new Map<string, Opening>();
   if (!ids.length) return out;
-  const starts = await db.selectFrom("story_operation").select(["story_id", "payload"]).where("story_id", "in", ids).where("seq", "=", "1").execute();
-  const firsts = await db.selectFrom("story_chapter").select(["story_id", "paragraphs", "complete", "error"]).where("story_id", "in", ids).where("number", "=", 1).where("branch", "=", "").execute();
-  const offers = await db.selectFrom("story_operation").select(["story_id", "created_at", "payload"]).where("story_id", "in", ids).where("kind", "=", "choice.offer").execute();
+  // Only the words needed: a start holds the whole plan again, and a chapter all its prose.
+  const starts = await db.selectFrom("story_operation").select(["story_id", sql<string | null>`payload->'settings'->>'tone'`.as("tone")]).where("story_id", "in", ids).where("seq", "=", "1").execute();
+  const firsts = await db.selectFrom("story_chapter").select(["story_id", "complete", "error", sql<string | null>`paragraphs->>0`.as("opening")]).where("story_id", "in", ids).where("number", "=", 1).where("branch", "=", "").execute();
+  const offers = await db.selectFrom("story_operation").select(["story_id", "created_at"]).where("story_id", "in", ids).where("kind", "=", "choice.offer").where(sql<boolean>`payload->'after' = '1'`).orderBy("seq").execute();
   for (const r of rows) {
     if (!r.story_id) continue;
-    const tone = (starts.find((s) => s.story_id === r.story_id)?.payload as { settings?: { tone?: string } } | undefined)?.settings?.tone;
+    const tone = starts.find((s) => s.story_id === r.story_id)?.tone;
     const first = firsts.find((c) => c.story_id === r.story_id);
-    const offer = offers.find((o) => o.story_id === r.story_id && (o.payload as { after?: number }).after === 1);
-    const written = first?.complete ? (first.paragraphs as string[])[0] : undefined;
+    const offer = offers.find((o) => o.story_id === r.story_id);
+    const written = first?.complete ? first.opening : undefined;
     out.set(r.id, {
       tone: tone ?? DEFAULT_TONE,
       sentence: written ? firstSentence(written).trim() : null,
@@ -421,7 +423,7 @@ export async function titleByPlanId(db: Db, planId: string, access?: TitleAccess
 
 /** A world's line for readers, as the front page prints it: its published setting, else its summary; null where it has neither. */
 export async function worldLine(db: Db, worldId: string): Promise<string | null> {
-  const profile = (await described(db, worldId)).profile;
+  const profile = await profileOf(db, worldId);
   return profile?.setting?.text?.trim() || profile?.summary?.text?.trim() || null;
 }
 
@@ -439,11 +441,30 @@ interface Described {
   top: (kind: string, limit: number) => Promise<{ id: string; name: string; description: string }[]>;
 }
 
+/** What a world's page reads of its people and places: who they are, how often the book names them and each sheet's summary, without the rest of the world. */
+const CAST_PART = sql<{ state: Pick<WorldSnapshot["state"], "entities"> & { sheets: Record<string, Lines | undefined> }; mentions: Record<string, number> }>`(
+  select jsonb_build_object(
+    'state', jsonb_build_object(
+      'entities', coalesce(jsonb_object_agg(e.key, e.value - 'aliases' - 'sourceDivisions'), '{}'),
+      'sheets', coalesce(jsonb_object_agg(e.key, jsonb_build_object('summary', state->'state'->'sheets'->e.key->'summary')) filter (where state->'state'->'sheets'->e.key->'summary' is not null), '{}')
+    ),
+    'mentions', coalesce(jsonb_object_agg(e.key, state->'mentions'->e.key) filter (where state->'mentions'->e.key is not null), '{}')
+  )
+  from jsonb_each(state->'state'->'entities') e
+  where e.value->>'status' = 'active' and e.value->>'kind' in ('character', 'place'))`;
+
+/** The profile alone, read without the rest of the world. */
+async function profileOf(db: Db, worldId: string): Promise<Lines | undefined> {
+  const pin = await publishedPin(db, worldId);
+  if (pin !== null) return snapshotProfile(db, worldId, pin);
+  return (await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile as Lines | undefined;
+}
+
 async function described(db: Db, worldId: string): Promise<Described> {
   const pin = await publishedPin(db, worldId);
   if (pin !== null) {
-    const snapshot = await snapshotAt(db, worldId, pin);
-    return { profile: snapshot.state.profile, sheets: async () => snapshot.state.sheets, top: async (kind, limit) => topEntities(snapshot, kind, limit) };
+    const cast = await snapshotPart(db, worldId, pin, "cast", CAST_PART);
+    return { profile: await snapshotProfile(db, worldId, pin), sheets: async () => cast.state.sheets, top: async (kind, limit) => topEntities(cast, kind, limit) };
   }
   const profile = (await db.selectFrom("world_profile").select("profile").where("world_id", "=", worldId).executeTakeFirst())?.profile as Lines | undefined;
   const sheets = async () => ((await db.selectFrom("world_derived").select("sheets").where("world_id", "=", worldId).executeTakeFirst())?.sheets ?? {}) as Record<string, Lines | undefined>;
@@ -461,15 +482,20 @@ async function described(db: Db, worldId: string): Promise<Described> {
   return { profile, sheets, top };
 }
 
+/** Every title on the shelves of the listed (public) ready worlds. A page that shows tonight's titles and the worlds reads it once and hands it to both. */
+export async function listedTitles(db: Db): Promise<Title[]> {
+  return shelf(db, (await readySlugged(db)).filter(worldListed));
+}
+
 /** The listed (public) ready worlds, oldest ready first, the same for every viewer, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
-export async function readyWorldsWithTitles(db: Db): Promise<ShelfWorld[]> {
+export async function readyWorldsWithTitles(db: Db, listed?: Title[]): Promise<ShelfWorld[]> {
   const worlds = (await readySlugged(db)).filter(worldListed);
   if (!worlds.length) return [];
   const ids = worlds.map((w) => w.id);
   const counts = new Map<string, number>();
-  for (const t of await shelf(db, worlds)) counts.set(t.world.id, (counts.get(t.world.id) ?? 0) + 1);
+  for (const t of listed ?? (await shelf(db, worlds))) counts.set(t.world.id, (counts.get(t.world.id) ?? 0) + 1);
   const from = await sources(db, ids);
-  const profiles = new Map(await Promise.all(ids.map(async (id) => [id, (await described(db, id)).profile] as const)));
+  const profiles = new Map(await Promise.all(ids.map(async (id) => [id, await profileOf(db, id)] as const)));
   const line = (profile: Lines | undefined, field: string) => profile?.[field]?.text?.trim() || null;
   return worlds.map((w) => {
     const profile = profiles.get(w.id);
@@ -507,9 +533,9 @@ export function nightOf(now: Date): { date: string; startsAt: Date } {
  * the date's hash. Titles listed during the night follow in the order they were listed, oldest first.
  * Earlier picks never change; the set only grows.
  */
-export async function tonightsTitles(db: Db, now: Date): Promise<Title[]> {
+export async function tonightsTitles(db: Db, now: Date, listed?: Title[]): Promise<Title[]> {
   const { date, startsAt } = nightOf(now);
-  const all = (await shelf(db, (await readySlugged(db)).filter(worldListed))).filter((t) => t.addedAt <= now);
+  const all = (listed ?? (await listedTitles(db))).filter((t) => t.addedAt <= now);
   const ranked = (ts: Title[]) => [...ts].sort((a, b) => (hash(date, a.planId) < hash(date, b.planId) ? -1 : 1));
   const byWorld = new Map<string, Title[]>();
   for (const t of ranked(all.filter((t) => t.addedAt < startsAt))) byWorld.set(t.world.id, [...(byWorld.get(t.world.id) ?? []), t]);

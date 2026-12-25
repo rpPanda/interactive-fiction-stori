@@ -1,8 +1,9 @@
 // A title's opening place, matched to a place in its world. Server code only.
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { PROTAGONIST } from "@/src/story/pool";
 import { normalizeForMatch } from "@/src/world/mentions";
-import { snapshotAt, type WorldSnapshot } from "@/src/world/snapshot";
+import { snapshotPart } from "@/src/world/snapshot";
 
 export interface WorldPlace {
   id: string;
@@ -16,20 +17,25 @@ export interface WorldPlace {
 const MIN_NAME = 3;
 const fold = (text: string) => normalizeForMatch(text).toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim();
 
+/** What matching needs of a snapshot: its active places whole, and of every other active entity only the names it answers to. */
+interface PlacesPart {
+  places: { id: string; name: string; description: string; aliases: string[]; mentions: number }[];
+  others: string[][];
+}
+
+const PLACES_PART = sql<PlacesPart>`(
+  select jsonb_build_object(
+    'places', coalesce(jsonb_agg(jsonb_build_object('id', e.value->'id', 'name', e.value->'name', 'description', e.value->'description', 'aliases', e.value->'aliases', 'mentions', coalesce(state->'mentions'->e.key, '0'))) filter (where e.value->>'kind' = 'place'), '[]'),
+    'others', coalesce(jsonb_agg(jsonb_build_array(e.value->'name') || (e.value->'aliases')) filter (where e.value->>'kind' <> 'place'), '[]')
+  )
+  from jsonb_each(state->'state'->'entities') e
+  where e.value->>'status' = 'active')`;
+
 /** The active places of a snapshot, as the projection's rows give them. An alias another active entity also carries answers to no place. */
-function snapshotPlaces({ state, mentions }: WorldSnapshot): WorldPlace[] {
-  const active = Object.values(state.entities).filter((e) => e.status === "active");
-  const carriers = new Map<string, Set<string>>();
-  for (const e of active) for (const name of [e.name, ...e.aliases]) carriers.set(fold(name), (carriers.get(fold(name)) ?? new Set()).add(e.id));
-  return active
-    .filter((e) => e.kind === "place")
-    .map((e) => ({
-      id: e.id,
-      name: e.name,
-      description: e.description,
-      mentions: mentions[e.id] ?? 0,
-      names: [e.name, ...e.aliases.filter((alias) => carriers.get(fold(alias))!.size === 1)],
-    }));
+function snapshotPlaces({ places, others }: PlacesPart): WorldPlace[] {
+  const carriers = new Map<string, number>();
+  for (const names of [...places.map((p) => [p.name, ...p.aliases]), ...others]) for (const name of new Set(names.map(fold))) carriers.set(name, (carriers.get(name) ?? 0) + 1);
+  return places.map(({ aliases, ...place }) => ({ ...place, names: [place.name, ...aliases.filter((alias) => carriers.get(fold(alias)) === 1)] }));
 }
 
 /**
@@ -37,7 +43,7 @@ function snapshotPlaces({ state, mentions }: WorldSnapshot): WorldPlace[] {
  * wanted for), or from the live projection when no seq is given.
  */
 export async function worldPlaces(db: Db, worldId: string, seq?: number | string | null): Promise<WorldPlace[]> {
-  if (seq != null) return snapshotPlaces(await snapshotAt(db, worldId, Number(seq)));
+  if (seq != null) return snapshotPlaces(await snapshotPart(db, worldId, Number(seq), "places", PLACES_PART));
   const places = await db
     .selectFrom("entity")
     .select(["id", "name", "description", "mention_count"])

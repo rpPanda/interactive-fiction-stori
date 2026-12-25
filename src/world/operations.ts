@@ -194,12 +194,20 @@ export type RuleSnapshot = z.infer<typeof RuleSnapshot>;
 
 /** What a sheet says about an entity, field by field. Characters need age and status, for casting rules downstream. */
 export const SHEET_FIELDS = {
-  character: ["summary", "age", "status", "traits", "wants", "fears", "secrets", "speech", "standings"],
+  character: ["summary", "age", "status", "traits", "wants", "fears", "secrets", "speech", "standings", "samples"],
   place: ["summary", "feel", "contents", "connections"],
   faction: ["summary"],
   item: ["summary"],
 } as const satisfies Record<(typeof ENTITY_KINDS)[number], readonly string[]>;
-export const ALL_SHEET_FIELDS = [...new Set(Object.values(SHEET_FIELDS).flat())] as [string, ...string[]];
+/** Fields derive may ask for; `samples` is filled by the speech step and never sent to derive. */
+export const DERIVE_SHEET_FIELDS = {
+  character: ["summary", "age", "status", "traits", "wants", "fears", "secrets", "speech", "standings"],
+  place: SHEET_FIELDS.place,
+  faction: SHEET_FIELDS.faction,
+  item: SHEET_FIELDS.item,
+} as const;
+export const ALL_SHEET_FIELDS = [...new Set(Object.values(DERIVE_SHEET_FIELDS).flat())] as [string, ...string[]];
+export const ALL_OPERATION_SHEET_FIELDS = [...new Set(Object.values(SHEET_FIELDS).flat())] as [string, ...string[]];
 export const SheetSnapshot = z.record(z.string(), Passaged);
 export type SheetSnapshot = z.infer<typeof SheetSnapshot>;
 
@@ -470,7 +478,7 @@ const SingleBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("world.rule.set"), ruleId: id, ...RuleSnapshot.shape }),
   z.object({ kind: z.literal("world.rule.remove"), ruleId: id }),
   /** Sets one field of an entity's sheet; an empty text removes it. */
-  z.object({ kind: z.literal("sheet.set"), entityId: id, field: z.enum(ALL_SHEET_FIELDS), text, passages }),
+  z.object({ kind: z.literal("sheet.set"), entityId: id, field: z.enum(ALL_OPERATION_SHEET_FIELDS), text, passages }),
   z.object({ kind: z.literal("seat.set"), seatId: id, ...SeatSnapshot.shape }),
   z.object({ kind: z.literal("seat.remove"), seatId: id }),
   z.object({ kind: z.literal("tension.set"), tensionId: id, ...TensionSnapshot.shape }),

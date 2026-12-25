@@ -48,7 +48,7 @@ import { authClient } from "@/src/auth/client";
 import type { WhoLine } from "@/src/story/whos-who";
 import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
 import { CopySampleLink } from "../CopySampleLink";
-import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStamp, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -83,11 +83,14 @@ const KEPT_AT = 5; // the resumed samples stopped after this many paragraphs
 const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
-const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
+const LIVE_POLL = 2500; // how often a live story is asked for news while a chapter is being set
+// The longest an unchanged story goes without being read whole: a read also starts writing that stopped, which no news would tell of.
+const LIVE_WHOLE = { waiting: 30_000, settled: 120_000 };
 const FRONTISPIECE_POLLS = 8; // how many more times a finished story is read for its frontispiece, at the settled rate (about two minutes)
 
 type StatusRead = {
-  read: () => Promise<boolean>;
+  /** `timed`: the scheduler's own timer asked, not the page. */
+  read: (timed: boolean) => Promise<boolean>;
   canRead: () => boolean;
   cadence: () => number | null;
 };
@@ -109,7 +112,7 @@ export function createStatusReadScheduler() {
     timer = null;
   }
 
-  function request() {
+  function request(timed = false) {
     cancel();
     if (!current) return;
     if (inFlight) {
@@ -118,7 +121,7 @@ export function createStatusReadScheduler() {
     }
     if (!current.canRead()) return;
     inFlight = true;
-    void current.read().then(
+    void current.read(timed).then(
       (ok) => settle(ok),
       () => settle(false),
     );
@@ -135,7 +138,7 @@ export function createStatusReadScheduler() {
     }
     const cadence = current.cadence();
     if (cadence === null || !current.canRead()) return;
-    timer = setTimeout(request, failures === 0 ? cadence : Math.min(LIVE_POLL * 2 ** (failures - 1), LIVE_POLL * 6));
+    timer = setTimeout(() => request(true), failures === 0 ? cadence : Math.min(LIVE_POLL * 2 ** (failures - 1), LIVE_POLL * 6));
   }
 
   return {
@@ -143,7 +146,7 @@ export function createStatusReadScheduler() {
       current = read;
       request();
     },
-    refresh: request,
+    refresh: () => request(),
     stop() {
       current = null;
       again = false;
@@ -1067,6 +1070,8 @@ function Book({
   const reads = useRef({ asked: 0, applied: 0 });
   const [statusReads] = useState(createStatusReadScheduler);
   const frontPolls = useRef(0);
+  // The story's mark when it was last read whole, and when that was.
+  const wholeRead = useRef({ storyId: "", stamp: "", at: 0 });
   const holdLive = useCallback((id: string, next: LiveReaderStory) => {
     const json = JSON.stringify({ id, next });
     if (json === heldLive.current) return;
@@ -1097,15 +1102,27 @@ function Book({
       return;
     }
     let stop = false;
-    const tick = async (): Promise<boolean> => {
+    const tick = async (timed: boolean): Promise<boolean> => {
+      if (document.hidden && !recheckingMissing) return true;
       const turn = ++reads.current.asked;
       const attempt = recheckingMissing ? ++missingRecheckAttempt.current : 0;
       if (liveView?.ending) frontPolls.current += 1;
       try {
         if (document.hidden) return true;
+        // A timed read asks for the mark first, and reads the story only if it moved. Not while a choice or a picture is awaited: the mark does not tell of those.
+        const asks = timed && !liveView?.ending && !liveView?.headpiecePending && !choiceReconcileAfter.current && !refusedChoiceNote.current;
+        const stamp = asks ? await readLiveStamp(storyId) : null;
+        const whole = wholeRead.current;
+        if (stamp && whole.storyId === storyId && whole.stamp === stamp && Date.now() - whole.at < (liveSettled ? LIVE_WHOLE.settled : LIVE_WHOLE.waiting)) {
+          if (stop || turn < reads.current.applied) return true;
+          reads.current.applied = turn;
+          setReadIssue((current) => (current === storyId ? null : current));
+          return true;
+        }
         const next = await readLiveStory(storyId);
         if (stop || turn < reads.current.applied) return true;
         reads.current.applied = turn;
+        wholeRead.current = { storyId, stamp: stamp ?? "", at: Date.now() };
         setReadIssue((current) => (current === storyId ? null : current));
         if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
           choiceReconcileAfter.current = null;
@@ -1162,7 +1179,7 @@ function Book({
       statusReads.stop();
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote, statusReads]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, liveView?.headpiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote, statusReads]);
 
   useLayoutEffect(() => {
     if (unavailableEdition) {

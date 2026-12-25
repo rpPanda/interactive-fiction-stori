@@ -42,9 +42,11 @@ describe("live status read scheduling", () => {
   it("keeps one read out at a time, and runs refreshes asked meanwhile once after it", async () => {
     const slow = deferred<boolean>();
     let reads = 0;
+    const timed: boolean[] = [];
     const scheduler = createStatusReadScheduler();
     scheduler.start({
-      read: () => {
+      read: (byTimer) => {
+        timed.push(byTimer);
         reads += 1;
         return reads === 1 ? slow.promise : Promise.resolve(true);
       },
@@ -63,6 +65,8 @@ describe("live status read scheduling", () => {
     expect(reads).toBe(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(reads).toBe(3);
+    // Only the timer's own read may look at the story's mark first; the page's requests read the story whole.
+    expect(timed).toEqual([false, false, true]);
     scheduler.stop();
   });
 

@@ -86,6 +86,8 @@ export const Hero = z.object({
   /** A specific weakness, expressed as an action pattern that contradicts what they want or claim. */
   contradiction: line.optional(),
   vulnerability: line.optional(),
+  /** How they talk, in a few habits. */
+  speech: line.optional(),
 });
 export type Hero = z.infer<typeof Hero>;
 

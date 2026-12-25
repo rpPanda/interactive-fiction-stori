@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import pg from "pg";
 import { ImageResponse } from "next/og";
 import { hasLocalMatch } from "next/dist/shared/lib/match-local-pattern";
 import { Landing } from "@/components/Landing";
@@ -21,7 +22,7 @@ import { applyEdits } from "@/src/world/edits";
 import { DISCOVERY_STALE } from "@/src/publishing/messages";
 import { discoveryConsent, markReady, setDiscovery, setRating } from "@/src/world/ready";
 import { ensureReaderWorld } from "@/src/world/reader-world";
-import { pinFor } from "@/src/world/snapshot";
+import { pinFor, snapshotAt } from "@/src/world/snapshot";
 import { writeTemplate } from "./shelf-fixture";
 import { createTestDb, databaseNow } from "./test-db";
 import { buildWorld } from "./world-fixture";
@@ -689,6 +690,32 @@ describe("the front page's first title for a visitor with no account", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  // The live database counts every byte a page asks for: a front page that fetched whole worlds and the shelf several times over used up a month's allowance (December 2026).
+  it("reads the shelf once, and never a whole world or a chapter it does not check", async () => {
+    vi.stubEnv("PUBLIC_DISCOVERY", "on");
+    const published = await applyEdits(db, w.worldId, [{ kind: "version.publish", label: "first" }], w.actor);
+    await db.updateTable("story_plan_pool").set({ world_seq: published.applied[0].seq }).where("world_id", "=", w.worldId).execute();
+    await setDiscovery(db, w.worldId, true, w.actor);
+    // Publishing keeps the version's snapshot, as the author's action does.
+    await snapshotAt(db, w.worldId, published.applied[0].seq);
+    const asked: string[] = [];
+    const real = pg.Client.prototype.query;
+    const query = vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+      asked.push(typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text);
+      return (real as (...a: unknown[]) => unknown).apply(this, args) as never;
+    });
+    try {
+      const data = await landingData(db, await databaseNow(db));
+      expect(data.picks.length + data.covers.length).toBe(3);
+      expect(data.worlds[0].about).toBe("A harbour town and its lamps.");
+    } finally {
+      query.mockRestore();
+    }
+    expect(asked.filter((q) => /"plan".* from "story_plan_pool" where "world_id" in/.test(q))).toHaveLength(1);
+    expect(asked.filter((q) => /"state" from "world_snapshot"/.test(q))).toEqual([]);
+    expect(asked.filter((q) => /"paragraphs".* from "story_chapter" where "story_id" in/.test(q))).toEqual([]);
   });
 });
 

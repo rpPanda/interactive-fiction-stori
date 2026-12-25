@@ -331,33 +331,33 @@ describe("the versions of the mystery's planner prompts", () => {
     return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([key, e]) => [key, hash(e.system, schemaOf(e.schema), ...e.rendered)]));
   };
   const CRAFT_LEDGER: Record<string, string> = {
-    "story.plan.repair@222": "c33dad358d858bba",
-    "story.plan.repair@223": "f97209ca18f19f2e",
-    "story.plan.repair@224": "fd09fee88dc95e5b",
-    "story.plan.repair@233": "cd957bd70687dbab",
-    "story.plan.repair@234": "82758da846afe16b",
-    "story.plan.repair@235": "b3fedb0d6ecaf83f",
-    "story.plan@222": "8cd3e7724c0b750c",
-    "story.plan@223": "43bb64346e6e89ed",
-    "story.plan@224": "98c862487549e005",
-    "story.plan@233": "ade602bdafe8e31f",
-    "story.plan@234": "2f66504263955b0a",
-    "story.plan@235": "0d32c2d30617f26b",
+    "story.plan.repair@236": "3bb36cde22c9e2c2",
+    "story.plan.repair@237": "a459a7e63694062f",
+    "story.plan.repair@238": "e931383995993d8a",
+    "story.plan.repair@247": "1a8c601fd8b34f3f",
+    "story.plan.repair@248": "f6a7f4a2fcd756d5",
+    "story.plan.repair@249": "e5b60e1c6c9e58bf",
+    "story.plan@236": "0334e5a3245a6b87",
+    "story.plan@237": "3e06c070008ba715",
+    "story.plan@238": "c6df616475033498",
+    "story.plan@247": "501cfcd0daf6b53f",
+    "story.plan@248": "6713826aebb6603d",
+    "story.plan@249": "69aa16897f8ecb8a",
   };
   const CRAFT_LONG_LEDGER: Record<string, string> = {
-    "story.plan.part.repair@10": "5aa3764f0bb31d9f",
-    "story.plan.part@10": "7bb9b264ec78ea23",
-    "story.plan.spine.repair@149276": "a9df2e502b8e7308",
-    "story.plan.spine.repair@258680": "716a3364da61be98",
-    "story.plan.spine.repair@307724": "f1e66dbe609e9775",
-    "story.plan.spine.repair@387308": "233c8f47159e5a23",
-    "story.plan.spine.repair@43116": "78770e1401a10992",
-    "story.plan.spine.repair@57852": "be565bbfbc4eb4c6",
-    "story.plan.spine.repair@91668": "33e7fe923c0ea902",
-    "story.plan.spine.repair@9524": "bab17761a8fd8822",
-    "story.plan.spine@159": "c5e1f495d97da95d",
-    "story.plan.spine@160": "78f798425ab31694",
-    "story.plan.spine@161": "41ba6c7a15c2f914",
+    "story.plan.part.repair@11": "3230ba5390855561",
+    "story.plan.part@11": "709758fa2fc1ea1c",
+    "story.plan.spine.repair@136272": "e26a64f7bd58888a",
+    "story.plan.spine.repair@173048": "7184b354abe6ead0",
+    "story.plan.spine.repair@175620": "24fd1ccb6e26041c",
+    "story.plan.spine.repair@197932": "e8aabae8f58b6f0b",
+    "story.plan.spine.repair@263564": "4edf9e731789b979",
+    "story.plan.spine.repair@328520": "92a7750afb8ea2d9",
+    "story.plan.spine.repair@372720": "7d473ce4bc0567b2",
+    "story.plan.spine.repair@82656": "44970d09ee54229e",
+    "story.plan.spine@162": "29b03cde332cdb2d",
+    "story.plan.spine@163": "db5a8bbe399449f2",
+    "story.plan.spine@164": "1bc3af4f9a62120c",
   };
 
   /**
@@ -533,7 +533,7 @@ describe("the versions of the mystery's planner prompts", () => {
     expect(released.partPrompt).toBe(peoplePartPrompt);
     expect(craft.spinePrompt).toBe(craftPeopleSpinePrompt);
     expect(craft.partPrompt).toBe(craftPeoplePartPrompt);
-    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([159, 10, 10]);
+    expect([craft.spinePrompt.version, craft.partPrompt.version, craft.partRepairPrompt.version]).toEqual([162, 11, 11]);
     expect(craft.spinePrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.partPrompt.system).toContain(CRAFT_ACT_FIELDS);
     expect(craft.spinePrompt.system).toContain(CRAFT_PLAN_RULES);

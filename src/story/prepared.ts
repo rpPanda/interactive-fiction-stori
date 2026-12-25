@@ -14,10 +14,10 @@ export type Preview = { title: Title; paragraphs: string[] };
  * The prepared first chapter of the title a slug names, if this viewer may read it: the title is on the shelf for them (titleBySlug:
  * not taken off it by the author, not asked for, not in a reader's own world, its plan whole and fitting the world's publication), its
  * world is open to them (worldAccess: not private, not unlisted without its key, not taken down), and its first chapter is written.
- * Null for anything else. Every page that shows a prepared chapter to a viewer goes through here.
+ * Null for anything else. `listed` is that title when the caller has just read it off the public shelf. Every page that shows a prepared chapter to a viewer goes through here.
  */
-export async function previewOf(db: Db, slug: string, viewer: Viewer): Promise<Preview | null> {
-  const title = await titleBySlug(db, slug, { readerId: viewer.readerId });
+export async function previewOf(db: Db, slug: string, viewer: Viewer, listed?: Title): Promise<Preview | null> {
+  const title = listed ?? (await titleBySlug(db, slug, { readerId: viewer.readerId }));
   if (!title || !worldAccess(viewer, title.world.gate)) return null;
   const paragraphs = await preparedFirstChapter(db, title.planId);
   return paragraphs ? { title, paragraphs } : null;

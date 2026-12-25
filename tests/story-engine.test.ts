@@ -10,7 +10,7 @@ import { repeatNames as genericRepeatNames } from "@/src/story/planner-generic";
 import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { PlannedStoryV2 } from "@/src/story/plan-v2";
 import { repeatNames, repeatProblems, summarise, surname } from "@/src/story/recent";
-import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { emptyStory, legalActions, reckoning, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
@@ -443,5 +443,72 @@ describe("story store", () => {
     const unfinished = (await storyView(db, id))!;
     expect(unfinished.chapters[1].paragraphs.map((p) => p.text)).toEqual(["The second.", "* * *", "After."]);
     expect(unfinished.ending).toBeNull();
+  });
+});
+
+describe("paired routes: a changed choice, with everything else held", () => {
+  // What the reader perceives, from structure only: what is known and paid, whom the protagonist named, which choices stay open, how it ends.
+  const perceived = (s: StoryState) =>
+    JSON.stringify({
+      chapter: s.chapter,
+      reveals: [...s.reveals].sort(),
+      flags: [...s.flags].sort(),
+      standings: s.standings,
+      costs: reckoning(s).costs,
+      threads: reckoning(s).threads,
+      next: legalActions(s).map((a) => a.key),
+      ending: s.ending,
+    });
+  // The same continuation on both sides of the change: the first legal action in plan order, to the ending.
+  const finish = (s: StoryState): StoryState => (s.ending || !legalActions(s).length ? s : finish(takeAction(s, legalActions(s)[0].key)));
+  // Cosmetic: both choices lead into the same scene, and nothing the reader perceives differs, now or at the ending. Consequential: something does.
+  const verdict = (s: StoryState, a: string, b: string) => {
+    const scene = (key: string) => {
+      const act = legalActions(s).find((x) => x.key === key)!;
+      return act.place ?? s.plan!.acts[act.after]?.place ?? null;
+    };
+    const [x, y] = [takeAction(s, a), takeAction(s, b)];
+    return scene(a) === scene(b) && perceived(x) === perceived(y) && perceived(finish(x)) === perceived(finish(y)) ? "cosmetic" : "consequential";
+  };
+  // Every state the plan reaches, each distinct once; each pair of legal choices on it; each choice offered there that is not legal, with what it needs.
+  const rubric = (plan: StoryPlan) => {
+    const states = new Set<string>();
+    const pairs: { chapter: number; a: string; b: string; verdict: string }[] = [];
+    const unavailable: { chapter: number; action: string; needs: string[] }[] = [];
+    const walk = (s: StoryState) => {
+      const key = perceived(s);
+      if (states.has(key)) return;
+      states.add(key);
+      const keys = legalActions(s).map((a) => a.key);
+      for (const c of plan.actions) {
+        if (c.after === s.chapter && !keys.includes(c.key)) {
+          unavailable.push({ chapter: s.chapter, action: c.key, needs: [...c.requires.reveals.filter((r) => !s.reveals.includes(r)), ...c.requires.flags.filter((f) => !s.flags.includes(f))] });
+        }
+      }
+      keys.forEach((a, i) => keys.slice(i + 1).forEach((b) => pairs.push({ chapter: s.chapter, a, b, verdict: verdict(s, a, b) })));
+      for (const a of keys) walk(takeAction(s, a));
+    };
+    walk({ ...emptyStory(), plan, settings: SETTINGS });
+    return { states: states.size, pairs, unavailable };
+  };
+
+  it("holds the opening, changes one legal choice, and tells a cosmetic twin from a consequential choice and from an unavailable one", () => {
+    const opening = { ...emptyStory(), plan: PLAN, settings: SETTINGS };
+    expect(verdict(opening, "search-room", "follow-ned")).toBe("consequential");
+    expect(verdict(opening, "search-room", "ask-lisle")).toBe("consequential");
+    // Mechanically distinct, narratively the same: another key and wording, and a clue listed twice; the same cost and ending.
+    const room = PLAN.actions.find((a) => a.key === "search-room")!;
+    const twinOf = (effects: Action["effects"]) => ({
+      ...opening,
+      plan: { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", label: "Hester searches the room once more", outcome: "Hester searches the copying-room again, slowly.", effects }] },
+    });
+    expect(verdict(twinOf({ ...room.effects, reveals: ["debt-letter", "unbolted-door", "debt-letter"] }), "search-room", "search-again")).toBe("cosmetic");
+    // The same choice with another cost: the cost is carried into the later chapters, so it is consequential.
+    expect(verdict(twinOf({ ...room.effects, cost: "Mr. Hurd sees her at the copying-room door." }), "search-room", "search-again")).toBe("consequential");
+    // The green ink must be found before the Holmes choice is open: after searching the room, it is unavailable.
+    const base = rubric(PLAN);
+    expect(base.states).toBe(19);
+    expect(base.pairs.filter((p) => p.verdict === "cosmetic")).toEqual([]);
+    expect(base.unavailable).toContainEqual({ chapter: 2, action: "green-ink-to-holmes", needs: ["green-ink"] });
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { briefFor } from "@/src/story/director";
-import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
+import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, playthroughs, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
 import { ENDING_KINDS, lastChoice, namedBy, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffers, emptyStory, heavyCosts, hopefulOffer, legalActions, maxChoices, reckoning, takeAction, type StoryState } from "@/src/story/state";
 
@@ -141,5 +141,67 @@ describe("long stories: the director's brief", () => {
     const third = briefFor(takeAction(takeAction(start(PLAN), "follow-ned"), "wait-holmes"));
     expect(third.chapter).toEqual({ number: 3, of: 3 });
     expect(third.should).toEqual([`Chosen earlier: ${ned.label}. Its cost is still felt, in what people do or say: ${ned.effects.cost}`]);
+  });
+});
+
+describe("long stories: paired routes on a bounded state graph", () => {
+  // The same reader-visible record and rules as the short plan's paired routes (tests/story-engine.test.ts): structure only, no prose.
+  const perceived = (s: StoryState) =>
+    JSON.stringify({
+      chapter: s.chapter,
+      reveals: [...s.reveals].sort(),
+      flags: [...s.flags].sort(),
+      standings: s.standings,
+      costs: reckoning(s).costs,
+      threads: reckoning(s).threads,
+      next: legalActions(s).map((a) => a.key),
+      ending: s.ending,
+    });
+  const finish = (s: StoryState): StoryState => (s.ending || !legalActions(s).length ? s : finish(takeAction(s, legalActions(s)[0].key)));
+  const verdict = (s: StoryState, a: string, b: string) => {
+    const scene = (key: string) => {
+      const act = legalActions(s).find((x) => x.key === key)!;
+      return act.place ?? s.plan!.acts[act.after]?.place ?? null;
+    };
+    const [x, y] = [takeAction(s, a), takeAction(s, b)];
+    return scene(a) === scene(b) && perceived(x) === perceived(y) && perceived(finish(x)) === perceived(finish(y)) ? "cosmetic" : "consequential";
+  };
+  // At most `cap` distinct states are walked; a state met past the cap is uncovered, and so is every path through it.
+  const rubric = (plan: StoryPlan, cap: number) => {
+    const states = new Set<string>();
+    const uncovered = new Set<string>();
+    const pairs = { cosmetic: 0, consequential: 0 };
+    let unavailable = 0;
+    const walk = (s: StoryState) => {
+      const key = perceived(s);
+      if (states.has(key)) return;
+      if (states.size >= cap) {
+        uncovered.add(key);
+        return;
+      }
+      states.add(key);
+      const keys = legalActions(s).map((a) => a.key);
+      unavailable += plan.actions.filter((c) => c.after === s.chapter && !keys.includes(c.key)).length;
+      keys.forEach((a, i) => keys.slice(i + 1).forEach((b) => pairs[verdict(s, a, b)]++));
+      for (const a of keys) walk(takeAction(s, a));
+    };
+    walk({ ...emptyStory(), plan, settings: SETTINGS });
+    return { visited: states.size, uncovered: uncovered.size, exhausted: uncovered.size > 0, pairs, unavailable };
+  };
+
+  it("walks the medium plan to a cap and reports the cut, and tells a cosmetic twin of its first deed from a consequential one", () => {
+    const deed = medium.actions.find((a) => a.key === "c1-deed")!;
+    const twinOf = (cost: string | null) => ({
+      ...start(medium),
+      plan: { ...medium, actions: [...medium.actions, { ...deed, key: "c1-deed-again", label: "Hester searches the shop once more", outcome: "Hester goes over the shop again.", effects: { ...deed.effects, cost } }] },
+    });
+    expect(verdict(twinOf(deed.effects.cost), "c1-deed", "c1-deed-again")).toBe("cosmetic");
+    expect(verdict(twinOf("Ned has stopped looking her in the eye."), "c1-deed", "c1-deed-again")).toBe("consequential");
+    const cut = rubric(medium, 25);
+    expect(cut).toMatchObject({ visited: 25, uncovered: 11, exhausted: true, pairs: { cosmetic: 0 } });
+    const walked = rubric(medium, 5000);
+    expect(walked).toMatchObject({ visited: 4906, uncovered: 0, exhausted: false, pairs: { cosmetic: 0 } });
+    // Seeded playthroughs: the same runs on every run, so a branch no run takes is reported the same way.
+    expect(playthroughs(medium, SETTINGS, { runs: 500, seed: 7 })).toMatchObject({ seed: 7, runs: 500, stranded: 0, tones: { hopeful: 53, bittersweet: 296, dark: 151 } });
   });
 });

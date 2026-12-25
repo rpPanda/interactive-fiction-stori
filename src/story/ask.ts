@@ -270,8 +270,9 @@ export async function askRecoveryEligible(db: Db, askKey: string, budgetBlock: A
 
 /**
  * Runs the queued work for a request. A run that plans it or writes its first chapter is counted in ask_attempts before it
- * pays; only the run holding the claim counts, and a run that finds the claim taken does nothing. A run is not made while the
- * payer's budget holds the request: that counts nothing and fails nothing. Resolves when nothing is owed; throws while the
+ * pays; only the run holding the claim counts, and a run that finds the claim taken does nothing. A retry is not made while
+ * the payer's budget holds the request: that counts nothing and fails nothing. A first run is made whatever the budget says,
+ * so planAsked fails a spent budget with its reason, as it always has. Resolves when nothing is owed; throws while the
  * request is still owed and has attempts left, so the queue tries again. Once its attempts are spent it is failed for good.
  */
 export async function runAskWork(db: Db, askKey: string, plan: (askKey: string) => Promise<unknown>, budgetBlock: AskBudgetProbe): Promise<void> {
@@ -282,7 +283,8 @@ export async function runAskWork(db: Db, askKey: string, plan: (askKey: string) 
     let attempts = row.ask_attempts;
     if (owed) {
       if (attempts >= ASK_ATTEMPTS) return failExhaustedAsk(db, row.id);
-      if (await budgetBlock(askKey)) return;
+      // Only a retry waits for the budget: a first run is planned, and planAsked fails it with the budget's reason.
+      if (attempts > 0 && (await budgetBlock(askKey))) return;
       // On the pool, not in the claim's transaction: the count commits before the paid call, so a run that dies in it still counts.
       attempts = (await db.updateTable("story_plan_pool").set({ ask_attempts: sql<number>`ask_attempts + 1` }).where("id", "=", row.id).returning("ask_attempts").executeTakeFirstOrThrow()).ask_attempts;
     }

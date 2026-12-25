@@ -5,7 +5,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { askedTitle, askForTitle, askRecoveryEligible, runAskWork, waitingRequest } from "@/src/story/ask";
+import { askedTitle, askForTitle, askRecoveryEligible, failRequest, runAskWork, waitingRequest } from "@/src/story/ask";
 import { planStory } from "@/src/story/planner";
 import { PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
@@ -287,25 +287,33 @@ describe("asking for another title", () => {
     return id;
   };
 
-  it("holds a waiting request while the budget is spent, counting no attempt and failing nothing, and runs one at a time", async () => {
+  it("makes the first run whatever the budget says, so a spent budget fails it, and holds a retry while the budget is spent", async () => {
     const worldId = await publicWorld("Held world");
-    const key = randomUUID();
-    await askForTitle(db, worldId, key);
     const spent = async () => "the day's budget for new stories is spent";
     const clear = async () => null;
-    const plan = vi.fn(async () => {});
-    expect(await askRecoveryEligible(db, key, spent)).toBe(false);
-    await runAskWork(db, key, plan, spent);
-    expect(plan).not.toHaveBeenCalled();
-    expect(await attemptsOf(key)).toBe(0);
-    expect(await askedTitle(db, key)).toMatchObject({ status: "planning" });
+    // Stands in for planAsked's refusal (service.ts), which fails the request with this same reason.
+    const refused = randomUUID();
+    await askForTitle(db, worldId, refused);
+    const refuse = vi.fn(async () => failRequest(db, (await waitingRequest(db, refused))!.id, ["the day's budget for new stories is spent"]));
+    await runAskWork(db, refused, refuse, spent);
+    expect(refuse).toHaveBeenCalledTimes(1);
+    expect(await askedTitle(db, refused)).toMatchObject({ status: "failed", why: "the day's budget for new stories is spent" });
 
-    expect(await askRecoveryEligible(db, key, clear)).toBe(true);
-    // A run that starts while this one holds the claim does nothing, so the inner run never plans; the outer one is still owed.
+    // One run at a time: a run that starts while this one holds the claim does nothing.
+    const retry = randomUUID();
+    await askForTitle(db, worldId, retry);
     const inner = vi.fn(async () => {});
-    await expect(runAskWork(db, key, async () => runAskWork(db, key, inner, clear), clear)).rejects.toThrow();
+    await expect(runAskWork(db, retry, async () => runAskWork(db, retry, inner, clear), clear)).rejects.toThrow();
     expect(inner).not.toHaveBeenCalled();
-    expect(await attemptsOf(key)).toBe(1);
+    expect(await attemptsOf(retry)).toBe(1);
+
+    // A retry under a spent budget is held: no run, no attempt, nothing failed.
+    const again = vi.fn(async () => {});
+    expect(await askRecoveryEligible(db, retry, spent)).toBe(false);
+    await runAskWork(db, retry, again, spent);
+    expect(again).not.toHaveBeenCalled();
+    expect(await attemptsOf(retry)).toBe(1);
+    expect(await askedTitle(db, retry)).toMatchObject({ status: "planning" });
   });
 
   it("counts planning and first-chapter runs alike, and fails a request for good once its attempts are spent", async () => {

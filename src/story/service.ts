@@ -268,7 +268,12 @@ async function roomFor(db: Db, usd: number): Promise<boolean> {
  */
 async function budgetBlock(storyId: string, usd: number): Promise<string | null> {
   const db = storyDb();
-  const payer = await payerOf(db, await storyWho(db, storyId));
+  return budgetBlockFor(db, await storyWho(db, storyId), usd);
+}
+
+/** budgetBlock for work that has no story yet, such as a requested title or an author's candidate. */
+export async function budgetBlockFor(db: Db, who: Who, usd: number): Promise<string | null> {
+  const payer = await payerOf(db, who);
   if (payer.readerPaid) return (await payer.capReached()) ? "the monthly limit you set for your own key is reached" : null;
   if (await readerOverShare(db, payer.readerId)) return "you have reached your share of the site's writing for now";
   return (await roomFor(db, usd)) ? null : "writing on the site's keys is paused for now";
@@ -551,9 +556,8 @@ export async function planAsked(askKey: string) {
     if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
     let planned: string | null = waiting.stage === "write" ? waiting.id : null;
     if (waiting.stage === "plan") {
-      // A cast or seat of the reader's own, or a world of their own, adds the casting agent's most (its cap and the one step a run may pass it by) to what planning may cost, and for a longer story the showrunner's, for every part it may plan.
       const showrunner = wantsShowrunner(waiting, waiting.length);
-      const planning = await pay(payer, planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd + agentOvershootUsd("small") : 0) + (showrunner ? showrunnerReserve(waiting.length) : 0), async () => {
+      const planning = await pay(payer, askPlanUsd(waiting), async () => {
         // Checked again with the reservation held, just before the paid call.
         if (!(await worldIsReady(db, waiting.worldId))) return failRequest(db, waiting.id, ["the world is no longer ready for a story"]);
         planned = await planRequest(db, waiting.id, waiting.worldId, waiting.canon, waiting.length, { cast: waiting.cast, seat: waiting.seat, showrunner, readerWorldId: waiting.readerWorldId, protagonistAbout: waiting.protagonistAbout }, { genre: waiting.genre, narration: waiting.narration });
@@ -572,6 +576,18 @@ export async function planAsked(askKey: string) {
   });
   await sendAskedReadyNotice(db, askKey);
   return result;
+}
+
+/** What planning a requested title reserves. A cast or seat of the reader's own, or a world of their own, adds the casting agent's most (its cap and the one step a run may pass it by), and a longer story the showrunner's, for every part it may plan. */
+const askPlanUsd = (waiting: NonNullable<Awaited<ReturnType<typeof waitingRequest>>>) =>
+  planReserve(waiting.length) + (isCustomCast(waiting) || waiting.readerWorldId ? CASTING_LIMITS.maxCostUsd + agentOvershootUsd("small") : 0) + (wantsShowrunner(waiting, waiting.length) ? showrunnerReserve(waiting.length) : 0);
+
+/** Why the work a requested title is still owed is paused by the budget (null when it may start, or nothing is owed). */
+export async function askBudgetBlock(askKey: string): Promise<string | null> {
+  const db = storyDb();
+  const waiting = await waitingRequest(db, askKey);
+  if (!waiting) return null;
+  return budgetBlockFor(db, { readerId: waiting.readerId, keyOwner: waiting.keyOwner }, waiting.stage === "plan" ? askPlanUsd(waiting) : COST.first);
 }
 
 /** Why paid work for a payer was refused, as the reader is told it (planAsked). */

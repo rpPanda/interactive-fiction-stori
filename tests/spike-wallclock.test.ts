@@ -14,9 +14,9 @@ vi.mock("next/server", () => ({ after: (work: () => unknown) => void work() }));
 const recorder = {
   insertInto: () => ({ values: (row: Record<string, unknown>) => ({ execute: async () => void rows.push({ ...(row as (typeof rows)[number]), at: Date.now() }) }) }),
 };
-vi.mock("@/src/story/service", () => ({ writeOn: vi.fn(), refillPool: vi.fn(), planAsked: vi.fn(), storyDb: () => recorder }));
+vi.mock("@/src/story/service", () => ({ writeOn: vi.fn(), refillPool: vi.fn(), askBudgetBlock: vi.fn(), planAsked: vi.fn(), storyDb: () => recorder }));
 vi.mock("@/src/plates/draw", () => ({ drawPlatesForTitle: vi.fn() }));
-vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn() }));
+vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn(), runAskWork: (_db: unknown, askKey: string, plan: (askKey: string) => unknown) => plan(askKey) }));
 
 import { POST as startSpike } from "@/app/internal/spike/route";
 import { POST as runWorkRoute } from "@/app/internal/work/route";

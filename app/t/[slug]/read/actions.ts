@@ -56,7 +56,8 @@ const BeginInput = z.object({
 
 const StoredTerms = Terms.pick({ tone: true, canon: true, narration: true, protagonistPronouns: true, protagonistAbout: true }).partial();
 
-export type BeginResult = { storyId: string } | { busy: true } | { error: string };
+/** `edition`: the reader can change the terms that refused the begin on their edition. */
+export type BeginResult = { storyId: string } | { busy: true } | { error: string; edition?: true };
 export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace> };
 
 async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
@@ -77,7 +78,7 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
-  if (!parsed.success) return { error: TERMS_INCOMPLETE };
+  if (!parsed.success) return { error: TERMS_INCOMPLETE, edition: true };
   const begun = await begin(parsed.data.slug, {
     tone: parsed.data.tone,
     canon: parsed.data.canon,
@@ -88,8 +89,8 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
-    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE };
-    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL };
+    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE, edition: true };
+    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL, edition: true };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
   // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.

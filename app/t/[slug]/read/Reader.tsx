@@ -11,7 +11,6 @@ import { canDrawEditionCard } from "@/lib/drawable";
 import {
   ARRIVE_KEY,
   beginNewEdition,
-  unbegunCanon,
   copyKey,
   markOpened,
   readEdition,
@@ -29,6 +28,7 @@ import {
   useWholeChapter,
   type Edition,
   type NightChoice,
+  type OpenTerms,
 } from "@/lib/edition";
 import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie, writeStoryCookie } from "@/lib/comfort-cookie";
 import { bookCount, sortBooks } from "@/lib/books";
@@ -46,9 +46,11 @@ import { compile, landingOf, opensPart, passageEnds, type ChapterView, type Endi
 import type { Frontispiece } from "@/src/art/frontispiece";
 import { authClient } from "@/src/auth/client";
 import type { WhoLine } from "@/src/story/whos-who";
+import type { TitleStartPolicy } from "@/src/story/titles";
 import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
 import { CopySampleLink } from "../CopySampleLink";
-import { beginLiveStory, chooseLive, readLiveStamp, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
+import { permittedTerms } from "../edition/terms";
+import { beginLiveStory, chooseLive, permittedEditionTerms, readLiveStamp, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
 import { InterludeLeaf, statusFor as interludeStatusFor, type InterludeWait } from "./InterludeLeaf";
 import { selectInterludeMaterial, shownInterludePlates } from "./interlude-material";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
@@ -513,6 +515,8 @@ type Props = {
   /** The reader's comfort from their cookies, for the first paint only: once the page is in the browser, the browser's own copy is the truth. */
   first?: Comfort;
   after?: After;
+  /** What the title takes of the reader's terms (its start policy): a live title begins with only those. */
+  policy?: TitleStartPolicy | null;
 };
 
 type SampleJourney = {
@@ -651,6 +655,7 @@ function Book({
   after,
   comfort,
   first,
+  policy,
   editionKey: ek,
 }: Omit<Props, "title"> & { title: ReadTitle; editionKey: string; sample?: SampleState; preview: boolean; again: boolean; copied: boolean }) {
   const router = useRouter();
@@ -724,6 +729,7 @@ function Book({
   const seenPages = useRef(new Set<string>());
   const seenFinishes = useRef(new Set<string>());
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
+  const [beginAtEdition, setBeginAtEdition] = useState(false); // the refusal is one the reader can change on their edition
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const atLiveEdge = useRef(false);
@@ -1292,14 +1298,16 @@ function Book({
     if (readingEligible && document.visibilityState === "visible") {
       pendingReading.current = { storyId: null, chapter: 1, startedAt, attempt: timingAttempt, confirmed: false };
     }
-    // The terms the reader chose (the engine takes more of them as it learns to); defaults stand for the rest.
+    // The terms the title takes of the reader's choices (permittedTerms, from its start policy); a term it does not take is left out.
+    const sent: OpenTerms = policy ? permittedTerms(policy, edition) : {};
     const terms = {
       slug: t.slug,
       beginKey,
-      tone: edition.tone ?? t.defaultTone,
-      canon: unbegunCanon(edition.canon),
-      narration: edition.narration,
-      protagonistPronouns: edition.protagonistPronouns,
+      tone: sent.tone,
+      canon: sent.canon ?? undefined,
+      narration: sent.narration ?? undefined,
+      protagonistPronouns: sent.protagonistPronouns ?? undefined,
+      protagonistAbout: sent.protagonistAbout ?? undefined,
       printedFor: edition.name,
     };
     const attempt = async () => {
@@ -1319,6 +1327,7 @@ function Book({
         saveEdition(ek, { storyId: result.storyId, made: [], beat: 0, chapter: 1 });
         setLiveNote(null);
         setBeginStuck(false);
+        setBeginAtEdition(false);
       } else {
         if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         // Not retried by itself: the reader asks again with Try again, so a press that stays busy is not asked for every few seconds.
@@ -1328,6 +1337,7 @@ function Book({
             : result.error,
         );
         setBeginStuck(true);
+        setBeginAtEdition("edition" in result);
       }
     };
     void attempt();
@@ -1335,7 +1345,7 @@ function Book({
       gone = true;
       beginning.current = false;
     };
-  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, t.defaultTone, t.retired, beginTry, readingEligible]);
+  }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, policy, t.retired, beginTry, readingEligible]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -1878,8 +1888,13 @@ function Book({
     dispatchWaitLatch({ type: "new-edition" });
     setWaitCursor(null);
     writeStoryCookie(t.slug, null);
-    beginNewEdition(t.slug);
-    router.push(`${root}/${t.slug}/title-page`);
+    // The terms the title still takes are kept; a check that fails keeps the earlier edition's terms as they were.
+    void permittedEditionTerms(t.slug, readEdition(t.slug))
+      .catch(() => undefined)
+      .then((permitted) => {
+        beginNewEdition(t.slug, permitted);
+        router.push(`${root}/${t.slug}/title-page`);
+      });
   }
 
   // The control that opened the journal takes focus back when it closes; a press that names none (the J key) keeps what had focus.
@@ -2543,17 +2558,25 @@ function Book({
                   </Link>
                 ) : null}
                 {beginStuck && edition?.set && !t.retired ? (
-                  <button
-                    type="button"
-                    className={styles.textControl}
-                    onClick={() => {
-                      setLiveNote(null);
-                      setBeginStuck(false);
-                      setBeginTry((n) => n + 1);
-                    }}
-                  >
-                    Try again
-                  </button>
+                  <>
+                    {beginAtEdition ? (
+                      <Link href={`${root}/${t.slug}/edition`} className={styles.textControl}>
+                        Change the edition
+                      </Link>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.textControl}
+                      onClick={() => {
+                        setLiveNote(null);
+                        setBeginStuck(false);
+                        setBeginAtEdition(false);
+                        setBeginTry((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </>
                 ) : null}
               </div>
             ) : (

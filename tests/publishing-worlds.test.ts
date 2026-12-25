@@ -16,6 +16,7 @@ import { MARK_READY_FIRST, NOT_READY_FOR_STORY, TAKEN_DOWN, WORLD_CLOSED } from 
 import { newShareKey, worldAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { writePlate } from "@/src/plates/files";
 import { PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { storyStamp } from "@/src/story/store";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { confirmRights } from "@/src/publishing/rights";
@@ -411,6 +412,32 @@ describe("a story already begun", () => {
       expect(chosen).toEqual({ error: WORLD_CLOSED });
       expect(retried).toBe(false);
       expect([await operations(), mocked.scheduled, mocked.chose]).toEqual([before.operations, before.scheduled, before.chose]);
+    }
+  });
+
+  it.each(matrix)("tells %s whether there is anything new only while it is open to them: a %s world", async (who, kind) => {
+    as(who);
+    const { readLiveStamp } = await import("@/app/t/[slug]/read/actions");
+    const stamp = await readLiveStamp(world[kind].storyId);
+    if (goesOn(who, kind)) expect(stamp).toMatch(/^[0-9a-f]{32}$/);
+    else expect(stamp).toBeNull();
+  });
+
+  it("has a mark that stays while nothing changes, and moves when a chapter's words, its error or its writer do", async () => {
+    const { storyId } = world.public;
+    const mark = () => storyStamp(db, storyId);
+    const chapter = (set: Record<string, unknown>) => db.updateTable("story_chapter").set(set).where("story_id", "=", storyId).where("number", "=", 1).execute();
+    const before = await db.selectFrom("story_chapter").select(["paragraphs", "error", "lease_until"]).where("story_id", "=", storyId).where("number", "=", 1).executeTakeFirstOrThrow();
+    try {
+      const seen = [await mark()];
+      expect(await mark()).toBe(seen[0]);
+      for (const set of [{ paragraphs: JSON.stringify(["Other words."]) }, { error: "stopped" }, { lease_until: new Date(Date.now() + 600_000) }]) {
+        await chapter(set);
+        expect(seen).not.toContain(await mark());
+        seen.push(await mark());
+      }
+    } finally {
+      await chapter({ ...before, paragraphs: JSON.stringify(before.paragraphs) });
     }
   });
 

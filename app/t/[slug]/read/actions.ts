@@ -21,6 +21,7 @@ import { readingPlaces, type ReadingPlace } from "@/src/plates";
 import { publicOrigin, sharedSample } from "@/src/story/share";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
+import { storyStamp } from "@/src/story/store";
 import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
@@ -90,6 +91,12 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   if (measure) recordMilestoneAfter({ storyId: begun.storyId, kind: "started", chapter: 0 });
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
+}
+
+/** The story's mark (storyStamp), for the page to ask whether there is anything new before it reads the story again. Null for no such story or a closed world: the read says which. */
+export async function readLiveStamp(storyId: string): Promise<string | null> {
+  if (!StoryId.safeParse(storyId).success || (await closed(storyId))) return null;
+  return storyStamp(storyDb(), storyId);
 }
 
 /** The story as far as the reader has come. Starts any writing that should be under way and is not. */

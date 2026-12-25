@@ -30,10 +30,10 @@ export function publicOrigin(): string | null {
   }
 }
 
-/** The title a visitor with no account may sample (its first chapter is readable to them), or null for any other title or a failed check. */
-export async function sharedSample(db: Db, slug: string): Promise<Title | null> {
+/** The title a visitor with no account may sample (its first chapter is readable to them), or null for any other title or a failed check. `listed` as in previewOf. */
+export async function sharedSample(db: Db, slug: string, listed?: Title): Promise<Title | null> {
   try {
-    return (await previewOf(db, slug, PUBLIC_VIEWER))?.title ?? null;
+    return (await previewOf(db, slug, PUBLIC_VIEWER, listed))?.title ?? null;
   } catch {
     return null;
   }
@@ -43,7 +43,7 @@ export async function sharedSample(db: Db, slug: string): Promise<Title | null> 
 export async function publicSampleForWorld(db: Db, worldId: string): Promise<{ slug: string; worldName: string } | null> {
   try {
     for (const candidate of await titlesInWorld(db, worldId)) {
-      const sample = await sharedSample(db, candidate.slug);
+      const sample = await sharedSample(db, candidate.slug, candidate);
       if (sample) return { slug: sample.slug, worldName: sample.world.name };
     }
   } catch {

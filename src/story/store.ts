@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { pinFor } from "@/src/world/snapshot";
 import { StoryPlan } from "./plan";
@@ -25,6 +26,24 @@ export async function loadStoryOperations(db: Db, storyId: string): Promise<Stor
     .orderBy("seq")
     .execute();
   return rows.map((r) => ({ id: r.id, seq: Number(r.seq), body: r.payload as StoryOperationBody, actor: r.actor, schemaVersion: Number(r.schema_version) }));
+}
+
+/**
+ * A short mark that changes when anything a waiting reader could be shown does: the log, a chapter (its words, its end, its error, who is
+ * writing it) or an act's plan. Worked out by the database, so an open page can ask for it often without fetching the story.
+ */
+export async function storyStamp(db: Db, storyId: string): Promise<string | null> {
+  const row = await db
+    .selectFrom("story")
+    .select(
+      sql<string>`md5(concat_ws('|',
+        (select max(seq) from story_operation where story_id = story.id),
+        (select string_agg(concat_ws(':', number, branch, title, complete, error, coalesce(lease_until > clock_timestamp(), false), md5(paragraphs::text)), ',' order by number, branch) from story_chapter where story_id = story.id),
+        (select string_agg(concat_ws(':', act, status, attempts, coalesce(lease_until > clock_timestamp(), false), planned_at, opened_at), ',' order by act) from story_act_plan where story_id = story.id)))`.as("stamp"),
+    )
+    .where("id", "=", storyId)
+    .executeTakeFirst();
+  return row?.stamp ?? null;
 }
 
 /** Whether a stored log was begun under the old rules, and so is closed. */

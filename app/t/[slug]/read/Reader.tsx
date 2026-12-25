@@ -48,7 +48,7 @@ import { authClient } from "@/src/auth/client";
 import type { WhoLine } from "@/src/story/whos-who";
 import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
 import { CopySampleLink } from "../CopySampleLink";
-import { beginLiveStory, chooseLive, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
+import { beginLiveStory, chooseLive, readLiveStamp, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
@@ -83,7 +83,9 @@ const KEPT_AT = 5; // the resumed samples stopped after this many paragraphs
 const FIRST_PARAGRAPH = 50_000;
 const NEXT_PARAGRAPH = 6_000;
 const LONG_WAIT = 75_000;
-const LIVE_POLL = 2500; // how often a live story is read while a chapter is being set
+const LIVE_POLL = 2500; // how often a live story is asked for news while a chapter is being set
+// The longest an unchanged story goes without being read whole: a read also starts writing that stopped, which no news would tell of.
+const LIVE_WHOLE = { waiting: 30_000, settled: 120_000 };
 const FRONTISPIECE_POLLS = 8; // how many more times a finished story is read for its frontispiece, at the settled rate (about two minutes)
 const RETIRED_TEXT =
   "This sample’s live story is retired: it can no longer be begun here. An edition begun earlier still reads, from its place.";
@@ -995,6 +997,8 @@ function Book({
   // Each read is numbered when asked; one that comes back after a later one was applied is stale.
   const reads = useRef({ asked: 0, applied: 0 });
   const frontPolls = useRef(0);
+  // The story's mark when it was last read whole, and when that was.
+  const wholeRead = useRef({ storyId: "", stamp: "", at: 0 });
   const holdLive = useCallback((id: string, next: LiveReaderStory) => {
     const json = JSON.stringify({ id, next });
     if (json === heldLive.current) return;
@@ -1028,16 +1032,27 @@ function Book({
       return;
     }
     let stop = false;
-    const tick = async () => {
+    const tick = async (timed = false) => {
       if (document.hidden && !recheckingMissing) return;
       const turn = ++reads.current.asked;
       const attempt = recheckingMissing ? ++missingRecheckAttempt.current : 0;
       if (liveView?.ending) frontPolls.current += 1;
       try {
         if (document.hidden) return;
+        // A timed read asks for the mark first, and reads the story only if it moved. Not while a choice or a picture is awaited: the mark does not tell of those.
+        const asks = timed && !liveView?.ending && !liveView?.headpiecePending && !choiceReconcileAfter.current && !refusedChoiceNote.current;
+        const stamp = asks ? await readLiveStamp(storyId) : null;
+        const whole = wholeRead.current;
+        if (stamp && whole.storyId === storyId && whole.stamp === stamp && Date.now() - whole.at < (liveSettled ? LIVE_WHOLE.settled : LIVE_WHOLE.waiting)) {
+          if (stop || turn < reads.current.applied) return;
+          reads.current.applied = turn;
+          setReadIssue((current) => (current === storyId ? null : current));
+          return;
+        }
         const next = await readLiveStory(storyId);
         if (stop || turn < reads.current.applied) return;
         reads.current.applied = turn;
+        wholeRead.current = { storyId, stamp: stamp ?? "", at: Date.now() };
         setReadIssue((current) => (current === storyId ? null : current));
         if (choiceReconcileAfter.current?.storyId === storyId && turn > choiceReconcileAfter.current.read) {
           choiceReconcileAfter.current = null;
@@ -1081,14 +1096,14 @@ function Book({
     // A hidden tab reads nothing; coming back reads at once.
     const back = () => void tick();
     void tick();
-    const every = missing ? null : window.setInterval(tick, liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
+    const every = missing ? null : window.setInterval(() => void tick(true), liveSettled ? LIVE_POLL * 6 : LIVE_POLL);
     if (!missing) document.addEventListener("visibilitychange", back);
     return () => {
       stop = true;
       if (every !== null) window.clearInterval(every);
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, liveView?.headpiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote]);
 
   useLayoutEffect(() => {
     if (unavailableEdition) {

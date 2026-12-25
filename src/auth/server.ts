@@ -125,6 +125,8 @@ function buildAuth(db: Db) {
     },
     logger: { log: safeAuthLog },
     advanced: {
+      // Read once per isolate, the check of the tables fetches the whole catalogue (38 KB). Migrations own them, and development and tests keep it.
+      database: { validateSchema: process.env.NODE_ENV !== "production" },
       disableOriginCheck: false,
       useSecureCookies: baseURL?.startsWith("https://") ?? false,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },

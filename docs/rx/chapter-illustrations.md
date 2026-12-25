@@ -80,8 +80,7 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
    Owner-approved spend, each at its ceiling (`src/llm/prices.ts`): the memory picture, up to $0.06, one picture. Nothing else is new spend: the default style draws no headpieces, cameos, maps, initials or frontispieces, and place plates are drawn as they are today. If the owner draws the test title's cover with the author's cover action, that is an existing place picture, up to $0.06.
 
    a. Create the test world on a shipped look: the default kit, nothing else to set. It must be rated and ready for a story.
-   b. As the owner, draft a title in the test world that selects one non-final chapter (step 1a), and publish it. Approve it if it waits for the owner's approval. The owner's account wrote the world, so it is not the account to erase. Set the test world to `unlisted`: only the owner and the superadmin can open a `private` world, so the test reader could not begin a story there.
-   c. **Audit before the switch goes on.** Run these read-only queries against the cloud database (for example in `psql`, with `CLOUD_DATABASE_URL` from `source scripts/cloud/env.sh`):
+   b. **Audit before the switch goes on.** Run these read-only queries against the cloud database (for example in `psql`, with `CLOUD_DATABASE_URL` from `source scripts/cloud/env.sh`):
 
       ```sql
       select s.world_id, count(*) from story_reading_experience r join story s on s.id = r.story_id where r.experience->>'interior' = 'selected' group by s.world_id;
@@ -90,9 +89,10 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
       select count(*), coalesce(sum(cost_usd), 0) from model_call where prompt_id = 'plate-memory';
       ```
 
-      Stop if the last query shows any spend: the switch has been on in the cloud before, and the memory cap is a running total. Otherwise the first three list every world whose authors have opted chapters in. Each of those worlds may draw from the moment the switch goes on, within the caps. The owner accepts that, or the switch stays off. The test world appears in the list once its title is saved.
-   d. Sign up a throwaway reader account, which must have authored nothing. Give it the test world's link, and begin its story from the test title. Do not share the story: a shared story is readable by the people it is shared with, and the second account in step g would then be let in.
-   e. Switch on: set `MEMORY_ART_LIVE=1` in the production vars in `wrangler.jsonc`, then deploy with `npm run deploy`.
+      Stop if the last query shows any spend: the switch has been on in the cloud before, and the memory cap is a running total. Otherwise the first three list every world whose authors have opted chapters in. Each of those worlds may draw from the moment the switch goes on, within the caps. The owner accepts that, or the switch stays off.
+   c. Switch on: set `MEMORY_ART_LIVE=1` in the production vars in `wrangler.jsonc`, then deploy with `npm run deploy`.
+   d. Only now, because the choice is offered and accepted only while the switch is on: as the owner, draft a title in the test world that selects one non-final chapter (step 1a), and publish it. Approve it if it waits for the owner's approval. The owner's account wrote the world, so it is not the account to erase. Set the test world to `unlisted`: only the owner and the superadmin can open a `private` world, so the test reader could not begin a story there.
+   e. Sign up a throwaway reader account, which must have authored nothing. Give it the test world's link, and begin its story from the test title. Do not share the story: a shared story is readable by the people it is shared with, and the second account in step g would then be let in.
    f. As the test reader, read to the selected chapter and confirm the next choice. The queue draws the picture after the response, so it can take a little while; check the query in step 9 rather than the page. `story_memory_art` should then hold a `ready` row for that chapter. A `failed` or `held` row stops the canary: report it.
    g. **Delivery.** Signed in as the test reader, `/memory-art/<story id>` lists the picture, and `/memory-art/<story id>/<chapter>` returns it. Signed in as a second throwaway account, both return 404. Use a throwaway account, not the owner's: the superadmin can read every story.
    h. **Deletion and cleanup.** Erase the test reader against the cloud database, dry run first:

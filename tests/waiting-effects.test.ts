@@ -1,5 +1,42 @@
-import { describe, expect, it } from "vitest";
-import { frameLoopRuns } from "@/app/t/[slug]/read/FogEffect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { frameLoopRuns, motionNow, setMotion, watchFrameLoop } from "@/app/t/[slug]/read/FogEffect";
+
+type IntersectionCallback = (entries: { isIntersecting: boolean }[]) => void;
+const intersectionCallbacks: IntersectionCallback[] = [];
+
+class FakeIntersectionObserver {
+  constructor(callback: IntersectionCallback) {
+    intersectionCallbacks.push(callback);
+  }
+  observe() {}
+  disconnect() {}
+}
+
+class FakeMutationObserver {
+  observe() {}
+  disconnect() {}
+}
+
+const scene = { contains: () => false } as unknown as Element;
+const options = { paused: false, reducedMotion: false };
+
+function stubPage(modals: unknown[] = []) {
+  vi.stubGlobal("document", {
+    visibilityState: "visible",
+    body: {},
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll: () => modals,
+  });
+  vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+  vi.stubGlobal("MutationObserver", FakeMutationObserver);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  intersectionCallbacks.length = 0;
+});
 
 describe("the waiting effects' frame loop", () => {
   const seen = { hidden: false, onScreen: true, obscured: false, paused: false, reducedMotion: false };
@@ -11,5 +48,44 @@ describe("the waiting effects' frame loop", () => {
     expect(frameLoopRuns({ ...seen, obscured: true })).toBe(false);
     expect(frameLoopRuns({ ...seen, paused: true })).toBe(false);
     expect(frameLoopRuns({ ...seen, reducedMotion: true })).toBe(false);
+  });
+
+  it("does not restart a loop from an observer delivery that arrives after teardown", () => {
+    stubPage();
+    const reports: boolean[] = [];
+    const stop = watchFrameLoop(scene, options, (run) => reports.push(run));
+    stop();
+    intersectionCallbacks[0]!([{ isIntersecting: true }]);
+    expect(reports).toEqual([false]);
+  });
+
+  it("treats a dialog that cannot answer :modal as covering the scene", () => {
+    const dialog = {
+      contains: () => false,
+      getAttribute: () => null,
+      matches: () => {
+        throw new SyntaxError("':modal' is not supported");
+      },
+    };
+    stubPage([dialog]);
+    const reports: boolean[] = [];
+    const stop = watchFrameLoop(scene, options, (run) => reports.push(run));
+    intersectionCallbacks[0]!([{ isIntersecting: true }]);
+    expect(reports).not.toContain(true);
+    stop();
+  });
+
+  it("freezes wipe time while motion is paused and resumes it where it stopped", () => {
+    const clock = { elapsed: 0, since: null as number | null };
+    const now = vi.spyOn(performance, "now");
+    now.mockReturnValue(1000);
+    setMotion(clock, true);
+    now.mockReturnValue(4000);
+    setMotion(clock, false);
+    now.mockReturnValue(90000);
+    expect(motionNow(clock)).toBe(3000);
+    setMotion(clock, true);
+    now.mockReturnValue(91000);
+    expect(motionNow(clock)).toBe(4000);
   });
 });

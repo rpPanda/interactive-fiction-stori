@@ -206,7 +206,7 @@ export function effectForGenre(genre: Genre): GenreEffect {
 export type ResolveReadingExperienceOptions = {
   worldKit: Kit;
   genre: Genre;
-  plannedChapters?: number;
+  plannedChapters: number;
 };
 
 export type ResolvedReadingExperience = {

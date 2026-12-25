@@ -59,6 +59,7 @@ describe("reading experience recipes", () => {
         expect(experience.kit.pictures.style).toBe(kit.pictures.style);
         expect(experience.kit.name).toBe(kit.name);
         expect(experience.kit.plate).toEqual(kit.plate);
+        expect(experience.kit.words).toEqual(kit.words);
         expect(lookKeyOf(experience.kit)).toBe(lookKeyOf(kit));
       }
     }
@@ -77,21 +78,22 @@ describe("reading experience recipes", () => {
   it("resolves a valid world inheritance snapshot without changing its kit", () => {
     const kit = worldKit();
     const stored = worldExperience(kit);
-    const resolved = resolveReadingExperience(stored, { worldKit: kit, genre: "mystery" });
+    const resolved = resolveReadingExperience(stored, { worldKit: kit, genre: "mystery", plannedChapters: 8 });
 
     expect(resolved).toEqual({ experience: stored, legacy: false, damaged: false });
     expect(resolved.experience.kit).not.toBe(kit);
     expect(resolved.experience.kit).toEqual(kit);
   });
 
-  it("restyles a custom story while preserving its presentation identity and world locks", () => {
+  it("drops only incompatible locks while preserving identity, voice and other locks", () => {
     const publishedBefore = structuredClone(PUBLISHED_KITS.holmes);
     const kit = worldKit();
-    kit.locks["paper.texture"] = "fixed";
+    kit.locks["paper.texture"] = { open: ["none", "laid"] };
+    kit.locks["type.paragraph"] = { open: ["spaced", "indented"] };
     const recipe = readingRecipes().find(({ id }) => id === "gaslight")!;
     const recipeBefore = structuredClone(recipe.baseKit);
     const experience = buildCustomExperience(recipe.id, kit);
-    const resolved = resolveReadingExperience(experience, { worldKit: kit, genre: "romance" });
+    const resolved = resolveReadingExperience(experience, { worldKit: kit, genre: "romance", plannedChapters: 8 });
 
     expect(experience).toMatchObject({
       source: "custom",
@@ -102,9 +104,10 @@ describe("reading experience recipes", () => {
       chapters: [],
       allowPronouns: false,
     });
-    expect(experience.kit.locks).toEqual(kit.locks);
+    expect(experience.kit.locks).toEqual({ "type.paragraph": kit.locks["type.paragraph"] });
     expect(experience.kit.paper.texture).toBe("fog-grain");
     expect(experience.kit.night).toEqual(recipe.baseKit.night ?? kit.night);
+    expect(experience.kit.words).toEqual(kit.words);
     expect(experience.kit.name).toBe(kit.name);
     expect(experience.kit.plate).toEqual(kit.plate);
     expect(experience.kit.pictures).toMatchObject({
@@ -127,8 +130,8 @@ describe("reading experience recipes", () => {
     const world = worldKit();
     const gaslight = buildCustomExperience("gaslight", world);
     const expedition = buildCustomExperience("the-expedition", world);
-    const gaslightResolved = resolveReadingExperience(gaslight, { worldKit: world, genre: "adventure" });
-    const expeditionResolved = resolveReadingExperience(expedition, { worldKit: world, genre: "adventure" });
+    const gaslightResolved = resolveReadingExperience(gaslight, { worldKit: world, genre: "adventure", plannedChapters: 8 });
+    const expeditionResolved = resolveReadingExperience(expedition, { worldKit: world, genre: "adventure", plannedChapters: 8 });
 
     expect(gaslightResolved.experience).toMatchObject({ interlude: "casebook", effect: "lantern" });
     expect(expeditionResolved.experience).toMatchObject({ interlude: "journey", effect: "fog" });
@@ -140,7 +143,7 @@ describe("reading experience resolution and validation", () => {
   it("uses a safe legacy default for absent and damaged stored data", () => {
     const kit = worldKit();
     for (const missing of [undefined, null]) {
-      const absent = resolveReadingExperience(missing, { worldKit: kit, genre: "mystery" });
+      const absent = resolveReadingExperience(missing, { worldKit: kit, genre: "mystery", plannedChapters: 8 });
       expect(absent).toMatchObject({
         legacy: true,
         damaged: false,
@@ -148,7 +151,7 @@ describe("reading experience resolution and validation", () => {
       });
     }
 
-    const badVersion = resolveReadingExperience({ version: 7 }, { worldKit: kit, genre: "mystery" });
+    const badVersion = resolveReadingExperience({ version: 7 }, { worldKit: kit, genre: "mystery", plannedChapters: 4 });
     const outOfRange = resolveReadingExperience(
       { ...worldExperience(kit), interior: "selected", chapters: [4] },
       { worldKit: kit, genre: "mystery", plannedChapters: 4 },

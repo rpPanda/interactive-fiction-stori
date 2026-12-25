@@ -1,6 +1,6 @@
-import { checkKitForSave, type Kit } from "./kit";
+import { checkKitForSave, directorMay, type Kit } from "./kit";
 import { READING_RECIPE_DEFINITIONS, type ReadingExperienceV1, type ReadingRecipeDefinition, type RecipeId } from "./reading-experience";
-import type { Groups } from "./kit-vocab";
+import { GROUP_SHAPES, type Groups } from "./kit-vocab";
 import { houseKits } from "./published-looks";
 
 export type ReadingRecipe = ReadingRecipeDefinition & { baseKit: Kit };
@@ -50,18 +50,7 @@ const RECIPE_BASES: Record<RecipeId, RecipeBase> = {
   },
 };
 
-const RECIPE_GROUPS = [
-  "paper",
-  "type",
-  "openings",
-  "breaks",
-  "choices",
-  "documents",
-  "motion",
-  "pictures",
-  "words",
-  "marginalia",
-] as const satisfies readonly (keyof Groups)[];
+const RECIPE_GROUPS = (Object.keys(GROUP_SHAPES) as (keyof Groups)[]).filter((group) => group !== "words");
 
 let cachedRecipes: readonly ReadingRecipe[] | undefined;
 
@@ -117,7 +106,10 @@ export function buildCustomExperience(recipeId: RecipeId, worldKit: Kit): Readin
   const night = base.night ?? worldKit.night;
   if (night) kit.night = structuredClone(night);
   else delete kit.night;
-  // Locks restrict the story director, not the author's recipe choice; keep the declarations unchanged.
+  // Locks constrain the director, not the author; drop only entries their restyled value no longer satisfies.
+  for (const [path, lock] of Object.entries(kit.locks)) {
+    if (lock !== "fixed" && !directorMay(worldKit, path, kitValueAt(kit, path))) delete kit.locks[path];
+  }
 
   const checkedKit = checkKitForSave(kit);
   if (!checkedKit.kit || checkedKit.problems.length) {
@@ -135,4 +127,8 @@ export function buildCustomExperience(recipeId: RecipeId, worldKit: Kit): Readin
     chapters: [],
     allowPronouns: false,
   };
+}
+
+function kitValueAt(kit: Kit, path: string): unknown {
+  return path.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown>)[key], kit);
 }

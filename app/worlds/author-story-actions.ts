@@ -42,6 +42,7 @@ const PUBLISH_REFUSED = {
   "draw-in-progress": "A cover draw is in progress. Wait for it to finish, then choose whether to publish with or without its image.",
   "experience-stale": STALE_EXPERIENCE,
   "experience-invalid": "The saved reading experience no longer checks, so this story cannot be published. Save it again.",
+  "experience-unavailable": "Selected chapter illustrations are unavailable right now. Choose another picture mode and save it again before publishing.",
 } as const;
 
 const EXPERIENCE_REFUSED = {

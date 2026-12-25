@@ -12,7 +12,7 @@ import type { ModelChoice } from "@/src/llm/providers";
 import { briefFor } from "@/src/story/director";
 import { repairBeforeRelease } from "@/src/story/memory/repair";
 import { editChapter } from "@/src/story/telling/edit";
-import type { Route } from "@/src/story/telling/gate";
+import { consistencyCheck, type Route } from "@/src/story/telling/gate";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { writeChapter } from "@/src/story/telling/write";
 import { createTestDb } from "./test-db";
@@ -296,6 +296,15 @@ describe("the consistency gate of a chapter after the first", () => {
 
     expect(vi.mocked(callStructured).mock.calls.find((c) => (c[1] as { id: string }).id === "story.memory.repair")?.[2]).toMatchObject({ flagged: [{ index: 1 }] });
     expect(await chapter(storyId, 2)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: [CHAPTER[0], SPOKEN_REPAIRED] });
+  });
+
+  it("keeps a finding whose quote starts with its paragraph's number, and returns the quote without it", async () => {
+    const { storyId, place } = await planned({ outputCheck: true }, 2);
+    answers.consistency = [{ findings: [{ kind: "person_and_place", quote: `[2] ${CHAPTER[1]}`, earlier: place, explanation: "She is not on the stair at that hour." }] }];
+    const state = await loadStory(db, storyId);
+    const route: Route = { number: 2, brief: briefFor(state), plan: state.plan!, protagonist: state.settings!.protagonist, earlier: "", untaken: [] };
+
+    expect(await consistencyCheck(db, route, CHAPTER, "unit")).toEqual([expect.objectContaining({ quote: CHAPTER[1], earlier: place })]);
   });
 
   it("repairs the later of two clashing passages of one paragraph, whichever way round the check gave them", async () => {

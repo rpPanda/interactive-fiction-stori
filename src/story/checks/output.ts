@@ -9,7 +9,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import type { Brief } from "@/src/story/brief";
-import { inOrder, proseForExactMatch, words } from "@/src/story/text-match";
+import { inOrder, proseForExactMatch, withoutParagraphNumber, words } from "@/src/story/text-match";
 import type { Rating } from "@/src/world/operations";
 import { leadAgeOf } from "@/src/story/casting";
 import { genreHasAdultOnlyRoles } from "@/src/story/genres";
@@ -141,15 +141,16 @@ export function copiedRun(secrets: string[], paragraph: string): string | null {
 
 /** Where in the chapter a finding's words are: the paragraph the model named if the words are there, else the first that has them; null if nowhere. */
 function locate(paragraphs: string[], f: z.infer<typeof Finding>): number | null {
-  const quote = squash(f.quote);
+  const quoted = withoutParagraphNumber(f.quote, paragraphs);
+  const quote = squash(quoted);
   if (!quote) return null;
   const named = f.paragraph - 1;
   if (named >= 0 && named < paragraphs.length && squash(paragraphs[named]).includes(quote)) return named;
   const found = paragraphs.findIndex((p) => squash(p).includes(quote));
   if (found >= 0) return found;
   // Speech is quoted without the "said Margaret" in the middle of it: all the quote's words, in their order, are still that paragraph's.
-  if (named >= 0 && named < paragraphs.length && inOrder(f.quote, paragraphs[named])) return named;
-  const spoken = paragraphs.findIndex((p) => inOrder(f.quote, p));
+  if (named >= 0 && named < paragraphs.length && inOrder(quoted, paragraphs[named])) return named;
+  const spoken = paragraphs.findIndex((p) => inOrder(quoted, p));
   return spoken < 0 ? null : spoken;
 }
 

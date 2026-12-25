@@ -12,7 +12,7 @@ import type { Brief } from "@/src/story/brief";
 import { inputCapFor, LONGEST_CHAPTER_WORDS } from "@/src/story/chapter-size";
 import type { StoryPlan } from "@/src/story/plan";
 import type { Settings, StoryState } from "@/src/story/state";
-import { proseForExactMatch, quoteIn, words, wordsBefore } from "@/src/story/text-match";
+import { proseForExactMatch, quoteIn, withoutParagraphNumber, words, wordsBefore } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 
 /** In bytes, for a route of the reference length (chapter-size.ts); the route's bytes beyond it are added to the cap. */
@@ -170,8 +170,8 @@ export async function consistencyCheck(
     const hidden = route.untaken.map(plain);
     const found: EarlierFinding[] = [];
     for (const f of result.output.findings.slice(0, MAX_FINDINGS)) {
-      let quote = plain(f.quote);
-      let earlier = plain(f.earlier);
+      let quote = plain(withoutParagraphNumber(f.quote, chapter));
+      let earlier = plain(withoutParagraphNumber(f.earlier, chapter));
       const at = firstIn(chapter, quote);
       if (at < 0) continue;
       // The repair goes to the later passage: when both quotes are in the chapter, the one the model called earlier must stand first.

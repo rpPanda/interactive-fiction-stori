@@ -3,6 +3,15 @@ export function proseForExactMatch(text: string): string {
   return text.replace(/[*_]/g, "");
 }
 
+/** The quote without a leading "[n]" when paragraph n of the chapter holds the rest of it: that number is the listing's label. Otherwise the quote as written. */
+export function withoutParagraphNumber(quote: string, paragraphs: string[]): string {
+  const label = quote.match(/^\s*\[(\d+)\]\s*/);
+  if (!label) return quote;
+  const rest = quote.slice(label[0].length);
+  const n = Number(label[1]);
+  return n >= 1 && n <= paragraphs.length && quoteIn([paragraphs[n - 1]], rest).length ? rest : quote;
+}
+
 /** A text's words. A chapter is typeset with curly marks and a plan is not, so both are read with straight ones; a mark inside a word is its apostrophe, and one around it is a quotation's. */
 export const words = (text: string) => text.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
 

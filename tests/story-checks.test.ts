@@ -110,6 +110,8 @@ describe("the output check", () => {
     const said = ["The lamp was low.", "“He took the paper from the desk,” said Nell, “and he burned it in the grate.”"];
     expect(issuesOf(verdict({ secret: found("He took the paper from the desk and he burned it in the grate.", 2) }), said, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
     expect(issuesOf(verdict({ secret: found("He burned it in the grate and he took the paper from the desk.", 2) }), said, ["hidden"])).toEqual([]);
+    // A quote copied with the number its paragraph is listed under is still that paragraph's.
+    expect(issuesOf(verdict({ rating: found("[2] Nell went down the stair", 2) }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
     const short = ["“He did it,” said Nell, “for the debts.”", `He looked up. ${"The rain went on and on. ".repeat(4)}Nobody did it for the debts.`];
     expect(issuesOf(verdict({ rating: found("He did it for the debts") }), short, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 0 })]);
     expect(issuesOf(verdict({ secret: found("He did it for the debts", 2) }), short.slice(1), ["hidden"])).toEqual([]);
@@ -119,6 +121,16 @@ describe("the output check", () => {
     // The model is not asked about secrets in the last chapter, so a secret finding there is nothing.
     expect(issuesOf(verdict({ secret: found("Nell went down the stair", 2) }), paragraphs, null)).toEqual([]);
     expect(issuesOf(verdict({ secret: found("Nell went down the stair", 2) }), paragraphs, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
+  });
+
+  it("keeps a quote whose prose begins with a bracketed number on the paragraph that has it", () => {
+    const listed = ["The lamp was low.", "[1] Nell went down the stair for the constable."];
+    expect(issuesOf(verdict({ rating: { found: true, paragraph: 0, quote: "[1] Nell went down the stair for the constable." } }), listed, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
+  });
+
+  it("a paragraph whose own prose begins with [2] does not take a quote the model meant for paragraph 2", () => {
+    const listed = ["The lamp was low.", "Nell went down the stair for the constable.", "[2] Nell went down the stair for the constable."];
+    expect(issuesOf(verdict({ rating: { found: true, paragraph: 2, quote: "[2] Nell went down the stair for the constable." } }), listed, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
   });
 
   it("finds eight words copied from what the story keeps, whatever the model said; short texts are left to the model", () => {

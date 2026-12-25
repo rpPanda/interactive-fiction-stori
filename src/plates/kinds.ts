@@ -19,6 +19,7 @@ export const KIND_CAP_USD: Record<PictureKind, number> = {
   map: 0.5,
   initial: 0.5,
   frontispiece: 2,
+  memory: 1,
 };
 
 /** The prompt id a kind's model calls are recorded under, which is how its spend is counted apart from the other kinds'. A place's is the one every picture had before kinds. */
@@ -26,7 +27,7 @@ export const promptIdOf = (kind: PictureKind) => (kind === "place" ? "plate" : `
 
 /** The size and quality a picture of this kind is drawn at in this style. */
 export function shapeOf(kind: PictureKind, style: Pick<ImagePack, "size" | "quality">): { size: string; quality: "low" | "medium" | "high" } {
-  return kind === "place" ? { size: style.size, quality: style.quality } : PIECE_SHAPES[kind];
+  return kind === "place" || kind === "memory" ? { size: style.size, quality: style.quality } : PIECE_SHAPES[kind];
 }
 
 /** The most one request of this kind in this style can cost: the ceiling reserved before it is sent. The pack's schema guarantees there is one. */

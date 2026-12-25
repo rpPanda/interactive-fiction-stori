@@ -106,7 +106,7 @@ export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating
  * Holds expired draws as unknown outcomes, then claims the oldest queued row with a fresh fencing token.
  * A held row is never claimed automatically.
  */
-export async function claimMemoryArt(db: Db, staleAfterMs: number): Promise<MemoryArtClaim | null> {
+export async function claimMemoryArt(db: Db, staleAfterMs: number, requestKey?: string): Promise<MemoryArtClaim | null> {
   validateStaleAfterMs(staleAfterMs);
   return db.transaction().execute(async (trx) => {
     await trx
@@ -122,6 +122,7 @@ export async function claimMemoryArt(db: Db, staleAfterMs: number): Promise<Memo
         select request_key
         from story_memory_art
         where state = 'queued'
+        ${requestKey === undefined ? sql`` : sql`and request_key = ${requestKey}`}
         order by created_at, request_key
         limit 1
         for update skip locked

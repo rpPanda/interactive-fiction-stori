@@ -22,6 +22,7 @@ import { publicOrigin, sharedSample } from "@/src/story/share";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { storyStamp } from "@/src/story/store";
+import { memoryArtLive } from "@/src/art/memory-draw";
 import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
@@ -214,6 +215,7 @@ export async function chooseLive(
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
+    if (chapter !== undefined && memoryArtLive()) later({ kind: "memory", storyId, chapter });
     return { story: await withPlacePlates(storyId, story) };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };

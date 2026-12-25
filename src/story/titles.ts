@@ -68,9 +68,12 @@ export interface Title {
 export type TitleStartPolicy = {
   requested: boolean;
   allowPronouns: boolean;
+  /** The closenesses to the book a reader may choose, in the order offered: none for a published title or one planned to begin after the books end, else those the world's firmness allows. */
+  canons: Canon[];
   controls: {
     tone: boolean;
     narration: boolean;
+    /** Whether the closeness is the reader's to choose: more than one of `canons`. */
     canon: boolean;
     length: boolean;
     cast: boolean;

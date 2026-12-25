@@ -20,7 +20,7 @@ import { DEFAULT_NARRATION, isDefaultNarration } from "./plan-telling";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
-import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
+import { CANONS, canonToBegin, DEFAULT_CANON, DEFAULT_TONE, PROTAGONIST, Terms, type Canon, type Length, type NarrationTerms, type Tone } from "./terms";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { NOT_CONTENT } from "@/src/world/operations";
 import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls";
@@ -390,6 +390,9 @@ export async function templateOf(db: Db, templateId: string | null, tone: string
   };
 }
 
+/** The closenesses a reader may choose: "Begins after they end" waits for S3, until the engine plans it for a reader who asks. */
+const READER_CANONS = CANONS.filter((canon) => canon !== "after");
+
 function startPolicyForTitle(
   titleRowBeginKey: string | null,
   plan: StoryPlan,
@@ -416,6 +419,12 @@ function startPolicyForTitle(
         : allowed.find((canon) => canon !== "after") ?? DEFAULT_CANON;
   }
 
+  // A reader may choose a closeness only if the start takes it for this title (canonToBegin, then the firmness). A plan made to begin after the books end begins there whatever is chosen, so it offers none.
+  const canons = requested && plan.canon !== "after" ? READER_CANONS.filter((asked) => {
+    const begun = canonToBegin(plan.canon, asked);
+    return begun !== null && allowed.includes(begun);
+  }) : [];
+
   const fallbackTelling = narrationToBegin(plan, narrationFor(plan, plan.narrationAsked, authorsAllowed(controls.authors)));
   const narration = template.settings
     ? (template.settings.narration ?? DEFAULT_NARRATION)
@@ -440,11 +449,12 @@ function startPolicyForTitle(
     policy: {
       requested,
       allowPronouns,
+      canons,
       locked,
       controls: {
         tone: requested,
         narration: requested,
-        canon: requested,
+        canon: canons.length > 1,
         // Length, cast and seat do not reach beginLiveStory's Terms input.
         length: false,
         cast: false,

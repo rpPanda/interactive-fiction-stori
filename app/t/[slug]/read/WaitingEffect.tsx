@@ -5,6 +5,7 @@ import type { Genre } from "@/lib/catalogue";
 import { CandleEffect } from "./CandleEffect";
 import { FogEffect } from "./FogEffect";
 import { LanternEffect } from "./LanternEffect";
+import { effectForGenre } from "@/lib/reading-experience";
 
 export type WaitingEffectKind = "fog" | "lantern" | "candles";
 
@@ -24,16 +25,7 @@ export const WAITING_EFFECT_COPY: Record<WaitingEffectKind, { action: string; hi
 };
 
 export function waitingEffectFor(genre: Genre): WaitingEffectKind {
-  switch (genre) {
-    case "mystery":
-      return "lantern";
-    case "romance":
-      return "candles";
-    case "adventure":
-      return "fog";
-    default:
-      return "fog";
-  }
+  return effectForGenre(genre);
 }
 
 /** One typed seam keeps the story image, motion preference, keyboard action, and parent hand-off shared. */

@@ -1,0 +1,224 @@
+.leaf {
+  margin: 2.5rem 0 0;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--hair);
+  color: var(--ink);
+}
+
+.leaf :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.status {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.ornament {
+  display: block;
+  width: 3.5rem;
+  margin-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.ready {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.5rem;
+  margin-top: 1rem;
+  padding: 0.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: none;
+  color: inherit;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.125rem;
+  letter-spacing: var(--head-tracking);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ready:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.art {
+  --wait-paper: var(--leaf);
+  --wait-ink: var(--ink);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: 100%;
+  margin: 1.25rem auto 0;
+}
+
+.art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: var(--plate-blend);
+}
+
+/* A plate on a dark page takes the kit's night blend and is dimmed, as every plate on the page is. */
+:global([data-dark]) .art img {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.action,
+.person,
+.textControl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.action:hover,
+.person:hover,
+.textControl:hover {
+  text-decoration-thickness: 3px;
+}
+
+.action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.action[aria-pressed="true"],
+.action[aria-expanded="true"] {
+  font-weight: 600;
+}
+
+.excerpt,
+.letter {
+  margin: 0.75rem 0 0;
+  padding-left: 1rem;
+  border-left: 2px solid var(--ink);
+  font-family: var(--body);
+  font-size: var(--body-size, 1.0625rem);
+  line-height: var(--leading, 1.6);
+  color: var(--ink);
+}
+
+.excerpt p {
+  margin: 0;
+}
+
+.letterLine {
+  margin: 0 0 0.6rem;
+}
+
+.letterLine[data-kind="heading"] {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+}
+
+.letterLine[data-kind="date"],
+.letterLine[data-kind="signature"] {
+  font-style: italic;
+  text-align: right;
+}
+
+.people,
+.stops {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li,
+.stops li {
+  border-top: 1px solid var(--hair);
+}
+
+.person {
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+}
+
+.stops li {
+  padding: 0.6rem 0;
+}
+
+.stopName {
+  margin: 0;
+  font-family: var(--head);
+  font-weight: var(--head-weight);
+  font-size: 1.0625rem;
+}
+
+.stopLine {
+  margin: 0.2rem 0 0;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.thumb {
+  display: block;
+  width: 6rem;
+  height: auto;
+  margin-top: 0.5rem;
+  object-fit: cover;
+}
+
+.recent {
+  margin: 0.9rem 0 0;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 2rem;
+  margin-top: 0.5rem;
+}
+
+@media (forced-colors: active) {
+  .leaf,
+  .ready,
+  .people li,
+  .stops li,
+  .excerpt,
+  .letter {
+    border-color: CanvasText;
+  }
+
+  .status,
+  .recent,
+  .stopLine {
+    color: CanvasText;
+  }
+}

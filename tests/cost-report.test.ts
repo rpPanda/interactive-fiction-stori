@@ -98,6 +98,8 @@ describe("cost report", () => {
     expect(report.buckets.unknown.unpricedCalls).toBe(1);
     expect(report.site.knownUsdMicros).toBe(100_000);
     expect(report.readerKey.knownUsdMicros).toBe(120_000);
+    expect(report.site.knownUsdMicros + report.readerKey.knownUsdMicros).toBe(report.knownUsdMicros);
+    expect(report.scriptedOrUnknownLengths.short.knownUsdMicros + report.unallocatedOverhead.knownUsdMicros).toBe(report.knownUsdMicros);
     expect(report.retries).toMatchObject({ calls: 1, knownUsdMicros: 60_000 });
     expect(report.unknownAttribution).toMatchObject({ calls: 2, unpricedCalls: 1 });
     expect(report.unallocatedOverhead).toMatchObject({ knownUsdMicros: 20_000, unpricedCalls: 1 });
@@ -162,6 +164,7 @@ describe("cost report", () => {
       usdPerEngineCompletionMicros: 200_000,
     });
     expect(report.buckets.chosen.knownUsdMicros).toBe(200_000);
+    expect(report.reconciliationDifferenceMicros).toBe(0);
   });
 
   it("counts engine completion only when completion evidence precedes the cutoff", () => {
@@ -214,6 +217,7 @@ describe("cost report", () => {
       incompleteAtTo: 0,
       unknownAsOfTo: 2,
     });
+    expect(report.reconciliationDifferenceMicros).toBe(0);
   });
 
   it("keeps reader-observed finishes separate from stories with no started milestone", () => {
@@ -271,6 +275,7 @@ describe("cost report", () => {
       unknownAsOfTo: 0,
       knownUsdMicros: 40_000,
     });
+    expect(report.reconciliationDifferenceMicros).toBe(0);
   });
 
   it("prints a no-finished-short message instead of a figure when no short finishes", () => {
@@ -287,6 +292,7 @@ describe("cost report", () => {
       choices: [],
       poolLinks: [],
     });
+    expect(report.reconciliationDifferenceMicros).toBe(0);
     const lines = formatCostReport(report).split("\n");
     const shortRow = lines.find((line) => line.startsWith("  short |"));
 
@@ -347,6 +353,8 @@ describe("cost report", () => {
       live: expect.objectContaining({ calls: 2, knownUsdMicros: 100_000 }),
       copiedOrUnspecified: expect.objectContaining({ calls: 1, knownUsdMicros: 30_000 }),
     });
+    expect(report.siteColumn.live.knownUsdMicros + report.siteColumn.copiedOrUnspecified.knownUsdMicros).toBe(report.knownUsdMicros);
+    expect(report.reconciliationDifferenceMicros).toBe(0);
     expect(formatCostReport(report)).toContain(
       "Known ledger spend: $0.130000\n  Of which live (site set): $0.100000 across 2 calls; copied or unspecified (site null): $0.030000 across 1 calls.",
     );

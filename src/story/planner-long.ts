@@ -74,7 +74,7 @@ export const PART_COUNT: Record<LongLength, { min: number; max: number; target: 
 
 const CRAFT_PACK = getPack("genre", PACK.id, 3)!;
 /** Long-spine prompt versions are independent of the short planner's version sequence. */
-const CRAFT_SPINE_FROM = 159;
+const CRAFT_SPINE_FROM = 162;
 
 /** The historical spine shape; existing prompt pins and callers can still parse its beat-only chapters. */
 const LegacyAct = Act.omit({ throughline: true, turns: true });
@@ -481,13 +481,13 @@ export const peoplePartRepairPrompt: typeof namedPartRepairPrompt = { ...namedPa
 /** The craft long-part prompts require the same causal turns as the craft spine. */
 export const craftPeoplePartPrompt: typeof peoplePartPrompt = {
   ...peoplePartPrompt,
-  version: 10,
+  version: 11,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };
 export const craftPeoplePartRepairPrompt: typeof peoplePartRepairPrompt = {
   ...peoplePartRepairPrompt,
-  version: 10,
+  version: 11,
   system: PART_SYSTEM_WITH_CRAFT,
   schema: PartOutputWithCraftSchema as z.ZodType<PartOutputWithTurns>,
 };

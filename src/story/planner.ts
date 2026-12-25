@@ -140,7 +140,7 @@ const PlannerOutputPeopleTagged = PlannerOutputPeople.extend({
 const PlannerTellingsOutputPeopleTagged = PlannerOutputPeopleTagged.extend({ tellings: PlannedTellings });
 const PlannerTellingsOutputPeopleLegacy = PlannerOutputPeopleLegacy.extend({ tellings: PlannedTellings });
 /** The current short mystery prompt version: typed turns and non-prose hooks, with no short craft rules. */
-export const CRAFT_FROM = 222;
+export const CRAFT_FROM = 236;
 const PlannerOutputCraft = PlannerOutputPeople.extend({
   plan: PlannedStoryV2WithPeopleCraft.omit({ acts: true }).extend({ acts: z.array(PlannerActDatedCraft).min(3).max(24) }),
 });
@@ -207,6 +207,7 @@ export const CRAFT_PLAN_RULES = `- protagonist: externalWant is the concrete thi
 - opening: begin the first scene with the disturbing change, not a warm-up. Establish early who the protagonist is, how they came to be here, what they want, and why the threatened loss matters to them. Show the contradiction as a specific, consequential action the protagonist takes under pressure in chapter 1; do not name or explain the weakness. The hook and central question make the story's promise clear without giving away its answer.
 - turns: each turn links the viewpoint's immediate want, what blocks it, what they try, what changes and what new problem that creates. Make the causal sequence clear (because, but, therefore), not a list of unrelated labels. Each turn after the first answers the problem created by the turn before it; the first responds to the chapter's opening situation. No two scenes have the same outcome or situation change.
 - characterSubtext: for every significant character present in a scene, give a concrete aim of their own in that scene, grounded in their sheet, agenda, the book and reader choices, and show what they do or say to pursue it. Do not substitute a suspicion or a hidden plot motive.
+- speech: for the protagonist and every cast member, two or three habits a reader could tell them by with the names covered: what they bring any talk round to, how they meet a question they would rather not answer (a joke, a correction, another question, too much detail), how long they run on and where they break off, words of their trade or upbringing. Take a person of the book from how the book has them talk; build an invented one on how people of that station talk in the book. No two people share a habit, and words for a manner alone (courteous, measured, concise, direct) are not one.
 - setups and payoffs: plant each major promise or question in a specific turn, then plan its payoff in a later turn or ending. Resolve every major setup by the ending; do not leave a major promise unanswered or pay it off only in explanation.
 - endings: every ending answers the central question, shows what has changed for the protagonist, and makes the lasting consequences of earlier choices visible. Keep its events true to the plan and distinct from the other endings; a tone label alone is not an ending.
 - choices: each option is a real trade-off, with a concrete good gained and something meaningful risked or given up. The outcome shows the consequence; use effects.cost for losses that last into later chapters. A null effects.cost means no lasting cost is carried forward, not that the choice is consequence-free.
@@ -215,7 +216,17 @@ export const CRAFT_PLAN_RULES = `- protagonist: externalWant is the concrete thi
 
 /** The fields of a new chapter plan, as every current planner words them. */
 export const ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. throughline is the protagonist's want, personalStake, opposition and change in this chapter; its opposition is a situation or force, never one cast member. turns lists events that happen whatever the reader chose; each turn changes the protagonist's situation, not just the task they undertake. Each turn's event is one beat; situationChange says how it changes the protagonist's circumstances, options or understanding. viewpointWant records the active viewpoint's immediate objective, and obstacle names its concrete resistance, a thing or circumstance, never a cast member. characterSubtext holds another person's unstated aim, identified by their exact cast-sheet name or {{protagonist}}; use an empty list for a solo turn, and whenever an aim would single anyone out: never a suspicion, a hidden motive, or a reluctance that marks one person as resisting or hiding. Never a protected answer or secret. Keep the existing target word count for each chapter and plan roughly one situation-changing turn per 500–700 target words. Spread turns through the chapter; do not leave a decisive discovery at the very end after routine work. Disagreements have consequences for relationships, choices or circumstances. If chapters are divided into scenes, every scene needs a turn without changing the scene count or target words; plan only as many turns as the word-density target supports.`;
-export const CRAFT_ACT_FIELDS = `${ACT_FIELDS} A hook is planned as an action or discovery, what it changes, and what remains unresolved; do not write the prose sentence. In chapter 1 the first turn is the opening disturbance, and its attempt shows the protagonist acting from the stated weakness. In order, each later turn's viewpointWant responds to the previous turn's problemCreated; its attempt answers that problem, and its own problemCreated gives the next scene or chapter something to deal with. Every scene changes the situation in a distinct way; do not restate a turn or leave a scene as setup-only.`;
+/**
+ * The fields of a chapter plan from the third packs on. The people in a scene are what stands in the viewpoint's way: a plan whose
+ * obstacles are only deadlines, papers and procedure is told as people being careful with one another.
+ */
+export const CRAFT_ACT_FIELDS = `${ACT_FIELDS.replace(
+  "its opposition is a situation or force, never one cast member.",
+  "its opposition may name a person, under the same rule as a turn's obstacle.",
+).replace(
+  "obstacle names its concrete resistance, a thing or circumstance, never a cast member.",
+  "obstacle, in most turns, is a person on stage who wants something else and acts on it openly: refuses, bargains, interrupts, teases, takes offence, wants the same thing, helps at a price. Say who, and what they want. That want is an ordinary one, plain to everyone present; it never hints at guilt, a secret or the ending, and such resistance is spread over the cast, guilty and innocent alike, so that it marks no one out. A deadline, a missing paper or a procedure adds pressure, but is itself the obstacle of one turn in a chapter at most. The terms of a conversation (its scope, its privacy, who may attend, what may be promised) are never an obstacle.",
+)} What the protagonist comes upon is mostly what people say, do, avoid or get wrong, a mark, a place, a habit, an object in use; a written document only where the plot turns on it, and never most of what a plan rests on. A hook is planned as an action or discovery, what it changes, and what remains unresolved; do not write the prose sentence. In chapter 1 the first turn is the opening disturbance, and its attempt shows the protagonist acting from the stated weakness. In order, each later turn's viewpointWant responds to the previous turn's problemCreated; its attempt answers that problem, and its own problemCreated gives the next scene or chapter something to deal with. Every scene changes the situation in a distinct way; do not restate a turn or leave a scene as setup-only.`;
 /** The fields as prior mystery prompt versions asked for them. */
 export const LEGACY_ACT_FIELDS = `place and time are concrete: a named place, a day and hour. present lists cast keys on stage besides the protagonist. beats are events in the story that happen in that chapter whatever the reader chose, written as story, never as instructions about rules, clues or effects.`;
 export const ACT_MUST_NOT = `mustNot lists what that chapter must not show.`;
@@ -405,7 +416,7 @@ export const hasCastSections = (input: Pick<PlannerInput, "settings" | "entry" |
  * own: its instruction was reworded twice after the cast variants first went out (Engine D review), so what those versions
  * ran is not what it runs. Never reuse a number here: active prompt variants are pinned in tests/story-prompt-versions.test.ts;
  * retired craft numbers stay reserved but are not pinned after their prompt text is removed.
- * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 preserve craft without tags; 180 and 191 added the short craft rules on figures, stakes and turns; 194 and 205 add tags to pack 2; 208 and 219 add tags to pack 3 with the revised rule; 222 and 233 replace the short craft rules with typed turns and non-prose hooks, and retire 180 to 219 as prompt texts.
+ * 9 and 20: the three-chapter planner and its tellings variant; 45 and 56, then 62 and 73: four-chapter prompts before typed turns; 76 and 87 are kept as historical pins; 96 and 107: typed turns. Prompts 110 and 121 introduced people; 124 and 135 added inferred pronouns; 138 and 149 were an earlier craft draft; 152 and 163 were its first expanded version; 166 and 177 preserve craft without tags; 180 and 191 added the short craft rules on figures, stakes and turns; 194 and 205 add tags to pack 2; 208 and 219 add tags to pack 3 with the revised rule; 222 and 233 replaced the short craft rules with typed turns and non-prose hooks, and retired 180 to 219 as prompt texts; 236 and 247 make the people of a scene its obstacles, keep documents few and ask for habits of speech, and retire 222 and 233.
  */
 const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = {
   9: { cast: 10, chosen: 15 },
@@ -442,9 +453,9 @@ const MYSTERY_CAST_VERSIONS: Record<number, { cast: number; chosen: number }> = 
   205: { cast: 206, chosen: 207 },
   208: { cast: 209, chosen: 210 },
   219: { cast: 220, chosen: 221 },
-  222: { cast: 223, chosen: 224 },
-  233: { cast: 234, chosen: 235 },
-  159: { cast: 160, chosen: 161 },
+  236: { cast: 237, chosen: 238 },
+  247: { cast: 248, chosen: 249 },
+  162: { cast: 163, chosen: 164 },
 };
 
 /**
@@ -535,7 +546,7 @@ export const withTellingsRule = (system: string, pack: Pick<GenrePack, "label" |
 /**
  * The short planner's four prompts for a pack and the version of its plan prompt: the planner, its repair, and the two that may also tell chapters in sections
  * (their versions are the plain ones' plus 11, planner-tellings.ts). The mystery pack of version 1 plans three chapters under its historical prompts (9 and 20);
- * current four-chapter plans use 124 and 135 for inferred pronouns; the craft prompts use 222 and 233 (typed turns and non-prose hooks); 180 and 191, and their tagged variants at 208 and 219, are retired; pack 2 uses 194 and 205 for tags.
+ * current four-chapter plans use 124 and 135 for inferred pronouns; the craft prompts use 236 and 247 (typed turns, people as obstacles, habits of speech); 222 and 233, 180 and 191, and their tagged variants at 208 and 219, are retired; pack 2 uses 194 and 205 for tags.
  */
 export function shortPlanners(pack: GenrePack, version: number) {
   const dated = version >= DEADLINE_FROM;

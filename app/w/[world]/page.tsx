@@ -193,7 +193,7 @@ function ReadyToRead({ page, slug, plates, start, startTerms, genres, adultGenre
           <ol className={styles.ready}>
             {page.titles.map((t) => (
               <li key={t.slug}>
-                <Link href={`/t/${t.slug}`} className={styles.coverLink} aria-label={`${t.title}. ${t.hook} Read the back cover.`}>
+                <Link href={`/t/${t.slug}`} className={styles.coverLink}>
                   <Cover title={t} picture={plates[t.slug] ?? null} heading="h3" sizes="(max-width: 560px) 45vw, 15rem" />
                 </Link>
                 <p className={styles.caption}>

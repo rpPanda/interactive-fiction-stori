@@ -173,24 +173,8 @@
 }
 
 @media (min-width: 60rem) {
-  .root {
-    grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
-    column-gap: 3rem;
-    align-items: start;
-  }
-
   .toggle {
     display: none;
-  }
-
-  .stale,
-  .controls {
-    grid-column: 1;
-  }
-
-  .frame {
-    grid-column: 2;
-    grid-row: 1 / span 2;
   }
 }
 

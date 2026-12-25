@@ -204,7 +204,7 @@ a.coverLink:hover {
 
 .spine[data-spine="whole"] .spineTitle {
   flex: 0 1 auto;
-  max-height: 66%;
+  max-height: 74%;
   padding: 0.625rem 0.25rem;
   background: var(--type-ground);
   color: var(--type-line);

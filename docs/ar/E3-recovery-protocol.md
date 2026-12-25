@@ -42,6 +42,9 @@ cat > "$DRILL_DIR/egress.sb" <<'SB'
 (deny network-inbound)
 (allow network-inbound (local ip "localhost:*"))
 (allow network-bind (local ip "localhost:*"))
+(allow network-bind (local unix-socket (subpath "/private/var/folders")))
+(allow network-inbound (local unix-socket (subpath "/private/var/folders")))
+(allow network-outbound (remote unix-socket (subpath "/private/var/folders")))
 SB
 # The only database path. It builds the URL for three databases on ar-pg and refuses any other mode, name or URL argument.
 drill() {  # drill admin|src|tgt -- cmd [args]
@@ -204,13 +207,13 @@ SQL
 ```bash
 docker cp "$DRILL_DIR/dump" ar-pg:/tmp/drill-$STAMP.dump
 docker exec ar-pg pg_restore -l /tmp/drill-$STAMP.dump > "$DRILL_DIR/toc"
-grep -c -E ' COMMENT - EXTENSION vector$' "$DRILL_DIR/toc"            # must print 1, or stop
+grep -c -E ' COMMENT - EXTENSION vector *$' "$DRILL_DIR/toc"            # must print 1, or stop
 grep -c ' TABLE DATA ' "$DRILL_DIR/toc"                                   # G1 anchor: must print above 0
 grep -E ' (EVENT TRIGGER|SUBSCRIPTION|FOREIGN DATA WRAPPER|FOREIGN SERVER|USER MAPPING|FOREIGN TABLE|PROCEDURAL LANGUAGE|EXTENSION) ' "$DRILL_DIR/toc" | grep -v -E ' EXTENSION (- )?vector( |$)' | wc -l   # G1: must print 0
 docker exec -i ar-pg pg_restore --schema-only -f - < "$DRILL_DIR/dump" | grep -c '^CREATE TABLE '   # G1 anchor: must print above 0
 docker exec -i ar-pg pg_restore --schema-only -f - < "$DRILL_DIR/dump" | grep -o -i -E 'LANGUAGE [a-z0-9_]+' | grep -v -i -x -E 'LANGUAGE (plpgsql|sql)' | wc -l   # G1: must print 0
 docker exec -i ar-pg pg_restore --schema-only -f - < "$DRILL_DIR/dump" | grep -i -E 'CREATE (EVENT TRIGGER|SUBSCRIPTION|SERVER|USER MAPPING|FOREIGN|PROCEDURAL LANGUAGE)|ALTER SYSTEM|archive_|restore_command|primary_conninfo|preload_libraries| PROGRAM' | wc -l   # G1: must print 0 (G1 runs before the restore below)
-grep -v -E ' COMMENT - EXTENSION vector$' "$DRILL_DIR/toc" > "$DRILL_DIR/toc.filtered"
+grep -v -E ' COMMENT - EXTENSION vector *$' "$DRILL_DIR/toc" > "$DRILL_DIR/toc.filtered"
 docker cp "$DRILL_DIR/toc.filtered" ar-pg:/tmp/drill-$STAMP.toc
 docker exec ar-pg pg_restore --exit-on-error --no-owner --no-privileges -L /tmp/drill-$STAMP.toc -U eoo -d "$TGT" /tmp/drill-$STAMP.dump; echo "restore exit $?"
 docker exec ar-pg rm -f /tmp/drill-$STAMP.dump /tmp/drill-$STAMP.toc
@@ -380,7 +383,7 @@ async function main() {
   const db = createDb();
   try {
     if (command === "prior") {
-      await applyEdits(db, args[0], [{ kind: "look.set", look: Object.values(PUBLISHED)[0], source: "published" }], "drill");
+      await applyEdits(db, args[0], [{ kind: "look.set", look: Object.values(PUBLISHED)[1], source: "published" }], "drill");
       console.log("prior: one edit after the edition began");
     } else if (command === "style") {
       console.log(`style: ${styleRef(await styleAt(db, args[0]))}`);

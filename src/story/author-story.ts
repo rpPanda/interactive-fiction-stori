@@ -5,11 +5,18 @@
 // A run holds a candidate by a claim (claimCandidate) with a token. Every write a run makes names that token and an unexpired
 // lease, so a run that has lost its lease, or whose claim a later run took over, changes nothing.
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { sql } from "kysely";
 import { z } from "zod";
 import { checkText } from "@/src/agents";
+import type { Kit } from "@/lib/kit";
+import { knownGenre, WORLDS, type Genre, type WorldId } from "@/lib/catalogue";
+import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { resolveReadingExperience, validateReadingExperience, type ReadingExperienceIssue, type ReadingExperienceV1, type ReadingExperienceValidation } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
-import { withAdvisoryLock } from "@/src/db/lock";
+import { loggedKitAt, NEUTRAL_KIT } from "@/src/looks/current";
+import { builderWorldFor } from "@/src/looks/world";
+import { unconfirmedSources } from "@/src/publishing/rights";
 import type { Viewer } from "@/src/publishing/visibility";
 import { allowedCanons, defaultCanon } from "@/src/world/controls";
 import { controlsAt } from "@/src/world/controls-read";
@@ -24,6 +31,7 @@ import { allowedGenres } from "./genres";
 import { DEFAULT_TONE, TONES, type Tone } from "./terms";
 import type { Settings } from "./state";
 import { plateForAuthorCandidate } from "@/src/plates";
+import { freezeTitleExperience, saveCandidateExperience } from "./experience";
 
 export const AUTHOR_PREMISE_MAX = 300;
 /** Tries for one candidate, planning and writing alike: a try that fails is tried again while one is left, then the candidate is failed. */
@@ -409,17 +417,159 @@ export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
 }
 
 /**
+ * The kit a story pinned at `seq` is read in: the kit the world's log records there, else the sample kit of the book the world was
+ * built from, else plain paper. The chain currentKitForWorld reads, without its time limit, which a publication must not take.
+ */
+async function worldKitAt(db: Db, worldId: string, seq: number | string): Promise<Kit> {
+  const logged = await loggedKitAt(db, worldId, Number(seq));
+  if (logged) return logged;
+  for (const world of Object.keys(WORLDS) as WorldId[]) if ((await builderWorldFor(db, world, worldId))?.id === worldId) return PUBLISHED_KITS[world];
+  return NEUTRAL_KIT;
+}
+
+/** A draft saved as the world's own look, which takes the world's kit at the pin. */
+function isWorldDraft(input: unknown): input is { source: "world" } {
+  return typeof input === "object" && input !== null && (input as { source?: unknown }).source === "world";
+}
+
+/** A world draft wears the world's kit at the pin, whatever kit was stored or sent; any other draft keeps its own. */
+function wearingWorldKit(input: unknown, worldKit: Kit): unknown {
+  return isWorldDraft(input) ? { ...input, kit: worldKit } : input;
+}
+
+/**
+ * A draft as a title may wear it: valid for the plan's chapters, built on the world's own look (its name, plate, image style and
+ * cover), and in a mode this build offers (selected illustrations wait for their own card).
+ */
+function checkExperience(input: unknown, plannedChapters: number, worldKit: Kit): ReadingExperienceValidation {
+  const checked = validateReadingExperience(wearingWorldKit(input, worldKit), { plannedChapters });
+  if (!checked.success) return checked;
+  const { kit, interior } = checked.value;
+  const errors: ReadingExperienceIssue[] = [];
+  if (kit.name !== worldKit.name) errors.push({ field: "kit.name", message: "The world's look name cannot change in a story." });
+  if (!isDeepStrictEqual(kit.plate, worldKit.plate)) errors.push({ field: "kit.plate", message: "The world's plate direction cannot change in a story." });
+  if (kit.pictures.style !== worldKit.pictures.style) errors.push({ field: "kit.pictures.style", message: "The world's image style cannot change in a story." });
+  if (kit.pictures.cover !== worldKit.pictures.cover) errors.push({ field: "kit.pictures.cover", message: "The world's cover treatment cannot change in a story." });
+  if (interior === "selected") errors.push({ field: "interior", message: "Selected illustrations are not available yet." });
+  return errors.length ? { success: false, errors } : checked;
+}
+
+type Snapshot = { ok: true; experience: ReadingExperienceV1 | null } | { ok: false };
+
+/**
+ * What a publication freezes, checked against the plan and the world's kit at the pin. A custom draft must check. With nothing
+ * saved, or a world draft, the world's own snapshot is frozen when it checks; when it does not (an old pinned kit that fails the save
+ * floor), the title publishes with no snapshot, as legacy titles do, and a world draft's own settings must still check.
+ */
+function snapshotToFreeze(saved: unknown, revision: number, { worldKit, genre, plannedChapters }: { worldKit: Kit; genre: Genre; plannedChapters: number }): Snapshot {
+  const check = (input: unknown): Snapshot => {
+    const checked = checkExperience(input, plannedChapters, worldKit);
+    return checked.success ? { ok: true, experience: checked.value } : { ok: false };
+  };
+  if (saved !== null && !isWorldDraft(saved)) return check(saved);
+  if (saved === null && revision !== 0) return { ok: false };
+  const inherited = check(resolveReadingExperience(null, { worldKit, genre, plannedChapters }).experience);
+  if (!inherited.ok) return { ok: true, experience: null };
+  return saved === null ? inherited : check(saved);
+}
+
+/** What an author sees of a candidate's reading experience: its title and chapters, the world's kit at its pin, and the saved draft. */
+export interface AuthorExperienceView {
+  id: string;
+  title: string;
+  genre: Genre;
+  /** The chapters the plan has; a selected illustration may name only the nonfinal ones. */
+  plannedChapters: number;
+  /** The kit the world records at the candidate's pin: what the title wears unless the author customizes it. */
+  worldKit: Kit;
+  /** The saved draft, or null when none was saved, or the saved one no longer checks (then `damaged`). */
+  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged: boolean };
+  /** On the shelf, not ready, in a world no longer open for a story, its pin no longer fitting, or its rights unconfirmed: shown, but not changeable. */
+  readOnly: boolean;
+}
+
+/** One candidate of the world, as its author may see its reading experience. Nothing is found for another world's candidate. */
+export async function authorExperience(db: Db, worldId: string, id: string): Promise<AuthorExperienceView | null> {
+  const row = await db
+    .selectFrom("author_story")
+    .select(["state", "plan", "world_seq", "genre", "published_at", "experience", "experience_revision"])
+    .where("id", "=", id)
+    .where("world_id", "=", worldId)
+    .executeTakeFirst();
+  const plan = row ? StoryPlan.safeParse(row.plan) : null;
+  if (!row || !plan?.success) return null;
+  const plannedChapters = plan.data.acts.length;
+  const worldKit = await worldKitAt(db, worldId, row.world_seq);
+  const draft = row.experience === null ? null : checkExperience(row.experience, plannedChapters, worldKit);
+  const open = row.published_at === null && row.state === "ready" && (await worldIsReady(db, worldId)) && (await planFitsPublication(db, worldId, row.world_seq)) && (await unconfirmedSources(db, worldId)).length === 0;
+  return {
+    id,
+    title: plan.data.title,
+    genre: knownGenre(row.genre),
+    plannedChapters,
+    worldKit,
+    saved: { experience: draft?.success ? draft.value : null, revision: row.experience_revision, damaged: draft !== null && !draft.success },
+    readOnly: !open,
+  };
+}
+
+export type SaveAuthorExperienceResult =
+  | { ok: true; revision: number }
+  | { ok: false; reason: "missing" | "not-ready" | "published" | "world-changed" | "rights" | "stale" }
+  | { ok: false; reason: "invalid"; errors: ReadingExperienceIssue[] };
+
+/**
+ * Saves a candidate's reading experience at the revision its author last loaded. Only a ready candidate, not yet on the shelf, in a
+ * world still open for a story whose pin still fits and whose books have confirmed rights takes a save; a stale revision or a draft
+ * that does not check is refused, and nothing is written.
+ */
+export async function saveAuthorExperience(db: Db, worldId: string, id: string, expectedRevision: number, input: unknown): Promise<SaveAuthorExperienceResult> {
+  return db.transaction().execute(async (trx) => {
+    const row = await trx
+      .selectFrom("author_story")
+      .select(["state", "plan", "world_seq", "published_at", "experience_revision"])
+      .where("id", "=", id)
+      .where("world_id", "=", worldId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!row) return { ok: false as const, reason: "missing" as const };
+    if (row.published_at) return { ok: false as const, reason: "published" as const };
+    const plan = StoryPlan.safeParse(row.plan);
+    if (row.state !== "ready" || !plan.success || !(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (!(await planFitsPublication(trx, worldId, row.world_seq))) return { ok: false as const, reason: "world-changed" as const };
+    if ((await unconfirmedSources(trx, worldId)).length) return { ok: false as const, reason: "rights" as const };
+    if (row.experience_revision !== expectedRevision) return { ok: false as const, reason: "stale" as const };
+    const plannedChapters = plan.data.acts.length;
+    const checked = checkExperience(input, plannedChapters, await worldKitAt(trx, worldId, row.world_seq));
+    if (!checked.success) return { ok: false as const, reason: "invalid" as const, errors: checked.errors };
+    return saveCandidateExperience(trx, id, expectedRevision, checked.value, plannedChapters);
+  });
+}
+
+type PublishResult = { ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" | "experience-stale" | "experience-invalid" };
+
+/**
  * Puts a ready candidate on the shelf, the author's explicit act: one story_plan_pool row, free and counted like any title, with
  * the candidate's plan and template. Refused when the world is no longer ready, or no longer fits the version the candidate was
  * asked at (the candidate is then failed, not kept). Only the candidate's own world is read, so a stray id finds nothing.
+ * `expectedExperienceRevision` is the saved draft's revision the author published from; left out it is 0, no draft. A draft saved
+ * since then, or one not saved at all while a revision exists, is refused rather than published in its place.
  */
-export async function publishCandidate(db: Db, worldId: string, id: string, includeCover: boolean): Promise<{ ok: true; poolId: string } | { ok: false; reason: "missing" | "not-ready" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" }> {
-  const result = await withAdvisoryLock(db, "edition-of-one:plates", { wait: false }, async (trx) => {
-    const row = await trx.selectFrom("author_story").select(["id", "state", "plan", "world_seq", "story_id", "published_at"]).where("id", "=", id).where("world_id", "=", worldId).forUpdate().executeTakeFirst();
+export async function publishCandidate(db: Db, worldId: string, id: string, includeCover: boolean, expectedExperienceRevision = 0): Promise<PublishResult> {
+  // The publish lock as withAdvisoryLock takes it, in a transaction the reading experience helpers can take.
+  const result = await db.transaction().execute(async (trx) => {
+    if (!(await sql<{ ok: boolean }>`select pg_try_advisory_xact_lock(hashtext(${"edition-of-one:plates"})) as ok`.execute(trx)).rows[0]?.ok) return null;
+    const row = await trx.selectFrom("author_story").select(["id", "state", "plan", "world_seq", "story_id", "published_at", "genre", "experience", "experience_revision"]).where("id", "=", id).where("world_id", "=", worldId).forUpdate().executeTakeFirst();
     if (!row) return { ok: false as const, reason: "missing" as const };
     if (row.published_at) return { ok: false as const, reason: "published" as const };
-    if (row.state !== "ready" || !row.plan || !row.story_id) return { ok: false as const, reason: "not-ready" as const };
+    const plan = StoryPlan.safeParse(row.plan);
+    if (row.state !== "ready" || !row.story_id || !plan.success) return { ok: false as const, reason: "not-ready" as const };
     if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "not-ready" as const };
+    if (row.experience_revision !== expectedExperienceRevision) return { ok: false as const, reason: "experience-stale" as const };
+    const plannedChapters = plan.data.acts.length;
+    const worldKit = await worldKitAt(trx, worldId, row.world_seq);
+    const snapshot = snapshotToFreeze(row.experience, row.experience_revision, { worldKit, genre: knownGenre(row.genre), plannedChapters });
+    if (!snapshot.ok) return { ok: false as const, reason: "experience-invalid" as const };
     if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };
@@ -456,6 +606,8 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
       .insertInto("story_plan_pool")
       .values({ id: poolId, world_id: worldId, plan: JSON.stringify(row.plan), world_seq: row.world_seq, story_id: row.story_id })
       .execute();
+    // Checked above, so a refusal here is a fault: thrown, it takes the title and its snapshot back together. No snapshot is a legacy title.
+    if (snapshot.experience !== null && !(await freezeTitleExperience(trx, poolId, snapshot.experience, plannedChapters)).ok) throw new Error("the reading experience could not be frozen");
     await trx.updateTable("author_story").set({ published_at: sql`now()`, pool_id: poolId, updated_at: sql`now()` }).where("id", "=", id).execute();
     return { ok: true as const, poolId };
   });

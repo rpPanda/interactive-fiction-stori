@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./memory-picture.module.css";
 
 export type MemoryPictureData = {
@@ -16,60 +16,84 @@ export type MemoryPictureReservation = Pick<MemoryPictureData, "placeName" | "wi
 
 type MemoryPictureProps = {
   picture: MemoryPictureData | null;
+  /** Pass on the first render to reserve space for art that may arrive later. */
   reserve?: MemoryPictureReservation;
   variant?: "plate" | "thumbnail";
   off?: boolean;
 };
 
+type PictureResult = {
+  src: string;
+  status: "ready" | "failed";
+};
+
+export function memoryPictureState(
+  source: string | null,
+  result: PictureResult | null,
+): "loading" | "ready" | "failed" {
+  if (!source) return "loading";
+  if (result?.src !== source) return "loading";
+  return result.status;
+}
+
 const hasDimensions = (picture: Pick<MemoryPictureData, "width" | "height">) =>
   Number.isFinite(picture.width) && picture.width > 0 && Number.isFinite(picture.height) && picture.height > 0;
+
+async function decodePicture(
+  image: HTMLImageElement,
+  src: string,
+  setResult: (result: PictureResult) => void,
+) {
+  try {
+    if (typeof image.decode === "function") await image.decode();
+    if (image.isConnected) {
+      setResult({ src, status: image.naturalWidth > 0 ? "ready" : "failed" });
+    }
+  } catch {
+    if (image.isConnected) setResult({ src, status: "failed" });
+  }
+}
 
 export function MemoryPicture({ picture, reserve, variant = "plate", off = false }: MemoryPictureProps) {
   const [slot] = useState<MemoryPictureReservation | null>(() => {
     if (reserve && hasDimensions(reserve)) return reserve;
     return picture?.src && hasDimensions(picture) ? picture : null;
   });
-  const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [result, setResult] = useState<PictureResult | null>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
 
   const source = picture?.src && hasDimensions(picture) ? picture : null;
-  const failed = Boolean(source && failedSrc === source.src);
-  const ready = Boolean(source && decodedSrc === source.src && !failed);
+  const sourceUrl = source?.src ?? null;
+  const state = memoryPictureState(sourceUrl, result);
+  const ready = state === "ready";
 
-  if (off || !slot) return null;
+  useEffect(() => {
+    const image = imageRef.current;
+    if (sourceUrl && image?.complete) void decodePicture(image, sourceUrl, setResult);
+  }, [off, sourceUrl]);
 
-  async function decode(event: SyntheticEvent<HTMLImageElement>) {
-    const image = event.currentTarget;
-    const src = source?.src;
-    if (!src) return;
-
-    try {
-      if (typeof image.decode === "function") await image.decode();
-      if (!image.isConnected) return;
-      if (image.naturalWidth > 0) setDecodedSrc(src);
-      else setFailedSrc(src);
-    } catch {
-      if (image.isConnected) setFailedSrc(src);
-    }
-  }
+  if (off || !slot || state === "failed") return null;
 
   return (
-    <figure className={styles.figure} data-variant={variant} data-ready={ready || undefined} data-failed={failed || undefined}>
+    <figure className={styles.figure} data-variant={variant} data-ready={ready || undefined}>
       {source ? (
         <Image
           key={source.src}
           src={source.src}
           alt={source.alt}
-          width={slot.width}
-          height={slot.height}
+          width={source.width}
+          height={source.height}
           sizes={variant === "thumbnail" ? "6rem" : "(max-width: 700px) 100vw, 40rem"}
           loading="lazy"
           decoding="async"
           unoptimized
           className={styles.image}
+          ref={imageRef}
           aria-hidden={!ready}
-          onLoad={decode}
-          onError={() => setFailedSrc(source.src)}
+          onLoad={(event) => {
+            void decodePicture(event.currentTarget, source.src, setResult);
+          }}
+          onError={() => setResult({ src: source.src, status: "failed" })}
         />
       ) : (
         <span

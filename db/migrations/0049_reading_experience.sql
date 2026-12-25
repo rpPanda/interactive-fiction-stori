@@ -1,5 +1,7 @@
 -- Reading presentation is kept outside story operations and plans. Existing rows
 -- remain absent and resolve through the legacy fallback; there is no backfill.
+set local lock_timeout = '3s';
+
 alter table author_story
   add column experience jsonb,
   add column experience_revision integer not null default 0 check (experience_revision >= 0);

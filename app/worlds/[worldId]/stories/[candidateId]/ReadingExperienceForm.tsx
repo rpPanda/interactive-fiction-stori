@@ -523,11 +523,13 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
 
   const status = readOnly
     ? "Published. Read only."
-    : dirty
-      ? "Unsaved changes."
-      : saved.experience
-        ? "Saved."
-        : "Using the world’s design. Nothing is saved for this story yet.";
+    : pending
+      ? "Saving…"
+      : dirty
+        ? "Unsaved changes."
+        : saved.experience
+          ? "Saved."
+          : "Using the world’s design. Nothing is saved for this story yet.";
 
   const kitChoice = (path: string) => (
     <Choice
@@ -556,7 +558,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
       {readOnly ? (
         <Summary draft={published} look={describeLook(published, props)} />
       ) : (
-        <>
+        <fieldset className={styles.draft} disabled={pending}>
           <fieldset className={styles.group}>
             <legend className={styles.legend}>The look of this story</legend>
             <label className={styles.option}>
@@ -780,7 +782,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               </button>
             </div>
           </div>
-        </>
+        </fieldset>
       )}
     </section>
   );

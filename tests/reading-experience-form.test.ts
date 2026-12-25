@@ -134,4 +134,14 @@ describe("the candidate's reading experience", () => {
     expect(reduceForm(edited, { type: "sync" }, { ...props, readOnly: true }).lastValid).toEqual(start.lastValid);
     expect(reduceForm(edited, { type: "reset" }, props).lastValid).toEqual(start.lastValid);
   });
+
+  it("locks the draft while a save is pending, and leaves it editable after a failed save", () => {
+    const saving = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, pending: true }));
+    expect(saving).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(saving).toContain("Saving…");
+
+    const failed = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, error: "The save did not complete." }));
+    expect(failed).not.toMatch(/<fieldset[^>]*disabled=""/);
+    expect(failed).toContain("Not saved.");
+  });
 });

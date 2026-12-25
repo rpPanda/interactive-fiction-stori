@@ -41,6 +41,15 @@
   border: 0;
 }
 
+.draft {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .legend {
   display: block;
   padding: 0;

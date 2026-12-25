@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AUTHOR_STEPS, CHOOSE, ENDINGS, ENDINGS_CAPTION, SPREAD, type Run } from "@/lib/landing";
-import { Cover, type CoverTitle } from "./Cover";
+import { bandStyle, Cover, type CoverTitle } from "./Cover";
+import { CoverPicture } from "./CoverPicture";
 import { LandingChoice } from "./LandingChoice";
 import { Masthead } from "./Masthead";
 import styles from "./Landing.module.css";
@@ -12,7 +13,8 @@ export type LandingWorld = { name: string; from: string | null; about: string | 
 /** The title a visitor with no account can read the first chapter of: its slug and the title as readers see it. */
 export type LandingPreview = { slug: string; title: string };
 
-type Props = { covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks?: LandingCover[] };
+/** `lead` is the title whose cover the first screen is built as; none, and that screen is plain board. */
+type Props = { lead?: CoverTitle | null; covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks?: LandingCover[] };
 
 const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
 
@@ -20,63 +22,79 @@ const signUp = (next?: string) => (next ? `/sign-up?next=${encodeURIComponent(ne
 const COVERS = 3;
 
 /**
- * The signed-out front page: what ifstori does, said early and shown with a book beside the story written from it. It is
- * the way in's own look; the one new surface is the cream page a book is printed on, used for the two passages.
+ * The signed-out front page: its first screen is a cover (band, picture, band) that says what ifstori does, and below it a
+ * book stands beside the story written from it. It is the way in's own look; the one new surface is the cream page a book is
+ * printed on, used for the two passages.
  */
-export function Landing({ covers, worlds, preview, signUpOpen, picks = [] }: Props) {
+export function Landing({ lead = null, covers, worlds, preview, signUpOpen, picks = [] }: Props) {
   const account = signUpOpen ? { href: "/sign-up", label: "Make an account" } : { href: "/sign-in", label: "Sign in" };
   const previewAction = preview
     ? { href: `/t/${preview.slug}/first`, label: `Read chapter one of ${preview.title}` }
     : null;
   const begin = signUpOpen ? "Make an account or sign in to begin." : "Sign-up is closed for now. Sign in to begin.";
+  const band = lead ? { style: bandStyle(lead), "data-lead": lead.genre } : {};
+  const question = lead ? <p className={styles.leadLine}>{lead.question}</p> : null;
   return (
     <>
-      <Masthead
-        aside={
-          <a className="textlink" href="#authors">
-            Bring your book, by invitation
-          </a>
-        }
-      />
+      <div className={styles.topBand} {...band}>
+        <Masthead
+          aside={
+            <a className="textlink" href="#authors">
+              Bring your book, by invitation
+            </a>
+          }
+        />
+      </div>
       <main id="main">
-        <section className={styles.hero} aria-labelledby="landing-h1">
-          <h1 className={styles.display} id="landing-h1">
-            A story written for you, in the world of a real&nbsp;book.
-          </h1>
-          <div>
-            <p className={styles.lede}>
-              ifstori reads a real book into a world, then writes a story there for one reader, one chapter at a time. After each chapter you choose what happens next.{" "}
-              <strong>Every story ends, and the world keeps it to the book’s people and places.</strong>
-            </p>
-            <div className={styles.actions}>
-              {previewAction ? (
-                <Link className="button" href={previewAction.href}>
-                  {previewAction.label}
-                </Link>
+        <section className={styles.hero} aria-labelledby="landing-h1" {...band}>
+          {lead ? (
+            <div className={styles.leadPicture}>
+              {lead.cover?.src ? (
+                <CoverPicture src={lead.cover.src} alt={lead.cover.alt} unoptimized={lead.cover.unoptimized} sizes="100vw" priority fallback={question} />
               ) : (
-                <Link className="button" href={account.href}>
-                  {account.label}
-                </Link>
-              )}
-              {preview ? (
-                <Link className="textlink" href={account.href}>
-                  {account.label}
-                </Link>
-              ) : (
-                <a className="textlink" href="#authors">
-                  Bring your book, by invitation
-                </a>
+                question
               )}
             </div>
-            <p className={styles.entry}>
-              {preview ? (
-                <>
-                  Chapter one of <b>{preview.title}</b> needs no account. Going on needs an account.
-                </>
-              ) : (
-                begin
-              )}
-            </p>
+          ) : null}
+          <div className={styles.heroIn}>
+            <h1 className={styles.display} id="landing-h1">
+              A story written for you, in the world of a real&nbsp;book.
+            </h1>
+            <div>
+              <p className={styles.lede}>
+                ifstori reads a real book into a world, then writes a story there for one reader, one chapter at a time. After each chapter you choose what happens next.{" "}
+                <strong>Every story ends, and the world keeps it to the book’s people and places.</strong>
+              </p>
+              <div className={styles.actions}>
+                {previewAction ? (
+                  <Link className="button" href={previewAction.href}>
+                    {previewAction.label}
+                  </Link>
+                ) : (
+                  <Link className="button" href={account.href}>
+                    {account.label}
+                  </Link>
+                )}
+                {preview ? (
+                  <Link className="textlink" href={account.href}>
+                    {account.label}
+                  </Link>
+                ) : (
+                  <a className="textlink" href="#authors">
+                    Bring your book, by invitation
+                  </a>
+                )}
+              </div>
+              <p className={styles.entry}>
+                {preview ? (
+                  <>
+                    Chapter one of <b>{preview.title}</b> needs no account. Going on needs an account.
+                  </>
+                ) : (
+                  begin
+                )}
+              </p>
+            </div>
           </div>
         </section>
 

@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import pg from "pg";
 import { ImageResponse } from "next/og";
@@ -38,6 +38,7 @@ import { robotsFor, sitemapFor, titleRobots } from "@/src/story/discovery";
 import { drawable, pictureWithinLimits } from "@/src/story/share";
 import type { StoryTags } from "@/src/story/tags";
 import { OpenBook } from "@/app/t/[slug]/OpenBook";
+import { FirstChoice } from "@/app/t/[slug]/first/FirstChoice";
 
 const mocked = vi.hoisted(() => ({
   reader: null as unknown,
@@ -129,6 +130,17 @@ function hrefs(node: unknown): string[] {
   if (!node || typeof node !== "object" || !("props" in node)) return [];
   const { href, children } = (node as { props: { href?: unknown; children?: unknown } }).props;
   return [...(typeof href === "string" ? [href] : []), ...hrefs(children)];
+}
+/** What the first-chapter page hands its choice, and that choice as it is first printed. */
+async function firstChoiceOf(slug: string) {
+  const find = (node: unknown): ComponentProps<typeof FirstChoice> | null => {
+    if (Array.isArray(node)) return node.map(find).find((found) => found) ?? null;
+    if (!node || typeof node !== "object" || !("props" in node)) return null;
+    const element = node as { type: unknown; props: { children?: unknown } };
+    return element.type === FirstChoice ? (element.props as ComponentProps<typeof FirstChoice>) : find(element.props.children);
+  };
+  const props = find(await pageTree(FirstChapter, slug));
+  return props && { ...props, html: renderToStaticMarkup(createElement(FirstChoice, props)) };
 }
 async function signInDetails(next: string) {
   const suspense = SignInPage({ searchParams: Promise.resolve({ next }) } as never) as {
@@ -249,9 +261,35 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     expect(backCover).not.toContain("planned in full");
     const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
     expect(chapter).toContain("opened the ledger");
-    expect(chapter).toContain("A new edition begins at the beginning, so the first choice is yours.");
-    expect(chapter).toContain("Sign in to go on");
-    expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-in?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
+    const signIn = `/sign-in?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`;
+    const choice = await firstChoiceOf(listedSlug);
+    expect(choice?.choices).toHaveLength(2);
+    expect(JSON.stringify(choice?.choices)).not.toContain(PROTAGONIST);
+    expect(choice?.html.match(/<button/g)).toHaveLength(2);
+    expect(choice?.html).toContain(`href="${signIn}"`);
+    expect(choice?.html).toContain("Sign in to go on");
+  });
+
+  it("keeps what a choice would give away off the first chapter: its told line, or every choice when the words themselves do", async () => {
+    signedOut();
+    const outcome = placeholdered.actions[0].outcome.slice(0, 180);
+    const titled = async (title: string, surname: string, first: { label?: string; told?: string }) => {
+      const id = randomUUID();
+      await db.insertInto("story_plan_pool").values({ id, world_id: w.worldId, plan: JSON.stringify(shelfPlan(title, surname)), world_seq: await pinFor(db, w.worldId) }).execute();
+      await writeTemplate(db, id, SENTENCE, first);
+      return { id, slug: titleSlug(title, id) };
+    };
+    const telling = await titled("The Telling Choice", "Quill", { label: outcome });
+    const told = await titled("The Told Choice", "Vane", { told: outcome });
+    try {
+      expect(await firstChoiceOf(telling.slug)).toBeNull();
+      expect((await answer(FirstChapter, telling.slug)).join(" ")).toContain("A new edition begins at the beginning, so the first choice is yours.");
+      expect(await linksOf(FirstChapter, telling.slug)).toContain(`/sign-in?next=${encodeURIComponent(`/t/${telling.slug}?open=1`)}`);
+      const [first] = (await firstChoiceOf(told.slug))!.choices;
+      expect(first.told).toBe(first.label);
+    } finally {
+      await db.deleteFrom("story_plan_pool").where("id", "in", [telling.id, told.id]).execute();
+    }
   });
 
   it("lists current-rating tags and notices before the Open the book control", async () => {
@@ -346,15 +384,16 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     try {
       vi.stubEnv("SIGNUP", "on");
       expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(true);
-      expect((await answer(FirstChapter, listedSlug)).join(" ")).toContain("Sign up to go on");
-      expect(await linksOf(FirstChapter, listedSlug)).toContain(`/sign-up?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
+      expect((await firstChoiceOf(listedSlug))?.signUp).toBe(`/sign-up?next=${encodeURIComponent(`/t/${listedSlug}?open=1`)}`);
       expect((await answer(BackCover, listedSlug)).join(" ")).toContain("Sign up to open the book");
 
       vi.stubEnv("SIGNUP", "off");
       expect((await landingData(db, await databaseNow(db))).signUpOpen).toBe(false);
       const chapter = (await answer(FirstChapter, listedSlug)).join(" ");
-      expect(chapter).not.toContain("Sign up to go on");
-      expect(chapter).toContain("Sign in");
+      const closed = await firstChoiceOf(listedSlug);
+      expect(closed?.signUp).toBeNull();
+      expect(closed?.html).not.toContain("/sign-up");
+      expect(closed?.html).toContain("Sign in to go on");
       expect(chapter).toContain("Back to the back cover");
       expect((await answer(BackCover, listedSlug)).join(" ")).not.toContain("Sign up to open the book");
     } finally {

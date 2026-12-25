@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { begunSavedPlanIds, BookSections } from "@/app/books/Books";
+import { arrivingBook, begunSavedPlanIds, BookSections } from "@/app/books/Books";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
 import { beginNewEdition, openBook, splitKey, type Edition, type SavedTitle } from "@/lib/edition";
 
@@ -160,6 +160,25 @@ describe("whenLine", () => {
     expect(whenLine(at(8, 23, 10), NOW)).toBe("yesterday at 23:10");
     expect(whenLine(at(5, 9, 30), NOW)).toBe("on Saturday at 09:30");
     expect(whenLine(at(1, 9, 30), NOW)).toBe("on 1 December");
+  });
+});
+
+describe("a book arriving on the finished shelf", () => {
+  const { finished } = sortBooks([
+    ["first", opened("First", { ended: "dark", endedOn: "2026-12-04" })],
+    ["second", opened("Second", { ended: "hopeful", endedOn: "2026-12-06" })],
+  ]);
+
+  it("slides in the newest book once, whatever key it is later kept under", () => {
+    expect(arrivingBook(finished, "story-First")).toBe("second");
+    expect(arrivingBook(finished, "story-First\nstory-Second")).toBeNull();
+    const kept = sortBooks([["second#421", opened("Second", { ended: "hopeful", endedOn: "2026-12-06" })]]).finished;
+    expect(arrivingBook(kept, "story-Second")).toBeNull();
+  });
+
+  it("does not move a shelf the reader already had, but does move a first finished book", () => {
+    expect(arrivingBook(finished, null)).toBeNull();
+    expect(arrivingBook(finished.slice(1), null)).toBe("first");
   });
 });
 

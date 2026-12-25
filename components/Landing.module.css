@@ -1,6 +1,6 @@
 /* The signed-out front page. The way in's ground, ink and one face; the cream page of a book is the one added surface. */
 
-.hero,
+.heroIn,
 .spreadWrap,
 .rows,
 .authorsIn,
@@ -10,7 +10,63 @@
   padding-inline: var(--pad);
 }
 
-.hero {
+/* The first screen is a cover at the size of the window: the masthead on the top band, the lead title's picture, and the
+   words on the bottom band. Colour and ink come from the cover's own pair (bandStyle). */
+.topBand[data-lead],
+.hero[data-lead] {
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+.topBand[data-lead] :focus-visible,
+.hero[data-lead] :focus-visible {
+  outline-color: var(--band-ink);
+}
+
+/* The logo is an ink drawing; on a band with light ink it is printed in that ink. */
+.topBand:is([data-lead="romance"], [data-lead="adventure"]) img {
+  filter: brightness(0) invert(1);
+}
+
+.hero[data-lead] {
+  display: grid;
+  grid-template-rows: minmax(13rem, 1fr) auto;
+  min-height: min(calc(96svh - 4.5rem), 60rem);
+}
+
+.leadPicture {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--band) 16%, var(--picture-ground));
+}
+
+.leadLine {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 1.5rem var(--pad);
+  background: var(--ink);
+  color: var(--type-line);
+  font-size: clamp(1.75rem, 4vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.hero[data-lead] .heroIn {
+  width: 100%;
+  max-width: none;
+  padding-inline: var(--pad);
+  padding-block: clamp(1.25rem, 3vh, 2rem) clamp(1.5rem, 4vh, 2.5rem);
+}
+
+.hero[data-lead] :is(.lede, .lede strong, .entry, .entry b) {
+  color: inherit;
+}
+
+.heroIn {
   padding-top: clamp(1rem, 3.5vh, 2.5rem);
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -645,7 +701,7 @@
 }
 
 @media (max-width: 960px) {
-  .hero {
+  .heroIn {
     grid-template-columns: 1fr;
     align-items: start;
   }

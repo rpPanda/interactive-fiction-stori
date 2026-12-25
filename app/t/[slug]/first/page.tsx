@@ -8,10 +8,11 @@ import { YourBooksLink } from "@/components/YourBooksLink";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { signupOpen, siteSigninRequired } from "@/src/auth/site";
-import { previewOf, type Preview } from "@/src/story/prepared";
+import { preparedFirstChoices, previewOf, type FirstChoice as Choice, type Preview } from "@/src/story/prepared";
 import { titleRobots } from "@/src/story/discovery";
 import { sampleMetadata } from "@/src/story/share";
 import { storyDb } from "@/src/story/service";
+import { FirstChoice } from "./FirstChoice";
 import { OpenIntentLink } from "./OpenIntentLink";
 import styles from "./first.module.css";
 
@@ -40,17 +41,20 @@ export default async function FirstChapter({ params }: PageProps<"/t/[slug]/firs
     if (signedOut) redirect(`/sign-in?next=${encodeURIComponent(`/t/${slug}`)}`);
     notFound();
   }
+  const choices = signedOut ? await preparedFirstChoices(storyDb(), preview.title.planId) : [];
   return (
     <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
-      <Chapter slug={slug} preview={preview} signedOut={signedOut} />
+      <Chapter slug={slug} preview={preview} choices={choices} signedOut={signedOut} />
     </Suspense>
   );
 }
 
-function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: string; preview: Preview; signedOut: boolean }) {
+function Chapter({ slug, preview: { title, paragraphs }, choices, signedOut }: { slug: string; preview: Preview; choices: Choice[]; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
   const opening = `${backCover}?open=1`;
   const open = signupOpen();
+  const signUp = `/sign-up?next=${encodeURIComponent(opening)}`;
+  const signIn = `/sign-in?next=${encodeURIComponent(opening)}`;
   return (
     <>
       <Masthead aside={<YourBooksLink />}>
@@ -65,16 +69,23 @@ function Chapter({ slug, preview: { title, paragraphs }, signedOut }: { slug: st
           ))}
         </article>
         <div className={styles.after}>
-          {signedOut ? (
+          {signedOut && choices.length ? (
+            <>
+              <FirstChoice slug={slug} choices={choices} signUp={open ? signUp : null} signIn={signIn} />
+              <Link href={backCover} className="textlink">
+                Back to the back cover
+              </Link>
+            </>
+          ) : signedOut ? (
             <>
               <p>The next chapter is written as you choose, so it needs an account. A new edition begins at the beginning, so the first choice is yours.</p>
               <div className={styles.actions}>
                 {open ? (
-                  <OpenIntentLink slug={slug} href={`/sign-up?next=${encodeURIComponent(opening)}`} className="button">
+                  <OpenIntentLink slug={slug} href={signUp} className="button">
                     Sign up to go on
                   </OpenIntentLink>
                 ) : null}
-                <OpenIntentLink slug={slug} href={`/sign-in?next=${encodeURIComponent(opening)}`} className={open ? "textlink" : "button"}>
+                <OpenIntentLink slug={slug} href={signIn} className={open ? "textlink" : "button"}>
                   Sign in to go on
                 </OpenIntentLink>
                 <Link href={backCover} className="textlink">

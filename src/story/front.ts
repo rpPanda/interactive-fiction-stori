@@ -5,6 +5,7 @@
 import type { Db } from "@/src/db";
 import { GENRES } from "@/lib/catalogue";
 import { coverOf, lengthNote, sourceLine } from "@/lib/titles";
+import type { CoverTitle } from "@/components/Cover";
 import type { LandingCover, LandingPreview, LandingWorld } from "@/components/Landing";
 import { signupOpen } from "@/src/auth/site";
 import { platesFor, type Plate } from "@/src/plates";
@@ -23,12 +24,15 @@ const VISITOR: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 export async function landingData(
   db: Db,
   now: Date,
-): Promise<{ covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
+): Promise<{ lead: CoverTitle | null; covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
   // One read of the shelf and its pictures serves every part of the page.
   const shelf = await listedTitles(db);
   const [tonight, listed, plates] = await Promise.all([tonightsTitles(db, now, shelf), readyWorldsWithTitles(db, shelf), platesFor(db, shelf)]);
   const { picks, covers } = await startGroup(db, tonight.map((t) => shelfCover(t, plates)), shelf, plates);
-  const preview = firstPreview(db, tonight);
+  // The first screen is the cover of the title its button opens, so one with a picture is tried first.
+  const pictured = tonight.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
+  const preview = await firstPreview(db, pictured);
+  const leads = pictured.find((t) => t.slug === preview?.slug) ?? pictured[0];
 
   const worlds: LandingWorld[] = [];
   for (const w of listed) {
@@ -37,7 +41,7 @@ export async function landingData(
   }
   // Worlds with a picture first, then the rest, three at most.
   worlds.sort((a, b) => Number(Boolean(b.picture)) - Number(Boolean(a.picture)));
-  return { covers, worlds: worlds.slice(0, WORLDS), preview: await preview, signUpOpen: signupOpen(), picks };
+  return { lead: leads ? shelfCover(leads, plates).title : null, covers, worlds: worlds.slice(0, WORLDS), preview, signUpOpen: signupOpen(), picks };
 }
 
 /**
@@ -60,7 +64,7 @@ function shelfCover(t: Title, plates: Record<string, Plate | null>): LandingCove
 }
 
 /**
- * The first of these titles, in the order they are shown, whose first chapter a visitor with no account may read (previewOf). Only
+ * The first of these titles, in the order given, whose first chapter a visitor with no account may read (previewOf). Only
  * its slug and display title leave here: the chapter and the plan stay on the server. A title that is not readable, or whose check
  * throws, is skipped, and the front page still renders. The warning names no title and carries no error text.
  */

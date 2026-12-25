@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arrivalOf, landingAfterSignIn, recordOpenIntent, safeNext, takeOpenIntent } from "@/src/auth/safe-next";
+import { arrivalOf, landingAfterSignIn, openIntentChoice, recordOpenIntent, safeNext, takeOpenIntent } from "@/src/auth/safe-next";
 
 describe("safeNext", () => {
   it.each([
@@ -78,6 +78,18 @@ describe("takeOpenIntent", () => {
     recordOpenIntent(store, LAMP, NOW);
     expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(true);
     expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(false);
+  });
+
+  it("carries the choice made before the click, until the intent is taken, and none from an older or damaged record", () => {
+    const store = storage();
+    recordOpenIntent(store, LAMP, NOW, "keep-the-letter");
+    expect(openIntentChoice(store)).toBe("keep-the-letter");
+    expect(takeOpenIntent(store, LAMP, NOW + MINUTE)).toBe(true);
+    expect(openIntentChoice(store)).toBeNull();
+    recordOpenIntent(store, LAMP, NOW);
+    expect(openIntentChoice(store)).toBeNull();
+    store.setItem("eoo:open-intent", "{");
+    expect(openIntentChoice(store)).toBeNull();
   });
 
   it("does not open another title's book", () => {

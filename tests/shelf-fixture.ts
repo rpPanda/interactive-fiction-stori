@@ -4,8 +4,8 @@ import { personalise, protagonistOf } from "@/src/story/pool";
 import { StoryPlan } from "@/src/story/plan";
 import { appendStoryOperations, createStory } from "@/src/story/store";
 
-/** Gives a pool row what a listed title has: a template story with its first chapter and the offer after it written. */
-export async function writeTemplate(db: Db, planId: string, sentence = "The lamps went out on Brook Street at nine."): Promise<string> {
+/** Gives a pool row what a listed title has: a template story with its first chapter and the offer after it written (`first` replaces the first choice's label or told line). */
+export async function writeTemplate(db: Db, planId: string, sentence = "The lamps went out on Brook Street at nine.", first: { label?: string; told?: string } = {}): Promise<string> {
   const row = await db.selectFrom("story_plan_pool").select(["world_id", "plan"]).where("id", "=", planId).executeTakeFirstOrThrow();
   const parsed = StoryPlan.safeParse(row.plan);
   const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
@@ -16,7 +16,7 @@ export async function writeTemplate(db: Db, planId: string, sentence = "The lamp
   const storyId = await createStory(db, row.world_id, { kind: "story.start", plan, settings }, "shelf");
   await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "One", paragraphs: JSON.stringify([sentence]), complete: true }).execute();
   const actions = plan.actions.filter((a) => a.after === 1 && !a.requires.reveals.length && !a.requires.flags.length).slice(0, 2);
-  await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: actions.map((a) => ({ action: a.key, label: a.label, told: a.label, title: `After ${a.key}` })) }], "director");
+  await appendStoryOperations(db, storyId, [{ kind: "choice.offer", after: 1, choices: actions.map((a, i) => ({ action: a.key, label: a.label, told: a.label, title: `After ${a.key}`, ...(i === 0 ? first : {}) })) }], "director");
   await db.updateTable("story_plan_pool").set({ story_id: storyId }).where("id", "=", planId).execute();
   return storyId;
 }

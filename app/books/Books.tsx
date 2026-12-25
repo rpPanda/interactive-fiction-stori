@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Cover, type CoverTitle } from "@/components/Cover";
+import { bandStyle, Cover, type CoverTitle } from "@/components/Cover";
 import { formatNumber, knownGenre } from "@/lib/catalogue";
 import {
   finishedLine,
@@ -16,7 +16,7 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { askSlug, beginNewEdition, keepAskedTitle, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, type Edition, type SavedTitle } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, readLocal, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
 import { coverOf, lengthKind } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
@@ -244,8 +244,9 @@ export function Books({ tonight }: { tonight: ReactNode }) {
                   A new edition can’t be started on this device now. Your finished edition is as it was.
                 </p>
               ) : null}
-              <ul className={styles.books}>
-                {shelf.finished.map((b) => (
+              <FinishedShelf
+                books={shelf.finished}
+                row={(b) => (
                   <FinishedRow
                     key={b.key}
                     book={b}
@@ -257,8 +258,8 @@ export function Books({ tonight }: { tonight: ReactNode }) {
                       router.push(b.href);
                     }}
                   />
-                ))}
-              </ul>
+                )}
+              />
             </section>
           ) : null
         }
@@ -392,6 +393,57 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
         </Link>
       </div>
     </li>
+  );
+}
+
+/** The stories whose books this browser has already stood on the shelf, so a book slides in once, the first time it is seen there. */
+const SHELVED_KEY = "eoo:shelved";
+
+/** The newest finished book, when it has not stood on the shelf before. A browser with no record (its first look) moves only an only book. */
+export function arrivingBook(books: readonly Book[], seen: string | null): string | null {
+  const newest = books[0];
+  if (!newest) return null;
+  const fresh = seen === null ? books.length === 1 : !seen.split("\n").includes(newest.storyId ?? newest.key);
+  return fresh ? newest.key : null;
+}
+
+/** The finished books, spine out in the order they were finished, a longer book thicker; the one taken down is shown whole beneath. */
+export function FinishedShelf({ books, row }: { books: Book[]; row: (book: Book) => ReactNode }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [arriving] = useState(() => arrivingBook(books, readLocal(SHELVED_KEY)));
+  const taken = useRef<HTMLUListElement>(null);
+  const shown = books.find((b) => b.key === picked) ?? books[0];
+  const shelved = books.map((b) => b.storyId ?? b.key).join("\n");
+  useEffect(() => writeLocal(SHELVED_KEY, shelved), [shelved]);
+  // On a phone the book taken down may stand below the fold, under several shelves.
+  useEffect(() => {
+    if (!picked) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    taken.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [picked]);
+  return (
+    <>
+      <ul className={styles.spines}>
+        {books.toReversed().map((b) => (
+          <li key={b.key} data-length={b.length ?? "short"} data-arriving={b.key === arriving || undefined}>
+            <button
+              type="button"
+              className={styles.spine}
+              style={bandStyle(b)}
+              aria-pressed={b === shown}
+              aria-label={b.number ? `${b.title}, ${formatNumber(b.number)}` : b.title}
+              onClick={() => setPicked(b.key)}
+            >
+              <span className={styles.spineTitle}>{b.title}</span>
+              {b.number ? <span className={styles.spineNumber}>{String(b.number).padStart(4, "0")}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ul className={styles.books} ref={taken}>
+        {row(shown)}
+      </ul>
+    </>
   );
 }
 

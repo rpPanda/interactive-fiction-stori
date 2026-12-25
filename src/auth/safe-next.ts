@@ -46,8 +46,18 @@ type IntentStorage = {
 };
 
 /** A reader's click on a first-chapter sign-in or sign-up link: this browser means to open that title's book when it comes back. */
-export function recordOpenIntent(store: IntentStorage, slug: string, now: number): void {
-  store.setItem(OPEN_INTENT_KEY, JSON.stringify({ slug, at: now }));
+export function recordOpenIntent(store: IntentStorage, slug: string, now: number, choice?: string): void {
+  store.setItem(OPEN_INTENT_KEY, JSON.stringify({ slug, at: now, choice }));
+}
+
+/** The choice made at the end of the first chapter before that click, if any. Read before takeOpenIntent, which clears it and says whether it still counts. */
+export function openIntentChoice(store: Pick<IntentStorage, "getItem">): string | null {
+  try {
+    const { choice } = JSON.parse(store.getItem(OPEN_INTENT_KEY) ?? "{}") as { choice?: unknown };
+    return typeof choice === "string" ? choice : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Clears the intent, and says whether it was for this title and under thirty minutes old. Any intent is cleared, so one click opens one book. */

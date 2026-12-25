@@ -60,6 +60,15 @@ describe("the signed-out front page", () => {
     expect(shown).not.toMatch(/<a[^>]*aria-label/);
   });
 
+  it("opens on the lead title's cover in its own band and picture, and on its question when it has no picture", () => {
+    const drawn = page({ lead: { ...cover.title, cover: { src: "/plates/w/p.webp", alt: "A foggy street." } } });
+    expect(drawn).toContain('data-lead="mystery"');
+    expect(drawn).toMatch(/<img[^>]*alt="A foggy street\."/);
+    const typed = page({ lead: cover.title, covers: [] });
+    expect(typed).toContain(">A question?</p>");
+    expect(page({ covers: [] })).not.toContain("data-lead");
+  });
+
   it("captions the endings as sample text", () => {
     expect(html).toContain(ENDINGS_CAPTION);
   });

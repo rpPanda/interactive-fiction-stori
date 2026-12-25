@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import { worldAccess, type Viewer } from "@/src/publishing/visibility";
 import { publicTextProblems, repeatsSecret } from "./headless";
 import { StoryPlan } from "./plan";
-import { personalise, protagonistOf } from "./pool";
+import { personalise, protagonistOf, templateOf } from "./pool";
 import { displayCopy, titleBySlug, type Title } from "./titles";
 
 export type Preview = { title: Title; paragraphs: string[] };
@@ -48,6 +48,23 @@ export async function preparedFirstChapter(db: Db, planId: string): Promise<stri
   const paragraphs = chapter.paragraphs as string[];
   if (leaksBeforeChoice(pool.plan, paragraphs)) return null;
   return paragraphs.map(displayCopy);
+}
+
+/** A choice a reader may make at the end of the prepared chapter: the engine's name for it, its words, and the line it becomes once made. */
+export type FirstChoice = { id: string; label: string; told: string };
+
+/**
+ * The choices offered after a title's prepared first chapter, for a title previewOf has already let this viewer read. They are the
+ * ones a story begun on the title's own terms is given (startFromTitle). None when a label fails the chapter's own screen: the page
+ * then ends as it does for a title with no choices. A told line that fails it is replaced by the choice's label.
+ */
+export async function preparedFirstChoices(db: Db, planId: string): Promise<FirstChoice[]> {
+  const pool = await db.selectFrom("story_plan_pool").select(["story_id", "plan"]).where("id", "=", planId).executeTakeFirst();
+  const offer = pool?.story_id ? (await templateOf(db, pool.story_id)).offer : null;
+  if (!pool || offer?.kind !== "choice.offer") return [];
+  const labels = offer.choices.map((c) => c.label);
+  if (leaksBeforeChoice(pool.plan, labels)) return [];
+  return offer.choices.map((c) => ({ id: c.action, label: displayCopy(c.label), told: displayCopy(leaksBeforeChoice(pool.plan, [c.told]) ? c.label : c.told) }));
 }
 
 /**

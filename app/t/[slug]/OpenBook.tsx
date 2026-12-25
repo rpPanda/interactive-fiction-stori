@@ -3,11 +3,41 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ARRIVE_KEY, openBook as openEdition, useEdition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as openEdition, readEdition, saveEdition, unbegunCanon, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
-import { arrivalOf, takeOpenIntent } from "@/src/auth/safe-next";
+import { arrivalOf, openIntentChoice, takeOpenIntent } from "@/src/auth/safe-next";
+import { beginLiveStory, chooseLive } from "./read/actions";
+
+/** The longest the opening waits for a kept choice to be made; past it the reading page takes over, and shows the choice when it lands. */
+const CARRY_MS = 8000;
+
+/**
+ * Begins the reader's story, as the reading page would, and makes the choice they made at the end of the free first chapter. Anything
+ * refused is left as it stands: the reading page begins the same story with the same key, and offers the choices itself.
+ */
+export async function carryChoice(slug: string, action: string): Promise<void> {
+  const edition = readEdition(slug);
+  if (!edition || edition.storyId) return;
+  const beginKey = edition.beginKey ?? crypto.randomUUID();
+  saveEdition(slug, { beginKey });
+  const begun = await beginLiveStory({
+    slug,
+    beginKey,
+    tone: edition.tone,
+    canon: unbegunCanon(edition.canon),
+    narration: edition.narration,
+    protagonistPronouns: edition.protagonistPronouns,
+    printedFor: edition.name,
+  });
+  if (!("storyId" in begun)) return;
+  const chosen = await chooseLive(begun.storyId, action, { chapter: 1, branch: "" }).catch(() => null);
+  const now = readEdition(slug);
+  if (now?.beginKey !== beginKey || now.storyId) return;
+  const made = chosen && "story" in chosen ? [action] : [];
+  saveEdition(slug, { storyId: begun.storyId, made, beat: 0, chapter: made.length + 1, ...(made.length ? { arrivedAt: Date.now() } : {}) });
+}
 
 /** Open the book on the defaults, or go on where this browser left it. */
 export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
@@ -27,19 +57,21 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     [],
   );
 
-  async function open() {
+  async function open(choice: string | null = null) {
     if (opening) return;
     setOpening(true);
     const figure = document.getElementById(cover)?.querySelector("figure");
     openEdition(t);
+    const carried = choice && !begun ? Promise.race([carryChoice(t.slug, choice).catch(() => {}), new Promise((done) => setTimeout(done, CARRY_MS))]) : null;
     if (begun || !figure) {
+      await carried;
       router.push(`/t/${t.slug}/read`);
       return;
     }
     // The cover's own opening, then the reading page takes the flood over.
     const { done, undo } = playOpening(figure);
     undoRef.current = undo;
-    await done;
+    await Promise.all([done, carried]);
     try {
       window.sessionStorage.setItem(ARRIVE_KEY, t.slug);
     } catch {}
@@ -52,7 +84,8 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     const arrival = arrivalOf(window.location.href, Boolean(session));
     if (!arrival) return;
     window.history.replaceState(window.history.state, "", arrival.href);
-    if (arrival.open && takeOpenIntent(window.localStorage, t.slug, Date.now())) void open();
+    const choice = openIntentChoice(window.localStorage);
+    if (arrival.open && takeOpenIntent(window.localStorage, t.slug, Date.now())) void open(choice);
   });
   useEffect(() => {
     if (isPending || edition === undefined) return;
@@ -62,7 +95,7 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
 
   return (
     <>
-      <button type="button" className="button" aria-disabled={opening} onClick={open}>
+      <button type="button" className="button" aria-disabled={opening} onClick={() => void open()}>
         {begun ? "Continue" : "Open the book"}
       </button>
       {begun ? null : (

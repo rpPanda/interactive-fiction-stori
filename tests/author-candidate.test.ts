@@ -13,14 +13,17 @@ import { advanceAuthorStory } from "@/src/story/service";
 import { AUTHOR_ATTEMPTS, authorStoriesOf, authorStoryPreview, authorStoryStatus, AUTHOR_PREMISE_MAX, type Claim, claimCandidate, failCandidate, holdsClaim, keepCandidatePlan, missedTry, publishCandidate, releaseCandidate, requestAuthorStory, startTry, STALE_PIN } from "@/src/story/author-story";
 import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner";
+import { claim as claimChapter, writeChapter } from "@/src/story/telling/write";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
+import * as storyPlay from "@/src/story/play";
 import { plateFor, plateForAuthorCandidate } from "@/src/plates";
 import { drawPlates, drawPlatesForAuthorCandidate, redrawPlace } from "@/src/plates/draw";
 import { plateFile, writePlate } from "@/src/plates/files";
 import { styleAt, styleRef } from "@/src/plates/style";
 import { worldPlaces } from "@/src/plates/resolve";
 import { StoryPlan } from "@/src/story/plan";
+import { loadStory, loadStoryOperations } from "@/src/story/store";
 import { titlesInWorld } from "@/src/story/titles";
 import { createTestDb } from "./test-db";
 
@@ -55,7 +58,7 @@ vi.mock("@/src/llm/providers", async (original) => ({ ...(await original<typeof 
 vi.mock("@/src/story/telling/write", async (original) => ({
   ...(await original<typeof import("@/src/story/telling/write")>()),
   writeChapter: vi.fn(async (db: Db, k: { storyId: string; number: number; branch: string }) => {
-    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
+    await db.updateTable("story_chapter").set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true, error: null, gate: "released" }).where("story_id", "=", k.storyId).where("number", "=", k.number).where("branch", "=", k.branch).execute();
   }),
 }));
 
@@ -151,6 +154,13 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await advanceAuthorStory(made.id)).toBe("done");
     expect(planner.calls).toEqual([{ premise, tone: "tense" }]);
     expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "ready", attempts: 1, published: false });
+    const storyId = (await db.selectFrom("author_story").select("story_id").where("id", "=", made.id).executeTakeFirstOrThrow()).story_id;
+    if (!storyId) throw new Error("the candidate has no template story");
+    const opening = await db.selectFrom("story_chapter").select(["complete", "error", "gate", "paragraphs"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
+    const operations = await loadStoryOperations(db, storyId);
+    expect(opening).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: ["The lamps went out on Brook Street at nine."] });
+    expect(operations.some((operation) => operation.body.kind === "story.start" && operation.body.settings.outputCheck === true)).toBe(true);
+    expect(operations.some((operation) => operation.body.kind === "choice.offer" && operation.body.after === 1)).toBe(true);
     expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
     expect(await freePlans(db, worldId)).toBe(0);
     // Another world, or a made-up id, finds nothing: a candidate is shown only inside its own world.
@@ -211,6 +221,128 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await freePlans(db, worldId)).toBe(1);
     expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "published" });
     expect(await publishCandidate(db, randomUUID(), made.id, false)).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("puts one title on the shelf when two publish requests arrive at once", async () => {
+    const worldId = await world("Racing publish world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    await advanceAuthorStory(made.id);
+    const results = await Promise.all([publishCandidate(db, worldId, made.id, false), publishCandidate(db, worldId, made.id, false)]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toHaveLength(1);
+  });
+
+  it("does not ready or publish a candidate when its unfinished opening cannot be claimed", async () => {
+    const worldId = await world("Busy opening world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    vi.mocked(writeChapter).mockImplementationOnce(async (writerDb, key) => {
+      // Another writer still owns this unfinished chapter, so this writer cannot claim it.
+      await writerDb
+        .updateTable("story_chapter")
+        .set({ lease_until: new Date(Date.now() + 60_000) })
+        .where("story_id", "=", key.storyId)
+        .where("number", "=", key.number)
+        .where("branch", "=", key.branch)
+        .execute();
+      expect(await claimChapter(writerDb, key)).toBeNull();
+    });
+
+    await advanceAuthorStory(made.id);
+    const beforePublish = await db.selectFrom("author_story").select(["state", "published_at", "story_id"]).where("id", "=", made.id).executeTakeFirstOrThrow();
+    const storyId = beforePublish.story_id;
+    if (!storyId) throw new Error("the candidate has no template story");
+    const opening = await db
+      .selectFrom("story_chapter")
+      .select(["complete", "paragraphs", "error", "gate", "lease_until"])
+      .where("story_id", "=", storyId)
+      .where("number", "=", 1)
+      .where("branch", "=", "")
+      .executeTakeFirstOrThrow();
+    const publication = await publishCandidate(db, worldId, made.id, false);
+    const pool = await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute();
+
+    expect({ candidate: beforePublish, opening, publication, pool }).toMatchObject({
+      candidate: { state: "writing", published_at: null },
+      opening: { complete: false, paragraphs: [], error: null, gate: null, lease_until: expect.any(Date) },
+      publication: { ok: false, reason: "not-ready" },
+      pool: [],
+    });
+  });
+
+  it("fails a candidate after its mandatory opening check errors and does not retry it forever", async () => {
+    const worldId = await world("Failed opening check world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    const callsBefore = vi.mocked(writeChapter).mock.calls.length;
+    vi.mocked(writeChapter).mockImplementationOnce(async (writerDb, key) => {
+      await writerDb
+        .updateTable("story_chapter")
+        .set({ error: "The required opening check failed.", gate: "held" })
+        .where("story_id", "=", key.storyId)
+        .where("number", "=", key.number)
+        .where("branch", "=", key.branch)
+        .execute();
+    });
+
+    await advanceAuthorStory(made.id);
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", problems: ["the first chapter could not be written"] });
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
+    await advanceAuthorStory(made.id);
+    expect(vi.mocked(writeChapter).mock.calls.length - callsBefore).toBe(1);
+  });
+
+  it("fails a candidate whose first chapter was stored without a check, and refuses to publish it", async () => {
+    const worldId = await world("Unchecked opening world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    vi.mocked(writeChapter).mockImplementationOnce(async (writerDb, key) => {
+      await writerDb
+        .updateTable("story_chapter")
+        .set({ paragraphs: JSON.stringify(["The lamps went out on Brook Street at nine."]), complete: true, error: null, gate: null })
+        .where("story_id", "=", key.storyId)
+        .where("number", "=", key.number)
+        .where("branch", "=", key.branch)
+        .execute();
+    });
+
+    await advanceAuthorStory(made.id);
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", problems: ["the first chapter was not checked"] });
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
+
+    // A ready candidate whose opening has lost its check is failed at publication, not put back to writing.
+    await db.updateTable("author_story").set({ state: "ready" }).where("id", "=", made.id).execute();
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", published: false, problems: ["the first chapter was not checked"] });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
+  });
+
+  it("defers a ready candidate without its first offer and recovers it before publication", async () => {
+    const worldId = await world("Unverified candidate world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    const prepareNormally = storyPlay.prepare;
+    const prepare = vi.spyOn(storyPlay, "prepare");
+    prepare.mockImplementationOnce(prepareNormally);
+    prepare.mockImplementationOnce((writerDb, storyId) => loadStory(writerDb, storyId));
+    await advanceAuthorStory(made.id);
+    const storyId = (await db.selectFrom("author_story").select("story_id").where("id", "=", made.id).executeTakeFirstOrThrow()).story_id;
+    if (!storyId) throw new Error("the candidate has no template story");
+    prepare.mockRestore();
+    expect((await loadStoryOperations(db, storyId)).some((operation) => operation.body.kind === "choice.offer" && operation.body.after === 1)).toBe(false);
+    await db.updateTable("author_story").set({ state: "ready" }).where("id", "=", made.id).execute();
+
+    expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "writing", published: false });
+    expect(await db.selectFrom("story_plan_pool").select("id").where("world_id", "=", worldId).execute()).toEqual([]);
+
+    await advanceAuthorStory(made.id);
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "ready", published: false });
+    expect((await loadStoryOperations(db, storyId)).some((operation) => operation.body.kind === "choice.offer" && operation.body.after === 1)).toBe(true);
+    expect((await publishCandidate(db, worldId, made.id, false)).ok).toBe(true);
   });
 
   it("lets the author include the exact one-time candidate cover, while rejecting a missing image", async () => {

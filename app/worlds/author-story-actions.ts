@@ -27,7 +27,7 @@ const REQUEST_REFUSED = {
 
 const PUBLISH_REFUSED = {
   missing: "That story is not one of this world's.",
-  "not-ready": "Only a story that is written can go on the shelf.",
+  "not-ready": "This story is not ready for the shelf yet. Wait for it to finish, or ask again if it failed.",
   stale: "The world changed since this story was asked for. Ask again.",
   published: "This story is already on the shelf.",
   "cover-missing": "The reviewed cover is no longer available. Choose type-only; a replacement will not be drawn.",

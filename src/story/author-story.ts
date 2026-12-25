@@ -19,7 +19,7 @@ import { writeChapter } from "./telling/write";
 import { prepare } from "./play";
 import { lockReadyWorld, planFitsPublication, personalise, protagonistOf } from "./pool";
 import { StoryPlan } from "./plan";
-import { createStoryIn } from "./store";
+import { createStoryIn, loadStoryOperations } from "./store";
 import { allowedGenres } from "./genres";
 import { DEFAULT_TONE, TONES, type Tone } from "./terms";
 import type { Settings } from "./state";
@@ -276,30 +276,104 @@ async function templateStoryOf(db: Db, claim: Claim): Promise<string | null> {
   });
 }
 
+const OPENING_FAILED = "the first chapter could not be written";
+const OPENING_UNCHECKED = "the first chapter was not checked";
+
+interface CandidateOpening {
+  chapter: { complete: boolean; error: string | null; gate: string | null } | undefined;
+  hasParagraphs: boolean;
+  outputCheck: boolean;
+  firstOffer: boolean;
+}
+
+async function candidateOpening(db: Db, storyId: string): Promise<CandidateOpening> {
+  const [chapter, operations] = await Promise.all([
+    db
+      .selectFrom("story_chapter")
+      .select(["complete", "error", "gate", "paragraphs"])
+      .where("story_id", "=", storyId)
+      .where("number", "=", 1)
+      .where("branch", "=", "")
+      .executeTakeFirst(),
+    loadStoryOperations(db, storyId),
+  ]);
+  const start = operations.find((operation) => operation.body.kind === "story.start")?.body;
+  return {
+    chapter,
+    hasParagraphs: Array.isArray(chapter?.paragraphs) && chapter.paragraphs.some((paragraph) => typeof paragraph === "string" && paragraph.trim().length > 0),
+    outputCheck: start?.kind === "story.start" && start.settings.outputCheck === true,
+    firstOffer: operations.some((operation) => operation.body.kind === "choice.offer" && operation.body.after === 1),
+  };
+}
+
+function openingWasReleased(opening: CandidateOpening): boolean {
+  return Boolean(opening.outputCheck && opening.chapter?.complete && opening.chapter.error === null && opening.chapter.gate === "released" && opening.hasParagraphs);
+}
+
+function openingFailure(opening: CandidateOpening): string | null {
+  if (!opening.outputCheck) return OPENING_UNCHECKED;
+  if (opening.chapter && opening.chapter.error !== null) return OPENING_FAILED;
+  if (opening.chapter?.complete && (opening.chapter.gate !== "released" || !opening.hasParagraphs)) {
+    return opening.chapter.gate === null ? OPENING_UNCHECKED : OPENING_FAILED;
+  }
+  return null;
+}
+
 /**
  * Writes a candidate's first chapter and the offer after it, then marks it ready. Paid work: the caller holds the budget, and each
  * paid call is made only while the run still holds the claim, so a run that has lost it stops and writes nothing more. A chapter
- * already written (by a run that then lost its lease) is not written again. Throws when the writer fails.
+ * is ready only when its checked opening and first offer are both stored; a resolved write call is not evidence of either.
  */
 export async function writeCandidate(db: Db, claim: Claim): Promise<void> {
   const storyId = await templateStoryOf(db, claim);
   if (!storyId || !(await holdsClaim(db, claim))) return;
+  let opening = await candidateOpening(db, storyId);
+  const problem = openingFailure(opening);
+  if (problem) {
+    await failCandidate(db, claim, [problem]);
+    return;
+  }
   await prepare(db, storyId);
-  const first = await db.selectFrom("story_chapter").select("complete").where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst();
-  if (!first?.complete) {
+  if (!openingWasReleased(opening)) {
     if (!(await holdsClaim(db, claim))) return;
     await writeChapter(db, { storyId, number: 1, branch: "" });
+    opening = await candidateOpening(db, storyId);
+    const failed = openingFailure(opening);
+    if (failed) {
+      await failCandidate(db, claim, [failed]);
+      return;
+    }
+    if (!openingWasReleased(opening)) return;
   }
   if (!(await holdsClaim(db, claim))) return;
   await prepare(db, storyId);
-  await db
-    .updateTable("author_story")
-    .set({ state: "ready", updated_at: sql`now()` })
-    .where("id", "=", claim.id)
-    .where("state", "=", "writing")
-    .where("claim_token", "=", claim.token)
-    .where("claimed_until", ">", NOW)
-    .execute();
+  await db.transaction().execute(async (trx) => {
+    const current = await trx
+      .selectFrom("author_story")
+      .select("story_id")
+      .where("id", "=", claim.id)
+      .where("state", "=", "writing")
+      .where("claim_token", "=", claim.token)
+      .where("claimed_until", ">", NOW)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!current?.story_id) return;
+    const verified = await candidateOpening(trx, current.story_id);
+    const failed = openingFailure(verified);
+    if (failed) {
+      await failCandidate(trx, claim, [failed]);
+      return;
+    }
+    if (!openingWasReleased(verified) || !verified.firstOffer) return;
+    await trx
+      .updateTable("author_story")
+      .set({ state: "ready", updated_at: sql`now()` })
+      .where("id", "=", claim.id)
+      .where("state", "=", "writing")
+      .where("claim_token", "=", claim.token)
+      .where("claimed_until", ">", NOW)
+      .execute();
+  });
 }
 
 /**
@@ -317,6 +391,28 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
     if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };
+    }
+    const opening = await candidateOpening(trx, row.story_id);
+    const failed = openingFailure(opening);
+    if (failed) {
+      await trx
+        .updateTable("author_story")
+        .set({ state: "failed", problems: JSON.stringify([failed]), updated_at: sql`now()` })
+        .where("id", "=", id)
+        .where("state", "=", "ready")
+        .where("published_at", "is", null)
+        .execute();
+      return { ok: false as const, reason: "not-ready" as const };
+    }
+    if (!openingWasReleased(opening) || !opening.firstOffer) {
+      await trx
+        .updateTable("author_story")
+        .set({ state: "writing", updated_at: sql`now()` })
+        .where("id", "=", id)
+        .where("state", "=", "ready")
+        .where("published_at", "is", null)
+        .execute();
+      return { ok: false as const, reason: "not-ready" as const };
     }
     if (includeCover) {
       const conflict = await trx.selectFrom("story_plan_pool").select("id").where("id", "=", id).executeTakeFirst();

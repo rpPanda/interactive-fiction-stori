@@ -21,6 +21,7 @@ export type CandidateReadingExperienceProps = {
   storyTitle: string;
   genre: Genre;
   plannedChapters: number;
+  selectedIllustrationChapters: number[];
   worldKit: AuthorExperienceView["worldKit"];
   recipes: ReadingExperienceRecipe[];
   customExperiences: Partial<Record<RecipeId, ReadingExperienceV1>>;
@@ -40,6 +41,7 @@ const CLEAN_DRAFT_STATUS: ReadingExperienceDraftStatus = { dirty: false, valid: 
 /** A never-saved inherited design may fail today's save floor; publication still follows the existing fallback. */
 export function readingExperiencePublishBlockReason(status: ReadingExperienceDraftStatus, saved: SavedExperience): string | null {
   if (saved.damaged) return "Save a replacement reading experience before publishing.";
+  if (saved.unavailable && !status.dirty) return "Selected chapter illustrations are unavailable. Choose another picture mode and save it before publishing.";
   if (status.dirty) return "Save this story’s reading experience before publishing.";
   if (!status.valid && (saved.experience !== null || saved.revision !== 0)) {
     return "Fix the marked reading experience settings before publishing.";
@@ -53,6 +55,7 @@ export function CandidateReadingExperience({
   storyTitle,
   genre,
   plannedChapters,
+  selectedIllustrationChapters,
   worldKit,
   recipes,
   customExperiences,
@@ -106,7 +109,7 @@ export function CandidateReadingExperience({
       try {
         const result = await saveAuthorExperienceAction(null, form);
         setSaveResult(result);
-        if (result?.ok) setStoredOverride({ experience: next, revision: result.revision, damaged: false });
+        if (result?.ok) setStoredOverride({ experience: next, revision: result.revision, damaged: false, unavailable: false });
       } catch {
         setSaveResult({ ok: false, error: "The reading experience did not save. Your changes are still here; try again." });
       }
@@ -127,6 +130,7 @@ export function CandidateReadingExperience({
           storyTitle={storyTitle}
           genre={genre}
           plannedChapters={plannedChapters}
+          selectedIllustrationChapters={selectedIllustrationChapters}
           worldKit={worldKit}
           recipes={recipes}
           customExperiences={customExperiences}

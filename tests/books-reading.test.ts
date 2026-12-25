@@ -37,6 +37,9 @@ vi.mock("@/src/plates", () => ({ readingPlaces: placeRead.readingPlaces }));
 const pinned = vi.hoisted(() => ({ experience: vi.fn(async (): Promise<unknown> => null) }));
 vi.mock("@/src/story/experience", () => ({ pinnedExperience: pinned.experience, interiorOff: async () => false }));
 
+const art = vi.hoisted(() => ({ readMemoryArtForReader: vi.fn(async (): Promise<unknown> => null) }));
+vi.mock("@/src/art/memory-read", () => art);
+
 const { readLiveProgress, readLiveStory } = await import("@/app/t/[slug]/read/actions");
 const id = "9661dd93-716d-4684-aaf4-d60d6d5f9561";
 
@@ -45,6 +48,23 @@ describe("reading a story's progress", () => {
     vi.clearAllMocks();
     view.chapters = [];
     view.ending = null;
+  });
+
+  it("carries the reader's ready pictures for an authorized reader, and none when interior is off", async () => {
+    const picture = { chapter: 1, src: `/memory-art/${id}/1`, alt: "A lamp in the archive.", width: 1536, height: 1024 };
+    art.readMemoryArtForReader.mockResolvedValueOnce([picture]);
+    pinned.experience.mockResolvedValueOnce({ interlude: "memory", effect: "still", interior: "selected" });
+    expect(await readLiveStory(id)).toMatchObject({ memoryArt: [picture] });
+
+    art.readMemoryArtForReader.mockResolvedValueOnce(null);
+    pinned.experience.mockResolvedValueOnce({ interlude: "memory", effect: "still", interior: "selected" });
+    expect(await readLiveStory(id)).toMatchObject({ memoryArt: [] });
+
+    pinned.experience.mockResolvedValueOnce({ interlude: "memory", effect: "still", interior: "off" });
+    expect(await readLiveStory(id)).toMatchObject({ memoryArt: [] });
+    pinned.experience.mockResolvedValueOnce(null);
+    expect(await readLiveStory(id)).toMatchObject({ memoryArt: [] });
+    expect(art.readMemoryArtForReader).toHaveBeenCalledTimes(2);
   });
 
   it("never schedules writing for Your books, which only reads", async () => {

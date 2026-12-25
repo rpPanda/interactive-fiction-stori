@@ -23,6 +23,7 @@ import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { storyStamp } from "@/src/story/store";
 import { memoryArtLive } from "@/src/art/memory-draw";
+import { readMemoryArtForReader, type ReaderMemoryPicture } from "@/src/art/memory-read";
 import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
@@ -60,12 +61,23 @@ const StoredTerms = Terms.pick({ tone: true, canon: true, narration: true, prota
 
 /** `edition`: the reader can change the terms that refused the begin on their edition. */
 export type BeginResult = { storyId: string } | { busy: true } | { error: string; edition?: true };
-export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace>; experience: Pick<ReadingExperienceV1, "interlude" | "effect" | "interior"> | null };
+export type LiveReaderStory = ReaderStory & {
+  placePlates: Record<string, ReadingPlace>;
+  experience: Pick<ReadingExperienceV1, "interlude" | "effect" | "interior"> | null;
+  /** The reader's own chapter pictures that are ready now; none when the edition's interior is off or they cannot be read. */
+  memoryArt: ReaderMemoryPicture[];
+};
 
 /** The edition's pinned interlude, effect and interior for the waiting page, and nothing of its kit or chapter selections; null where none valid is pinned. */
 async function waitingExperience(storyId: string): Promise<LiveReaderStory["experience"]> {
   const pinned = await pinnedExperience(storyDb(), storyId);
   return pinned && pinned !== "damaged" ? { interlude: pinned.interlude, effect: pinned.effect, interior: pinned.interior } : null;
+}
+
+async function readerMemoryArt(storyId: string, experience: LiveReaderStory["experience"]): Promise<ReaderMemoryPicture[]> {
+  // Only a selected edition ever has pictures, so no other one pays for the read.
+  if (experience?.interior !== "selected") return [];
+  return (await readMemoryArtForReader(storyDb(), storyId).catch(() => null)) ?? [];
 }
 
 async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
@@ -80,7 +92,8 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
     });
   const chapters = view.chapters.map((chapter) => ({ ...chapter, paragraphs: withPlaces(chapter.paragraphs) }));
   const ending = view.ending ? { ...view.ending, epilogue: withPlaces(view.ending.epilogue) } : null;
-  return { ...view, chapters, ending, placePlates: plates?.places ?? {}, experience: await waitingExperience(storyId) };
+  const experience = await waitingExperience(storyId);
+  return { ...view, chapters, ending, placePlates: plates?.places ?? {}, experience, memoryArt: await readerMemoryArt(storyId, experience) };
 }
 
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */

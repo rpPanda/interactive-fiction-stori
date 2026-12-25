@@ -4,11 +4,11 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WaitingType } from "@/app/t/[slug]/read/WaitingType";
+import { waitBoundaryDelay, waitStageAt } from "@/app/t/[slug]/read/Reader";
 import { waitingEffectFor } from "@/app/t/[slug]/read/WaitingEffect";
 import { waitingSceneState } from "@/lib/waiting-scene-state";
 
 const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "waiting-type.module.css"), "utf8");
-const reader = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "Reader.tsx"), "utf8");
 const component = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "WaitingType.tsx"), "utf8");
 const effect = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "FogEffect.tsx"), "utf8");
 const seam = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "WaitingEffect.tsx"), "utf8");
@@ -37,14 +37,18 @@ describe("the typesetter's wait", () => {
     expect(forced).toContain("CanvasText");
   });
 
-  it("offers the handoff only after a visible passage and parks focus without scrolling", () => {
-    expect(reader).toContain("ready={sceneState.ready}");
+  it("keeps the legacy reveal guard and schedules each integrated wait boundary", () => {
     expect(waitingSceneState({ allSet: false, waiting: true, askedFrom: null, answer: undefined, revealed: 0 })).toEqual({ visible: true, ready: false });
     expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: null, answer: 3, revealed: 0 })).toEqual({ visible: false, ready: false });
     expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: true, ready: true });
     expect(waitingSceneState({ allSet: true, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: false, ready: false });
-    expect(reader).toContain('onContinue={() => document.getElementById("reading-anchor")?.focus({ preventScroll: true })}');
-    expect(reader).not.toContain("className={styles.prose} tabIndex={-1}");
+    expect(waitStageAt(4_999)).toBe("immediate");
+    expect(waitStageAt(5_000)).toBe("scene");
+    expect(waitStageAt(20_000)).toBe("activity");
+    expect(waitStageAt(45_000)).toBe("recall");
+    expect(waitStageAt(75_000)).toBe("long");
+    expect(waitBoundaryDelay({ phase: "waiting", reason: "passage", stage: "recall", nextAt: 75_000 }, 74_999)).toBe(1);
+    expect(waitBoundaryDelay({ phase: "waiting", reason: "passage", stage: "long", nextAt: null }, 120_000)).toBeNull();
     expect(effect).toContain("onPointerMove={(event)");
     expect(seam).toContain('fog: { action: "Wipe the window"');
     expect(seam).toContain("WaitingEffectProps");

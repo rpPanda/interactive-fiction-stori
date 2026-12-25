@@ -10,7 +10,7 @@ import { getStory } from "@/lib/reading";
 export type WaitInput = StoryView & { failed: boolean; closed: boolean; blocked?: string };
 
 /** The state of the journey from `atMs` on the fake clock, in milliseconds from the start of the journey. */
-export type WaitStep = { atMs: number; name: string; input: WaitInput };
+export type WaitStep = { atMs: number; waitSinceMs: number | null; name: string; input: WaitInput };
 
 const SAMPLE = "lamplighters-ledger";
 // The route the journey takes: the sample's bittersweet path (SAMPLE_PATHS in lib/reading.ts), the first choice, then the office after dark.
@@ -86,22 +86,27 @@ export function waitJourney(): WaitStep[] {
   const partial = (c: ChapterView, n: number): ChapterView => ({ ...c, paragraphs: c.paragraphs.slice(0, n), complete: false, choices: [], chosen: null });
   const unoffered = (c: ChapterView): ChapterView => ({ ...c, choices: [] });
   const broke = { stage: "writing" as const, since: SINCE };
-  const step = (atMs: number, name: string, input: WaitInput): WaitStep => ({ atMs, name, input });
+  const step = (atMs: number, name: string, input: WaitInput, waitSinceMs: number | null = null): WaitStep => ({
+    atMs,
+    waitSinceMs,
+    name,
+    input,
+  });
 
   return [
     step(0, "fast-ready", view([], [first])),
-    step(1_000, "pending-choice", view(["follow"], [kept])),
-    step(31_000, "partial-chapter", view(["follow"], [kept, partial(hanway, 1)])),
-    step(76_000, "partial-still-unreadable", view(["follow"], [kept, partial(hanway, 1)])),
-    step(91_000, "delayed-offer", view(["follow"], [kept, unoffered(hanway)])),
+    step(1_000, "pending-choice", view(["follow"], [kept]), 1_000),
+    step(31_000, "partial-chapter", view(["follow"], [kept, partial(hanway, 1)]), 1_000),
+    step(76_000, "partial-still-unreadable", view(["follow"], [kept, partial(hanway, 1)]), 1_000),
+    step(91_000, "delayed-offer", view(["follow"], [kept, unoffered(hanway)]), 1_000),
     step(121_000, "completed-chapter", view(["follow"], [kept, hanway])),
-    step(151_000, "part-break", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: AVAILABLE_ART })),
-    step(152_000, "part-break-no-art", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: null })),
-    step(153_000, "part-break-broken-art", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: BROKEN_ART })),
+    step(151_000, "part-break", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: AVAILABLE_ART }), 151_000),
+    step(152_000, "part-break-no-art", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: null }), 151_000),
+    step(153_000, "part-break-broken-art", view(WAIT_ROUTE, walked.slice(0, 2), { actBreak: broke, interludeArt: BROKEN_ART }), 151_000),
     step(201_000, "chapter-failed", view(["follow"], [kept, unwritten(hanway)], { failed: true })),
     step(221_000, "chapter-blocked", view(["follow"], [kept, unwritten(hanway)], { blocked: "budget" })),
     step(241_000, "closed", view(["follow"], [kept, unoffered(hanway)], { closed: true })),
-    step(261_000, "empty-opening", view([], [unwritten(first)])),
+    step(261_000, "empty-opening", view([], [unwritten(first)]), 261_000),
     step(281_000, "letter-read", view([], [letter], { closed: true })),
   ];
 }
@@ -109,4 +114,13 @@ export function waitJourney(): WaitStep[] {
 /** The step the fake clock stands on at `atMs`: the last one that has begun by then, or none before the first. */
 export function stepAt(steps: WaitStep[], atMs: number): WaitStep | undefined {
   return steps.filter((s) => s.atMs <= atMs).at(-1);
+}
+
+/** Reads a sample URL's finite millisecond offset, keeping the selected step's original wait start. */
+export function stepAtQuery(steps: WaitStep[], value: string | null): WaitStep {
+  const requested = value === null ? 1_000 : Number(value);
+  const atMs = Number.isSafeInteger(requested) && requested >= 0 ? requested : 1_000;
+  const step = stepAt(steps, atMs) ?? steps[0];
+  if (!step) throw new Error("The wait journey has no opening step");
+  return { ...step, atMs };
 }

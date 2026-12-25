@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { WaitingEffectProps } from "./WaitingEffect";
-import { watchFrameLoop } from "./FogEffect";
+import { hasCanvasArea, watchFrameLoop } from "./FogEffect";
 import styles from "./waiting-type.module.css";
 
 // Where the keyboard action carries the light, one press at a time, as fractions of the pane.
@@ -93,6 +93,11 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
+      if (!hasCanvasArea(width, height)) {
+        onActivationAvailabilityChange?.(false);
+        setRunning(false);
+        return;
+      }
       for (const surface of [canvas, artCanvas]) {
         surface.width = Math.round(width * pixelRatio);
         surface.height = Math.round(height * pixelRatio);
@@ -113,13 +118,14 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       frame = requestAnimationFrame(tick);
     };
     const setRunning = (run: boolean) => {
-      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (run && hasCanvasArea(width, height) && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
     };
     const activate = () => {
+      if (!hasCanvasArea(width, height)) return;
       const current = lantern.current;
       const place = current.lit ? (current.place + 1) % PLACES.length : current.place;
       lantern.current = { ...(current.lit ? PLACES[place]! : current), lit: true, place };

@@ -1,15 +1,15 @@
 // What the story creator reads of a world: its profile and voice, and its most-named characters and places.
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { worldLens } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { ANCHOR_ASPECT, type Rating } from "@/src/world/operations";
+import { currentState } from "@/src/world/edits";
 import { namedLimits, neverAppear } from "./limits";
 import { parseCadence, type Cadence } from "./telling/cadence";
 import { readiness } from "@/src/world/ready";
 import { earlierLines } from "./chronicler/earlier";
 import { readerSnapshot } from "@/src/world/reader-world";
 import { snapshotAt } from "@/src/world/snapshot";
+import { isCheckedSpeechSample, SPEECH_SAMPLES_SHEET_TEXT } from "./speech-samples";
 
 /** Who a rated world's stories are for: the reader's "For" line, and the one line each model is told. */
 export const AUDIENCE: Record<Rating, { reader: string; models: string }> = {
@@ -110,117 +110,54 @@ async function snapshotSource(db: Db, worldId: string, seq: number, asOf?: strin
   return { rating: state.rating ?? null, profile: cut(state.profile), voice: cut(state.voice), devices: cut(state.devices), rules: Object.values(cut(state.rules) as Record<string, unknown>), top };
 }
 
-interface CheckedSpeechPassage {
-  address: string;
-  text: string;
-}
-
-function checkedSpeechData(value: unknown, worldId: string, file: string): Record<string, CheckedSpeechPassage[]> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`invalid speech samples for world "${worldId}" in "${file}"`);
-  const entries = Object.entries(value);
-  if (!entries.length) throw new Error(`empty speech samples for world "${worldId}" in "${file}"`);
-  for (const [name, passages] of entries) {
-    if (
-      !name.trim() ||
-      !Array.isArray(passages) ||
-      passages.length > 3 ||
-      passages.some(
-        (passage) =>
-          !passage ||
-          typeof passage !== "object" ||
-          typeof passage.address !== "string" ||
-          !passage.address.trim() ||
-          typeof passage.text !== "string" ||
-          !passage.text.trim() ||
-          passage.text.trim().split(/\s+/u).length > 120,
-      )
-    ) {
-      throw new Error(`invalid speech samples for "${name}" in world "${worldId}" at "${file}"`);
-    }
-  }
-  return value as Record<string, CheckedSpeechPassage[]>;
-}
-
-function normalizeSpeech(text: string): string {
-  return text
-    .replace(/([*_])([^*_]+)\1/gu, "$2")
-    .replace(/[“”]/gu, '"')
-    .replace(/[‘’]/gu, "'")
-    .replace(/[\u2010-\u2015\u2212]/gu, "-")
-    .replace(/--+/gu, "-")
-    .replace(/\s+/gu, " ")
-    .trim();
-}
-
-/** Checked book dialogue loaded separately from world material, while the chapter writer holds its lease. */
+/** Checked sample paragraphs are read from the story's pinned world, never from an environment-selected file. */
 export async function loadSpeechSamples(
   db: Db,
   worldId: string,
   seq: number | string | null | undefined,
   opts: { asOf?: string | null; readerWorldId?: string | null; readerWorldOps?: number | null },
 ): Promise<Map<string, string[]>> {
-  const directory = process.env.STORY_SPEECH;
-  if (directory === undefined) return new Map();
-  const file = path.resolve(directory.trim() ? directory : ".", `${worldId}.json`);
-  const fail = (reason: string) => new Error(`Speech samples for world "${worldId}" at "${file}": ${reason}`);
-  if (!directory.trim()) throw fail("STORY_SPEECH is empty");
-  let raw: string;
-  try {
-    raw = await readFile(file, "utf8");
-  } catch (error) {
-    throw fail(`cannot read file: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  if (!raw.trim()) throw fail("file is empty");
-  let value: unknown;
-  try {
-    value = JSON.parse(raw) as unknown;
-  } catch {
-    throw fail("file is malformed JSON");
-  }
-  const passages = checkedSpeechData(value, worldId, file);
-  const addresses = [...new Set(Object.values(passages).flatMap((samples) => samples.map((sample) => sample.address)))];
+  if (opts.asOf && seq == null) throw new Error("a speech sample read as of a part of the book needs the pinned version of the world");
+  if (opts.readerWorldId && seq == null) throw new Error("a speech sample in a reader's world needs the pinned version of the world");
+  const state = opts.readerWorldId
+    ? (await readerSnapshot(db, opts.readerWorldId, opts.readerWorldOps ?? undefined)).state
+    : seq == null
+      ? await currentState(db, worldId)
+      : (await snapshotAt(db, worldId, Number(seq))).state;
+  const passages = Object.entries(state.entities).flatMap(([id, entity]) => {
+    const line = state.sheets[id]?.samples;
+    return entity.kind === "character" && entity.status === "active" && line?.text === SPEECH_SAMPLES_SHEET_TEXT
+      ? line.passages.map((address) => ({ name: entity.name, address }))
+      : [];
+  });
+  const addresses = [...new Set(passages.map((passage) => passage.address))];
   const rows = addresses.length
     ? await db
         .selectFrom("block")
-        .select(["address", "text"])
-        .where("address", "in", addresses)
+        .innerJoin("world_source", "world_source.work_id", "block.work_id")
+        .select(["block.address", "block.text"])
+        .where("world_source.world_id", "=", worldId)
+        .where("block.address", "in", addresses)
+        .where("block.kind", "=", "paragraph")
         .execute()
-        .catch((error: unknown) => {
-          throw fail(`could not check sample paragraphs: ${error instanceof Error ? error.message : String(error)}`);
-        })
     : [];
   const source = new Map(rows.map((row) => [row.address, row.text]));
-  for (const [name, samples] of Object.entries(passages)) {
-    for (const sample of samples) {
-      const paragraph = source.get(sample.address);
-      if (paragraph === undefined) throw fail(`sample for "${name}" references missing paragraph "${sample.address}"`);
-      if (!normalizeSpeech(paragraph).includes(normalizeSpeech(sample.text))) {
-        throw fail(`sample for "${name}" does not match paragraph "${sample.address}"`);
-      }
-    }
-  }
   let lens: Awaited<ReturnType<typeof worldLens>> | null = null;
   if (opts.asOf) {
-    if (seq == null) throw fail("a book cutoff needs the pinned world version");
-    try {
-      lens = await worldLens(db, {
-        worldId,
-        seq: Number(seq),
-        asOf: opts.asOf,
-        ...(opts.readerWorldId
-          ? { readerWorldId: opts.readerWorldId, ...(opts.readerWorldOps == null ? {} : { readerWorldOps: opts.readerWorldOps }) }
-          : {}),
-      });
-    } catch (error) {
-      throw fail(`could not apply the book cutoff: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    lens = await worldLens(db, {
+      worldId,
+      seq: Number(seq),
+      asOf: opts.asOf,
+      ...(opts.readerWorldId
+        ? { readerWorldId: opts.readerWorldId, ...(opts.readerWorldOps == null ? {} : { readerWorldOps: opts.readerWorldOps }) }
+        : {}),
+    });
   }
   const found = new Map<string, string[]>();
-  for (const [name, samples] of Object.entries(passages)) {
-    const allowed = samples
-      .filter((passage) => !lens || lens.wholly([passage.address]))
-      .map((passage) => passage.text);
-    if (allowed.length) found.set(name, allowed);
+  for (const passage of passages) {
+    const text = source.get(passage.address);
+    if (!text || !isCheckedSpeechSample(text) || (lens && !lens.wholly([passage.address]))) continue;
+    found.set(passage.name, [...(found.get(passage.name) ?? []), text].slice(0, 3));
   }
   return found;
 }

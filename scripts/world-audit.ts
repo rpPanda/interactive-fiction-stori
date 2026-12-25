@@ -63,7 +63,7 @@ export async function auditWorld(db: Db, worldId: string): Promise<Audit> {
   const kept = neverAppear(await namedLimits(db, worldId));
   const characters = people.filter((e) => e.kind === "character");
   const places = people.filter((e) => e.kind === "place");
-  const hasSheet = (id: string) => Object.keys(sheets[id] ?? {}).length > 0;
+  const hasSheet = (id: string) => Object.keys(sheets[id] ?? {}).some((field) => field !== "samples");
 
   const counts = { characters: characters.length, withSheet: characters.filter((c) => hasSheet(c.id)).length, places: places.length, placesWithSheet: places.filter((p) => hasSheet(p.id)).length };
   const mostNamed = characters

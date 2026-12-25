@@ -11,6 +11,7 @@ import { draftProfile } from "@/src/builder/profile/run";
 import { extractRelationships } from "@/src/builder/relationships/run";
 import { runSurvey } from "@/src/builder/survey/run";
 import { draftWorldLooks } from "@/src/looks/draft";
+import { draftSpeechSamples } from "@/src/builder/speech/run";
 import { currentState } from "@/src/world/edits";
 import { loadUnits } from "@/src/builder/extract/common";
 import { parseLookDrafts } from "@/src/looks/store";
@@ -191,6 +192,18 @@ export const STAGE_DEFS: StageDef[] = [
     run: async (ctx) => {
       const report = await derive(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "derive"), log: ctx.log });
       return { unread: report.failures.map((f) => (f.startsWith("material:") ? "the ways in and unsettled matters" : `the write-up of ${f.split(":")[0]}`)) };
+    },
+  },
+  {
+    name: "speech",
+    needs: ["derive"],
+    retryUnread: false,
+    run: async (ctx) => {
+      const runs = await earlierRuns(ctx, "speech");
+      const { report } = await draftSpeechSamples(ctx.db, { worldId: ctx.worldId, reuseRunIds: runs, log: ctx.log });
+      // Samples are an extra: what could not be read is logged, not shown as a gap in the book.
+      if (report.failedWindows.length) ctx.log(`speech: ${report.failedWindows.length} of ${report.windows} windows not read: ${report.failedWindows.slice(0, 3).join("; ")}`);
+      return { unread: [], changed: report.written > 0 };
     },
   },
   {

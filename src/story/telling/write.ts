@@ -274,13 +274,13 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
   const heartbeat = setInterval(() => void write({}).catch(() => undefined), HEARTBEAT_MS);
 
   try {
-    const speechSamples =
-      process.env.STORY_SPEECH === undefined
-        ? undefined
-        : await loadSpeechSamples(db, story.world_id, story.world_seq, {
-            asOf: state.plan?.asOf,
-            ...(readerWorldId ? { readerWorldId, readerWorldOps: story.read_world_ops } : {}),
-          });
+    const speechSamples = await loadSpeechSamples(db, story.world_id, story.world_seq, {
+      asOf: state.plan?.asOf,
+      ...(readerWorldId ? { readerWorldId, readerWorldOps: story.read_world_ops } : {}),
+    }).catch((error: unknown) => {
+      console.error(`checked speech samples unavailable for world ${story.world_id}: ${safeMessage(error)}`);
+      return new Map<string, string[]>();
+    });
     // Recalled under the lease, and bounded: a slow recall writes the chapter without it rather than late.
     // Cancelled, not abandoned, at the deadline: no embedding request outlives this writer's reservation.
     const recalled = await recall(db, k.storyId, state, briefText(brief), {

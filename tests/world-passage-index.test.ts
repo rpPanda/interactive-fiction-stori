@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { worldSearch, type WorldView } from "@/src/agents/tools/world";
+import { worldLens, worldSearch, type WorldView } from "@/src/agents/tools/world";
 import type { Db } from "@/src/db";
 import { setSourceIndexing } from "@/app/worlds/passage-index-actions";
 import { consentOf, hasIndex, indexSpendUsd, indexWork, nearestPassages, releaseRequest, reserveRequest, setConsent, sourcesOf, WORLD_INDEX_CAP_USD } from "@/src/world/passage-index";
@@ -10,6 +10,10 @@ import { INDEX_UNKNOWN_CALL_USD, reservedSpend, reserveSiteSpend, siteSpend } fr
 import { EMBED_MAX_USD } from "@/src/story/memory/embed";
 import { createTestDb } from "./test-db";
 import { buildWorld, BOOK, part } from "./world-fixture";
+import { confirmFixtureBook } from "./rights-fixture";
+import ledgerFixture from "./fixtures/ar-grounding-cases.json";
+import { ingestBook } from "@/src/corpus/store";
+import { applyEdits } from "@/src/world/edits";
 
 // The embedding service is replaced by hand-set vectors: one dimension per concept, so a passage about the ledger is near a
 // query about money. These tests prove the path (consent, cut, ordering, ceilings, monthly admission, reservations, failure
@@ -30,6 +34,7 @@ const fake = vi.hoisted(() => {
     attempts: 0,
     tokens: 1000,
     fail: false,
+    labelled: null as null | Map<string, number[]>,
     beforeEmbed: null as null | (() => void | Promise<void>),
     reader: null as null | Record<string, unknown>,
     db: null as null | Db,
@@ -43,7 +48,7 @@ vi.mock("ai", async (importOriginal) => ({
     await fake.beforeEmbed?.();
     if (fake.fail) throw new Error("the embedding service is down");
     fake.calls.push(...values);
-    return { embeddings: values.map(fake.vectorOf), usage: { tokens: fake.tokens } };
+    return { embeddings: values.map((text) => fake.labelled?.get(text) ?? fake.vectorOf(text)), usage: { tokens: fake.tokens } };
   },
 }));
 vi.mock("@/src/identity/reader", async (original) => ({ ...(await original<typeof import("@/src/identity/reader")>()), currentReader: async () => fake.reader }));
@@ -564,5 +569,154 @@ describe("index backfill: ceilings, monthly admission, reservations, failure sto
     });
     expect(run.status).toBe(1);
     expect(JSON.parse(run.stdout.trim())).toMatchObject({ status: "refused", indexed: 0 });
+  });
+});
+
+type Ledger = {
+  book: { title: string; chapters: { heading: string; paragraphs: { text: string }[] }[] };
+  records: Record<"facts" | "events" | "knowledge", Record<string, { passages: string[] }>>;
+  cases: { caseId: string; allowedPassages?: string[] }[];
+};
+const ledger = ledgerFixture as unknown as Ledger;
+
+// Each topic is one dimension of a hand-set test vector, so a passage and a query on the same topic are near. This checks the
+// comparison's plumbing and bookkeeping only; it says nothing about how an embedding model would rank this book.
+describe("retrieval comparison on the labelled Ledger House: lexical, vector and combined at one top-k", () => {
+  const SLUG = "the-ledger-house";
+  const TOPICS = ["house", "ownership", "telling", "witness", "flood"];
+  const TOPIC_OF: Record<string, string> = {
+    [`${SLUG}/1/p1`]: "house",
+    [`${SLUG}/1/p2`]: "ownership",
+    [`${SLUG}/2/p1`]: "telling",
+    [`${SLUG}/2/p2`]: "witness",
+    [`${SLUG}/3/p1`]: "flood",
+    [`${SLUG}/3/p2`]: "ownership",
+  };
+  const QUERIES = [
+    { text: "who kept the books at the Ledger House", topic: "house", relevant: ledger.records.facts.lives.passages },
+    { text: "someone else was the rightful owner", topic: "ownership", relevant: [...ledger.records.facts.claim.passages, ...ledger.records.knowledge.correction.passages] },
+    { text: "the flood that lost the ledger in the cellar", topic: "flood", relevant: ledger.records.events.flood.passages },
+    { text: "Ben saw Agnes take the book to the cellar", topic: "witness", relevant: ledger.records.knowledge.witness.passages },
+  ];
+  const PINS = [1, 2, 3];
+  const CASE_OF_PIN: Record<number, string> = { 1: "C2-ADDR-BEFORE", 2: "C2-ADDR-AFTER", 3: "C2-ADDR-FINAL" };
+  const MODES = ["lexical", "vector", "combined"] as const;
+  type Mode = (typeof MODES)[number];
+  const K = 2;
+
+  let db: Db;
+  let drop: () => Promise<void>;
+  let worldId: string;
+  let workId: string;
+  let seq: number;
+  let agnes: string;
+  let labels: Map<string, number[]>;
+
+  const topicVector = (topics: string[]) => {
+    const v = new Array<number>(1536).fill(0);
+    for (const t of topics) v[TOPICS.indexOf(t)] = 1;
+    v[TOPICS.length] = 0.1;
+    const norm = Math.hypot(...v);
+    return v.map((x) => x / norm);
+  };
+  const pinOf = (pin: number) => `${SLUG}/${pin}`;
+  const allowedAt = (pin: number) => new Set(ledger.cases.find((c) => c.caseId === CASE_OF_PIN[pin])!.allowedPassages);
+  const searchRows = async () =>
+    Number((await db.selectFrom("model_call").select((eb) => eb.fn.countAll<string>().as("n")).where("stage", "=", "world-search").executeTakeFirstOrThrow()).n);
+
+  /** One search at a pin, timed. Vector reads the index with the query's vector directly, as a search does for its meaning. */
+  async function retrieve(mode: Mode, query: string, pin: number, knower?: string) {
+    const view: WorldView = { worldId, seq, asOf: pinOf(pin), knower, semantic: mode === "combined" };
+    const rowsBefore = await searchRows();
+    const callsBefore = fake.attempts;
+    const started = performance.now();
+    const passages =
+      mode === "vector"
+        ? (await nearestPassages(db, worldId, labels.get(query)!, (await worldLens(db, view)).limit, K)).map((h) => h.address)
+        : passageRefs(await worldSearch(db, view, query, K));
+    const ms = performance.now() - started;
+    return { passages, ms, rows: (await searchRows()) - rowsBefore, calls: fake.attempts - callsBefore };
+  }
+
+  beforeAll(async () => {
+    process.env.OPENAI_API_KEY = "test-key";
+    process.env.WORLD_EDITING = "on";
+    process.env.STORY_MONTHLY_USD = "100";
+    process.env.SPEND_SITE = "site-a";
+    ({ db, drop } = await createTestDb());
+    const raw = [`# ${ledger.book.title}`, ...ledger.book.chapters.flatMap((c) => [`## ${c.heading}`, ...c.paragraphs.map((p) => p.text)])].join("\n\n");
+    ({ workId } = await ingestBook(db, { raw, format: "markdown", rightsBasis: "public_domain_us", title: ledger.book.title }));
+    worldId = randomUUID();
+    await db.insertInto("world").values({ id: worldId, name: ledger.book.title }).execute();
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+    await confirmFixtureBook(db, workId);
+    // A knower must be an active entity. Only Agnes: Corbin's name holds short words ("in", "to") that match query words.
+    agnes = randomUUID();
+    const made = await applyEdits(
+      db,
+      worldId,
+      [{ kind: "entity.add", entityId: agnes, entityKind: "character", name: "Agnes Pell", description: "A character of the book.", aliases: ["Mrs. Pell", "Nell"], sourceDivisions: [`${SLUG}/1`] }],
+      "author:test",
+    );
+    seq = made.applied[made.applied.length - 1].seq;
+    const stored = await db.selectFrom("block").select(["address", "text"]).where("work_id", "=", workId).where("kind", "=", "paragraph").where("address", "is not", null).execute();
+    expect(stored.map((p) => p.address!).sort()).toEqual(Object.keys(TOPIC_OF).sort());
+    labels = new Map<string, number[]>([
+      ...stored.map((p) => [p.text, topicVector([TOPIC_OF[p.address!]])] as [string, number[]]),
+      ...QUERIES.map((q) => [q.text, topicVector([q.topic])] as [string, number[]]),
+    ]);
+    fake.labelled = labels;
+    await setConsent(db, workId, true, "author-a");
+    expect(await indexWork(db, workId)).toMatchObject({ status: "done", indexed: stored.length, remaining: 0 });
+  });
+  afterAll(async () => {
+    fake.labelled = null;
+    await drop();
+  });
+
+  it("keeps each mode to its pin and to the book's words, with one ledger row per semantic query and no knower passage", async () => {
+    type Cell = Awaited<ReturnType<typeof retrieve>> & { mode: Mode; q: number; pin: number };
+    await retrieve("lexical", QUERIES[0].text, 3);
+    const grid: Cell[] = [];
+    for (const mode of MODES) for (const [q, query] of QUERIES.entries()) for (const pin of PINS) grid.push({ mode, q, pin, ...(await retrieve(mode, query.text, pin)) });
+    const knowers: Cell[] = [];
+    for (const [q, query] of QUERIES.entries()) for (const pin of PINS) knowers.push({ mode: "combined", q, pin, ...(await retrieve("combined", query.text, pin, agnes)) });
+
+    for (const c of grid) expect(c.passages.filter((p) => !allowedAt(c.pin).has(p))).toEqual([]);
+    expect(knowers.flatMap((c) => c.passages)).toEqual([]);
+    expect(knowers.every((c) => c.calls === 0)).toBe(true);
+    expect(grid.filter((c) => c.mode === "lexical").every((c) => c.rows === 0 && c.calls === 0)).toBe(true);
+    expect(grid.filter((c) => c.mode === "combined").every((c) => c.rows === 1 && c.calls === 1)).toBe(true);
+
+    const due = (c: Cell) => QUERIES[c.q].relevant.filter((p) => allowedAt(c.pin).has(p));
+    const recall = (mode: Mode) => {
+      const cells = grid.filter((c) => c.mode === mode && due(c).length > 0);
+      return cells.reduce((n, c) => n + c.passages.filter((p) => due(c).includes(p)).length, 0) / cells.reduce((n, c) => n + due(c).length, 0);
+    };
+    expect(recall("vector")).toBe(1);
+    expect(recall("combined")).toBe(1);
+    expect(recall("lexical")).toBeLessThan(1);
+
+    const at = (mode: Mode, q: number, pin: number) => grid.find((c) => c.mode === mode && c.q === q && c.pin === pin)!.passages;
+    // The flood and the witness account are the nearest topic to their queries, yet not yet in the book at pin 1.
+    expect(at("vector", 2, 1)).toEqual([]);
+    expect(at("vector", 3, 1)).toEqual([]);
+    // A paraphrase sharing no word with the book: words find nothing, the topic finds both ownership passages.
+    expect(at("lexical", 1, 3)).toEqual([]);
+    expect(new Set(at("vector", 1, 3))).toEqual(new Set(QUERIES[1].relevant));
+    expect(new Set(at("combined", 1, 3))).toEqual(new Set(QUERIES[1].relevant));
+  });
+
+  it("a revoked book adds nothing to vector or combined retrieval and sends nothing, so combined reads as lexical", async () => {
+    await setConsent(db, workId, false, "owner");
+    expect(await db.selectFrom("block_embedding").select("block_id").where("work_id", "=", workId).execute()).toEqual([]);
+    for (const query of QUERIES) {
+      for (const pin of PINS) {
+        const lexical = await retrieve("lexical", query.text, pin);
+        expect(await retrieve("combined", query.text, pin)).toMatchObject({ passages: lexical.passages, rows: 0, calls: 0 });
+        expect((await retrieve("vector", query.text, pin)).passages).toEqual([]);
+      }
+    }
+    expect(await indexWork(db, workId)).toMatchObject({ status: "no_consent", indexed: 0 });
   });
 });

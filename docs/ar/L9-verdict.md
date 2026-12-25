@@ -9,7 +9,7 @@ Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are docu
 | Question | Verdict |
 |---|---|
 | Local engineering readiness | **Ready.** The full checkpoint passes. This does not authorise a deploy. |
-| Model or prompt promotion | **C5 approved and merged:** no measurable harm or benefit. No model change. B5 found one continuity bug and one obeyed injection; both open. |
+| Model or prompt promotion | **C5 approved and merged:** no measurable harm or benefit. No model change. B5 found a quote-matching bug in two release checks (fixed, `55c133a`) and one obeyed injection (open). |
 | Cloud readiness | **Not established.** No cloud service was touched (E6). |
 | Reader pilot outcome | **No verdict.** No observations were collected; the owner records that gate (F3, F4). |
 
@@ -44,9 +44,9 @@ Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are docu
 
 ## Residual defects and gaps
 
-- The continuity check drops a finding when the model quotes the paragraph number (B5).
 - The writer obeyed an instruction planted in the story so far in 1 of 2 runs (B5).
-- Two showrunner held-out cases fail required checks; unread (B5).
+- A showrunner step can pass its 60 s limit and fall back to the planner (1 of 7 in the opened rerun, B5).
+- The eval runner's dollar cap misses the showrunner's act-break calls (B5).
 - A taken-down story tells its owner the world is private (`app/e/[id]/page.tsx`; predates the plan).
 - `src/viewer/map.ts` `loadColumns` fails for a world with no books (predates the plan).
 - Privacy cleanup leaves no durable record; a continuity check that cannot run is only logged.
@@ -66,12 +66,11 @@ Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are docu
 
 ## Owner decisions, none blocking local work
 
-1. Whether to open the two showrunner held-out failures.
-2. When to deploy, then run F3.
-3. Should a reader's own first chapter also be held until checked? It keeps streaming for now.
-4. The thresholds in F2 and the policy names in D5 are proposals.
-5. F1: was any pilot login handed out, and which accounts do the recorded short starts belong to?
+1. When to deploy, then run F3.
+2. Should a reader's own first chapter also be held until checked? It keeps streaming for now.
+3. The thresholds in F2 and the policy names in D5 are proposals.
+4. F1: was any pilot login handed out, and which accounts do the recorded short starts belong to?
 
 ## Next
 
-Fix the continuity quote bug. Deploying is separate: follow `docs/DEPLOY.md` "Deploy", migrating first.
+Deploy when ready, then the reader pilot. Deploying is separate: follow `docs/DEPLOY.md` "Deploy", migrating first.

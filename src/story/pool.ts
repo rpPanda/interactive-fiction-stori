@@ -3,17 +3,20 @@
 // copies it, so the title stays free for the next reader (owner's decision, 9 December 2026).
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
+import { validateReadingExperience, type ReadingExperienceV1 } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
 import { NOBODY, type Who } from "@/src/keys/run";
 import { castWithAgent } from "./casting-agent";
 import { isCustomCast, type CastSettings } from "./cast-policy";
 import { ageOf, atSeat, entryPointsOf, leadAgeOf, loadCastingMaterial, withLeadAbout, withShelfAdultLead } from "./casting";
+import { pinEditionExperience, readTitleExperience } from "./experience";
 import { getPack, listPacks } from "@/src/packs";
 import { validatePlan } from "./headless";
 import { PACK, planStory } from "./planner";
 import { repeatNames } from "./planner-generic";
 import { DEFAULT_GENRE, genreHasAdultOnlyRoles, type ShelfSlot } from "./genres";
 import { genreOf, narrationToBegin, StoryPlan, StoryPlanV3, TELLING_MODES } from "./plan";
+import { DEFAULT_NARRATION, isDefaultNarration } from "./plan-telling";
 import { moodFor } from "./mood";
 import { leastUsedMode, recentPlans, repeatProblems, wantsTellings } from "./recent";
 import type { Settings, StoryOperationBody } from "./state";
@@ -24,7 +27,8 @@ import { allowedCanons, allowedPacks, defaultCanon } from "@/src/world/controls"
 import { controlsAt } from "@/src/world/controls-read";
 import { readIntentions } from "./intentions";
 import { readyWorlds } from "@/src/world/ready";
-import { visibleTo } from "./title-access";
+import { visibleTo, type TitleAccess } from "./title-access";
+import type { TitleStartPolicy } from "./titles";
 import { currentReaderWorld, getReaderWorld, lockReaderWorld, readerOpsNow, readsCurrentEdition } from "@/src/world/reader-world";
 import { pinFor, publishedPin } from "@/src/world/snapshot";
 import { checkFixedFacts, FIXED_CHECK_MS, fixedFactsAt, planLines } from "./checks/invariants";
@@ -369,7 +373,7 @@ export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "bu
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
  * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
  */
-export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; pronouns?: Settings["protagonist"]["pronouns"]; first: { title: string; brief: unknown; paragraphs: string[]; gate: string | null } | null; offer: StoryOperationBody | null }> {
+export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; pronouns?: Settings["protagonist"]["pronouns"]; settings?: Settings; first: { title: string; brief: unknown; paragraphs: string[]; gate: string | null } | null; offer: StoryOperationBody | null }> {
   if (!templateId) return { tone, first: null, offer: null };
   const ops = await loadStoryOperations(db, templateId);
   const start = ops.find((op) => op.body.kind === "story.start")?.body;
@@ -380,9 +384,103 @@ export async function templateOf(db: Db, templateId: string | null, tone: string
     tone: start?.kind === "story.start" ? start.settings.tone : tone,
     ...(start?.kind === "story.start" && start.settings.canon ? { canon: start.settings.canon } : {}),
     ...(start?.kind === "story.start" && start.settings.protagonist.pronouns ? { pronouns: start.settings.protagonist.pronouns } : {}),
+    ...(start?.kind === "story.start" ? { settings: start.settings } : {}),
     first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[], gate: row.gate } : null,
     offer,
   };
+}
+
+function startPolicyForTitle(
+  beginKey: string | null,
+  plan: StoryPlan,
+  template: Awaited<ReturnType<typeof templateOf>>,
+  controls: Awaited<ReturnType<typeof controlsAt>>,
+  storedExperience: unknown | null,
+): { policy: TitleStartPolicy; experience: ReadingExperienceV1 | null } {
+  const requested = beginKey?.startsWith(ASK_PREFIX) ?? false;
+  const validation =
+    storedExperience === null ? null : validateReadingExperience(storedExperience, { plannedChapters: plan.acts.length });
+  const experience = validation?.success ? validation.value : null;
+  const allowPronouns = requested || storedExperience === null || experience?.allowPronouns === true;
+
+  const fallbackTelling = narrationToBegin(plan, narrationFor(plan, plan.narrationAsked, authorsAllowed(controls.authors)));
+  const narration = template.settings
+    ? (template.settings.narration ?? DEFAULT_NARRATION)
+    : (fallbackTelling?.narration ?? DEFAULT_NARRATION);
+  const locked = requested
+    ? null
+    : {
+        tone: template.tone as Tone,
+        narration: {
+          person: template.settings?.person ?? fallbackTelling?.person ?? plan.telling?.person ?? "third",
+          tense: narration.tense,
+          teller: narration.teller,
+          voice: narration.author,
+        },
+        canon: plan.canon === "after" ? "after" : (template.canon ?? defaultCanon(controls) ?? DEFAULT_CANON),
+        length: lengthToBegin(plan.length, undefined) ?? "short",
+        cast: true as const,
+        seat: true as const,
+      };
+
+  return {
+    policy: {
+      requested,
+      allowPronouns,
+      locked,
+      controls: {
+        tone: requested,
+        narration: requested,
+        canon: requested,
+        // Length, cast and seat do not reach beginLiveStory's Terms input.
+        length: false,
+        cast: false,
+        seat: false,
+        protagonistPronouns: allowPronouns,
+        protagonistAbout: genreHasAdultOnlyRoles(plan.genre.id, plan.genre.version),
+        printedFor: true,
+      },
+    },
+    experience,
+  };
+}
+
+function termsMatchTitlePolicy(terms: Terms, policy: TitleStartPolicy): boolean {
+  const locked = policy.locked;
+  if (!locked) return true;
+  const asked = terms.narration;
+  return (
+    (terms.tone === undefined || terms.tone === locked.tone) &&
+    (terms.canon === undefined || terms.canon === locked.canon) &&
+    (terms.length === undefined || terms.length === locked.length) &&
+    (!asked ||
+      ((asked.person === undefined || asked.person === locked.narration.person) &&
+        (asked.tense === undefined || asked.tense === locked.narration.tense) &&
+        (asked.teller === undefined ||
+          (asked.teller.kind === locked.narration.teller.kind && (asked.teller.name ?? null) === locked.narration.teller.name)) &&
+        (asked.author === undefined || asked.author === locked.narration.voice.id))) &&
+    (policy.allowPronouns || terms.protagonistPronouns === undefined)
+  );
+}
+
+/** The policy projection for a title that has already passed the shelf and visibility lookup. */
+export async function resolveTitleStartPolicy(db: Db, planId: string, access: TitleAccess): Promise<TitleStartPolicy | null> {
+  return db.transaction().execute(async (trx) => {
+    const row = await trx
+      .selectFrom("story_plan_pool")
+      .select(["world_id", "world_seq", "plan", "story_id", "begin_key"])
+      .where("id", "=", planId)
+      .where(openable)
+      .$if(access !== "engine", (q) => q.where(visibleTo((access as { readerId: string | null }).readerId)))
+      .executeTakeFirst();
+    const parsed = StoryPlan.safeParse(row?.plan);
+    const viewpoint = parsed.success ? protagonistOf(parsed.data) : null;
+    if (!row || !parsed.success || !viewpoint) return null;
+    const controls = await controlsAt(trx, row.world_id, row.world_seq);
+    const template = replaceProtagonist(await templateOf(trx, row.story_id, controls.tone), viewpoint.name);
+    const storedExperience = await readTitleExperience(trx, planId);
+    return startPolicyForTitle(row.begin_key, parsed.data, template, controls, storedExperience).policy;
+  });
 }
 
 /**
@@ -428,28 +526,48 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const ownAbout = (personalised && protagonistOf(personalised)?.about) ?? viewpoint.about;
     const protagonistAbout = adultOnly ? suppliedAbout || ownAbout : ownAbout;
     const plan = personalised ? withLeadAbout(personalised, protagonistAbout) : null;
-    // The terms must fit the plan: its length, and a closeness to the book it was made for.
-    // What the author set for the world (Engine H4) is where a reader who chose nothing begins, and the limit of what they may choose.
     const controls = await controlsAt(trx, row.world_id, row.world_seq);
-    const canon = canonToBegin(parsed.data.canon, terms.canon ?? defaultCanon(controls));
-    const length = lengthToBegin(parsed.data.length, terms.length);
-    if (!canon || !length || !allowedCanons(controls).includes(canon)) return { none: "terms" as const };
     const template = replaceProtagonist(await templateOf(trx, row.story_id, controls.tone), viewpoint.name);
-    const tone = terms.tone ?? template.tone;
-    const planned = parsed.data.canon === "after" ? "after" : (template.canon ?? DEFAULT_CANON);
-    // How the reader asked for it to be told, where the plan allows it: what they chose on the edition page, else what an ask
-    // carried; a teller the plan's cast no longer allows is dropped to the default, not refused. Only narration the reader
-    // changed is recorded, and only such a story is written under the telling profile.
-    const told = narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked, authorsAllowed(controls.authors)));
+    const storedExperience = await readTitleExperience(trx, planId);
+    const { policy, experience } = startPolicyForTitle(row.begin_key, parsed.data, template, controls, storedExperience);
+    if (!termsMatchTitlePolicy(terms, policy)) return { none: "terms" as const };
+
+    // Requests keep their existing supported controls; ordinary and author titles use the verified template and plan.
+    const canon = policy.requested ? canonToBegin(parsed.data.canon, terms.canon ?? defaultCanon(controls)) : policy.locked!.canon;
+    const length = policy.requested ? lengthToBegin(parsed.data.length, terms.length) : policy.locked!.length;
+    if (!canon || !length || !allowedCanons(controls).includes(canon)) return { none: "terms" as const };
+    const tone = policy.requested ? (terms.tone ?? template.tone) : policy.locked!.tone;
+    const planned = policy.requested
+      ? (parsed.data.canon === "after" ? "after" : (template.canon ?? DEFAULT_CANON))
+      : policy.locked!.canon;
+    // A request keeps the choices its current planner allows. A title begins with the exact telling stored on its template.
+    const told = policy.requested
+      ? narrationToBegin(parsed.data, narrationFor(parsed.data, terms.narration ?? parsed.data.narrationAsked, authorsAllowed(controls.authors)))
+      : {
+          person: policy.locked!.narration.person,
+          ...(!isDefaultNarration({
+            tense: policy.locked!.narration.tense,
+            teller: policy.locked!.narration.teller,
+            author: policy.locked!.narration.voice,
+          })
+            ? {
+                narration: {
+                  tense: policy.locked!.narration.tense,
+                  teller: policy.locked!.narration.teller,
+                  author: policy.locked!.narration.voice,
+                },
+              }
+            : {}),
+        };
     if (!told) return { none: "terms" as const };
-    // The mood: the director's pick from the tone and genre, inside what the world's kit at the pinned version leaves open.
+    const protagonistPronouns = policy.requested ? terms.protagonistPronouns : (terms.protagonistPronouns ?? template.pronouns);
     const pin = (await publishedPin(trx, row.world_id)) ?? row.world_seq;
-    const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id });
+    const mood = await moodFor(trx, row.world_id, pin, { tone, genre: parsed.data.genre.id }, experience?.kit);
     const settings: Settings = {
       protagonist: {
         name: viewpoint.name,
         about: protagonistAbout,
-        ...(terms.protagonistPronouns ? { pronouns: terms.protagonistPronouns } : {}),
+        ...(protagonistPronouns ? { pronouns: protagonistPronouns } : {}),
       },
       tone,
       ...(mood ? { mood } : {}),
@@ -465,6 +583,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     if (!plan || validatePlan(plan, settings).length) return { none: "gone" as const };
     // The new edition pins the version new stories read; a plan that fits it, and its first chapter, were made against the same content.
     const storyId = await createStoryIn(trx, row.world_id, { kind: "story.start", plan, settings }, "reader", pin);
+    if (experience) await pinEditionExperience(trx, storyId, experience, plan.acts.length);
     // The reader who began it, and whose own key pays for it if they have one.
     if (who.readerId) {
       // What it establishes is written to the reader's world in this world (begun now if this is their first story here), which is locked, as an update of it also locks it: the story attaches to the world that is the reader's when this commits.
@@ -477,8 +596,11 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     // offer after it, in rows of its own. On any other terms it is written fresh. The protagonist is one of the terms: the
     // chapter is written in the pronouns the title's settings chose, else the plan's, and with the title's own description.
     const pronounsFor = (chosen: Terms["protagonistPronouns"]) => (chosen ? (chosen === "he" ? "he/him" : "she/her") : parsed.data.hero?.pronouns);
-    const sameProtagonist = protagonistAbout === viewpoint.about && pronounsFor(terms.protagonistPronouns) === pronounsFor(template.pronouns);
-    if (template.first && template.offer && tone === template.tone && canon === planned && !told.narration && told.person === (plan?.telling?.person ?? "third") && sameProtagonist) {
+    const sameProtagonist =
+      protagonistAbout === (policy.requested ? viewpoint.about : (template.settings?.protagonist.about ?? viewpoint.about)) &&
+      pronounsFor(protagonistPronouns) === pronounsFor(template.pronouns);
+    const sameTelling = !policy.requested || (!told.narration && told.person === (plan?.telling?.person ?? "third"));
+    if (template.first && template.offer && tone === template.tone && canon === planned && sameTelling && sameProtagonist) {
       await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true, gate: template.first.gate }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }

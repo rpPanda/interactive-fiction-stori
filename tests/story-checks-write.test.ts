@@ -19,6 +19,7 @@ import { appendStoryOperations, createStory, loadStory } from "@/src/story/store
 import { editChapter } from "@/src/story/telling/edit";
 import { writeChapter } from "@/src/story/telling/write";
 import { retryFailed, writeOn } from "@/src/story/service";
+import { shelveStory } from "@/src/story/shelf";
 import { storyView } from "@/src/story/view";
 import { createTestDb } from "./test-db";
 import { shortBrief } from "./short-brief";
@@ -652,8 +653,7 @@ describe("a template opening held until the output check", () => {
     expect(checkCalls()).toHaveLength(0);
   });
 
-  it("keeps a previously stored prefix readable instead of moving it to held, and checks the final text", async () => {
-    answers.check = [verdict()];
+  it("takes a stored prefix of a template opening back under the lease: nothing is stored while its check reads it, and the final text is checked", async () => {
     const storyId = await planned({ outputCheck: true }, 1, PLAN, "shelf");
     const prefix = ["The cab stopped at the corner.", "Hester paid the driver."];
     await db
@@ -662,9 +662,16 @@ describe("a template opening held until the output check", () => {
       .where("story_id", "=", storyId)
       .where("number", "=", 1)
       .execute();
+    const atCheck: unknown[] = [];
+    vi.mocked(callStructured).mockImplementationOnce(async () => {
+      const current = await chapter(storyId);
+      atCheck.push({ complete: current.complete, gate: current.gate, paragraphs: current.paragraphs });
+      return { ok: true, output: verdict(), callId: "c", costUsd: 0, attemptIds: ["c"] };
+    });
 
     await write(storyId);
 
+    expect(atCheck).toEqual([{ complete: false, gate: "held", paragraphs: [] }]);
     expect(await chapter(storyId)).toMatchObject({
       complete: true,
       error: null,
@@ -721,6 +728,32 @@ describe("a chapter that streams live to a waiting reader", () => {
     expect(await flags(clean)).toEqual([]);
     expect(await flags(unread)).toEqual([]);
     expect(await chapter(unread)).toMatchObject({ complete: true, error: null });
+  });
+});
+
+describe("a reader's first chapter is shelved only once its own check reads it clean", () => {
+  beforeEach(() => void vi.mocked(callStructured).mockClear());
+
+  it("is released by a clean reading, and then shelves", async () => {
+    answers.check = [verdict()];
+    const storyId = await planned({ outputCheck: true });
+    await write(storyId);
+    expect(await chapter(storyId)).toMatchObject({ complete: true, gate: "released" });
+    expect(await shelveStory(db, storyId)).toMatchObject({ ok: true, fresh: true });
+  });
+
+  it("is not released by a finding or by a reading that could not be made, and is refused", async () => {
+    answers.check = [flagged];
+    const found = await planned({ outputCheck: true });
+    await write(found);
+    expect(await chapter(found)).toMatchObject({ complete: true, gate: null });
+    expect(await shelveStory(db, found)).toMatchObject({ ok: false, reason: expect.stringMatching(/first chapter/) });
+
+    // The reading queue is empty now, so this chapter's reading cannot be made.
+    const unread = await planned({ outputCheck: true });
+    await write(unread);
+    expect(await chapter(unread)).toMatchObject({ complete: true, gate: null });
+    expect(await shelveStory(db, unread)).toMatchObject({ ok: false, reason: expect.stringMatching(/first chapter/) });
   });
 });
 

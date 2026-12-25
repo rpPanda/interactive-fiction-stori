@@ -28,8 +28,8 @@ const shelvedKey = (storyId: string) => `shelve/${storyId}`;
 /**
  * Makes a title of a finished novel-rules story: its plan with telling close on its protagonist, a blurb and stakes
  * written from what a reader may see (cover.ts), and its first chapter copied for the title to open on. The title's
- * default tone is the story's own. Refuses a story begun under the old rules, one whose first chapter is not written,
- * and one whose cover fails the spoiler check twice. Idempotent per story.
+ * default tone is the story's own. Refuses a story begun under the old rules, one whose first chapter is not written (or, begun
+ * with the output check, not released by it), and one whose cover fails the spoiler check twice. Idempotent per story.
  */
 export async function shelveStory(db: Db, storyId: string, signal?: AbortSignal): Promise<Shelved> {
   const key = shelvedKey(storyId);
@@ -43,10 +43,12 @@ export async function shelveStory(db: Db, storyId: string, signal?: AbortSignal)
     throw e;
   });
   if (!state?.plan || !state.settings) return { ok: false, reason: "the story was begun under the old rules" };
-  const first = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs", "gate"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).where("error", "is", null).where(sql<boolean>`jsonb_array_length(paragraphs) > 0`).where((eb) => eb.or([eb("gate", "is", null), eb("gate", "=", "released")])).executeTakeFirst();
-  if (!first) return { ok: false, reason: "its first chapter is not written, or is held back" };
-
   const { settings } = state;
+  // A story begun with the output check has its first chapter released by that check (write.ts) before it may be shelved; an older
+  // story's first chapter has no gate, or one the check released.
+  const first = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs", "gate"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).where("error", "is", null).where(sql<boolean>`jsonb_array_length(paragraphs) > 0`).where((eb) => (settings.outputCheck ? eb("gate", "=", "released") : eb.or([eb("gate", "is", null), eb("gate", "=", "released")]))).executeTakeFirst();
+  if (!first) return { ok: false, reason: "its first chapter is not written, or has not passed its output check" };
+
   const hero = settings.protagonist;
   const told: StoryPlan = {
     ...state.plan,

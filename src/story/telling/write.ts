@@ -30,7 +30,8 @@
 // taken back. A prepared first chapter (shelf.ts) is held whole from its first word, as a chapter after the first is: no reader is waiting
 // for it. A reader's first chapter streams live, as it always did, unless it was already held. A template opening (a requested title's or an
 // author candidate's first chapter, shelf.ts) is withheld as a prepared one is, but takes only the output check: nothing of it is stored
-// before its final text passes, and no reader sees it before then.
+// before its final text passes, and no reader sees it before then. A prefix an earlier writer stored on one is taken back under the lease,
+// and the writer goes on from it in memory.
 //
 // A chapter of a story begun with the scene form (src/story/scenes.ts, brief.scenes) is written one scene at a time, each scene
 // its own streamed call that is given the chapter's brief, the scenes before it and its own scene brief; code sets the scene break
@@ -256,14 +257,20 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       return Boolean(renewed);
     });
   /**
-   * Marks the chapter held, under the lease and only while nothing is stored on it: the decision to hold is made against the row as it is
-   * now, not as it was when this writer looked. Text a reader may have read (a live writer's prefix, left when its run stopped) is never
-   * moved to held, nor cleared: "stored" says so and the chapter is resumed live.
+   * Marks the chapter held, under the lease, against the row as it is now: the decision to hold is not the one this writer made when it looked.
+   * Text a reader may have read (a live writer's prefix, left when its run stopped) is never moved to held, nor cleared: "stored" says so and the
+   * chapter is resumed live. A template opening is the exception (`takeBack`): no reader has seen one, so its stored prefix is cleared here, and
+   * the writer goes on from that prefix in memory.
    */
-  const markHeld = () =>
+  const markHeld = (takeBack: boolean) =>
     exclusive(async (): Promise<"held" | "stored" | "lost"> => {
       if (!held || !token) return "lost";
-      const marked = await row(db, k).set({ gate: "held", lease_until: newLease() }).where("lease_until", "=", token).where(sql<boolean>`jsonb_array_length(paragraphs) = 0`).returning("lease_until").executeTakeFirst();
+      const marked = await row(db, k)
+        .set({ gate: "held", lease_until: newLease(), ...(takeBack ? { paragraphs: JSON.stringify([]), first_visible_at: null, scene_starts: null } : {}) })
+        .where("lease_until", "=", token)
+        .$if(!takeBack, (q) => q.where(sql<boolean>`jsonb_array_length(paragraphs) = 0`))
+        .returning("lease_until")
+        .executeTakeFirst();
       if (marked) {
         token = marked.lease_until ?? token;
         return "held";
@@ -334,12 +341,11 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
         written = [];
         if (stored) await write({ paragraphs: [] });
       } else {
-        // The decision is made again under the lease, against what the row holds now.
-        const marked = await markHeld();
+        // The decision is made again under the lease, against what the row holds now. A template opening's prefix, if any, is kept in memory.
+        const marked = await markHeld(outputOnlyOpening);
         if (marked === "lost") return;
         withheld = marked === "held";
         holding = holding && withheld;
-        if (withheld) written = [];
       }
       if (!held) return;
     }
@@ -399,10 +405,14 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       // A chapter streamed live (to a reader who is waiting, or resumed after an attempt that stored text) is read once it is complete:
       // text the reader may have read is never taken back, so a finding is recorded for the author's review (checks/flags.ts) and the chapter stands.
       if (done && !releaseCheck) {
-        await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), brief, paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
-          if (e instanceof BuildHalt) return;
+        const issues = await reviewStoryChapter(db, k.storyId, state.settings ?? null, { plan: state.plan!, rating: world.rating, last: endsStory(state, k), brief, paragraphs: written, unit, signal: AbortSignal.timeout(OUTPUT_CHECK_MS) }, k.number).catch((e: unknown) => {
+          if (e instanceof BuildHalt) return null;
           console.error(`output review of chapter ${k.number} of ${k.storyId} failed`, e);
+          return null;
         });
+        // A first chapter the review reads clean is released: the evidence shelf.ts needs to shelve it. reviewStoryChapter returns no findings
+        // for a story without the check, which is not a clean reading, so that setting is checked here too.
+        if (issues?.length === 0 && k.number === 1 && state.settings?.outputCheck) await row(db, k).set({ gate: "released" }).where("complete", "=", true).where("error", "is", null).where("gate", "is", null).execute();
       }
     };
 
@@ -534,8 +544,9 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       }
       const finished = wholeParagraphs(result.text, true);
       const drafted = [...prefix, ...finished];
-      // A held chapter is polished whole from its first paragraph; a live one never checks the paragraphs it had stored before this run.
-      written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, withheld ? 0 : (current.paragraphs as string[]).length, abort.signal);
+      // A held chapter is polished whole from what it wrote this run: a prefix it took back was polished when it was stored, and is not checked
+      // again, as a live chapter's stored paragraphs never are.
+      written = await polishChapter(db, ctx, `story/${k.storyId}/${k.number}/${k.branch || "start"}/polish`, drafted, withheld ? prefix.length : (current.paragraphs as string[]).length, abort.signal);
       if (!held) return;
       await release();
       return;

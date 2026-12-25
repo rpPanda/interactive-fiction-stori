@@ -164,6 +164,7 @@ export async function eraseAccount(
         .executeTakeFirst();
       if (foreignStory) return { status: "shared-reader-data" };
 
+      // A title begin leaves one readerless `{copyOf}` marker for its story; only that row may be exempted.
       const sharedReaderReferences = await sql<{ linked: boolean }>`
         select
           exists (
@@ -185,9 +186,20 @@ export async function eraseAccount(
             from story_plan_pool p
             where p.reader_id is distinct from ${user.id}
               and (
-                p.story_id in (select id from story where reader_id = ${user.id})
-                or p.reader_world_id in (select id from reader_world where reader_id = ${user.id})
+                p.reader_world_id in (select id from reader_world where reader_id = ${user.id})
                 or p.plan_world_id in (select id from reader_world where reader_id = ${user.id})
+                or (
+                  p.story_id in (select id from story where reader_id = ${user.id})
+                  and not (
+                    p.reader_id is null
+                    and p.reader_world_id is null
+                    and p.plan_world_id is null
+                    and p.taken_at is not null
+                    and p.begin_key is not null
+                    and jsonb_typeof(p.plan->'copyOf') = 'string'
+                    and p.plan = jsonb_build_object('copyOf', p.plan->>'copyOf')
+                  )
+                )
               )
           )
           or exists (
@@ -196,7 +208,14 @@ export async function eraseAccount(
             where a.author_id is distinct from ${user.id}
               and (
                 a.story_id in (select id from story where reader_id = ${user.id})
-                or a.pool_id in (select id from story_plan_pool where reader_id = ${user.id})
+                or a.pool_id in (
+                  select p.id
+                  from story_plan_pool p
+                  where p.reader_id = ${user.id}
+                    or p.story_id in (select id from story where reader_id = ${user.id})
+                    or p.reader_world_id in (select id from reader_world where reader_id = ${user.id})
+                    or p.plan_world_id in (select id from reader_world where reader_id = ${user.id})
+                )
               )
           ) as linked
       `.execute(trx);
@@ -366,7 +385,13 @@ export async function eraseAccount(
       recordCount(counts, "reader_store", await trx.deleteFrom("reader_store").where("user_id", "=", user.id).execute());
       recordCount(counts, "reader_key", await trx.deleteFrom("reader_key").where("reader_id", "=", user.id).execute());
       recordCount(counts, "spend_reservation", await trx.deleteFrom("spend_reservation").where("reader_id", "=", user.id).execute());
-      await trx.deleteFrom("story_plan_pool").where("reader_id", "=", user.id).execute();
+      await sql`
+        delete from story_plan_pool
+        where reader_id = ${user.id}
+           or story_id in (select id from story where reader_id = ${user.id})
+           or reader_world_id in (select id from reader_world where reader_id = ${user.id})
+           or plan_world_id in (select id from reader_world where reader_id = ${user.id})
+      `.execute(trx);
       recordCount(
         counts,
         "auth_verification",

@@ -2,20 +2,22 @@
 
 Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are documentation). It includes `main` at `3d7c95fa`.
 
+**Updated after B5** (same day): the owner approved the paid comparison, C5 is merged at `6eb7e128`, and the full checkpoint passed again there (3029 passed, 6 skipped, no expected failure; run with three test workers on a busy machine). See `B5-comparison.md`.
+
 ## Four separate verdicts
 
 | Question | Verdict |
 |---|---|
 | Local engineering readiness | **Ready.** The full checkpoint passes. This does not authorise a deploy. |
-| Model or prompt promotion | **Not approved.** No paid comparison was run; C5 is held back. |
+| Model or prompt promotion | **C5 approved and merged:** no measurable harm or benefit. No model change. B5 found one continuity bug and one obeyed injection; both open. |
 | Cloud readiness | **Not established.** No cloud service was touched (E6). |
 | Reader pilot outcome | **No verdict.** No observations were collected; the owner records that gate (F3, F4). |
 
 ## Cards
 
-- **Accepted (30):** L0, A1–A8, B1–B4, C1–C4, C6, D1, D3–D5, E1–E5, F1, F2, L9, including the sub-tasks A2.1, A5.1, A6.1–A6.6, A7.1 and B4.1.
-- **Built and reviewed, not merged (1):** C5, branch `ar/c5-1` at `d4d43d13`. It changes what the writer is told, so it needs B5 first. It merged cleanly in a trial against `c3db4a7b`.
-- **Gated on the owner (5):** B5 (paid comparison), D2 (spending limit), E6 (cloud drill), F3 (reader observations), F4 (decision, needs F3).
+- **Accepted (32):** L0, A1–A8, B1–B5, C1–C6, D1, D3–D5, E1–E5, F1, F2, L9, including the sub-tasks A2.1, A5.1, A6.1–A6.6, A7.1 and B4.1.
+- **Deferred by the owner (2):** D2 (spending limit: leave as is), E6 (cloud drill: skipped).
+- **Waiting (2):** F3 (reader observations; the owner asked to wait for C5, which needs a deploy to reach readers), F4 (needs F3).
 
 ## Checks at `c3db4a7b`
 
@@ -42,7 +44,9 @@ Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are docu
 
 ## Residual defects and gaps
 
-- The writer can be told about a choice the route does not allow, until C5 merges.
+- The continuity check drops a finding when the model quotes the paragraph number (B5).
+- The writer obeyed an instruction planted in the story so far in 1 of 2 runs (B5).
+- Two showrunner held-out cases fail required checks; unread (B5).
 - A taken-down story tells its owner the world is private (`app/e/[id]/page.tsx`; predates the plan).
 - `src/viewer/map.ts` `loadColumns` fails for a world with no books (predates the plan).
 - Privacy cleanup leaves no durable record; a continuity check that cannot run is only logged.
@@ -62,13 +66,12 @@ Lead, 2026-12-25. Code at `c3db4a7b` on `ar/integration` (later commits are docu
 
 ## Owner decisions, none blocking local work
 
-1. Approve B5, with a model, cases and a dollar cap; C5 follows from it.
-2. Choose the spending-limit policy for D2 (`D1-cost-contract.md`).
-3. Authorise E6, F3 and then F4.
-4. Should a reader's own first chapter also be held until checked? It keeps streaming for now.
-5. The thresholds in F2 and the policy names in D5 are proposals.
-6. F1: was any pilot login handed out, and which accounts do the recorded short starts belong to?
+1. Whether to open the two showrunner held-out failures.
+2. When to deploy, then run F3.
+3. Should a reader's own first chapter also be held until checked? It keeps streaming for now.
+4. The thresholds in F2 and the policy names in D5 are proposals.
+5. F1: was any pilot login handed out, and which accounts do the recorded short starts belong to?
 
 ## Next
 
-Decide B5. Nothing else is ready to start without an owner decision. Deploying is separate: follow `docs/DEPLOY.md` "Deploy", migrating first.
+Fix the continuity quote bug. Deploying is separate: follow `docs/DEPLOY.md` "Deploy", migrating first.

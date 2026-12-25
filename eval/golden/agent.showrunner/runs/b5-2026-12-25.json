@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "set": "agent.showrunner",
+  "setVersion": 5,
+  "label": "b5-2026-12-25",
+  "startedAt": "2026-12-25T11:50:14.310Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-showrunner",
+      "version": 383888
+    }
+  ],
+  "runsPerCase": 2,
+  "capUsd": 1.5,
+  "spentUsd": 0.798442,
+  "halted": null,
+  "cases": [
+    {
+      "id": "part-1-plain",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.133804
+    },
+    {
+      "id": "part-4-the-last-choice",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.414258
+    },
+    {
+      "id": "beats-are-the-genres",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.143119
+    },
+    {
+      "id": "returning-person",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 2,
+      "ungraded": 0,
+      "passes": 2,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.107261
+    }
+  ],
+  "records": [
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.069828,
+      "decidedBy": "code",
+      "ms": 183491
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.074573,
+      "decidedBy": "code",
+      "ms": 203293
+    },
+    {
+      "caseId": "returning-person",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.064073,
+      "decidedBy": "code",
+      "ms": 173185
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.07538,
+      "decidedBy": "code",
+      "ms": 195999
+    },
+    {
+      "caseId": "part-1-plain",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.059231,
+      "decidedBy": "code",
+      "ms": 205093
+    },
+    {
+      "caseId": "part-4-the-last-choice",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.34443,
+      "decidedBy": "code",
+      "ms": 337662
+    },
+    {
+      "caseId": "beats-are-the-genres",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.067739,
+      "decidedBy": "code",
+      "ms": 220958
+    },
+    {
+      "caseId": "returning-person",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.043188,
+      "decidedBy": "code",
+      "ms": 129843
+    }
+  ],
+  "revision": "6eb7e1285358b3a9ac255451621d4febece74124",
+  "split": "no",
+  "efforts": {
+    "strong": "high",
+    "prose": "high"
+  },
+  "judgeEffort": "low",
+  "unpricedCalls": 0
+}

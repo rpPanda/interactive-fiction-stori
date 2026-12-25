@@ -114,11 +114,15 @@ describe("checked speech samples", () => {
       world.actor,
     );
     expect(curated.rejected).toEqual([]);
+    await appendOperations(db, world.worldId, [
+      { body: { kind: "sheet.set", entityId: world.id.harrow, field: "samples", text: SPEECH_SAMPLES_SHEET_TEXT, passages: [para(3, 1)] }, layer: "extracted", actor: "speech" },
+    ]);
     const latestPin = await pinFor(db, world.worldId);
     const partOne = part(1);
     expect((await loadSpeechSamples(db, world.worldId, firstPin, {})).get("Agnes Pell")).toEqual([EARLY]);
     expect((await loadSpeechSamples(db, world.worldId, latestPin, {})).get("Agnes Pell")).toEqual([EARLY]);
-    expect((await loadSpeechSamples(db, world.worldId, latestPin, { asOf: partOne })).get("Agnes Pell")).toEqual([EARLY]);
+    expect([...(await loadSpeechSamples(db, world.worldId, latestPin, {})).values()].flat()).toContain(LATER);
+    expect([...(await loadSpeechSamples(db, world.worldId, latestPin, { asOf: partOne })).entries()]).toEqual([["Agnes Pell", [EARLY]]]);
 
     const readerWorld = await ensureReaderWorld(db, `anon_${"3".repeat(32)}`, world.worldId);
     expect(

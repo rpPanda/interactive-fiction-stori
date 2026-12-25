@@ -2,6 +2,7 @@ import type { Db } from "@/src/db";
 import { pool } from "@/src/builder/extract/common";
 import { loadParagraphs, type BookParagraph } from "@/src/builder/material/cite";
 import { BuildHalt } from "@/src/llm/budget";
+import { safeMessage } from "@/src/llm/redact";
 import { currentState } from "@/src/world/edits";
 import { appendInTransaction, loadOperations } from "@/src/world/log";
 import { projectInTransaction } from "@/src/world/projection";
@@ -243,7 +244,7 @@ export async function draftSpeechSamples(db: Db, options: StageOptions): Promise
             },
             `window:${windowIndex}`,
           );
-          if (!result.ok) return { candidates: [], failure: `speech window ${windowIndex + 1}: ${result.error}` };
+          if (!result.ok) return { candidates: [], failure: `speech window ${windowIndex + 1}: ${safeMessage(result.error)}` };
           const allowedAddresses = new Set(paragraphs.filter((p) => p.sampleable).map((p) => p.address));
           const allowedSpeakers = new Set(characters.map((character) => character.id));
           const found: { speakerId: string; address: string; index: number }[] = [];
@@ -263,7 +264,7 @@ export async function draftSpeechSamples(db: Db, options: StageOptions): Promise
           return { candidates: found, failure: null };
         } catch (error) {
           if (error instanceof BuildHalt) throw error;
-          return { candidates: [], failure: `speech window ${windowIndex + 1}: ${error instanceof Error ? error.message : String(error)}` };
+          return { candidates: [], failure: `speech window ${windowIndex + 1}: ${safeMessage(error)}` };
         }
       });
       for (const result of results) {

@@ -201,7 +201,9 @@ export const STAGE_DEFS: StageDef[] = [
     run: async (ctx) => {
       const runs = await earlierRuns(ctx, "speech");
       const { report } = await draftSpeechSamples(ctx.db, { worldId: ctx.worldId, reuseRunIds: runs, log: ctx.log });
-      return { unread: report.failedWindows, changed: report.written > 0 };
+      // Samples are an extra: what could not be read is logged, not shown as a gap in the book.
+      if (report.failedWindows.length) ctx.log(`speech: ${report.failedWindows.length} of ${report.windows} windows not read: ${report.failedWindows.slice(0, 3).join("; ")}`);
+      return { unread: [], changed: report.written > 0 };
     },
   },
   {

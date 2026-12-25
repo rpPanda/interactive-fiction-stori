@@ -23,9 +23,6 @@ export const STEPS: Step[] = STAGES.flatMap((stage): Step[] => {
       },
     ];
   }
-  if (stage === "speech") {
-    return [{ key: stage, stages: [stage], doing: STAGE_WORDS[stage].doing, says: STAGE_WORDS[stage].says }];
-  }
   return [{ key: stage, stages: [stage], ...STAGE_WORDS[stage] }];
 });
 

@@ -338,6 +338,11 @@ describe("the cap", () => {
     expect(await row(job.id)).toMatchObject({ status: "done" });
     expect(made).toBe(6);
     expect((await jobProgress(db, job.id))?.spentUsd).toBeCloseTo(6 * CALL_USD, 4);
+
+    // A job finished before a stage was added has no record of it: nothing is shown as still to come.
+    await db.updateTable("build_job").set({ progress: sql`progress - 'speech'` }).where("id", "=", job.id).execute();
+    const finished = await jobProgress(db, job.id);
+    expect(finished?.stages.find((s) => s.stage === "speech")).toMatchObject({ view: "done", moreUsd: 0 });
   });
 
   it("says a pause came short of the cap: what is spent, the cap, and why", async () => {

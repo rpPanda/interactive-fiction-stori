@@ -97,7 +97,7 @@ export async function mainPeople(db: Db, worldId: string): Promise<MainPerson[]>
   ]);
   const sheets = (row?.sheets ?? {}) as unknown as Record<string, SheetSnapshot>;
   return characters
-    .filter((c) => Object.keys(sheets[c.id] ?? {}).length > 0)
+    .filter((c) => Object.keys(sheets[c.id] ?? {}).some((field) => field !== "samples"))
     .map((c) => ({ id: c.id, name: c.name, description: c.description, mentions: c.mention_count, checked: checked.has(c.id) }));
 }
 

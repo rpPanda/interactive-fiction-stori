@@ -169,7 +169,7 @@ describe("the consistency gate of a chapter after the first", () => {
 
     expect(ids()).not.toContain("story.gate.consistency");
     expect(editChapter).not.toHaveBeenCalled();
-    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, gate: null, paragraphs: CHAPTER });
+    expect(await chapter(storyId, 1)).toMatchObject({ complete: true, error: null, gate: "released", paragraphs: CHAPTER });
   });
 
   it("reviews a prepared first chapter before its output check, and does not review a reader's first chapter", async () => {
@@ -188,6 +188,6 @@ describe("the consistency gate of a chapter after the first", () => {
     answers.check = [verdict()];
     await writeChapter(db, { storyId: reader.storyId, number: 1, branch: "" });
     expect(ids()).toEqual(["story.output.check"]);
-    expect(await chapter(reader.storyId, 1)).toMatchObject({ complete: true, gate: null });
+    expect(await chapter(reader.storyId, 1)).toMatchObject({ complete: true, gate: "released" });
   });
 });

@@ -169,6 +169,42 @@ describe("shelving a story already made", () => {
     delete (globalThis as { storyDb?: Db }).storyDb;
   });
 
+  it("offers a title's opening only when it is released or was written before the check, and copies it released", async () => {
+    (globalThis as { storyDb?: Db }).storyDb = db;
+    const { begin } = await import("@/src/story/service");
+    const source = await madeStory();
+    const shelved = await shelveStory(db, source);
+    if (!shelved.ok) throw new Error("shelving failed");
+    const [title] = (await titlesInWorld(db, worldId)).filter((t) => t.planId === shelved.planId);
+    const { story_id: templateId } = await db.selectFrom("story_plan_pool").select("story_id").where("id", "=", title.planId).executeTakeFirstOrThrow();
+    const text = ["Hester came to Hurd's at nine.", "The door was locked."];
+    const setOpening = (gate: string | null, changes: { error?: string; paragraphs?: string[] } = {}) =>
+      db.updateTable("story_chapter").set({ gate, error: changes.error ?? null, paragraphs: JSON.stringify(changes.paragraphs ?? text) }).where("story_id", "=", templateId!).where("number", "=", 1).execute();
+    const { templateOf } = await import("@/src/story/pool");
+    const offered = async () => (await templateOf(db, templateId!)).first !== null;
+
+    await setOpening("released");
+    expect(await offered()).toBe(true);
+    await setOpening(null);
+    expect(await offered()).toBe(true);
+    await setOpening("held");
+    expect(await offered()).toBe(false);
+    await setOpening("released", { error: "could not be checked" });
+    expect(await offered()).toBe(false);
+    await setOpening("released", { paragraphs: [] });
+    expect(await offered()).toBe(false);
+
+    await setOpening("released");
+    const begun = await begin(title.slug, {}, randomUUID());
+    if (!begun.ok) throw new Error(`begin failed: ${JSON.stringify(begun)}`);
+    expect(await db.selectFrom("story_chapter").select(["complete", "gate", "paragraphs"]).where("story_id", "=", begun.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow()).toMatchObject({ complete: true, gate: "released", paragraphs: text });
+
+    const failed = await madeStory();
+    await db.updateTable("story_chapter").set({ error: "could not be checked" }).where("story_id", "=", failed).where("number", "=", 1).execute();
+    expect(await shelveStory(db, failed)).toMatchObject({ ok: false, reason: expect.stringMatching(/first chapter/) });
+    delete (globalThis as { storyDb?: Db }).storyDb;
+  });
+
   it("writes the first chapter of a planned title ahead, once, on its default tone", async () => {
     (globalThis as { storyDb?: Db }).storyDb = db;
     const { writeAhead } = await import("@/src/story/service");

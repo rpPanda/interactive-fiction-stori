@@ -267,6 +267,9 @@ function minorsOf(input: ReleaseInput): string[] {
  */
 export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Released> {
   const callIds: string[] = [];
+  if (!input.paragraphs.length) {
+    return { ok: false, message: "This chapter had no paragraphs and could not be released.", issues: [], callIds };
+  }
   const first = await read(db, input, input.paragraphs, `${input.unit}/check`, callIds);
   if (first === null) return { ok: false, message: heldMessage([]), issues: [], callIds };
   if (!first.length) return { ok: true, paragraphs: input.paragraphs, repaired: false, callIds };
@@ -311,7 +314,10 @@ export async function releaseChapter(db: Db, input: ReleaseInput): Promise<Relea
  * `settings.outputCheck`, and nothing for an older one, which is released as it is.
  */
 export async function releaseStoryChapter(db: Db, settings: Settings | null, input: ReleaseInput): Promise<Released> {
-  if (!settings?.outputCheck || !input.paragraphs.length) return { ok: true, paragraphs: input.paragraphs, repaired: false, callIds: [] };
+  if (!input.paragraphs.length) {
+    return { ok: false, message: "This chapter had no paragraphs and could not be released.", issues: [], callIds: [] };
+  }
+  if (!settings?.outputCheck) return { ok: true, paragraphs: input.paragraphs, repaired: false, callIds: [] };
   return releaseChapter(db, { ...input, protagonist: settings.protagonist });
 }
 

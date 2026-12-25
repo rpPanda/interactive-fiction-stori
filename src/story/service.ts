@@ -224,8 +224,10 @@ export const COST = {
   aheadScenes: AHEAD_USD(SCENES_WRITE_USD, SCENES_POLISH_USD),
   /** Two planning requests, and two spoiler-check rounds, each a check and the tie-break there may be, two attempts each. */
   plan: 2 * PLAN_REQUEST_USD + 2 * 4 * primaryUsd("small", LEAK_INPUT_CAP, LEAK_OUTPUT_CAP),
-  /** A reader's or an author's first whole chapter, streamed live, and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
+  /** A reader's first whole chapter, streamed live, and the offer after it: the writer's attempts, polish, output check's reading (live, so not repaired), and preparation. */
   first: CHAPTER_WRITE_USD + POLISH_USD + READING_USD + PREPARE_USD,
+  /** A requested title's or an author candidate's first chapter and offer, which nobody watches being written: held whole for the output check, so its two readings and one repair are reserved; no editor or developmental pass. */
+  unwatchedFirst: CHAPTER_WRITE_USD + POLISH_USD + OUTPUT_CHECK_USD + PREPARE_USD,
   /** The same first chapter and offer for a reader's or an author's story explicitly started in scene-by-scene form. */
   firstScenes: SCENES_WRITE_USD + SCENES_POLISH_USD + READING_USD + PREPARE_USD,
   /** A first chapter and offer written ahead for the shelf (writeAhead), held whole: what it reserves to be edited, reviewed and checked. */
@@ -570,7 +572,7 @@ export async function planAsked(askKey: string) {
     if (!planned) return;
     const first = planned;
     // A world taken back while the plan was being made spends nothing more: the request is left unlisted.
-    await pay(payer, COST.first, async () => {
+    await pay(payer, COST.unwatchedFirst, async () => {
       if (await worldIsReady(db, waiting.worldId)) await writeFirstChapter(db, first);
     });
   });
@@ -652,7 +654,7 @@ async function runAuthorStory(db: Db, claim: Claim, row: CandidateRow & { author
     }
     const next = await candidateRow(db, claim.id);
     if (next?.state !== "writing") return;
-    const written = await pay(payer, COST.first, async () => {
+    const written = await pay(payer, COST.unwatchedFirst, async () => {
       if (!(await holdsClaim(db, claim))) return;
       const problem = await candidateProblem(db, next);
       if (problem) return failCandidate(db, claim, [problem]);

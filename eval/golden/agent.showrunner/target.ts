@@ -24,6 +24,7 @@ import { acceptedOffer, type Settings } from "@/src/story/state";
 import { appendStoryOperations, createStory, loadStory, loadStoryOperations } from "@/src/story/store";
 import { planAct } from "@/src/story/showrunner/acts";
 import { planningProblems, castRulesOf, type PlannerInput } from "@/src/story/planner";
+import { BuildHalt } from "@/src/llm/budget";
 import { getPack } from "@/src/packs";
 import { mysteryForm, spineActsOf, type PartOutputWithTurns } from "@/src/story/planner-long";
 import { planPartWithShowrunner, showrunnerPrompt, type PartAgentInput } from "@/src/story/showrunner";
@@ -250,6 +251,7 @@ export const showrunnerTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
+      if (e instanceof BuildHalt) throw e;
       return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costOf(db, env.unit) };
     }
   },

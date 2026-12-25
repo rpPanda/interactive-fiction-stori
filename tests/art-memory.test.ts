@@ -43,7 +43,7 @@ const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
     complete: true,
     error: null,
     gate: "released",
-    paragraphs: [{ place: "Baker Street" }],
+    paragraphs: ["The lamp went out on Baker Street."],
   },
   preChapterPrefix: { committed: true, actions: ["keep-the-letter"] },
   edition: { id: "private-edition-id", snapshot: 12 },
@@ -99,7 +99,7 @@ describe("selectMemoryArt", () => {
             complete: true,
             error: null,
             gate: "released",
-            paragraphs: [{ plate: "Baker Street" }],
+            paragraphs: ["The cab was slow.", "It drew up in Baker Street at last."],
           },
           world: world([
             place({
@@ -160,9 +160,9 @@ describe("selectMemoryArt", () => {
     ["chapter not selected", { experience: experience({ chapters: [3] }) }, "chapter-not-selected"],
     ["final chapter", { chapter: { number: 4, complete: true, error: null, gate: "released", paragraphs: [] } }, "final-chapter"],
     ["out-of-range chapter", { chapter: { number: 5, complete: true, error: null, gate: "released", paragraphs: [] } }, "chapter-out-of-range"],
-    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
-    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
-    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
+    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
+    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
+    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
     ["uncommitted prefix", { preChapterPrefix: { committed: false, actions: ["keep-the-letter"] } }, "route-not-committed"],
     ["mismatched prefix", { preChapterPrefix: { committed: true, actions: [] } }, "route-not-committed"],
     ["disabled interior art", { interiorArtEnabled: false }, "interior-art-disabled"],
@@ -171,7 +171,7 @@ describe("selectMemoryArt", () => {
     [
       "no place matched from the chapter",
       {
-        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: [{ place: "Oxford" }] },
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["The lamp went out in Oxford."] },
       },
       "no-safe-material",
     ],

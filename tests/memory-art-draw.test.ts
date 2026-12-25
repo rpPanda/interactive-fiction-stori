@@ -94,7 +94,7 @@ async function edition(chapters = [1], gate: "released" | "held" = "released") {
       title: "One",
       complete: true,
       gate,
-      paragraphs: JSON.stringify([{ id: "p1", text: "The lamp went out on Baker Street.", place: "Baker Street" }]),
+      paragraphs: JSON.stringify(["The lamp went out on Baker Street."]),
     })
     .execute();
   await db.insertInto("story_reading_experience").values({ story_id: storyId, experience: JSON.stringify(experience(chapters)) }).execute();

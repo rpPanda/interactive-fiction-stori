@@ -1,7 +1,6 @@
 import { lookOfKit } from "@/lib/kit";
 import { placeText, plateInstruction, type PlateSubject } from "@/lib/plate-prompt";
 import { validateReadingExperience } from "@/lib/reading-experience";
-import type { Paragraph } from "@/lib/story";
 import { FACE, LOOSENESS } from "@/src/art/brief";
 import { subjectOf, type PlateWorld } from "@/src/plates/context";
 import { matchPlace } from "@/src/plates/resolve";
@@ -20,7 +19,8 @@ export interface MemoryArtInput {
     complete: boolean;
     error: string | null;
     gate: "held" | "released" | null;
-    paragraphs: readonly Pick<Paragraph, "place" | "plate">[];
+    /** As stored: plain prose. A place is found by its name in the text, as the reading page finds place plates. */
+    paragraphs: readonly string[];
   };
   /** The ordered, committed choices before this chapter; chapter one has none. */
   preChapterPrefix: { committed: boolean; actions: readonly string[] };
@@ -108,9 +108,8 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
   const place = input.chapter.paragraphs
-    .flatMap((paragraph) => {
-      const name = paragraph.place ?? paragraph.plate;
-      const match = name?.trim() ? matchPlace(input.world.places, name) : null;
+    .flatMap((line) => {
+      const match = matchPlace(input.world.places, line);
       return match ? [match] : [];
     })
     .find((candidate) => safeDetails(subjectOf(candidate, input.world.sheets[candidate.id])).length > 0);

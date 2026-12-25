@@ -2,7 +2,6 @@
 // after the reader's confirmed choice on a released, completed chapter, on the site's key alone and under the memory kind's own
 // cap and reservation. Live drawing is off unless MEMORY_ART_LIVE is 1: then nothing is queued, admitted or paid. An outcome the
 // provider may have billed and not reported is held, never drawn again. Server code only.
-import type { Paragraph } from "@/lib/story";
 import { validateReadingExperience } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
@@ -68,7 +67,7 @@ export async function drawMemoryArt(db: Db, storyId: string, chapter: number, op
       complete: row?.complete ?? false,
       error: row?.error ?? null,
       gate: (row?.gate ?? null) as "held" | "released" | null,
-      paragraphs: (row?.paragraphs ?? []) as Pick<Paragraph, "place" | "plate">[],
+      paragraphs: (row?.paragraphs ?? []) as string[],
     },
     preChapterPrefix: { committed: true, actions: state.chosen.filter((c) => c.after < chapter).map((c) => c.action) },
     edition: { id: storyId, snapshot: seq ?? 0 },

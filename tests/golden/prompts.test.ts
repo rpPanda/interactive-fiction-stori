@@ -133,8 +133,8 @@ describe("the prompts of the mystery genre", () => {
 const WRITER_BEFORE: Record<string, unknown[]> = {
   "close/first/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "8ae57f1bfc6797e7",
     "be1c96724032bafc",
     "5666db02b36258d4",
@@ -143,8 +143,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "close/first/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "03f13695748a4919",
     "7be33a6f83758d8d",
     "b3e24e8b47a6026c",
@@ -153,8 +153,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "close/second/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "6a80e948f6ed7c84",
     "2fbf26a8b29d17f9",
     "249305568cf94220",
@@ -163,8 +163,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "close/second/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "0d96fc32d97562b2",
     "f93e59c486d53381",
     "25d76e08e9588a2c",
@@ -173,8 +173,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "alternating/first/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "8ae57f1bfc6797e7",
     "be1c96724032bafc",
     "5666db02b36258d4",
@@ -183,8 +183,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "alternating/first/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "03f13695748a4919",
     "7be33a6f83758d8d",
     "b3e24e8b47a6026c",
@@ -193,8 +193,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "alternating/second/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "2ac94e7df4f6b86f",
     "d588214240350424",
     "96bae0495fba65ef",
@@ -203,8 +203,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "alternating/second/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "f96fb71cfb41c4bf",
     "d5cd7493860850da",
     "096537b86c64bf5d",
@@ -213,8 +213,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "narrator/first/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "cab952f50893d16b",
     "dc69b51a2d1bd95e",
     "1a58bda7a57c9e8e",
@@ -223,8 +223,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "narrator/first/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "cab952f50893d16b",
     "dc69b51a2d1bd95e",
     "1a58bda7a57c9e8e",
@@ -233,8 +233,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "narrator/second/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "272ada0f0d9f9292",
     "cc66e845a8b007ed",
     "522e7f477776dc80",
@@ -243,8 +243,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "narrator/second/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "272ada0f0d9f9292",
     "cc66e845a8b007ed",
     "522e7f477776dc80",
@@ -253,8 +253,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "jumping/first/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "caebc64d1c599d05",
     "87c33fa3b4ad265f",
     "9bff6edd2a166d32",
@@ -263,8 +263,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "jumping/first/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "f062bbeeab81a497",
     "01480d4fafbbd11f",
     "cb71c637b93e81a9",
@@ -273,8 +273,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "jumping/second/third": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "5d9e81a6325cf1b4",
     "0aa0a8294042bbdf",
     "cc1bba153bbcf40b",
@@ -283,8 +283,8 @@ const WRITER_BEFORE: Record<string, unknown[]> = {
   ],
   "jumping/second/second": [
     "telling.chapter",
-    92,
-    "0c114197efb58ee4",
+    90,
+    "81c775461489d1f3",
     "2d2ef60337d7edab",
     "1d419acb72703b63",
     "7b171ef8bb4b85ad",
@@ -340,8 +340,8 @@ describe("the writer's prompts for stories begun before the telling profile", ()
 
     expect([prompt.id, prompt.version, hash(prompt.system), hash(prompt.prompt)]).toEqual([
       "telling.chapter",
-      93,
-      "0c114197efb58ee4",
+      91,
+      "81c775461489d1f3",
       "adeba93eec162aab",
     ]);
   });

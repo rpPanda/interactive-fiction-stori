@@ -243,6 +243,11 @@ describe("a story whose settings still hold the placeholder", () => {
     const context = chapterContext(state, brief, world, [], "", false);
     const prompt = writerPrompt(context);
     expect(prompt.version).toBe(92);
+    // The rule on gestures goes with the plan's speech: a story begun before it is written as it was.
+    const begun = writerPrompt(chapterContext({ ...state, plan: { ...state.plan!, hero: LEGACY_HERO } }, legacyBrief, world, [], "", false));
+    expect(begun.version).toBe(90);
+    expect(begun.system).not.toContain("An action or gesture belongs");
+    expect(prompt.system.replace(/An action or gesture belongs.*\n\n/, "")).toBe(begun.system);
     expect(prompt.system).not.toContain("Never list the courses or deeds open to the protagonist");
     expect(context.characters.find((c) => c.name === own.name)?.sheet).toBe(`${own.name} (the protagonist). ${own.about}`);
     expect(JSON.stringify([brief.present, brief.protagonist?.name, context.characters, context.voice.narration])).not.toContain(PROTAGONIST);
@@ -312,7 +317,7 @@ describe("checked book speech samples", () => {
     expect(inventedCharacter?.speechSamples).toBeUndefined();
     expect(prompt).toContain("Speech samples (register and rhythm only; do not reuse any line):");
     expect(prompt).toContain(sample);
-    expect(writerPrompt(context).version).toBe(93);
+    expect(writerPrompt(context).version).toBe(91);
     expect(prompt.match(/<speech_sample>/gu)).toHaveLength(1);
   });
 

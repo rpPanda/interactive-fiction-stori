@@ -75,9 +75,20 @@ The story brief is the contract for this chapter. Must items happen on the page,
 
 Tell the chapter in the person, tense and focal character the voice sheet sets, and keep each character's speech in their own register. The source passages and the prose anchor show the book's voice and rhythm: match that, and never copy their events, people or phrasing. Keep facts consistent from one line to the next. Aim near the middle of the target length.
 
-An action or gesture belongs on the page only if it changes something, shows what someone wants, or helps the reader follow the scene; no one handles an object just to pause or undo the handling, and someone who reads something reacts to what it says instead of reading it again. Do not end a chapter with someone arranging objects or with a sound outside.
-
 Output only the chapter as prose paragraphs separated by blank lines, with no title, heading, notes or commentary. Mark italic text with single asterisks around the words; do not use other Markdown.`;
+
+/** Told to the writer of a story whose plan says how the protagonist talks; a story begun before that is written as it was. */
+const WRITER_SYSTEM_PEOPLE = WRITER_SYSTEM_SHORT.replace(
+  "\n\nOutput only the chapter",
+  "\n\nAn action or gesture belongs on the page only if it changes something, shows what someone wants, or helps the reader follow the scene; no one handles an object just to pause or undo the handling, and someone who reads something reacts to what it says instead of reading it again. Do not end a chapter with someone arranging objects, nor with a sound outside unless that is the hook the brief gives.\n\nOutput only the chapter",
+);
+
+/** The writer's system text and version: by whether the plan gives the protagonist's speech, and whether a character has checked samples. */
+function writerSystem(c: ChapterContext): Pick<PromptText, "version" | "system"> {
+  const people = Boolean(c.brief.protagonist?.speech);
+  const samples = c.characters.some((character) => character.speechSamples?.length);
+  return { version: (people ? 92 : 90) + (samples ? 1 : 0), system: people ? WRITER_SYSTEM_PEOPLE : WRITER_SYSTEM_SHORT };
+}
 
 const PLANNER_SYSTEM = `You plan one chapter of a novel before it is written. A separate writer will write the prose from your plan, so make the plan useful to a writer: concrete, ordered, and short.
 
@@ -334,8 +345,7 @@ export function writerPrompt(c: ChapterContext, plan?: string, written: string[]
     : "\n\nWrite the chapter.";
   return {
     id: "telling.chapter",
-    version: c.characters.some((character) => character.speechSamples?.length) ? 93 : 92,
-    system: WRITER_SYSTEM_SHORT,
+    ...writerSystem(c),
     prompt: `${chapterInput(c, briefOf(c, true), true)}${craft ? offeredOf(c) : ""}${planned}${begun}`,
   };
 }
@@ -433,8 +443,7 @@ export function scenePrompt(c: ChapterContext, number: number, before: string[][
     : `\n\nWrite scene ${number} of ${c.brief.scenes!.length}.${retry}`;
   return {
     id: "telling.chapter",
-    version: c.characters.some((character) => character.speechSamples?.length) ? 93 : 92,
-    system: WRITER_SYSTEM_SHORT,
+    ...writerSystem(c),
     prompt: `${chapterInput(c, briefTextScenes(c, revised, pronouns), revised, true)}${craft ? offeredOf(c) : ""}${earlier}\n\n${sceneText(c, scene, revised)}${begun}`,
   };
 }

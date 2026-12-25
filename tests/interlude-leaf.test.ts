@@ -88,13 +88,13 @@ describe("the leaf's fallback column (experience §4)", () => {
 });
 
 describe("the one status sentence", () => {
-  it("says what the ready destination offers and promises a saved place only when persisted", () => {
+  it("says what the ready destination offers and claims a saved place only at the long stage, when persisted", () => {
     expect(statusFor({ phase: "ready", destination: "passage" }, undefined, false)).toBe("New words are here.");
     expect(statusFor({ phase: "ready", destination: "choices" }, undefined, false)).toBe("Your choices are ready.");
     expect(statusFor({ phase: "ready", destination: "ending" }, undefined, false)).toBe("The ending is ready.");
-    expect(statusFor(waiting("long"), undefined, false)).toContain("This is taking longer than usual.");
-    expect(statusFor(waiting("long"), undefined, false)).not.toContain("Your place is saved");
-    expect(statusFor(waiting("long"), undefined, true)).toContain("Your place is saved. You can return from Your books.");
+    expect(statusFor(waiting("activity"), undefined, true)).toBe("This chapter is still being set.");
+    expect(statusFor(waiting("long"), undefined, false)).toBe("This is taking longer than usual.");
+    expect(statusFor(waiting("long"), undefined, true)).toBe("Your place is saved. You can return from Your books.");
     expect(statusFor({ phase: "waiting", reason: "part", stage: "scene", nextAt: null }, "planning", false)).toBe("The next part is being planned.");
   });
 });
@@ -105,7 +105,8 @@ describe("rendering by stage, mode and effect", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<canvas");
     expect(html).not.toContain("Read the passage");
-    expect(html).toContain("This chapter is still being set. Your place is kept.");
+    expect(html).toContain("This chapter is still being set.");
+    expect(html).not.toContain("kept");
     expect(count(html, 'href="/books"')).toBe(1);
     expect(html).toContain("Read the story so far");
   });
@@ -132,8 +133,18 @@ describe("rendering by stage, mode and effect", () => {
     expect(render({ wait: waiting("recall") })).toContain(TOLD);
   });
 
+  it("opens nothing a ready wait had not reached, but keeps the return control", () => {
+    const early = render({ wait: { phase: "ready", destination: "passage" }, effect: "lantern" });
+    expect(early).toContain("Continue reading");
+    expect(early).not.toContain("<img");
+    expect(early).not.toContain("Read the passage");
+    const reachedScene = render({ wait: { phase: "ready", destination: "passage" }, effect: "lantern", stageReached: "scene" });
+    expect(reachedScene).toContain("<img");
+    expect(reachedScene).not.toContain("Read the passage");
+  });
+
   it("keeps the ready control first and stable for each destination, with no live region", () => {
-    const passage = render({ wait: { phase: "ready", destination: "passage" }, effect: "still" });
+    const passage = render({ wait: { phase: "ready", destination: "passage" }, effect: "still", stageReached: "activity" });
     expect(passage).toContain("New words are here.");
     expect(passage.indexOf("Continue reading")).toBeLessThan(passage.indexOf("Read the passage"));
     expect(passage).not.toContain("aria-live");

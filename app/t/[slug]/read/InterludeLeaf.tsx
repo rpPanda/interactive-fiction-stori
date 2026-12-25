@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import type { Interlude, InteriorMode, ReadingEffect } from "@/lib/reading-experience";
 import type { WaitReason, WaitState } from "@/lib/waiting-scene-state";
 import type { InterludeMaterial, InterludePlate } from "./interlude-material";
@@ -11,6 +11,7 @@ import { WAITING_EFFECT_COPY, WaitingEffect, type WaitingEffectKind } from "./Wa
 import styles from "./interlude.module.css";
 
 export type InterludeWait = Extract<WaitState, { phase: "waiting" | "ready" }>;
+export type WaitStage = Extract<WaitState, { phase: "waiting" }>["stage"];
 
 export type LeafBlock =
   | { kind: "quiet" }
@@ -53,9 +54,9 @@ export function leafBlock(mode: Interlude, material: InterludeMaterial, interior
 }
 
 const STATUS = {
-  first: "Your story is being begun. Its first chapter will be set here as it is written.",
+  first: "Your first chapter is being set.",
   chapter: "The next chapter is being set.",
-  passage: "This chapter is still being set. Your place is kept.",
+  passage: "This chapter is still being set.",
   offer: "Your choices are being set.",
   longer: "This is taking longer than usual.",
   saved: "Your place is saved. You can return from Your books.",
@@ -75,7 +76,7 @@ const ACTIVITY = {
   collection: "Look back over the chapters",
 } as const;
 
-// 0 nothing, 1 picture, 2 activity, 3 recollection; a ready wait shows the activity as the chapter's content arrives.
+// 0 nothing, 1 picture, 2 activity, 3 recollection. A ready wait opens no further than the stage it reached.
 const STAGE_RANK = { immediate: 0, scene: 1, activity: 2, recall: 3, long: 3 } as const;
 
 function reasonWords(reason: WaitReason, partStage: "planning" | "writing" | undefined): string {
@@ -93,12 +94,11 @@ function reasonWords(reason: WaitReason, partStage: "planning" | "writing" | und
   }
 }
 
-/** The one visible status sentence. The saved-place promise appears only when the parent says the place is persisted. */
+/** The one visible status sentence. A kept or saved place is claimed only at the long stage, and only when persisted. */
 export function statusFor(wait: InterludeWait, partStage: "planning" | "writing" | undefined, placeSaved: boolean): string {
   if (wait.phase === "ready") return READY[wait.destination].status;
-  const words = reasonWords(wait.reason, partStage);
-  if (wait.stage !== "long") return words;
-  return `${words} ${placeSaved ? STATUS.saved : STATUS.longer}`;
+  if (wait.stage === "long") return placeSaved ? STATUS.saved : STATUS.longer;
+  return reasonWords(wait.reason, partStage);
 }
 
 const aspectOf = (plate: InterludePlate) => (plate.width > 0 && plate.height > 0 ? plate.width / plate.height : 3 / 2);
@@ -193,6 +193,18 @@ function Panel({ id, block, usable, onFail, onOpenPerson }: PanelProps) {
   }
 }
 
+/** A control on a bar. If it has focus as it leaves the page, focus first moves to a control that stays. */
+function BarButton({ keepFocus, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { keepFocus: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (button && document.activeElement === button) keepFocus();
+    };
+  }, [keepFocus]);
+  return <button {...props} ref={ref} type="button" className={styles.action} />;
+}
+
 export type InterludeLeafProps = {
   wait: InterludeWait;
   mode: Interlude;
@@ -201,6 +213,8 @@ export type InterludeLeafProps = {
   material: InterludeMaterial;
   /** Part-end wording only; the parent knows whether the part is being planned or written. */
   partStage?: "planning" | "writing";
+  /** Read only when wait is ready: the stage the wait had reached when its content arrived. Nothing opens beyond it. */
+  stageReached?: WaitStage;
   /** True only when the reader's place is persisted; the ≥75 s promise is shown only then. */
   placeSaved?: boolean;
   reducedMotion?: boolean;
@@ -223,6 +237,7 @@ export function InterludeLeaf({
   interior,
   material,
   partStage,
+  stageReached = "immediate",
   placeSaved = false,
   reducedMotion = false,
   onEngage,
@@ -240,10 +255,11 @@ export function InterludeLeaf({
   const imageRef = useRef<HTMLImageElement>(null);
   const activateRef = useRef<(() => void) | null>(null);
   const recapRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useCallback(() => recapRef.current?.focus({ preventScroll: true }), []);
   const panelId = useId();
 
   const block = leafBlock(mode, material, interior);
-  const rank = wait.phase === "ready" ? 2 : STAGE_RANK[wait.stage];
+  const rank = STAGE_RANK[wait.phase === "ready" ? stageReached : wait.stage];
   const fail = (src: string) => setFailed((list) => (list.includes(src) ? list : [...list, src]));
   const usable = (plate: InterludePlate | null) => (plate && !failed.includes(plate.src) ? plate : null);
 
@@ -274,7 +290,7 @@ export function InterludeLeaf({
 
   // Focus moves to a control that stays, before the picture and bar leave the page.
   function skip() {
-    recapRef.current?.focus({ preventScroll: true });
+    keepFocus();
     setSkipped(true);
     onSkip?.();
   }
@@ -315,31 +331,30 @@ export function InterludeLeaf({
       ) : null}
       {animated ? (
         <div className={styles.bar}>
-          <button type="button" className={styles.action} disabled={!activationAvailable} onClick={activate}>
+          <BarButton keepFocus={keepFocus} disabled={!activationAvailable} onClick={activate}>
             {WAITING_EFFECT_COPY[animated].action}
-          </button>
-          <button type="button" className={styles.action} aria-pressed={paused} onClick={togglePause}>
-            Pause motion
-          </button>
+          </BarButton>
+          <BarButton keepFocus={keepFocus} onClick={togglePause}>
+            {paused ? "Resume motion" : "Pause motion"}
+          </BarButton>
         </div>
       ) : null}
       {activityLabel || showSkip ? (
         <div className={styles.bar}>
           {activityLabel ? (
-            <button
-              type="button"
-              className={styles.action}
+            <BarButton
+              keepFocus={keepFocus}
               aria-expanded={open}
               aria-controls={open ? panelId : undefined}
               onClick={toggleActivity}
             >
               {activityLabel}
-            </button>
+            </BarButton>
           ) : null}
           {showSkip ? (
-            <button type="button" className={styles.action} onClick={skip}>
+            <BarButton keepFocus={keepFocus} onClick={skip}>
               Skip this
-            </button>
+            </BarButton>
           ) : null}
         </div>
       ) : null}

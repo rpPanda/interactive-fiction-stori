@@ -33,6 +33,8 @@ const REQUEST_REFUSED = {
 const PUBLISH_REFUSED = {
   missing: "That story is not one of this world's.",
   "not-ready": "This story is not ready for the shelf yet. Wait for it to finish, or ask again if it failed.",
+  "world-closed": "This world is not open to new stories. Check its Ready page before publishing this story.",
+  rights: "The rights to this world's books are not confirmed. Confirm them under “Who can read it” before publishing this story.",
   stale: "The world changed since this story was asked for. Ask again.",
   published: "This story is already on the shelf.",
   "cover-missing": "The reviewed cover is no longer available. Choose type-only; a replacement will not be drawn.",
@@ -44,7 +46,8 @@ const PUBLISH_REFUSED = {
 
 const EXPERIENCE_REFUSED = {
   missing: "That story is not one of this world's.",
-  "not-ready": "This story cannot be saved now: it is not ready, or its world is no longer open for a story.",
+  "not-ready": "This story is not ready for the shelf, so its reading experience cannot be changed yet.",
+  "world-closed": "This world is not open to new stories, so its reading experience cannot be changed now.",
   published: "This story is already on the shelf, so its reading experience cannot change.",
   "world-changed": "The world changed since this story was asked for. Ask again.",
   rights: "The rights to this world's books are not confirmed, so this story cannot change yet. Confirm them under “Who can read it”.",

@@ -128,7 +128,7 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
       genre: knownGenre(row.genre),
       plannedChapters: StoryPlan.parse(row.plan).acts.length,
       saved: { experience: null, revision: 0, damaged: false },
-      readOnly: false,
+      readOnlyReason: null,
     });
     expect((await authorExperienceAction(worldId, id))?.worldKit).toEqual(await currentKitForWorld(worldId, { seq: Number(row.world_seq), db }));
 
@@ -178,17 +178,25 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
   it("refuses a save once its world is closed, has moved on from the candidate's pin, or has unconfirmed rights", async () => {
     const { worldId, id } = await readyCandidate("Open world check");
     await db.updateTable("world").set({ archived_at: new Date() }).where("id", "=", worldId).execute();
-    expect(await save(worldId, id, "0", worldDraft)).toEqual({ ok: false, error: "This story cannot be saved now: it is not ready, or its world is no longer open for a story." });
-    expect((await authorExperienceAction(worldId, id))?.readOnly).toBe(true);
+    expect(await save(worldId, id, "0", worldDraft)).toEqual({ ok: false, error: "This world is not open to new stories, so its reading experience cannot be changed now." });
+    expect(await publish(worldId, id)).toEqual({ ok: false, error: "This world is not open to new stories. Check its Ready page before publishing this story." });
+    expect((await authorExperienceAction(worldId, id))?.readOnlyReason).toContain("This world is not open to new stories.");
     await db.updateTable("world").set({ archived_at: null }).where("id", "=", worldId).execute();
 
     await db.updateTable("work").set({ rights_confirmed_by: null, rights_confirmed_at: null }).where("id", "=", workId).execute();
     expect(await save(worldId, id, "0", worldDraft)).toMatchObject({ ok: false, error: expect.stringContaining("not confirmed") });
+    expect(await publish(worldId, id)).toEqual({
+      ok: false,
+      error: "The rights to this world's books are not confirmed. Confirm them under “Who can read it” before publishing this story.",
+    });
+    expect((await authorExperienceAction(worldId, id))?.readOnlyReason).toContain("Confirm the rights to");
     await confirmFixtureBook(db, workId);
 
     await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { genres: ["romance"] } }], actor);
     await applyEdits(db, worldId, [{ kind: "version.publish", label: "After a change" }], actor);
     expect(await save(worldId, id, "0", worldDraft)).toEqual({ ok: false, error: "The world changed since this story was asked for. Ask again." });
+    expect((await authorExperienceAction(worldId, id))?.readOnlyReason).toContain("The world changed after this story was planned.");
+    expect(await publish(worldId, id)).toEqual({ ok: false, error: "The world changed since this story was asked for. Ask again." });
     expect(await candidateRow(id)).toMatchObject({ experience: null, experience_revision: 0 });
   });
 

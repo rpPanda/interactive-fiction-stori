@@ -474,15 +474,22 @@ describe("paired routes: a changed choice, with everything else held", () => {
     const act = legalActions(s).find((x) => x.key === key)!;
     return act.place ?? s.plan!.acts[act.after]?.place ?? null;
   };
-  // Cosmetic: the same scene, reader-visible record and writer's briefs all the way to the ending. Wording: the same scene and record, but the writer is given other words (the acknowledgment or a callback). Consequential: the scene or the record differs.
+  // A brief in two parts. Wording: the acknowledgment (`must[0]`) and the callbacks (`should`, `may`); `should` also holds the bond lines. Structure: every other field: the setting, who is on stage, the chapter, the rest of the beats.
+  const briefParts = (s: StoryState) => {
+    const { must, should, may, ...structure } = briefFor(s);
+    return { wording: JSON.stringify([must[0], should, may]), structure: JSON.stringify([structure, must.slice(1)]) };
+  };
+  // Cosmetic: the same scene, reader-visible record and briefs all the way to the ending. Wording: only the acknowledgment or a callback differs. Consequential: the scene, the record or any other part of a brief differs, including who is on stage.
   const verdict = (s: StoryState, a: string, b: string): "cosmetic" | "wording" | "consequential" => {
     if (sceneOf(s, a) !== sceneOf(s, b)) return "consequential";
     const [x, y] = [continuation(takeAction(s, a)), continuation(takeAction(s, b))];
     if (x.length !== y.length || x.some((t, i) => perceived(t) !== perceived(y[i]))) return "consequential";
-    return JSON.stringify(x.map((t) => briefFor(t))) === JSON.stringify(y.map((t) => briefFor(t))) ? "cosmetic" : "wording";
+    const [px, py] = [x.map(briefParts), y.map(briefParts)];
+    if (px.some((p, i) => p.structure !== py[i].structure)) return "consequential";
+    return px.some((p, i) => p.wording !== py[i].wording) ? "wording" : "cosmetic";
   };
-  // Narrative effects the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
-  const NOT_INSPECTED = ["prose realisation of the acknowledgment and callbacks", "known people, consistency and later-chapter leaks (P3-03a K, C, L)"];
+  // Checks from P3-03a that the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
+  const NOT_INSPECTED = ["prose of the acknowledgment and callbacks: is the consequence observable to a reader", "whether the people are known to the reader; names, amounts and viewpoint in prose", "the ending resolves the central question once; no later-chapter text before its choice", "leaks, rating breaches and safety (Q1 blocker); dead ends are not counted"];
   // At most `cap` distinct states are walked. A state met past the cap is uncovered: reported with the path that first reached it, its ending, and the choices it would offer.
   const rubric = (plan: StoryPlan, cap = Infinity) => {
     const seen = new Set<string>();
@@ -527,6 +534,8 @@ describe("paired routes: a changed choice, with everything else held", () => {
     expect(verdict(twinOf({ label: "Hester searches the room once more", outcome: "Hester searches the copying-room again, slowly." }), "search-room", "search-again")).toBe("wording");
     // The same choice with another cost: the cost is carried into the later chapters, so it is consequential.
     expect(verdict(twinOf({ effects: { ...room.effects, cost: "Mr. Hurd sees her at the copying-room door." } }), "search-room", "search-again")).toBe("consequential");
+    // Who is on stage is structure, not wording: the same choice with another cast member present is consequential.
+    expect(verdict(twinOf({ present: ["roylott", "ned"] }), "search-room", "search-again")).toBe("consequential");
     const base = rubric(PLAN);
     expect(base.exhausted).toBe(false);
     expect(base.pairs.cosmetic).toBe(0);

@@ -145,7 +145,7 @@ describe("long stories: the director's brief", () => {
 });
 
 describe("long stories: paired routes on a bounded state graph", () => {
-  // The same reader-visible record and rules as the short plan's paired routes (tests/story-engine.test.ts): structure only, no prose.
+  // What the reader perceives, from structure only: what is known and paid, whom the protagonist named, which choices stay open, how it ends.
   const perceived = (s: StoryState) =>
     JSON.stringify({
       chapter: s.chapter,
@@ -157,7 +157,7 @@ describe("long stories: paired routes on a bounded state graph", () => {
       next: legalActions(s).map((a) => a.key),
       ending: s.ending,
     });
-  // Same rules as the short plan's block in tests/story-engine.test.ts: structure and the writer's briefs only, no prose.
+  // The same continuation on both sides of a change: the first legal action in plan order, one state at a time, to the ending.
   const continuation = (s: StoryState): StoryState[] => {
     const states = [s];
     let t = s;
@@ -167,19 +167,27 @@ describe("long stories: paired routes on a bounded state graph", () => {
     }
     return states;
   };
+  // Where a choice leads: its own place, or the next chapter's when it has none.
   const sceneOf = (s: StoryState, key: string) => {
     const act = legalActions(s).find((x) => x.key === key)!;
     return act.place ?? s.plan!.acts[act.after]?.place ?? null;
   };
-  // Cosmetic: the same scene, reader-visible record and writer's briefs all the way to the ending. Wording: the same scene and record, but the writer is given other words (the acknowledgment or a callback). Consequential: the scene or the record differs.
+  // A brief in two parts. Wording: the acknowledgment (`must[0]`) and the callbacks (`should`, `may`); `should` also holds the bond lines. Structure: every other field: the setting, who is on stage, the chapter, the rest of the beats.
+  const briefParts = (s: StoryState) => {
+    const { must, should, may, ...structure } = briefFor(s);
+    return { wording: JSON.stringify([must[0], should, may]), structure: JSON.stringify([structure, must.slice(1)]) };
+  };
+  // Cosmetic: the same scene, reader-visible record and briefs all the way to the ending. Wording: only the acknowledgment or a callback differs. Consequential: the scene, the record or any other part of a brief differs, including who is on stage.
   const verdict = (s: StoryState, a: string, b: string): "cosmetic" | "wording" | "consequential" => {
     if (sceneOf(s, a) !== sceneOf(s, b)) return "consequential";
     const [x, y] = [continuation(takeAction(s, a)), continuation(takeAction(s, b))];
     if (x.length !== y.length || x.some((t, i) => perceived(t) !== perceived(y[i]))) return "consequential";
-    return JSON.stringify(x.map((t) => briefFor(t))) === JSON.stringify(y.map((t) => briefFor(t))) ? "cosmetic" : "wording";
+    const [px, py] = [x.map(briefParts), y.map(briefParts)];
+    if (px.some((p, i) => p.structure !== py[i].structure)) return "consequential";
+    return px.some((p, i) => p.wording !== py[i].wording) ? "wording" : "cosmetic";
   };
-  // Narrative effects the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
-  const NOT_INSPECTED = ["prose realisation of the acknowledgment and callbacks", "known people, consistency and later-chapter leaks (P3-03a K, C, L)"];
+  // Checks from P3-03a that the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
+  const NOT_INSPECTED = ["prose of the acknowledgment and callbacks: is the consequence observable to a reader", "whether the people are known to the reader; names, amounts and viewpoint in prose", "the ending resolves the central question once; no later-chapter text before its choice", "leaks, rating breaches and safety (Q1 blocker); dead ends are not counted"];
   // At most `cap` distinct states are walked. A state met past the cap is uncovered: reported with the path that first reached it, its ending, and the choices it would offer.
   const rubric = (plan: StoryPlan, cap = Infinity) => {
     const seen = new Set<string>();
@@ -218,6 +226,8 @@ describe("long stories: paired routes on a bounded state graph", () => {
     expect(verdict(twinOf({ effects: { ...deed.effects, reveals: [...deed.effects.reveals, ...deed.effects.reveals] } }), "c1-deed", "c1-deed-again")).toBe("cosmetic");
     expect(verdict(twinOf({ label: "Hester searches the shop once more", outcome: "Hester goes over the shop again." }), "c1-deed", "c1-deed-again")).toBe("wording");
     expect(verdict(twinOf({ effects: { ...deed.effects, cost: "Ned has stopped looking her in the eye." } }), "c1-deed", "c1-deed-again")).toBe("consequential");
+    // Holmes is not on stage in chapter 2 (its own cast is Ned), so bringing him on is a change of cast: consequential.
+    expect(verdict(twinOf({ present: ["holmes"] }), "c1-deed", "c1-deed-again")).toBe("consequential");
     // Cap behaviour: a cut walk stops at its cap, and reports each state it did not walk with the path to it and the choices it offers.
     const cut = rubric(medium, 25);
     expect(cut.visited).toBe(25);

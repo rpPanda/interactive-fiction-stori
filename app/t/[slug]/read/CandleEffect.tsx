@@ -47,7 +47,7 @@ export function CandleEffect({ imageSrc, activateRef, onActivationAvailabilityCh
 
   return (
     <div ref={scene} className={styles.candleEffect}>
-      <div className={styles.candleLayer} style={{ ...layer, background: "var(--wait-ink)", opacity: 0.55 }} />
+      <div className={styles.candleLayer} style={{ ...layer, background: "var(--wait-dark)", opacity: 0.55 }} />
       {CANDLES.map((candle, index) => {
         const centre = `${candle.x} calc(100% - ${BASE + candle.height + 1}rem)`;
         const mask = `radial-gradient(circle at ${centre}, #000 16rem, transparent 32rem)`;
@@ -73,15 +73,15 @@ export function CandleEffect({ imageSrc, activateRef, onActivationAvailabilityCh
             style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", minWidth: 0, padding: `0 0 ${BASE}rem`, border: 0, background: "transparent", cursor: "pointer", touchAction: "manipulation", WebkitTapHighlightColor: "transparent" }}
           >
             <svg width="48" viewBox={`0 0 48 ${candle.height * 16 + 40}`} aria-hidden="true" style={{ width: "3rem", height: `${candle.height + 2.5}rem` }}>
-              <rect x="13" y="40" width="22" height={candle.height * 16} rx="3" style={{ fill: "var(--wait-paper)" }} />
-              <path d="M24 41v-9" style={{ stroke: "var(--wait-ink)" }} strokeWidth="2.5" />
+              <rect x="13" y="40" width="22" height={candle.height * 16} rx="3" style={{ fill: "var(--wait-light)" }} />
+              <path d="M24 41v-9" style={{ stroke: "var(--wait-dark)" }} strokeWidth="2.5" />
               {lit[index] ? (
                 <g className={styles.candleFlame} style={{ animationPlayState: flickering ? "running" : "paused" }}>
                   <path d="M24 6C31 17 35 22 34 28a10 10 0 0 1-20 0C13 22 19 17 24 6Z" fill="#ffad42" />
                   <path d="M24 20c4 5 5 8 4 11a4.5 4.5 0 0 1-8 0c-1-3 1-6 4-11Z" fill="#fff3c4" />
                 </g>
               ) : (
-                <circle cx="24" cy="24" r="19" fill="none" style={{ stroke: "var(--wait-paper)" }} strokeWidth="2" strokeDasharray="5 5" />
+                <circle cx="24" cy="24" r="19" fill="none" style={{ stroke: "var(--wait-light)" }} strokeWidth="2" strokeDasharray="5 5" />
               )}
             </svg>
           </button>

@@ -53,6 +53,7 @@ function nextStep(problems: string[]): string {
   if (says("budget")) return "The day's budget for new stories is spent. Ask again tomorrow.";
   if (says("no longer ready")) return "This world is no longer ready for a story. Mark it ready again, then ask.";
   if (says("published again")) return "The world changed after this was asked for. Ask again to plan it on the world as it is now.";
+  if (says("was not checked")) return "The first chapter could not be checked, so it is not offered. Ask again.";
   return "This story could not be made. Ask again with the premise changed.";
 }
 

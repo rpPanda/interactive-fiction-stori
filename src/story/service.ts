@@ -589,7 +589,7 @@ export async function askBudgetBlock(askKey: string): Promise<string | null> {
   const db = storyDb();
   const waiting = await waitingRequest(db, askKey);
   if (!waiting) return null;
-  return budgetBlockFor(db, { readerId: waiting.readerId, keyOwner: waiting.keyOwner }, waiting.stage === "plan" ? askPlanUsd(waiting) : COST.first);
+  return budgetBlockFor(db, { readerId: waiting.readerId, keyOwner: waiting.keyOwner }, waiting.stage === "plan" ? askPlanUsd(waiting) : COST.unwatchedFirst);
 }
 
 /** Why paid work for a payer was refused, as the reader is told it (planAsked). */

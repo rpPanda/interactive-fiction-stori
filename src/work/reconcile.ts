@@ -95,7 +95,7 @@ export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered
   const mayPay = async (authorId: string, planning: boolean) => {
     const payer = await payerFor(db, authorId, { readerId: authorId });
     if (!payer.readerPaid && !(await readerFlags(db, authorId)).canBuildOnSiteKeys) return false;
-    return !(await budgetBlockFor(db, { readerId: authorId, keyOwner: authorId }, planning ? planReserve("short") : COST.first));
+    return !(await budgetBlockFor(db, { readerId: authorId, keyOwner: authorId }, planning ? planReserve("short") : COST.unwatchedFirst));
   };
 
   return {

@@ -22,6 +22,7 @@ import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
+import { COST, LIMITS } from "@/src/story/service";
 
 /** The Cloudflare queue the request path sends to, when the test sets one; `after` runs its work at once, as the request would. */
 const cloud = vi.hoisted(() => ({ WORK: undefined as undefined | { send(body: unknown): Promise<void> } }));
@@ -514,6 +515,25 @@ describe("recovery predicates, proved on seeded rows", () => {
     expect(second.sent).toContainEqual({ kind: "build", jobId: lapsed });
     expect(await candidateState(spent)).toEqual({ state: "failed" });
     expect(second.sent).not.toContainEqual({ kind: "author", authorStoryId: spent });
+  });
+
+  it("holds a candidate's opening back while the budget has room for a chapter but not for one checked before release", async () => {
+    const worldId = await worldOf("public", true);
+    const candidate = await candidateIn(worldId, await authorUser(), { state: "writing", story_id: await storyIn(worldId) });
+    const work = { kind: "author", authorStoryId: candidate };
+    const daily = LIMITS.dailyUsd;
+    try {
+      LIMITS.dailyUsd = COST.first + 0.02;
+      const short = queueDouble();
+      await reconcileWork(db, short);
+      expect(short.sent).not.toContainEqual(work);
+      LIMITS.dailyUsd = COST.unwatchedFirst + 0.02;
+      const enough = queueDouble();
+      await reconcileWork(db, enough);
+      expect(enough.sent).toContainEqual(work);
+    } finally {
+      LIMITS.dailyUsd = daily;
+    }
   });
 
   it("(5) a closed world, a paused budget, and work begun more than 24 hours ago each send nothing", async () => {

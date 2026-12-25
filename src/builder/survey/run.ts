@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
+import type { Fence } from "@/src/builder/job/stages";
+import { storedCall } from "@/src/builder/extract/common";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
-import type { NewOperation } from "@/src/world/log";
+import { appendInTransaction, type NewOperation } from "@/src/world/log";
 import { normalizeForMatch } from "@/src/world/mentions";
-import { appendAndProject } from "@/src/world/projection";
+import { projectInTransaction } from "@/src/world/projection";
 import { assembleSurvey, type SurveyAssembly } from "./assemble";
 import { surveyPrompt, type SurveyInput, type SurveyOutput } from "./prompt";
 import { buildWindows, type SurveyWindow } from "./windows";
@@ -19,7 +21,10 @@ export interface SurveyOptions {
   concurrency?: number;
   /** Use the stored model outputs of an earlier run instead of calling the model. */
   reuseRunId?: string;
+  /** Earlier interrupted runs: a window one of them recorded with the same request is not called again. */
+  reuseRunIds?: string[];
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -123,7 +128,8 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
   } else {
     let done = 0;
     outputs = await pool(prepared, options.concurrency ?? 6, async ({ window, input }) => {
-      const result = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: unitOf(window) }, surveyPrompt, input);
+      const unit = unitOf(window);
+      const result = (await storedCall(db, surveyPrompt, input, options.reuseRunIds ?? [], unit)) ?? (await callStructured({ db, stage: STAGE, tier: "strong", runId, unit }, surveyPrompt, input));
       done += 1;
       log(`  window ${window.index + 1}/${prepared.length} ${result.ok ? `${result.output.entities.length} entities` : `failed: ${result.error}`} (${done} done)`);
       if (!result.ok) {
@@ -150,24 +156,6 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
       reason: r.reason,
     })),
   ];
-  for (let i = 0; i < proposalRows.length; i += 500) {
-    await db
-      .insertInto("proposal")
-      .values(
-        proposalRows.slice(i, i + 500).map((p) => ({
-          id: p.id,
-          run_id: runId,
-          world_id: options.worldId,
-          stage: STAGE,
-          unit: p.unit,
-          payload: JSON.stringify(p.payload),
-          status: p.status,
-          reason: p.reason,
-        })),
-      )
-      .execute();
-  }
-
   const ops: NewOperation[] = assembly.entities.map((e) => ({
     body: {
       kind: "entity.add",
@@ -182,27 +170,48 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
     actor: STAGE,
     proposalId: proposalIds.get(e.candidateKeys[0]) ?? null,
   }));
-  const appended = await appendAndProject(db, options.worldId, ops);
-  for (const r of appended.rejected) {
-    const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
-    if (keys.length) await db.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
-  }
-  const { hash } = appended;
-  log(`appended ${appended.applied.length} operations, ${appended.rejected.length} rejected`);
-
-  const report = await buildReport(db, {
-    runId,
-    usageRunId: options.reuseRunId ?? runId,
-    worldId: options.worldId,
-    windows: prepared.map((p) => p.window),
-    assembly,
-    failures,
-    rejectedOps: appended.rejected.map((r) => ({ name: assembly.entities[r.index].name, reason: r.reason })),
-    appliedOps: appended.applied.length,
-    stateHash: hash,
-    wallSeconds: Math.round((performance.now() - started) / 1000),
+  // The proposals, the entities they lead to and the report commit together, and only while this runner still holds the job.
+  const report = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
+    for (let i = 0; i < proposalRows.length; i += 500) {
+      await trx
+        .insertInto("proposal")
+        .values(
+          proposalRows.slice(i, i + 500).map((p) => ({
+            id: p.id,
+            run_id: runId,
+            world_id: options.worldId,
+            stage: STAGE,
+            unit: p.unit,
+            payload: JSON.stringify(p.payload),
+            status: p.status,
+            reason: p.reason,
+          })),
+        )
+        .execute();
+    }
+    const result = await appendInTransaction(trx, options.worldId, ops);
+    for (const r of result.rejected) {
+      const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
+      if (keys.length) await trx.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
+    }
+    const { hash } = await projectInTransaction(trx, options.worldId);
+    const built = await buildReport(trx, {
+      runId,
+      usageRunId: options.reuseRunId ?? runId,
+      worldId: options.worldId,
+      windows: prepared.map((p) => p.window),
+      assembly,
+      failures,
+      rejectedOps: result.rejected.map((r) => ({ name: assembly.entities[r.index].name, reason: r.reason })),
+      appliedOps: result.applied.length,
+      stateHash: hash,
+      wallSeconds: Math.round((performance.now() - started) / 1000),
+    });
+    await trx.updateTable("builder_run").set({ report: JSON.stringify(built) }).where("id", "=", runId).execute();
+    return built;
   });
-  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
+  log(`appended ${report.operations.applied} operations, ${report.operations.rejected.length} rejected`);
   return report;
 }
 

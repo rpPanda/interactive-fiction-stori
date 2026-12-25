@@ -3,6 +3,7 @@
 // each placement as an event revision, which the reducer refuses if it would make a loop.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callOrReuse } from "@/src/builder/extract/common";
 import type { PromptModule } from "@/src/llm/call";
@@ -36,7 +37,7 @@ For every event marked (told later), say which event it directly follows in the 
   render: (input) => [`Books: ${asData(input.workTitles)}`, "<events>", ...input.events.map(asData), "</events>"].join("\n"),
 };
 
-export async function placeRecalled(db: Db, options: { worldId: string; reuseRunIds?: string[]; log?: (m: string) => void }) {
+export async function placeRecalled(db: Db, options: { worldId: string; reuseRunIds?: string[]; log?: (m: string) => void; fence?: Fence }) {
   const log = options.log ?? (() => {});
   const started = performance.now();
   const { worldId } = options;
@@ -68,6 +69,7 @@ export async function placeRecalled(db: Db, options: { worldId: string; reuseRun
 
   const skipped: string[] = [];
   const applied = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     let now = replay(await loadOperations(trx, worldId));
     const told = (await trx.selectFrom("world_event").select("id").where("world_id", "=", worldId).orderBy("book_order").execute()).map((r) => r.id);

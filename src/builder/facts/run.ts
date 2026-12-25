@@ -1,6 +1,7 @@
 // Facts, events and knowledge from the book: two calls per part propose them, code checks the evidence and the link
 // types, a judge reads each passage against its claim, and code merges what passes into one timeline of facts.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { findQuote, foldForQuote, namedNear } from "@/src/builder/extract/check";
 import { callOrReuse, castFor, castLine, entityMentions, JUDGE_BATCH, loadUnits, pool, type Judgement, type Unit } from "@/src/builder/extract/common";
@@ -70,6 +71,7 @@ export interface FactsOptions {
   reuseRunIds?: string[];
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 const linkLine = (name: string, l: { label: string; from: readonly string[]; to: readonly string[]; holds: string }) =>
@@ -170,6 +172,7 @@ export async function extractFacts(db: Db, options: FactsOptions): Promise<Facts
   // One transaction under the world lock: another run that finished first is refused, the merge sees the facts the world
   // holds at that moment, and the projections never lag the log.
   const hash = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     await refuseDone(trx);
     const now = replay(await loadOperations(trx, worldId));

@@ -10,7 +10,7 @@ Data: synthetic rows only, from `tests/cost-report.test.ts`, `tests/reading-repo
 - Overlapping categories are labelled cross-cuts and are never added to the category total (§2, §3).
 - Opening and later page waits show median (nearest-rank p50) and p95, each with its measured sample `n` and `missing` count. A zero sample prints "—" (§6).
 - Observed finishes, generated endings and simulations sit in separate blocks (§5).
-- The two reports define a finish differently. On the same rows they give different denominators (§7). Not changed.
+- The two reports differ in finish rule, cohort and denominator. On the same rows they give different rates (§7). Not changed.
 - Six gaps need a decision or a source change. None was made here (§8).
 
 ## 2. Figure register: payer, window, cohort, unit, denominator
@@ -86,9 +86,17 @@ Scratch-run values come from the same fixtures run through `aggregateCostReport`
 
 For comparison, the reading report on the CARD rows counts 2 of 4 observed starters who ended their first book within 168 h (§7).
 
-**Generated endings** (engine completion, not a reader observation). Fixture D is medium and scripted: 3 editions. One has an engine completion with evidence before `to`. One is incomplete. One completion is dated after `to`, so it is unknown. Spend/start is $0.066667 (200000 µUSD ÷ 3 starts). Spend/completion is $0.200000 (1 completion).
+**Generated endings** (engine completion, not a reader observation). `engineCompletion` (`src/story/cost-report.ts`, lines 258–273) sorts a scripted start into four outcomes:
+- no known chapter target (null or fewer than two chapters): **unknown**;
+- no final action selected before `to`: **incomplete**;
+- final chapter missing or not complete before `to`: **incomplete**;
+- final chapter complete before `to`: **complete** if its evidence is before `to`, otherwise **unknown**.
 
-In production, `scripts/report-cost.ts` passes `completionEvidenceAt = null` (lines 149–152). The completion count is therefore always 0, and every scripted ending reads "unknown as of to". Here 0 means unknown, not "no generated endings" (gap G3).
+Fixture D (medium, scripted, 3 editions) shows three of these: one complete (evidence before `to`), one incomplete (no final action), one unknown (evidence after `to`). Spend/start is $0.066667 (200000 µUSD ÷ 3 starts). Spend/completion is $0.200000 (1 completion).
+
+In production, `scripts/report-cost.ts` passes `completionEvidenceAt = null` (lines 149–152), so the complete outcome cannot occur and the completion count is 0. A start that selected its final action and has a complete final chapter reads "unknown as of to": it probably completed, but no date proves it. A start without either reads "incomplete at to". Zero completions therefore does not mean no generated endings (gap G3).
+
+Fixture E's "missing" story is this production case: final action selected, final chapter complete, evidence null. The test counts it among its two unknowns (`unknownAsOfTo: 2`). Fixture D's "abandoned" story has no final action and is counted as incomplete. No fixture covers "final chapter missing or not complete"; that branch is read from the code only.
 
 **Simulations and unobserved stories** (scripted or unknown). Fixture C has an eval-actor edition with no `started` milestone: 1 start, incomplete, $0.040000 per start. The formatter's own note says that scripts and eval runs cannot be separated from stories without a started milestone (gap G4). This block is therefore "scripted or unknown", not "simulation only". Shelf templates are never counted as starts.
 
@@ -123,10 +131,10 @@ Do not compare these two rates. S11 asks for "the cohort's finished shorts" with
 ## 8. Gaps: not changed (src and scripts are read-only for this card)
 
 - **G1. Unit cells do not flag missing prices (partial).** `spend/start` and `spend/finish` use known spend only. The unpriced count sits in the last column. Fixture B, `read-2`: the scripted short row shows `$0.120000` per start with 1 unpriced call excluded. That figure is a lower bound, and nothing in the cell says so. Smallest change: in `formatCostReport`, append `(lower bound: n unpriced)` to a unit cell whose row has unpriced calls, and add one assertion to "counts each ledger ID once …".
-- **G2. The unpriced-by-stage line is untested.** `unpricedLine` (`scripts/report-cost.ts`, lines 23–27) prints the stage breakdown. The formatter prints totals only. The script runs `main()` on import, so no spec can reach `unpricedLine`, and no spec covers its SQL loader (lines 62–219). Smallest change: move `unpricedLine` into `src/story/cost-report.ts` as a pure function and test it. This touches the script, so the lead must approve.
-- **G3. Generated endings are zero by construction in production** (§5). Smallest change: print the column as "not dated" when no completion evidence source exists. Decision: owner.
+- **G2. The unpriced-by-stage line is untested.** `unpricedLine` (`scripts/report-cost.ts`, lines 23–27) prints the stage breakdown, and the script prints it at lines 220–221. The formatter prints totals only. No spec runs `scripts/report-cost.ts` today, so neither the line nor its SQL loader (lines 62–219) is exercised. A child-process test can reach both: `tests/reading-report.test.ts` (lines 355–404) already seeds a throwaway database and runs a script through `npx tsx`. Smallest change, in this order: (a) add a seeded CLI test for `report:cost` that asserts the unpriced line; (b) only then move `unpricedLine` into `src/story/cost-report.ts` as a pure function and test it. The move touches the script, so the lead must approve.
+- **G3. The completion count is zero by construction in production** (§5). Starts that selected their final action and have a complete final chapter read "unknown as of to", which is potentially complete but undated. The rest read "incomplete at to". Smallest change: label the completion column "not dated" and the unknown column "potentially complete, not dated". Decision: owner.
 - **G4. Simulations cannot be isolated.** "Scripted or unknown" includes unobserved human stories. Smallest change: a forward-only purpose or plan key on story starts, as the formatter's attribution note already asks. That is a new field and needs its own decision.
-- **G5. Two finish definitions** (§7). Decision needed. If the owner adopts the reading definition, the change is a 168 h limit on `finishedAt` in `aggregateCostReport`, plus a label. Not recommended without the decision.
+- **G5. Two finish definitions** (§7). Decision needed. A 168 h limit on finishes changes only the finish rule (`finishedAt - startedAt <= 168 h` in `aggregateCostReport`). On the CARD rows it drops d1 (216 h), giving 2 finishes over 6 editions. This is computed by hand from the rows, not run. The cohort stays every short edition with a `started` milestone (`src/story/cost-report.ts`, lines 310–313), and the denominator stays 6 editions. Matching the reading report also needs: (1) a cohort of each reader's first observed start, which must be short (`src/story/reading-report.ts`, lines 145–152); (2) a denominator of starters at least 168 h old at `to` (line 155), since cost has no pending state; (3) a spend numerator restated for that cohort, because S11 names the cohort's known spend; (4) new labels. Items (1) to (3) change what S11 measures, so the owner must decide them. A window alone is not enough. Not recommended without the decision.
 - **G6. Numeric wait lines are not exercised through the CLI.** They are covered at function level only. Smallest change: one DB test that seeds two `page_seen` rows with `elapsed_ms`. Not added, because the brief keeps new tests few.
 
 ## 9. Tests
@@ -165,7 +173,7 @@ Not run: the full suite (the rules limit this card to its specs), DB migrations,
 **F4 (decision from evidence).**
 - The opening-wait baseline on synthetic rows is median 2.0 s, p95 4.0 s, n=4, missing 0 (WAIT fixture). It shows the output format and is not a measurement.
 - Use the reading report's first-book ending (7-day window) for the start gate. Cost per finish uses a different finish definition (§7).
-- Generated endings are unknown in production (G3). Observed finishes, generated endings and simulations stay in separate blocks (§5).
+- Production never counts a generated ending as complete (G3). Unknown means the final action and final chapter exist but carry no date; incomplete means one of them is missing. Observed finishes, generated endings and simulations stay in separate blocks (§5).
 
 ## 11. Not verified, and risks
 

@@ -9,15 +9,17 @@
 //
 // Options: --judge provider/model[:effort] (another model family than the one under test unless --allow-same-family; used only
 // for cases with a rubric, strict first, then lenient where strict fails it, and a dispute for a person where they differ), --held-out no|only|also
-// (default no: held-out cases are never tuned against), --cases id,id, --concurrency n, --out file, --show-held-out.
+// (default no: held-out cases are never tuned against; their results are one aggregate), --cases id,id, --concurrency n, --out file.
 import { lockToLocalDatabase } from "@/src/db/local-only";
+import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
+import { sql } from "kysely";
 import { createDb, type Db } from "@/src/db";
-import { loadGoldenSet, selectCases } from "@/eval/runner/golden";
+import { loadGoldenSet, selectCases, type GoldenSet } from "@/eval/runner/golden";
 import { makeCascadeJudge } from "@/eval/runner/judge";
-import { GoldenResult, renderComparison, renderReport } from "@/eval/runner/report";
+import { forSaving, GoldenResult, renderComparison, renderReport, type Current } from "@/eval/runner/report";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type ModelSpec } from "@/eval/runner/run";
 import { makeTargets, prefixCost } from "@/eval/runner/targets";
 import { withBudget } from "@/src/llm/budget";
@@ -47,6 +49,36 @@ async function readResult(file: string) {
   return GoldenResult.parse(JSON.parse(await readFile(file, "utf8")));
 }
 
+const execGit = promisify(execFile);
+
+/** The commit the code runs at, or null when that is not known: git fails, or the tree has uncommitted changes. */
+async function revisionOf(): Promise<string | null> {
+  try {
+    const [head, status] = await Promise.all([execGit("git", ["rev-parse", "HEAD"]), execGit("git", ["status", "--porcelain"])]);
+    return status.stdout.trim() ? null : head.stdout.trim();
+  } catch {
+    return null;
+  }
+}
+
+/** What the code runs today for a set: its version and the prompt versions its targets read (no database, no model). */
+function currentOf(set: GoldenSet): Current {
+  const targets = makeTargets(undefined as unknown as Db);
+  const used = [...new Set(set.cases.map((c) => c.target ?? set.target))];
+  return { setVersion: set.version, prompts: used.flatMap((t) => targets[t]?.prompts() ?? []) };
+}
+
+/** Calls under a unit prefix whose cost is not priced: the summed spend leaves them out, so their amount is unknown. */
+async function unpricedUnder(db: Db, prefix: string): Promise<number> {
+  const row = await db
+    .selectFrom("model_call")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("cost_usd", "is", null)
+    .where(sql<boolean>`left(unit, ${prefix.length}) = ${prefix}`)
+    .executeTakeFirstOrThrow();
+  return Number(row.n);
+}
+
 async function main() {
   // First: before an argument is read or a pool is opened, and for every pool the process opens after (src/db/local-only.ts).
   lockToLocalDatabase();
@@ -61,7 +93,6 @@ async function main() {
       out: { type: "string" },
       cases: { type: "string" },
       "held-out": { type: "string", default: "no" },
-      "show-held-out": { type: "boolean", default: false },
       concurrency: { type: "string", default: "2" },
       "allow-same-family": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
@@ -73,7 +104,9 @@ async function main() {
   if (values.compare) {
     const [before, after] = positionals;
     if (!before || !after) throw new Error("--compare takes two result files: before.json after.json");
-    console.log(renderComparison(await readResult(before), await readResult(after)));
+    const a = await readResult(before);
+    const b = await readResult(after);
+    console.log(renderComparison(a, b, currentOf(await loadGoldenSet(ROOT, a.set))));
     return;
   }
 
@@ -114,8 +147,10 @@ async function main() {
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(label)) throw new Error("--label is letters, digits, dots, dashes and underscores");
   const runId = `${label}-${Date.now().toString(36)}`;
   const unitPrefix = `eval/${runId}`;
-  const scope = scopeFor(model, siteEfforts(model));
+  const efforts = siteEfforts(model);
+  const scope = scopeFor(model, efforts);
   const judgeScope = judgeSpec ? scopeFor(judgeSpec) : null;
+  const revision = await revisionOf();
 
   const stopTelemetry = startTelemetry("edition-of-one-eval");
   const db = createDb();
@@ -155,11 +190,16 @@ async function main() {
       halted: output.halted,
       cases: output.cases,
       records: output.records,
+      revision,
+      split: heldOut,
+      efforts: Object.fromEntries(Object.entries(efforts ?? {}).filter((e): e is [string, string] => e[1] !== undefined)),
+      judgeEffort: judgeSpec ? (judgeSpec.effort ?? "low") : null,
+      unpricedCalls: await unpricedUnder(db, `${unitPrefix}/`),
     };
     const out = values.out ?? path.join(ROOT, set.id, "runs", `${label}.json`);
     await mkdir(path.dirname(out), { recursive: true });
-    await writeFile(out, `${JSON.stringify(result, null, 2)}\n`);
-    console.log(renderReport(result, { showHeldOut: values["show-held-out"] }));
+    await writeFile(out, `${JSON.stringify(forSaving(result), null, 2)}\n`);
+    console.log(renderReport(result));
     console.log(`saved ${path.relative(process.cwd(), out)}`);
   } finally {
     await db.destroy();

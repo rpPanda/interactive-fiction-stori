@@ -144,4 +144,28 @@ describe("the candidate's reading experience", () => {
     expect(failed).not.toMatch(/<fieldset[^>]*disabled=""/);
     expect(failed).toContain("Not saved.");
   });
+
+  it("shows server-returned issues at their controls and lets a damaged saved draft be replaced", () => {
+    const issue = { field: "effect", message: "Choose a supported effect." };
+    const failed = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, serverErrors: [issue] }));
+    expect(failed).toContain('id="rx-effect-error"');
+    expect(failed).toContain(issue.message);
+
+    const damaged = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, { ...base, saved: { experience: null, revision: 2, damaged: true } }),
+    );
+    expect(damaged).toContain("Unsaved changes.");
+    expect(damaged).toMatch(/<button[^>]*>Save experience<\/button>/);
+  });
+
+  it("keeps the inherited design available when no recipe can be composed", () => {
+    const withoutRecipes = { ...base, recipes: [], customExperiences: {} };
+    const state = initialFormState(withoutRecipes);
+    expect(state.lastRecipe).toBeNull();
+    expect(renderToStaticMarkup(createElement(ReadingExperienceForm, withoutRecipes))).toContain("Customize this story");
+
+    const custom = reduceForm(state, { type: "choose", target: { kind: "custom" } }, withoutRecipes);
+    expect(custom.draft.source).toBe("custom");
+    expect(custom.errors).toEqual([]);
+  });
 });

@@ -803,7 +803,7 @@ Production vars in `wrangler.jsonc`:
 | `STORY_MONTHLY_USD` | `20` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
 | `SITE_USER_DAILY_USD` | off unless set; production sets `2` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
-| `MEMORY_ART_LIVE` | not set (off) | Draws a private picture of each finished chapter, on the site's key, under its own $1 cap. Only `1` turns it on; read `docs/rx/chapter-illustrations.md` first |
+| `MEMORY_ART_LIVE` | not set (off) | Draws a private picture of each selected, eligible, non-final chapter, on the site's key, under its own $1 cap. Only `1` turns it on; read `docs/rx/chapter-illustrations.md` first |
 
 `STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING` is `on`.
 

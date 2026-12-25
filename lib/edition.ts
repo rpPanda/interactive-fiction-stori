@@ -35,6 +35,7 @@ export type Edition = {
   canon?: Canon;
   protagonistPronouns?: ProtagonistPronounPreference;
   narration?: NarrationTerms; // how the reader asked to have it told: person, tense, teller and author (only what they changed)
+  protagonistAbout?: string; // the reader's description of the protagonist's age, for a title for adults only: the engine checks it at the start
   genre?: string; // the genre pack the title was planned in, for its cover's band in Your books
   number?: number;
   set?: boolean; // the edition has been set up and can be opened
@@ -351,8 +352,15 @@ type Opening = {
   picture: { src: string; alt: string; unoptimized?: boolean } | null;
 };
 
-/** The terms a reader sets on Your edition; left out, they are the title's own defaults. */
-type OpenTerms = { name?: string; tone?: Tone; canon?: Canon; protagonistPronouns?: ProtagonistPronounPreference | null; narration?: NarrationTerms };
+/** The terms a reader sets on Your edition; left out, they are the title's own defaults, and null clears what an earlier copy held. */
+type OpenTerms = {
+  name?: string;
+  tone?: Tone;
+  canon?: Canon | null;
+  protagonistPronouns?: ProtagonistPronounPreference | null;
+  narration?: NarrationTerms | null;
+  protagonistAbout?: string | null;
+};
 
 /**
  * Opens the book on the title's defaults: its own length, close to the books, the title's tone, printed for "a reader"
@@ -364,6 +372,9 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
   if (was?.storyId) return was;
   const protagonistPronouns =
     terms.protagonistPronouns === undefined ? was?.protagonistPronouns : (terms.protagonistPronouns ?? undefined);
+  const canon = terms.canon === undefined ? (unbegunCanon(was?.canon) ?? t.canon) : (terms.canon ?? undefined);
+  const narration = terms.narration === undefined ? was?.narration : (terms.narration ?? undefined);
+  const protagonistAbout = terms.protagonistAbout === undefined ? was?.protagonistAbout : (terms.protagonistAbout ?? undefined);
   const next = saveEdition(t.slug, {
     title: t.title,
     hook: t.hook,
@@ -376,9 +387,10 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
     name: terms.name ?? was?.name ?? PRINTED_FOR_DEFAULT,
     tone: terms.tone ?? was?.tone ?? t.tone,
     length: t.length ?? "short",
-    canon: terms.canon ?? unbegunCanon(was?.canon) ?? t.canon,
+    canon,
     protagonistPronouns,
-    ...(terms.narration ? { narration: terms.narration } : {}),
+    narration,
+    protagonistAbout,
     set: true,
   });
   issueNumber(t.slug);

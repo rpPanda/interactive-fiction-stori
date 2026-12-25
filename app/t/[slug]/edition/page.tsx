@@ -8,14 +8,11 @@ import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { listPacks } from "@/src/packs";
-import { genreHasAdultOnlyRoles } from "@/src/story/genres";
 import { cardOf } from "@/src/story/card";
-import { NO_PICKER } from "@/src/story/cast-policy";
-import { castPickerOf } from "@/src/story/casting";
 import { StoryPlan, tellerOptions } from "@/src/story/plan";
 import { authorsAllowed } from "@/src/story/pool";
 import { storyDb } from "@/src/story/service";
-import { titleBySlug } from "@/src/story/titles";
+import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
 import { controlsFor } from "@/src/world/controls-read";
 import { EditionForm } from "./EditionForm";
 import { narrationChoices, type NarrationChoices } from "./terms";
@@ -38,11 +35,12 @@ async function choicesFor(planId: string, worldId: string): Promise<NarrationCho
 export default async function Edition({ params }: PageProps<"/t/[slug]/edition">) {
   await connection();
   const db = storyDb();
-  const t = await titleBySlug(db, (await params).slug, { readerId: (await currentViewer()).readerId });
-  if (!t || !worldAccess(await currentViewer(), t.world.gate)) notFound();
-
-  // What the reader may choose of the cast and the way in; a world that cannot offer it offers none.
-  const picker = await castPickerOf(db, t.world.id).catch(() => NO_PICKER);
+  const viewer = await currentViewer();
+  const t = await titleBySlug(db, (await params).slug, { readerId: viewer.readerId });
+  if (!t || !worldAccess(viewer, t.world.gate)) notFound();
+  // The terms the server allows this title, which the form renders as they are.
+  const policy = await titleStartPolicy(db, t.slug, { readerId: viewer.readerId });
+  if (!policy) notFound();
 
   return (
     <>
@@ -50,7 +48,7 @@ export default async function Edition({ params }: PageProps<"/t/[slug]/edition">
         <strong className={styles.runningTitle}>{t.title}</strong>
         <span>Your edition</span>
       </Masthead>
-      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await choicesFor(t.planId, t.world.id)} picker={picker} adultOnly={genreHasAdultOnlyRoles(t.genre)} />
+      <EditionForm title={cardOf(t, await plateFor(db, t))} narration={await choicesFor(t.planId, t.world.id)} policy={policy} />
     </>
   );
 }

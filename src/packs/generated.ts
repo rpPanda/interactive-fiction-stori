@@ -4581,7 +4581,8 @@ export const GENERATED_PACKS: readonly GeneratedPack[] = [
         "cameo",
         "map",
         "initial",
-        "frontispiece"
+        "frontispiece",
+        "memory"
       ]
     }
   }

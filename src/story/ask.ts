@@ -189,11 +189,11 @@ export async function askStanding(db: Db, askKey: string, readerId: string | nul
   return { row, world: { owner_id, visibility: visibilityOf(visibility), share_key, removed_at } };
 }
 
-async function requestRow(db: Db, askKey: string): Promise<AskRow | null> {
+async function requestRow(db: Db, askKey: string): Promise<(AskRow & { ask_attempts: number }) | null> {
   return (
     (await db
       .selectFrom("story_plan_pool")
-      .select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id", "ready_notice", "ready_notice_email", "ask_failed_at"])
+      .select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id", "ready_notice", "ready_notice_email", "ask_failed_at", "ask_attempts"])
       .where("begin_key", "=", keyOf(askKey))
       .executeTakeFirst()) ?? null
   );
@@ -255,16 +255,20 @@ export async function planRequest(db: Db, rowId: string, worldId: string, canon?
 }
 
 /**
- * Whether recovery should queue this request's work now. Paid work it is owed (planning, or its first chapter) is queued
- * only while its world is open to others and the payer's budget does not hold it. A pending ready email is queued once the
- * request is ready. Attempts are not checked here: a request that has spent them must still reach runAskWork, which fails it.
+ * Whether recovery should queue this request's work now. Paid work it is owed (planning, or its first chapter) is queued only
+ * while its world is open to others. A retry, with some tries spent and some left, also waits for the payer's budget. A first
+ * run is queued whatever the budget says, so planAsked refuses it with the reason as on the request path; a spent request is
+ * queued too, so that runAskWork fails it. A pending ready email is queued once the request is ready.
  */
 export async function askRecoveryEligible(db: Db, askKey: string, budgetBlock: AskBudgetProbe): Promise<boolean> {
   const row = await requestRow(db, askKey);
   if (!row || row.ask_failed_at) return false;
   const world = await askedWorldGate(db, askKey);
   if (!world || !worldOpenToOthers(world)) return false;
-  if (await waitingRequest(db, askKey)) return !(await budgetBlock(askKey));
+  if (await waitingRequest(db, askKey)) {
+    const retry = row.ask_attempts > 0 && row.ask_attempts < ASK_ATTEMPTS;
+    return !retry || !(await budgetBlock(askKey));
+  }
   return row.ready_notice === "pending" && (await askedOf(db, row)).status === "ready";
 }
 

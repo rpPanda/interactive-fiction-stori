@@ -5,7 +5,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
-import { askedTitle, askForTitle, askRecoveryEligible, failRequest, runAskWork, waitingRequest } from "@/src/story/ask";
+import { ASK_ATTEMPTS, askedTitle, askForTitle, askRecoveryEligible, failRequest, runAskWork, waitingRequest } from "@/src/story/ask";
 import { planStory } from "@/src/story/planner";
 import { PROTAGONIST } from "@/src/story/pool";
 import { recentPlans } from "@/src/story/recent";
@@ -314,6 +314,24 @@ describe("asking for another title", () => {
     expect(again).not.toHaveBeenCalled();
     expect(await attemptsOf(retry)).toBe(1);
     expect(await askedTitle(db, retry)).toMatchObject({ status: "planning" });
+  });
+
+  it("queues a first run and a spent request whatever the budget says, and holds a retry while the budget is spent", async () => {
+    const worldId = await publicWorld("Queued world");
+    const spent = async () => "the day's budget for new stories is spent";
+    const first = randomUUID();
+    await askForTitle(db, worldId, first);
+    expect(await askRecoveryEligible(db, first, spent)).toBe(true);
+
+    const exhausted = randomUUID();
+    await askForTitle(db, worldId, exhausted);
+    await db.updateTable("story_plan_pool").set({ ask_attempts: ASK_ATTEMPTS }).where("begin_key", "=", `ask/${exhausted}`).execute();
+    expect(await askRecoveryEligible(db, exhausted, spent)).toBe(true);
+
+    const retry = randomUUID();
+    await askForTitle(db, worldId, retry);
+    await db.updateTable("story_plan_pool").set({ ask_attempts: 1 }).where("begin_key", "=", `ask/${retry}`).execute();
+    expect(await askRecoveryEligible(db, retry, spent)).toBe(false);
   });
 
   it("counts planning and first-chapter runs alike, and fails a request for good once its attempts are spent", async () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { type Insertable, sql } from "kysely";
+import { type Insertable, type KyselyPlugin, sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
@@ -17,7 +17,7 @@ import { ASK_PREFIX } from "@/src/story/pool";
 import { createStory } from "@/src/story/store";
 import { later } from "@/src/work";
 import { runAgentChunked, type ChunkedResult, type ChunkLimits } from "@/src/work/chunk";
-import { reconcileWork } from "@/src/work/reconcile";
+import { countLapsedRun, RECONCILE_LIMIT, reconcileWork } from "@/src/work/reconcile";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { confirmFixtureBook } from "./rights-fixture";
@@ -342,6 +342,49 @@ describe("work the queue lost, found by the scheduled tick", () => {
     expect(q.sent).not.toContainEqual({ kind: "build", jobId: job.id });
     expect(await stateOf(job.id)).toMatchObject({ status: "failed", error: expect.stringContaining("problem on our side") });
   });
+
+  it("a build that cannot run does not hold back a newer one that can, however many older ones there are", async () => {
+    // A reader who is not an author: their builds are refused, so each older one is queued and never runnable.
+    const reader = randomUUID();
+    await db.insertInto("auth_user").values({ id: reader, name: "Reader", email: `${reader}@example.test`, email_verified: true }).execute();
+    for (let i = 0; i < RECONCILE_LIMIT; i++) {
+      const older = await newBuild();
+      await db
+        .updateTable("build_job")
+        .set({ reader_id: reader, created_at: new Date(Date.now() - (RECONCILE_LIMIT - i + 1) * 60_000) })
+        .where("id", "=", older.id)
+        .execute();
+    }
+    const newer = await newBuild();
+    const tick = queueDouble();
+    await reconcileWork(db, tick);
+    expect(tick.sent).toContainEqual({ kind: "build", jobId: newer.id });
+  });
+
+  it("a lapsed build that a duplicate delivery takes between the count and the failing is not failed", async () => {
+    const job = await newBuild();
+    await db
+      .updateTable("build_job")
+      .set({ status: "running", lease_until: sql`now() - interval '1 minute'`, report: sql`'{"consecutiveErrors": 2}'::jsonb` })
+      .where("id", "=", job.id)
+      .execute();
+    // The count is the first query through this handle; the duplicate takes the job right after it, before the failing update.
+    let counted = false;
+    const duplicate: KyselyPlugin = {
+      transformQuery: ({ node }) => node,
+      transformResult: async ({ result }) => {
+        if (!counted) {
+          counted = true;
+          await db.updateTable("build_job").set({ lease_until: sql`clock_timestamp() + interval '1 hour'` }).where("id", "=", job.id).execute();
+        }
+        return result;
+      },
+    };
+    expect(await countLapsedRun(db.withPlugin(duplicate), job.id)).toBe(false);
+    expect(await stateOf(job.id)).toMatchObject({ status: "running" });
+    const { lease_until: lease } = await db.selectFrom("build_job").select("lease_until").where("id", "=", job.id).executeTakeFirstOrThrow();
+    expect(lease).not.toBeNull();
+  });
 });
 
 describe("recovery predicates, proved on seeded rows", () => {
@@ -478,7 +521,8 @@ describe("recovery predicates, proved on seeded rows", () => {
     const open = await worldOf("public", true);
     const closed = await worldOf("private", true);
     const openStory = await storyIn(open);
-    const openAsk = await askIn(open);
+    // A retry, which a paused budget holds; a first run is sent whatever the budget says (story-ask.test.ts).
+    const openAsk = await askIn(open, { ask_attempts: 1 });
     const openCandidate = await candidateIn(open, author);
     const closedStory = await storyIn(closed);
     const closedAsk = await askIn(closed);

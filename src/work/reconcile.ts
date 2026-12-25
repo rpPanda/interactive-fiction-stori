@@ -1,7 +1,8 @@
 // Recovers the paid work that durable state still owes and nothing is running. The scheduled tick (cloudflare/worker.ts) calls
 // this and sends each piece with env.WORK.send, so no browser, request or after() is needed. A piece is sent only when the
 // request path's own gates allow it. Ask, write, build and author are recovered; refill, plates and pictures are best-effort
-// and are not. Each kind sends at most RECONCILE_LIMIT pieces a tick; the next tick takes the rest.
+// and are not. Each kind sends at most RECONCILE_LIMIT pieces a tick. It reads its candidates oldest first, a page at a time,
+// and passes over those that cannot be sent, so a backlog of them does not hold back the rest; the next tick takes what is left.
 import { sql } from "kysely";
 import { buildIsRunnable } from "@/src/builder/job";
 import { MAX_ERRORS_IN_A_ROW } from "@/src/builder/job/runner";
@@ -20,31 +21,75 @@ import type { Work } from "./index";
 
 /** The most pieces of one kind a tick sends. */
 export const RECONCILE_LIMIT = 20;
+/** Rows are read this many at a time, and a tick reads at most SCAN_LIMIT rows of a kind, so its work stays bounded. */
+const PAGE_SIZE = 50;
+const SCAN_LIMIT = 500;
 
 export type Recovered = { write: number; ask: number; author: number; build: number };
 
 /** Work begun or asked for in the last day is looked at. Older work waits for a visit to its page, which starts it again. */
 const since = () => sql<Date>`now() - interval '24 hours'`;
 
-/** Sends what each kind owes and returns how many pieces went. One piece's failure is logged and passed over. */
+/** Sends what each kind owes and returns how many pieces went. One row's failure is logged and passed over. */
 export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered> {
-  const stories = await db.selectFrom("story_operation").select("story_id").where("created_at", ">", since()).groupBy("story_id").orderBy(sql`max(created_at)`, "desc").limit(RECONCILE_LIMIT).execute();
-  const asks = await db
-    .selectFrom("story_plan_pool")
-    .select("begin_key")
-    .where("begin_key", "like", `${ASK_PREFIX}%`)
-    .where("ask_failed_at", "is", null)
-    .where("created_at", ">", since())
-    .orderBy("created_at", "desc")
-    .limit(RECONCILE_LIMIT)
-    .execute();
-  const worlds = await db.selectFrom("author_story").select("world_id").distinct().where("state", "in", ["planning", "writing"]).where("created_at", ">", since()).limit(RECONCILE_LIMIT).execute();
-  const stalled = (await Promise.all(worlds.map((w) => stalledCandidates(db, w.world_id)))).flat();
-  // stalledCandidates sweeps every stalled candidate of a world: only those asked for in the last day, in a world open to others, are owed now.
-  const candidates = stalled.length
-    ? (await db.selectFrom("author_story").innerJoin("world", "world.id", "author_story.world_id").select("author_story.id").where("author_story.id", "in", stalled).where("author_story.created_at", ">", since()).where("world.visibility", "<>", "private").where("world.removed_at", "is", null).execute()).map((r) => r.id)
-    : [];
-  const jobs = await db.selectFrom("build_job").select(["id", "status"]).where("status", "in", ["queued", "running"]).orderBy("created_at").limit(RECONCILE_LIMIT).execute();
+  // Oldest first. The obvious no-ops (a closed world, a failed request, a build a runner holds) are left out in SQL.
+  const storiesPage = (offset: number) =>
+    db
+      .selectFrom("story_operation")
+      .innerJoin("story", "story.id", "story_operation.story_id")
+      .innerJoin("world", "world.id", "story.world_id")
+      .select("story_operation.story_id")
+      .where("story_operation.created_at", ">", since())
+      .where("world.visibility", "<>", "private")
+      .where("world.removed_at", "is", null)
+      .groupBy("story_operation.story_id")
+      .orderBy(sql`max(story_operation.created_at)`)
+      .orderBy("story_operation.story_id")
+      .offset(offset)
+      .limit(PAGE_SIZE)
+      .execute();
+  const asksPage = (offset: number) =>
+    db
+      .selectFrom("story_plan_pool")
+      .innerJoin("world", "world.id", "story_plan_pool.world_id")
+      .select("story_plan_pool.begin_key")
+      .where("story_plan_pool.begin_key", "like", `${ASK_PREFIX}%`)
+      .where("story_plan_pool.ask_failed_at", "is", null)
+      .where(sql<boolean>`(story_plan_pool.plan ->> 'ask') is distinct from 'failed'`)
+      .where("story_plan_pool.created_at", ">", since())
+      .where("world.visibility", "<>", "private")
+      .where("world.removed_at", "is", null)
+      .orderBy("story_plan_pool.created_at")
+      .orderBy("story_plan_pool.begin_key")
+      .offset(offset)
+      .limit(PAGE_SIZE)
+      .execute();
+  const worldsPage = (offset: number) =>
+    db
+      .selectFrom("author_story")
+      .innerJoin("world", "world.id", "author_story.world_id")
+      .select("author_story.world_id")
+      .where("author_story.state", "in", ["planning", "writing"])
+      .where("author_story.created_at", ">", since())
+      .where("world.visibility", "<>", "private")
+      .where("world.removed_at", "is", null)
+      .groupBy("author_story.world_id")
+      .orderBy(sql`min(author_story.created_at)`)
+      .orderBy("author_story.world_id")
+      .offset(offset)
+      .limit(PAGE_SIZE)
+      .execute();
+  const jobsPage = (offset: number) =>
+    db
+      .selectFrom("build_job")
+      .select(["id", "status"])
+      .where("status", "in", ["queued", "running"])
+      .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
+      .orderBy("created_at")
+      .orderBy("id")
+      .offset(offset)
+      .limit(PAGE_SIZE)
+      .execute();
 
   // An author's candidate is paid by the author: their own key when it opens, else the site's, held to the author's access and budget.
   const mayPay = async (authorId: string, planning: boolean) => {
@@ -54,40 +99,59 @@ export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered
   };
 
   return {
-    write: await sendEach("write", stories, queue, async ({ story_id: storyId }) => {
+    write: await sendEach("write", storiesPage, queue, async ({ story_id: storyId }) => {
       const gate = await storyWorldGate(db, storyId);
-      if (!gate || !worldOpenToOthers(gate)) return null;
+      if (!gate || !worldOpenToOthers(gate)) return [];
       const view = await read(storyId);
-      if (!view || (await pausedBy(storyId, view)) || !(await needsWriting(storyId))) return null;
-      return { kind: "write", storyId };
+      if (!view || (await pausedBy(storyId, view)) || !(await needsWriting(storyId))) return [];
+      return [{ kind: "write", storyId }];
     }),
-    ask: await sendEach("ask", asks, queue, async ({ begin_key: key }) => {
-      if (!key) return null;
+    ask: await sendEach("ask", asksPage, queue, async ({ begin_key: key }) => {
+      if (!key) return [];
       const askKey = key.slice(ASK_PREFIX.length);
-      return (await askRecoveryEligible(db, askKey, askBudgetBlock)) ? { kind: "ask", askKey } : null;
+      return (await askRecoveryEligible(db, askKey, askBudgetBlock)) ? [{ kind: "ask", askKey }] : [];
     }),
-    author: await sendEach("author", candidates, queue, async (id) => ((await authorRecoveryEligible(db, id, mayPay)) ? { kind: "author", authorStoryId: id } : null)),
-    build: await sendEach("build", jobs, queue, async ({ id, status }) => {
-      if (!(await buildIsRunnable(db, id))) return null;
-      if (status === "running" && (await countLapsedRun(db, id))) return null;
-      return { kind: "build", jobId: id };
+    author: await sendEach("author", worldsPage, queue, async ({ world_id: worldId }) => {
+      const stalled = await stalledCandidates(db, worldId);
+      // Only those asked for in the last day are owed now.
+      const fresh = stalled.length
+        ? await db.selectFrom("author_story").select("id").where("id", "in", stalled).where("created_at", ">", since()).orderBy("created_at").execute()
+        : [];
+      const works: Work[] = [];
+      for (const { id } of fresh) {
+        if (await authorRecoveryEligible(db, id, mayPay)) works.push({ kind: "author", authorStoryId: id });
+      }
+      return works;
+    }),
+    build: await sendEach("build", jobsPage, queue, async ({ id, status }) => {
+      if (!(await buildIsRunnable(db, id))) return [];
+      if (status === "running" && (await countLapsedRun(db, id))) return [];
+      return [{ kind: "build", jobId: id }];
     }),
   };
 }
 
-/** Sends the piece `owed` gives for each item, up to the kind's limit. Returns how many were sent. */
-async function sendEach<T>(kind: keyof Recovered, items: T[], queue: WorkQueue, owed: (item: T) => Promise<Work | null>): Promise<number> {
+/**
+ * Reads a kind's rows a page at a time, and sends the pieces `owed` gives for each one, until RECONCILE_LIMIT are sent or
+ * SCAN_LIMIT rows have been read. Returns how many pieces went.
+ */
+async function sendEach<T>(kind: keyof Recovered, page: (offset: number) => Promise<T[]>, queue: WorkQueue, owed: (item: T) => Promise<Work[]>): Promise<number> {
   let count = 0;
-  for (const item of items) {
-    if (count >= RECONCILE_LIMIT) break;
-    try {
-      const work = await owed(item);
-      if (!work) continue;
-      await queue.send(work);
-      count += 1;
-    } catch (e) {
-      console.error(`work recovery skipped a ${kind}`, safeMessage(e));
+  for (let offset = 0; offset < SCAN_LIMIT && count < RECONCILE_LIMIT; offset += PAGE_SIZE) {
+    const rows = await page(offset);
+    for (const row of rows) {
+      if (count >= RECONCILE_LIMIT) break;
+      try {
+        for (const work of await owed(row)) {
+          if (count >= RECONCILE_LIMIT) break;
+          await queue.send(work);
+          count += 1;
+        }
+      } catch (e) {
+        console.error(`work recovery skipped a ${kind}`, safeMessage(e));
+      }
     }
+    if (rows.length < PAGE_SIZE) break;
   }
   return count;
 }
@@ -97,7 +161,7 @@ async function sendEach<T>(kind: keyof Recovered, items: T[], queue: WorkQueue, 
  * row, as a run that throws does (runner.ts). Each lapse counts once: the lease that lapsed (or 'none') is kept with the count, so a
  * duplicate tick that sees the same lapse counts nothing more. Returns true when the count ends the job, which is then failed for good.
  */
-async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
+export async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
   const counted = await db
     .updateTable("build_job")
     .set({
@@ -107,14 +171,16 @@ async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
     .where("status", "=", "running")
     .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
     .where(sql<boolean>`coalesce(report ->> 'lapsedLease', '') is distinct from coalesce(lease_until::text, 'none')`)
-    .returning(sql<number>`(report ->> 'consecutiveErrors')::int`.as("errors"))
+    .returning([sql<number>`(report ->> 'consecutiveErrors')::int`.as("errors"), sql<string>`coalesce(lease_until::text, 'none')`.as("lease")])
     .executeTakeFirst();
   if (!counted || Number(counted.errors) < MAX_ERRORS_IN_A_ROW) return false;
-  await db
+  // Failed only while the lease is still the one counted: a duplicate delivery that has taken the job since holds a fresh lease, and keeps it.
+  const failed = await db
     .updateTable("build_job")
     .set({ status: "failed", lease_until: null, finished_at: sql<Date>`now()`, error: "Reading stopped because of a problem on our side. Everything read so far is kept." })
     .where("id", "=", jobId)
     .where("status", "=", "running")
-    .execute();
-  return true;
+    .where(sql<boolean>`coalesce(lease_until::text, 'none') = ${counted.lease}`)
+    .executeTakeFirst();
+  return Number(failed.numUpdatedRows) > 0;
 }

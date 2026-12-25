@@ -102,19 +102,33 @@ export async function admitMemoryArt(db: Db, identity: MemoryArtIdentity, rating
   });
 }
 
+/** How long a claimed draw may run before its outcome is unknown: longer than a draw takes, and than a queue message may run. */
+export const MEMORY_ART_STALE_AFTER_MS = 20 * 60_000;
+
 /**
- * Holds expired draws as unknown outcomes, then claims the oldest queued row with a fresh fencing token.
- * A held row is never claimed automatically.
+ * Holds every draw claimed longer ago than staleAfterMs as an unknown outcome: its worker is gone or was cut off, so it may have
+ * been billed, and a held row is never claimed again. The periodic reconcile (src/work/reconcile.ts) calls this, so an expired
+ * claim ends without a later memory job. Returns how many rows were held.
+ */
+export async function holdExpiredMemoryArt(db: Db, staleAfterMs: number): Promise<number> {
+  validateStaleAfterMs(staleAfterMs);
+  const held = await db
+    .updateTable("story_memory_art")
+    .set({ state: "held", claim_token: null, updated_at: sql<Date>`clock_timestamp()` })
+    .where("state", "=", "drawing")
+    .where(staleDraw(staleAfterMs))
+    .executeTakeFirst();
+  return Number(held.numUpdatedRows);
+}
+
+/**
+ * Holds expired draws (holdExpiredMemoryArt), then claims the oldest queued row with a fresh fencing token, or the row with
+ * `requestKey`. A held row is never claimed automatically.
  */
 export async function claimMemoryArt(db: Db, staleAfterMs: number, requestKey?: string): Promise<MemoryArtClaim | null> {
   validateStaleAfterMs(staleAfterMs);
   return db.transaction().execute(async (trx) => {
-    await trx
-      .updateTable("story_memory_art")
-      .set({ state: "held", claim_token: null, updated_at: sql<Date>`clock_timestamp()` })
-      .where("state", "=", "drawing")
-      .where(staleDraw(staleAfterMs))
-      .execute();
+    await holdExpiredMemoryArt(trx, staleAfterMs);
 
     const token = randomUUID();
     const result = await sql<MemoryArtRow>`

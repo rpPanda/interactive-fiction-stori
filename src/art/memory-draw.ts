@@ -17,13 +17,10 @@ import { loadStory } from "@/src/story/store";
 import { readiness } from "@/src/world/ready";
 import type { Rating } from "@/src/world/operations";
 import { selectMemoryArt } from "./memory";
-import { admitMemoryArt, claimMemoryArt, failMemoryArt, finishMemoryArt, holdMemoryArt } from "./memory-store";
+import { admitMemoryArt, claimMemoryArt, failMemoryArt, finishMemoryArt, holdMemoryArt, MEMORY_ART_STALE_AFTER_MS } from "./memory-store";
 
 /** Live drawing is off unless the server sets MEMORY_ART_LIVE to 1. */
 export const memoryArtLive = () => process.env.MEMORY_ART_LIVE === "1";
-
-/** A claim this old is over (a draw takes at most three minutes, and a queue message at most fifteen): its outcome is unknown, so it is held. */
-const STALE_AFTER_MS = 20 * 60_000;
 
 /** The branch a chapter is written in: the choice made after the chapter before it (play.ts makeChoice). */
 const branchOf = (state: StoryState, chapter: number) => state.chosen.find((c) => c.after === chapter - 1)?.action ?? "";
@@ -86,7 +83,7 @@ export async function drawMemoryArt(db: Db, storyId: string, chapter: number, op
 
   const admitted = await admitMemoryArt(db, selection.identity, selection.brief.rating);
   if (admitted.state !== "queued") return;
-  const claim = await claimMemoryArt(db, STALE_AFTER_MS, admitted.request_key);
+  const claim = await claimMemoryArt(db, MEMORY_ART_STALE_AFTER_MS, admitted.request_key);
   if (!claim) return;
 
   const want: Wanted = {
@@ -101,9 +98,9 @@ export async function drawMemoryArt(db: Db, storyId: string, chapter: number, op
   };
   const outcome = await drawOnSite(db, want, { apiKey, readerId: story.reader_id, capUsd: KIND_CAP_USD.memory, dir: options.dir, fetch: options.fetch });
   if (outcome.kind === "drawn") {
-    if (!(await finishMemoryArt(db, admitted.request_key, claim.token, STALE_AFTER_MS))) await removePlate(story.world_id, want.placeKey, options.dir, want.style, "memory");
+    if (!(await finishMemoryArt(db, admitted.request_key, claim.token, MEMORY_ART_STALE_AFTER_MS))) await removePlate(story.world_id, want.placeKey, options.dir, want.style, "memory");
     return;
   }
-  if (outcome.kind === "failed" && !outcome.refused) await holdMemoryArt(db, admitted.request_key, claim.token, STALE_AFTER_MS);
-  else await failMemoryArt(db, admitted.request_key, claim.token, STALE_AFTER_MS);
+  if (outcome.kind === "failed" && !outcome.refused) await holdMemoryArt(db, admitted.request_key, claim.token, MEMORY_ART_STALE_AFTER_MS);
+  else await failMemoryArt(db, admitted.request_key, claim.token, MEMORY_ART_STALE_AFTER_MS);
 }

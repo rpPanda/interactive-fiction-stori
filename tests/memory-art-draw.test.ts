@@ -2,12 +2,15 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { admitMemoryArt, claimMemoryArt, MEMORY_ART_STALE_AFTER_MS } from "@/src/art/memory-store";
 import { drawMemoryArt } from "@/src/art/memory-draw";
 import { presetModels } from "@/src/llm/catalog";
 import { withKeyScope, type KeyScope } from "@/src/llm/scope";
 import { KIND_CAP_USD } from "@/src/plates/kinds";
+import { reconcileWork } from "@/src/work/reconcile";
 import { createTestDb } from "./test-db";
 
 const mocked = vi.hoisted(() => ({ state: null as unknown, style: null as unknown, world: null as unknown, closed: false }));
@@ -193,6 +196,27 @@ describe("the memory picture of a finished chapter", () => {
     await drawMemoryArt(db, storyId, 1, { apiKey: SITE_KEY, dir, fetch: lost });
     expect(await jobs(storyId)).toMatchObject([{ state: "held" }]);
     expect(await readdir(path.join(dir, worldId)).catch(() => [])).toEqual([]);
+  });
+
+  it("holds a claim its worker left behind through the periodic reconcile, and never draws that picture again", async () => {
+    const dead = await edition();
+    const live = await edition();
+    const admit = (storyId: string) => admitMemoryArt(db, { editionId: storyId, chapter: 1, acceptedRoute: [], snapshot: 1, style: { id: "plate-landscape", version: 1 } }, "teens");
+    const deadRow = await admit(dead.storyId);
+    const liveRow = await admit(live.storyId);
+    await claimMemoryArt(db, MEMORY_ART_STALE_AFTER_MS, deadRow.request_key);
+    await claimMemoryArt(db, MEMORY_ART_STALE_AFTER_MS, liveRow.request_key);
+    await db.updateTable("story_memory_art").set({ updated_at: sql<Date>`clock_timestamp() - interval '1 hour'` }).where("request_key", "=", deadRow.request_key).execute();
+
+    await reconcileWork(db, { send: async () => undefined });
+    expect(await jobs(dead.storyId)).toMatchObject([{ state: "held" }]);
+    expect(await jobs(live.storyId)).toMatchObject([{ state: "drawing" }]);
+
+    expect(await claimMemoryArt(db, MEMORY_ART_STALE_AFTER_MS, deadRow.request_key)).toBeNull();
+    const fake = vi.fn(async () => picture()) as unknown as typeof fetch;
+    await drawMemoryArt(db, dead.storyId, 1, { apiKey: SITE_KEY, dir, fetch: fake });
+    expect(fake).not.toHaveBeenCalled();
+    expect(await jobs(dead.storyId)).toMatchObject([{ state: "held" }]);
   });
 
   it("reserves nothing once the memory kind's cap is reached", async () => {

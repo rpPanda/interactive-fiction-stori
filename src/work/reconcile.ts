@@ -3,7 +3,9 @@
 // request path's own gates allow it. Ask, write, build and author are recovered; refill, plates and pictures are best-effort
 // and are not. Each kind sends at most RECONCILE_LIMIT pieces a tick. It reads its candidates oldest first, a page at a time,
 // and passes over those that cannot be sent, so a backlog of them does not hold back the rest; the next tick takes what is left.
+// A picture is never sent again here; the one thing done for one is holding a claim whose worker died (memory-store.ts).
 import { sql } from "kysely";
+import { holdExpiredMemoryArt, MEMORY_ART_STALE_AFTER_MS } from "@/src/art/memory-store";
 import { buildIsRunnable } from "@/src/builder/job";
 import { MAX_ERRORS_IN_A_ROW } from "@/src/builder/job/runner";
 import type { WorkQueue } from "@/src/cloudflare/env";
@@ -97,6 +99,9 @@ export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered
     if (!payer.readerPaid && !(await readerFlags(db, authorId)).canBuildOnSiteKeys) return false;
     return !(await budgetBlockFor(db, { readerId: authorId, keyOwner: authorId }, planning ? planReserve("short") : COST.unwatchedFirst));
   };
+
+  // A picture claimed by a worker that died is held here, so no later picture job has to end the claim (memory-store.ts).
+  await holdExpiredMemoryArt(db, MEMORY_ART_STALE_AFTER_MS).catch((e: unknown) => console.error("memory art recovery skipped", safeMessage(e)));
 
   return {
     write: await sendEach("write", storiesPage, queue, async ({ story_id: storyId }) => {

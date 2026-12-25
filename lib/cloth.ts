@@ -19,8 +19,12 @@ export const ClothSchema = z.object({
   color: z.string().regex(/^#[0-9a-f]{6}$/i, "a colour as #rrggbb"),
   motif: z.enum(MOTIFS),
 });
-/** A world's cloth: the colour its books' colours are taken from, and the motif stamped on them. */
-export type Cloth = z.infer<typeof ClothSchema>;
+/** The world's heading face, as its look sets it. The family goes into a page's style, so it can hold nothing but a name. */
+const FaceSchema = z.object({ family: z.string().regex(/^[A-Za-z0-9 ]{1,40}$/), weight: z.number().int().min(100).max(900), tracking: z.number().min(-0.04).max(0.1) });
+/** What a world's books wear: its cloth, and the face their titles are set in (none, and it is the imprint's). */
+export const BookClothSchema = ClothSchema.extend({ face: FaceSchema.optional().catch(undefined) });
+/** A world's cloth: the colour its books' colours are taken from, the motif stamped on them and the face of their titles. */
+export type Cloth = z.infer<typeof BookClothSchema>;
 
 export const SPINES = ["ends", "whole", "head"] as const;
 /** One book's binding. Two colours, an ink that reads on each, the motif as a CSS image, and how the spine wears it. */
@@ -29,6 +33,9 @@ export type Binding = {
   ink: string;
   figure: string;
   figureInk: string;
+  /** The darker and the lighter of the two, for a mark printed on a light page or a dark one. */
+  dark: string;
+  light: string;
   image: string;
   /** The motif's repeat, in units of a spine's pixels. */
   repeat: number;
@@ -86,26 +93,33 @@ function inkOn(hex: string): string {
  * A world's cloth when its author has not chosen one. The colour is the strongest hue in the world's look, turned a little by the
  * world itself so two worlds on cream paper do not match; with no look, the hue is the world's own.
  */
-export function clothOf(look: { colors?: Record<string, string>; cover?: unknown } | null | undefined, world: string): Cloth {
+export function clothOf(look: { colors?: Record<string, string>; cover?: unknown; heading?: unknown } | null | undefined, world: string): Cloth {
+  const heading = FaceSchema.safeParse(look?.heading);
+  const face = heading.success ? { face: heading.data } : {};
   const chosen = ClothSchema.safeParse(look?.cover);
-  if (chosen.success) return chosen.data;
+  if (chosen.success) return { ...chosen.data, ...face };
   const seed = hash(world);
   const hues = Object.values(look?.colors ?? {})
     .filter((c) => /^#[0-9a-f]{6}$/i.test(c))
     .map(toLch)
     .sort((a, b) => b.c - a.c);
-  const h = hues.length && hues[0].c > 0.008 ? hues[0].h + (seed % 25) - 12 : seed % 360;
-  return { color: toHex({ l: 0.52, c: 0.13, h }), motif: MOTIFS[(seed >>> 9) % MOTIFS.length] };
+  const h = hues.length && hues[0].c > 0.008 ? hues[0].h + (seed % 13) - 6 : seed % 360;
+  return { color: toHex({ l: 0.52, c: 0.085, h }), motif: MOTIFS[(seed >>> 9) % MOTIFS.length], ...face };
 }
 
-/** The six pairs a world's books are bound in: [lightness, share of the cloth's chroma, turn of its hue] for the cloth, then the figure. */
-const WAYS: [[number, number, number], [number, number, number]][] = [
-  [[0.36, 0.75, 0], [0.76, 0.75, 22]],
-  [[0.83, 0.65, 10], [0.4, 0.8, -4]],
-  [[0.53, 1, -10], [0.88, 0.4, 14]],
-  [[0.29, 0.5, 185], [0.76, 0.85, 4]],
-  [[0.91, 0.25, 12], [0.54, 1, 0]],
-  [[0.71, 0.95, 42], [0.29, 0.6, -6]],
+/** A shade of the cloth: its lightness, its share of the cloth's chroma, and how far its hue is turned. A yellow darkens to brown, as cloth does, not to olive. */
+const shade = (l: number, c: number, turn: number) => (cloth: Lch): Lch => ({ l, c: cloth.c * c, h: cloth.h + turn - (cloth.h > 65 && cloth.h < 115 ? Math.max(0, 0.8 - l) * 55 : 0) });
+/** Gold blocking, the one colour a book may wear that is not its cloth's. */
+const gilt = (): Lch => ({ l: 0.79, c: 0.1, h: 84 });
+
+/** The six pairs a world's books are bound in, cloth then figure. They differ by depth and keep to one hue, so a world reads as one set. */
+const WAYS: [(cloth: Lch) => Lch, (cloth: Lch) => Lch][] = [
+  [shade(0.36, 0.7, 0), shade(0.76, 0.55, 8)],
+  [shade(0.84, 0.4, 4), shade(0.4, 0.75, 0)],
+  [shade(0.5, 0.8, -5), shade(0.88, 0.35, 5)],
+  [shade(0.25, 0.45, 0), gilt],
+  [shade(0.92, 0.2, 6), shade(0.5, 0.9, 0)],
+  [shade(0.68, 0.55, 6), shade(0.27, 0.5, 0)],
 ];
 
 const f = (n: number) => String(Math.round(n * 100) / 100);
@@ -159,15 +173,16 @@ const DRAW: Record<Motif, (fig: string, ground: string, w: number, full: boolean
 };
 
 /** The binding of the book at this address, in its world's cloth. Null when the cloth is not one (an old or damaged record). */
-export function bindingOf(slug: string, cloth: Cloth | null | undefined): Binding | null {
-  if (!ClothSchema.safeParse(cloth).success) return null;
-  const { color, motif } = cloth!;
+export function bindingOf(slug: string, worn: Cloth | null | undefined): Binding | null {
+  if (!ClothSchema.safeParse(worn).success) return null;
+  const { color, motif } = worn!;
   const seed = hash(slug);
   const base = toLch(color);
-  const [[bl, bc, bh], [fl, fc, fh]] = WAYS[seed % WAYS.length];
-  const c = Math.min(base.c, 0.17);
-  const band = toHex({ l: bl, c: c * bc, h: base.h + bh });
-  const figure = toHex({ l: fl, c: c * fc, h: base.h + fh });
+  const cloth = { ...base, c: Math.min(base.c, 0.17) };
+  const [bandOf, figureOf] = WAYS[seed % WAYS.length];
+  const band = toHex(bandOf(cloth));
+  const figure = toHex(figureOf(cloth));
+  const [dark, light] = bandOf(cloth).l < figureOf(cloth).l ? [band, figure] : [figure, band];
   const { width, height, body } = DRAW[motif](figure, band, 1.4 + ((seed >>> 5) % 3) * 0.5, Boolean((seed >>> 8) & 1));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
   return {
@@ -175,6 +190,8 @@ export function bindingOf(slug: string, cloth: Cloth | null | undefined): Bindin
     ink: inkOn(band),
     figure,
     figureInk: inkOn(figure),
+    dark,
+    light,
     image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
     repeat: Math.round(width * [0.72, 0.95, 1.25][(seed >>> 10) % 3]),
     spine: SPINES[(seed >>> 13) % SPINES.length],

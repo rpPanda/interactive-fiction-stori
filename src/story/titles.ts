@@ -107,6 +107,7 @@ export interface ShelfWorld {
   slug: string;
   book: string | null;
   author: string | null;
+  cloth: Cloth;
   /** Titles ready to open. */
   titles: number;
   rating: Rating;
@@ -558,6 +559,7 @@ export async function readyWorldsWithTitles(db: Db, listed?: Title[]): Promise<S
       slug: w.slug,
       book: from.get(w.id)?.book ?? null,
       author: from.get(w.id)?.author ?? null,
+      cloth: w.cloth,
       titles: counts.get(w.id) ?? 0,
       rating: w.rating,
       summary: line(profile, "summary"),
@@ -630,6 +632,7 @@ export interface WorldPage {
   name: string;
   /** Who may open the world: server only, for the page's own check. */
   gate: WorldGate;
+  cloth: Cloth;
   rating: Rating;
   book: string | null;
   author: string | null;
@@ -677,6 +680,7 @@ export async function worldPage(db: Db, worldId: string): Promise<WorldPage | nu
     slug: world.slug,
     name: world.name,
     gate: gateOf(world),
+    cloth: world.cloth,
     rating: world.rating,
     book: source?.book ?? null,
     author: source?.author ?? null,

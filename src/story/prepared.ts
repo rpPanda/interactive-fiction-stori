@@ -8,7 +8,8 @@ import { StoryPlan } from "./plan";
 import { personalise, protagonistOf, templateOf } from "./pool";
 import { displayCopy, titleBySlug, type Title } from "./titles";
 
-export type Preview = { title: Title; paragraphs: string[] };
+/** `chapter` is the first chapter's own title, when it has one that gives nothing away. */
+export type Preview = { title: Title; chapter: string | null; paragraphs: string[] };
 
 /**
  * The prepared first chapter of the title a slug names, if this viewer may read it: the title is on the shelf for them (titleBySlug:
@@ -19,8 +20,8 @@ export type Preview = { title: Title; paragraphs: string[] };
 export async function previewOf(db: Db, slug: string, viewer: Viewer, listed?: Title): Promise<Preview | null> {
   const title = listed ?? (await titleBySlug(db, slug, { readerId: viewer.readerId }));
   if (!title || !worldAccess(viewer, title.world.gate)) return null;
-  const paragraphs = await preparedFirstChapter(db, title.planId);
-  return paragraphs ? { title, paragraphs } : null;
+  const first = await firstChapter(db, title.planId);
+  return first && { title, ...first };
 }
 
 /**
@@ -29,6 +30,10 @@ export async function previewOf(db: Db, slug: string, viewer: Viewer, listed?: T
  * a reader's copy) and no reader's own world. It does not check the world or the author's desk; previewOf does, so use that.
  */
 export async function preparedFirstChapter(db: Db, planId: string): Promise<string[] | null> {
+  return (await firstChapter(db, planId))?.paragraphs ?? null;
+}
+
+async function firstChapter(db: Db, planId: string): Promise<{ chapter: string | null; paragraphs: string[] } | null> {
   const pool = await db
     .selectFrom("story_plan_pool")
     .select(["story_id", "plan"])
@@ -39,7 +44,7 @@ export async function preparedFirstChapter(db: Db, planId: string): Promise<stri
   if (!pool?.story_id) return null;
   const chapter = await db
     .selectFrom("story_chapter")
-    .select(["paragraphs", "complete", "error"])
+    .select(["title", "paragraphs", "complete", "error"])
     .where("story_id", "=", pool.story_id)
     .where("number", "=", 1)
     .where("branch", "=", "")
@@ -47,7 +52,8 @@ export async function preparedFirstChapter(db: Db, planId: string): Promise<stri
   if (!chapter?.complete || chapter.error) return null;
   const paragraphs = chapter.paragraphs as string[];
   if (leaksBeforeChoice(pool.plan, paragraphs)) return null;
-  return paragraphs.map(displayCopy);
+  const named = chapter.title?.trim();
+  return { chapter: named && !leaksBeforeChoice(pool.plan, [named]) ? displayCopy(named) : null, paragraphs: paragraphs.map(displayCopy) };
 }
 
 /** A choice a reader may make at the end of the prepared chapter: the engine's name for it, its words, and the line it becomes once made. */

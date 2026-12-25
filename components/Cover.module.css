@@ -42,7 +42,6 @@
   font-size: max(0.75rem, 3.7cqw);
   font-weight: 800;
   letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -134,10 +133,11 @@
   padding: 5cqw 6cqw 6cqw;
   background: var(--type-ground);
   color: var(--type-line);
+  font-family: var(--face, inherit);
   font-size: max(0.75rem, calc(var(--line, 12.5) * 1cqw));
-  font-weight: 800;
-  line-height: 0.94;
-  letter-spacing: -0.03em;
+  font-weight: var(--face-weight, 800);
+  line-height: 0.98;
+  letter-spacing: var(--face-tracking, -0.03em);
   text-wrap: balance;
   hyphens: auto;
   hyphenate-limit-chars: 13 5 4;
@@ -150,10 +150,12 @@
 }
 
 .title {
-  font-size: max(0.75rem, 8.8cqw);
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.025em;
+  font-family: var(--face, inherit);
+  font-size: max(0.75rem, 9.2cqw);
+  font-weight: var(--face-weight, 800);
+  line-height: 1;
+  letter-spacing: var(--face-tracking, -0.025em);
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -173,6 +175,15 @@
   font-size: max(0.75rem, 4.6cqw);
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+/* A thumbnail is its cloth, its picture and its title: anything more would be cut off at the smallest type. */
+@container (max-width: 7rem) {
+  .series,
+  .typeCover p,
+  .printed {
+    display: none;
+  }
 }
 
 /* A small cover has room for the name or the hook, and the hook is not why it is there. */

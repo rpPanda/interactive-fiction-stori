@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { formatNumber, typeCoverLine, type Title } from "@/lib/catalogue";
-import { bindingOf, type Cloth } from "@/lib/cloth";
+import { BookClothSchema, bindingOf, type Cloth } from "@/lib/cloth";
+import "@/lib/font-faces.css";
 import { CoverPicture } from "./CoverPicture";
 import { Mark } from "./Mark";
 import styles from "./Cover.module.css";
@@ -41,6 +42,7 @@ type Props = {
 export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: string; cloth?: Cloth | null }): CSSProperties {
   const binding = t.slug ? bindingOf(t.slug, t.cloth) : null;
   if (binding) {
+    const face = BookClothSchema.safeParse(t.cloth).data?.face;
     return {
       "--band": binding.band,
       "--band-ink": binding.ink,
@@ -48,6 +50,9 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
       "--type-line": binding.figureInk,
       "--cloth": binding.image,
       "--cloth-repeat": binding.repeat,
+      "--mark-day": binding.dark,
+      "--mark-night": binding.light,
+      ...(face ? { "--face": `"${face.family}", var(--font-frame), serif`, "--face-weight": face.weight, "--face-tracking": `${face.tracking}em` } : {}),
     } as CSSProperties;
   }
   return {
@@ -65,7 +70,7 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
 export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">) => (bindingOf(t.slug, t.cloth)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
 
 /** The size of a type-only cover's line, in hundredths of the cover's width: a longer line is set smaller, to stay inside its panel. */
-const lineSize = (line: string) => Math.min(12.5, 95 / Math.sqrt(line.length)).toFixed(2);
+const lineSize = (line: string) => Math.min(12.5, 90 / Math.sqrt(line.length)).toFixed(2);
 
 export function Cover({
   title: t,

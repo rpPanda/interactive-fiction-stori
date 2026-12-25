@@ -1,0 +1,13 @@
+/* The interface's own colours become the paper's, so a masthead, a button or a link on it needs no rule of its own. */
+.paper {
+  --greyboard: var(--ground);
+  --greyboard-lift: var(--ground);
+  --greyboard-deep: var(--hair);
+  --ink-hover: var(--ink-2);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.paper[data-dark] header img {
+  filter: invert(1);
+}

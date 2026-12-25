@@ -5,6 +5,8 @@
 
 .page {
   --column: 38rem;
+  /* The book's colour as a small mark on the paper: whichever of its two shows there. */
+  --mark: var(--mark-day, var(--band));
   --leaf-width: 24rem;
   min-height: 100svh;
   background: var(--ground);
@@ -29,6 +31,7 @@
   --ink-2: var(--night-ink-2) !important;
   --rule: var(--night-rule) !important;
   --hair: var(--night-hair) !important;
+  --mark: var(--mark-night, var(--band));
   color-scheme: dark;
 }
 
@@ -40,6 +43,7 @@
     --ink-2: var(--night-ink-2) !important;
     --rule: var(--night-rule) !important;
     --hair: var(--night-hair) !important;
+    --mark: var(--mark-night, var(--band));
     color-scheme: dark;
   }
 }
@@ -311,7 +315,7 @@
   width: 3.5rem;
   height: 0.5rem;
   margin-bottom: 2rem;
-  background: var(--band);
+  background: var(--mark);
 }
 
 .heading {
@@ -990,7 +994,7 @@
   height: 1.3rem;
   margin-top: 0.2rem;
   border-radius: 50%;
-  background: var(--band);
+  background: var(--mark);
 }
 
 .page[data-choice-mark="cameo"] .choiceLabel {
@@ -1034,12 +1038,12 @@
 
 .page[data-choice-mark="seal"] .marker svg {
   width: 1.75rem;
-  color: var(--band);
+  color: var(--mark);
 }
 
 .page[data-choice-mark="tab"] .marker svg {
   width: 0.875rem;
-  color: var(--band);
+  color: var(--mark);
 }
 
 /* A made choice, as one line of the story: back in the prose, set apart only by italic.

@@ -55,9 +55,11 @@
   flex: 1;
   align-items: center;
   min-height: 0;
+  font-family: var(--face, inherit);
   font-size: 0.9375rem;
+  font-weight: var(--face-weight, 800);
   line-height: 1.05;
-  letter-spacing: -0.015em;
+  letter-spacing: var(--face-tracking, -0.015em);
 }
 
 /* Two lines at the most; the rest of a very long title is on the cover beneath. */

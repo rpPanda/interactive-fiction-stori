@@ -27,10 +27,11 @@
 }
 
 .question {
+  font-family: var(--face, inherit);
   font-size: clamp(1.75rem, 6.2cqw, 2.5rem);
-  font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.025em;
+  font-weight: var(--face-weight, 800);
+  line-height: 1.06;
+  letter-spacing: var(--face-tracking, -0.025em);
   text-wrap: balance;
 }
 

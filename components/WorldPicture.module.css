@@ -1,0 +1,34 @@
+.picture,
+.cloth {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.picture img {
+  object-fit: cover;
+  object-position: 50% var(--picture-y, 50%);
+}
+
+.cloth {
+  display: flex;
+  align-items: flex-end;
+  background: var(--band) var(--cloth) center / calc(var(--cloth-repeat) * 2.2px);
+  color: var(--band-ink);
+}
+
+.cloth blockquote {
+  display: -webkit-box;
+  width: 100%;
+  margin: 0;
+  padding: 1.25rem var(--quote-pad, 1.375rem) 1.375rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  background: var(--band);
+  font-family: var(--body);
+  font-size: var(--quote-size, 1.25rem);
+  font-style: italic;
+  line-height: 1.45;
+}

@@ -73,6 +73,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
   return (
     <div className={styles.filters}>
       <form key={JSON.stringify(filters)} className={styles.filterForm} action="/" method="get" aria-label="Filter tonight’s titles">
+        <input type="hidden" name="find" value="1" />
         <label className={styles.filterField}>
           <span className={styles.filterLabel}>Search titles and worlds</span>
           <input type="search" name="q" maxLength={100} defaultValue={filters.q} />
@@ -173,7 +174,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
           <button className="button" type="submit">
             Apply
           </button>
-          <Link className="textlink" href="/">
+          <Link className="textlink" href="/?find=1">
             Clear
           </Link>
         </div>
@@ -186,7 +187,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
             {chips.map((chip) => (
               <FilterChip key={`${chip.label}:${chip.href}`} {...chip} />
             ))}
-            <Link className={styles.clearAll} href="/">
+            <Link className={styles.clearAll} href="/?find=1">
               Clear all
             </Link>
           </div>

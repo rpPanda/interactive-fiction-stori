@@ -1,8 +1,9 @@
 // Server code only. A signed-in reader's library rows. The user id is always the caller's own, from the session; nothing
 // here takes a user from a request. Entries arrive already checked (src/library/schema.ts).
 import { sql, type SqlBool } from "kysely";
+import type { Edition } from "@/lib/edition";
 import type { Db } from "@/src/db";
-import { byteLength, isSyncedKey, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
+import { byteLength, EDITION_PREFIX, isSyncedKey, MAX_BYTES_PER_USER, MAX_KEYS_PER_USER, type KeyKind } from "./keys";
 import type { CheckedEntry, Entry } from "./schema";
 
 export const OVER_CAP_MESSAGE = "Your library on the server is full. Remove some books and try again.";
@@ -54,6 +55,28 @@ export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[
 
 export async function pullEntries(db: Db, userId: string): Promise<Entry[]> {
   return (await db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).orderBy("key").execute()).filter(({ key }) => isSyncedKey(key));
+}
+
+/**
+ * The titles this reader has opened, by slug, and the unfinished one they read last. What the front page needs before the browser
+ * has said anything, so it offers a book they have not begun and nothing moves when the browser's own records arrive.
+ */
+export async function openedBooks(db: Db, userId: string): Promise<{ slugs: Set<string>; reading: { title: string; href: string; chapter: number } | null }> {
+  const rows = await db.selectFrom("reader_store").select(["key", "value"]).where("user_id", "=", userId).where("key", "like", `${EDITION_PREFIX}%`).execute();
+  const books = rows.flatMap(({ key, value }) => {
+    try {
+      const [slug, copy] = key.slice(EDITION_PREFIX.length).split("#");
+      const edition = JSON.parse(value) as Edition;
+      return edition.storyId ? [{ slug, copy, edition }] : [];
+    } catch {
+      return [];
+    }
+  });
+  const last = books.filter((b) => !b.edition.ended && b.edition.title).sort((a, b) => (b.edition.readAt ?? 0) - (a.edition.readAt ?? 0))[0];
+  return {
+    slugs: new Set(books.map((b) => b.slug)),
+    reading: last ? { title: last.edition.title!, href: `/t/${last.slug}/read${last.copy ? `?copy=${last.copy}` : ""}`, chapter: last.edition.chapter ?? 1 } : null,
+  };
 }
 
 export async function forgetEntry(db: Db, userId: string, key: string): Promise<void> {

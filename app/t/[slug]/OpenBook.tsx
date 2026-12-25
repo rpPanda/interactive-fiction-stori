@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { frontCover } from "@/lib/carry";
 import { ARRIVE_KEY, openBook as openEdition, readEdition, saveEdition, unbegunCanon, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
@@ -40,8 +40,8 @@ export async function carryChoice(slug: string, action: string): Promise<void> {
   saveEdition(slug, { storyId: begun.storyId, made, beat: 0, chapter: made.length + 1, ...(made.length ? { arrivedAt: Date.now() } : {}) });
 }
 
-/** Open the book on the defaults, or go on where this browser left it. */
-export function OpenBook({ title: t }: { title: TitleCard }) {
+/** Open the book on the defaults, or go on where this browser left it. `open` is the button's words for a book not begun; what stands beside it is the way to its own edition unless given. */
+export function OpenBook({ title: t, open: words = "Open the book", children }: { title: TitleCard; open?: string; children?: ReactNode }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
   const { data: session, isPending } = authClient.useSession();
@@ -97,13 +97,13 @@ export function OpenBook({ title: t }: { title: TitleCard }) {
   return (
     <>
       <button type="button" className="button" aria-disabled={opening} onClick={() => void open()}>
-        {begun ? "Continue" : "Open the book"}
+        {begun ? "Continue" : words}
       </button>
-      {begun ? null : (
+      {children ?? (begun ? null : (
         <Link href={`/t/${t.slug}/edition`} className="textlink">
           Make it yours first
         </Link>
-      )}
+      ))}
     </>
   );
 }

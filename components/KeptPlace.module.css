@@ -1,0 +1,15 @@
+.place {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.place a {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 2.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

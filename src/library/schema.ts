@@ -1,7 +1,7 @@
 // Server code only. The one place a library entry from a browser is checked (docs/AUTH.md section 5): whatever the
 // browser sends is data to validate, never trusted. Unknown keys of an edition are stripped, not stored.
 import { z } from "zod";
-import { ClothSchema } from "@/lib/cloth";
+import { BookClothSchema } from "@/lib/cloth";
 import type { Edition } from "@/lib/edition";
 import { NarrationTerms } from "@/src/story/terms";
 import { byteLength, COMFORT_VALUES, isSyncedKey, keyKind, MAX_COUNTER, MAX_ENTRIES_PER_CALL, MAX_VALUE_BYTES, READ_AT_SLACK_MS, SLUG, type KeyKind } from "./keys";
@@ -22,7 +22,7 @@ const EditionSchema = z.object({
   narration: NarrationTerms.optional().catch(undefined),
   genre: text.optional(),
   // As narration: a colour or motif we no longer have costs the book its own binding, never the push.
-  cloth: ClothSchema.optional().catch(undefined),
+  cloth: BookClothSchema.optional().catch(undefined),
   number: count.optional(),
   set: z.boolean().optional(),
   chapter: count.optional(),

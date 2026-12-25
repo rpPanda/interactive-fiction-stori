@@ -25,6 +25,8 @@ describe("a book's binding", () => {
     expect(bindingOf("the-lamp-room", cloth)).toEqual(bindingOf("the-lamp-room", cloth));
     const looks = Array.from({ length: 20 }, (_, i) => bindingOf(`book-${i}`, cloth)!);
     expect(new Set(looks.map((b) => b.band)).size).toBeGreaterThan(4);
+    // On a light page and on a dark one, one of its two colours shows.
+    for (const b of looks) expect(contrast(b.dark, b.light)).toBeGreaterThan(2);
     expect(new Set(looks.map((b) => `${b.image}${b.repeat}${b.spine}`)).size).toBeGreaterThan(15);
   });
 
@@ -38,9 +40,11 @@ describe("a book's binding", () => {
 describe("a world's cloth", () => {
   it("is the author's when the kit names one, through both forms a look is kept in", () => {
     const cover = { color: "#225588", motif: "fans" as const };
+    const { family, weight, tracking } = NEUTRAL_LOOK.heading;
+    const worn = { ...cover, face: { family, weight, tracking } };
     const kit = kitOf({ ...kitFromLook(NEUTRAL_LOOK), cover })!;
-    expect(clothOf(kit, "w")).toEqual(cover);
-    expect(clothOf(kitFromLook(lookOfKit(kit)), "w")).toEqual(cover);
+    expect(clothOf(kit, "w")).toEqual(worn);
+    expect(clothOf(kitFromLook(lookOfKit(kit)), "w")).toEqual(worn);
   });
 
   it("is taken from the look otherwise, and two worlds with the same look or none do not match", () => {
@@ -61,5 +65,9 @@ it("stays with a book saved to an account, and a cloth we no longer have never s
     return JSON.parse(kept.entry.value);
   };
   expect(saved({ color: "#225588", motif: "fans" }).cloth).toEqual({ color: "#225588", motif: "fans" });
+  // A face goes into the page's style, so only a plain name is kept.
+  const face = { family: "Zilla Slab", weight: 700, tracking: 0 };
+  expect(saved({ color: "#225588", motif: "fans", face }).cloth.face).toEqual(face);
+  expect(saved({ color: "#225588", motif: "fans", face: { ...face, family: 'x";background:url(y)' } }).cloth).toEqual({ color: "#225588", motif: "fans" });
   expect(saved({ color: "#225588", motif: "paisley" })).toEqual({ title: "The Ledger", readAt: 1 });
 });

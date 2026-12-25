@@ -8,6 +8,12 @@
   padding: clamp(0.5rem, 2.5vh, 2rem) var(--pad) clamp(2.5rem, 6vh, 4.5rem);
 }
 
+.shelf[data-small] {
+  --gap: clamp(1.25rem, 2.2vw, 2rem);
+  --cover-w: clamp(12rem, calc((100vw - 2 * var(--pad) - 4 * var(--gap)) / 5), 17rem);
+  padding-top: 0;
+}
+
 .shelf:has(.continueItem) {
   --spine: 4.25rem;
 }
@@ -426,6 +432,11 @@
 @media (max-width: 700px) {
   .shelf {
     --cover-w: min(80vw, calc(68svh / var(--cover-ratio)));
+    --gap: 1rem;
+  }
+
+  .shelf[data-small] {
+    --cover-w: min(62vw, 15rem);
     --gap: 1rem;
   }
 

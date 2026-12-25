@@ -288,6 +288,6 @@ export function shelfFilterHref(filters: ShelfFilterState, remove?: RemovedFilte
     const search = filters.tagSearch[key];
     if (search) params.set(`search_${key}`, search);
   }
-  const query = params.toString();
-  return query ? `/?${query}` : "/";
+  // `find` keeps the search open when the last filter goes.
+  return `/?${params.toString() || "find=1"}`;
 }

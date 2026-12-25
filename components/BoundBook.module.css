@@ -82,10 +82,11 @@
   min-height: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
+  font-family: var(--face, inherit);
   font-size: max(0.9375rem, 12cqw);
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  font-weight: var(--face-weight, 800);
+  line-height: 1.06;
+  letter-spacing: var(--face-tracking, -0.025em);
   text-wrap: balance;
 }
 

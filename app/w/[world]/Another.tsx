@@ -21,6 +21,15 @@ import type { Length, NarrationTerms } from "@/src/story/terms";
 import { askPhase, POLL_MAX_MS, POLL_MS, type AskPhase, type StartAsk } from "./rules";
 import styles from "./world.module.css";
 
+/** How long, and when it is set: one choice, because a story after the book is a short one. The ids are the page's own `?ask=`. */
+const SHAPES: { ask: StartAsk; words: string }[] = [
+  { ask: "short", words: "as a short story" },
+  { ask: "medium", words: "as a longer story" },
+  { ask: "novel", words: "as a novel" },
+  { ask: "after", words: "that begins after the book ends" },
+];
+const a = (label: string) => `${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}`;
+
 /** What an ask may want that changes what is planned: after the book, or a longer story (one or the other), its genre, and its own cast and way in; and how it is told, which goes with it to the begin. */
 type Terms = {
   canon?: "after";
@@ -92,6 +101,8 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   const [adultMessage, setAdultMessage] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [emailWhenReady, setEmailWhenReady] = useState(false);
+  const [genre, setGenre] = useState("mystery");
+  const [shape, setShape] = useState<StartAsk>("short");
   const [, start] = useTransition();
   const ask = stored ?? kept;
   const canEmailWhenReady = session?.user.emailVerified === true;
@@ -240,9 +251,28 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
   if (ask) return <Developing ask={ask} shouldPoll={sending !== ask.key} onAsk={() => again(ask)} onReady={done} onError={statusError} />;
 
   return (
-    <div className={styles.slot}>
+    <div>
+      <p className={styles.sentence}>
+        Tell me{" "}
+        <select aria-label="Kind of story" value={genre} onChange={(event) => setGenre(event.currentTarget.value)}>
+          {GENRE_BANDS.filter((g) => g.id === "mystery" || genres.includes(g.id)).map((g) => (
+            <option key={g.id} value={g.id}>
+              {a(g.label)}
+            </option>
+          ))}
+        </select>{" "}
+        <select aria-label="Length and time" value={shape} onChange={(event) => setShape(event.currentTarget.value as StartAsk)}>
+          {SHAPES.map((s) => (
+            <option key={s.ask} value={s.ask}>
+              {s.words}
+            </option>
+          ))}
+        </select>
+        .
+      </p>
       <p className={styles.noticeHint}>
-        It is written for you. Signed in with a verified email, you can also ask to be emailed once when it is ready. Either way, it waits in <Link href="/books">Your books</Link>.
+        It is written for you. It waits in <Link href="/books">Your books</Link>
+        {canEmailWhenReady || !session?.user ? "." : <>, and once you <Link href="/account">verify your email</Link> we can write to you when it is ready.</>}
       </p>
       {canEmailWhenReady ? (
         <label className={styles.noticeChoice}>
@@ -253,27 +283,9 @@ export function Another({ world, worldName, startWith, startTerms, genres = [], 
           />
           <span>Email me once when this is ready</span>
         </label>
-      ) : session?.user ? (
-        <p className={styles.noticeHint}>
-          <Link href="/account" className="textlink">Verify your email</Link> to get a ready email.
-        </p>
       ) : null}
-      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again()}>
+      <button type="button" className={`button ${styles.askFor}`} onClick={() => again(termsOf(shape, genre === "mystery" ? {} : { genre }))}>
         Ask for a story
-      </button>
-      {GENRE_BANDS.filter((g) => g.id !== "mystery" && genres.includes(g.id)).map((g) => (
-        <button key={g.id} type="button" className={`textlink ${styles.ask}`} onClick={() => again({ genre: g.id })}>
-          Ask for {/^[aeiou]/i.test(g.label) ? "an" : "a"} {g.label.toLowerCase()}
-        </button>
-      ))}
-      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ canon: "after" })}>
-        Ask for one that begins after the book ends
-      </button>
-      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ length: "medium" })}>
-        Ask for a medium story
-      </button>
-      <button type="button" className={`textlink ${styles.ask}`} onClick={() => again({ length: "novel" })}>
-        Ask for a novel
       </button>
     </div>
   );

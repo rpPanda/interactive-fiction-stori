@@ -1,0 +1,104 @@
+// The author's preview of a reading experience without a browser: the wait lengths on the reader's own thresholds, the
+// experience it draws from, the sample text and places it may show, the opening with the reader's name filled in, and a
+// books link that cannot navigate or prefetch from the preview.
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { WAIT_EXCLUSIONS } from "@/app/samples/[slug]/read/wait-fixture";
+import { InterludeLeaf } from "@/app/t/[slug]/read/InterludeLeaf";
+import { ReadingPreview } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingPreview";
+import {
+  DEFAULT_CHOICE_ID,
+  previewMaterial,
+  SAMPLE_LABEL,
+  sampleChapter,
+  sampleChoices,
+  sampleParagraphs,
+  sampleTold,
+  shownExperience,
+  waitFor,
+} from "@/app/worlds/[worldId]/stories/[candidateId]/reading-preview-state";
+import { groupsOf } from "@/lib/kit-style";
+import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { buildCustomExperience } from "@/lib/reading-recipes";
+
+const worldKit = structuredClone(PUBLISHED_KITS.holmes);
+const frequency = groupsOf(worldKit).pictures.frequency;
+const OPENING = "The lamp was lit at dusk, and nobody on Brook Street asked why.";
+
+describe("the preview's wait lengths", () => {
+  it("follow the reader's own thresholds, and ready is the content arriving at once", () => {
+    expect(waitFor(0)).toMatchObject({ phase: "waiting", stage: "immediate", nextAt: 5_000 });
+    expect(waitFor(5)).toMatchObject({ phase: "waiting", stage: "scene", nextAt: 20_000 });
+    expect(waitFor(20)).toMatchObject({ phase: "waiting", stage: "activity", nextAt: 45_000 });
+    expect(waitFor(45)).toMatchObject({ phase: "waiting", stage: "recall", nextAt: 75_000 });
+    expect(waitFor(75)).toMatchObject({ phase: "waiting", stage: "long", nextAt: null });
+    expect(waitFor(120)).toMatchObject({ phase: "waiting", stage: "long", nextAt: null });
+    expect(waitFor("ready")).toEqual({ phase: "ready", destination: "passage" });
+  });
+});
+
+describe("what the preview draws from", () => {
+  it("shows the world's own design when the story has no experience, and the experience as it is otherwise", () => {
+    expect(shownExperience(null, worldKit, "mystery")).toMatchObject({ source: "world", recipe: null, interlude: "memory", effect: "lantern", interior: "existing" });
+    expect(shownExperience(null, worldKit, "mystery").kit).toEqual(worldKit);
+
+    const gaslight = buildCustomExperience("gaslight", worldKit);
+    expect(shownExperience(gaslight, worldKit, "mystery")).toEqual(gaslight);
+  });
+
+  it("leaves the picture out only when the author chooses it, and never shows the unchosen sample material", () => {
+    expect(previewMaterial(false, frequency, DEFAULT_CHOICE_ID).plate).toBeNull();
+    expect(previewMaterial(true, frequency, DEFAULT_CHOICE_ID).plate?.src).toMatch(/^\/story-art\/v1\/.+\.webp$/);
+
+    const chapter = sampleChapter();
+    expect(chapter).toBeDefined();
+    const sampleText = JSON.stringify([sampleParagraphs(chapter!), sampleChoices(chapter!), previewMaterial(true, frequency, DEFAULT_CHOICE_ID)]);
+    expect(sampleText).not.toContain(WAIT_EXCLUSIONS.siblingName);
+    expect(sampleText).not.toContain(WAIT_EXCLUSIONS.futureParagraph);
+  });
+
+  it("names the sample's places, so a journey shows its stops, and a stop's line is the choice the author picked", () => {
+    const { stops } = previewMaterial(true, frequency, "trap");
+    expect(stops.map((stop) => stop.placeName)).toEqual(["Brook Street, Mayfair", "Hanway Street"]);
+    expect(stops[1].toldLine).toBe(sampleTold("trap"));
+  });
+});
+
+describe("the preview page", () => {
+  const props = { storyTitle: "The Lamp on Brook Street", genre: "mystery" as const, worldKit, experience: null };
+
+  it("opens on the candidate's own opening, with the reader's name filled in and no sample label", () => {
+    const html = renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [OPENING, "{first} lit the last lamp, and {name} watched it go out."] }));
+    expect(html).toContain(OPENING);
+    expect(html).toContain("Agnes lit the last lamp, and Agnes Pell watched it go out.");
+    expect(html).not.toContain(SAMPLE_LABEL);
+    expect(html).toContain("Preview as a reader");
+    expect(html).toContain("Reset preview");
+  });
+
+  it("says so when the draft is invalid, and says when the opening is not written", () => {
+    expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [OPENING], stale: true }))).toContain("your last valid settings");
+    expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [] }))).toContain("The opening is not written yet.");
+  });
+});
+
+describe("the books link in the preview", () => {
+  it("is a button, so it neither navigates nor prefetches", () => {
+    const html = renderToStaticMarkup(
+      createElement(InterludeLeaf, {
+        wait: waitFor(45),
+        mode: "journey",
+        effect: "fog",
+        interior: "existing",
+        material: previewMaterial(true, frequency, DEFAULT_CHOICE_ID),
+        onOpenPerson: () => {},
+        onRecap: () => {},
+        onReturn: () => {},
+        onBooks: () => {},
+      }),
+    );
+    expect(html).toContain(">Your books</button>");
+    expect(html).not.toContain('href="/books"');
+  });
+});

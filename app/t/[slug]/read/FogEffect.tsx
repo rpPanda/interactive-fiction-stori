@@ -111,17 +111,22 @@ function channels(colour: string) {
   return `${r}, ${g}, ${b}`;
 }
 
-/** The scene's light and dark as the page has them now, as "r, g, b". They swap with the night setting and the kit, so a paint reads them again. */
+/** The scene's light and dark as the page has them now, as "r, g, b". They swap with the night setting and the kit, so a change re-reads them; a paint uses the last reading. */
 export function sceneColours(scene: Element) {
   const style = getComputedStyle(scene);
   return { light: channels(style.getPropertyValue("--wait-light").trim()), dark: channels(style.getPropertyValue("--wait-dark").trim()) };
 }
 
-/** Calls `onChange` when an ancestor's attributes change (the night setting, a kit), so a scene already on screen repaints. */
+/** Calls `onChange` when an ancestor's attributes change (the night setting, a kit) or the device's colour scheme does, so a scene on screen re-reads its colours and repaints. */
 export function watchSceneColours(scene: Element, onChange: () => void) {
   const observer = new MutationObserver(onChange);
   for (let node = scene.parentElement; node; node = node.parentElement) observer.observe(node, { attributes: true });
-  return () => observer.disconnect();
+  const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+  scheme.addEventListener("change", onChange);
+  return () => {
+    observer.disconnect();
+    scheme.removeEventListener("change", onChange);
+  };
 }
 
 export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
@@ -154,6 +159,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
+    let colours = sceneColours(canvas);
     const drawCover = (target: CanvasRenderingContext2D, source: HTMLImageElement) => {
       const scale = Math.max(width / source.naturalWidth, height / source.naturalHeight);
       const drawnWidth = source.naturalWidth * scale;
@@ -194,7 +200,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     const drawFrame = () => {
       if (!width || !height) return;
       const time = motionNow(motion.current);
-      const { light, dark } = sceneColours(canvas);
+      const { light, dark } = colours;
       const source = imageRef.current;
       context.clearRect(0, 0, width, height);
       if (source?.complete && source.naturalWidth) context.drawImage(fogCanvas, 0, 0, width, height);
@@ -258,6 +264,10 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
         context.drawImage(revealCanvas, 0, 0, width, height);
       }
     };
+    const refresh = () => {
+      colours = sceneColours(canvas);
+      drawFrame();
+    };
     const tick = () => {
       drawFrame();
       frame = requestAnimationFrame(tick);
@@ -287,7 +297,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     activateRef.current = activate;
     resize();
     const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
-    const stopColours = watchSceneColours(canvas, drawFrame);
+    const stopColours = watchSceneColours(canvas, refresh);
     return () => {
       mounted = false;
       stopWatching();

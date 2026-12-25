@@ -36,6 +36,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     let frame = 0;
     let width = 0;
     let height = 0;
+    let colours = sceneColours(canvas);
     const glow = (x: number, y: number, radius: number, stops: [number, string][]) => {
       const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
       for (const [offset, color] of stops) gradient.addColorStop(offset, color);
@@ -67,7 +68,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     };
     const drawFrame = () => {
       if (!width || !height) return;
-      const { light, dark } = sceneColours(canvas);
+      const { light, dark } = colours;
       const { x: atX, y: atY, lit } = lantern.current;
       const x = atX * width;
       const y = atY * height;
@@ -114,6 +115,10 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       }
       drawFrame();
     };
+    const refresh = () => {
+      colours = sceneColours(canvas);
+      drawFrame();
+    };
     const tick = () => {
       drawFrame();
       frame = requestAnimationFrame(tick);
@@ -144,7 +149,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     activateRef.current = activate;
     resize();
     const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
-    const stopColours = watchSceneColours(canvas, drawFrame);
+    const stopColours = watchSceneColours(canvas, refresh);
     return () => {
       mounted = false;
       stopWatching();

@@ -396,12 +396,8 @@ export async function eraseAccount(
     if (report.status !== "deleted" || options.dryRun) return report;
     let cleanupFailures = 0;
     if (options.purgeMemoryArt) {
-      let removed = 0;
-      do {
-        const cleanup = await purgeQueuedMemoryArtFiles(db, undefined, cleanupBatch);
-        removed = cleanup.removed;
-        cleanupFailures = cleanup.failed;
-      } while (removed > 0);
+      const cleanup = await purgeQueuedMemoryArtFiles(db, undefined, cleanupBatch);
+      cleanupFailures = cleanup.failed;
     }
     const queued = await sql<{ count: string }>`
       select count(*)::text as count

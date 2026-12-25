@@ -27,6 +27,8 @@ type PictureResult = {
   status: "ready" | "failed";
 };
 
+type PictureSlot = MemoryPictureReservation & { reserved: boolean };
+
 export function memoryPictureState(
   source: string | null,
   result: PictureResult | null,
@@ -55,9 +57,9 @@ async function decodePicture(
 }
 
 export function MemoryPicture({ picture, reserve, variant = "plate", off = false }: MemoryPictureProps) {
-  const [slot] = useState<MemoryPictureReservation | null>(() => {
-    if (reserve && hasDimensions(reserve)) return reserve;
-    return picture?.src && hasDimensions(picture) ? picture : null;
+  const [slot] = useState<PictureSlot | null>(() => {
+    if (reserve && hasDimensions(reserve)) return { ...reserve, reserved: true };
+    return picture?.src && hasDimensions(picture) ? { ...picture, reserved: false } : null;
   });
   const [result, setResult] = useState<PictureResult | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -88,6 +90,7 @@ export function MemoryPicture({ picture, reserve, variant = "plate", off = false
           decoding="async"
           unoptimized
           className={styles.image}
+          style={slot.reserved ? { aspectRatio: `${slot.width} / ${slot.height}` } : undefined}
           ref={imageRef}
           aria-hidden={!ready}
           onLoad={(event) => {

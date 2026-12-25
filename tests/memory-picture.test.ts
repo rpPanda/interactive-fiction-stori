@@ -42,7 +42,7 @@ const reservation: MemoryPictureReservation = {
 const render = (props: Parameters<typeof MemoryPicture>[0]) => renderToStaticMarkup(createElement(MemoryPicture, props));
 
 describe("MemoryPicture", () => {
-  it("renders a plate with the data alt, intrinsic dimensions, and one place caption", () => {
+  it("uses picture dimensions and the reserved ratio for arrived art", () => {
     const html = render({ picture, reserve: reservation });
 
     expect(html).toContain('data-variant="plate"');
@@ -50,9 +50,18 @@ describe("MemoryPicture", () => {
     expect(html).toContain('alt="Rain-dark windows above the archive entrance."');
     expect(html).toContain('width="1536"');
     expect(html).toContain('height="1024"');
+    expect(html).toContain("aspect-ratio:600 / 900");
     expect(html).toContain("<figcaption");
     expect(html).toContain(">The Archive</figcaption>");
     expect(html).not.toContain("<button");
+  });
+
+  it("uses the picture's own dimensions without a reservation", () => {
+    const html = render({ picture });
+
+    expect(html).toContain('width="1536"');
+    expect(html).toContain('height="1024"');
+    expect(html).not.toContain("aspect-ratio");
   });
 
   it("keeps an invisible, dimensioned slot when late art is expected", () => {
@@ -68,9 +77,13 @@ describe("MemoryPicture", () => {
     expect(memoryPictureState(picture.src, { src: picture.src, status: "failed" })).toBe("failed");
     expect(memoryPictureState("/new-picture.webp", { src: picture.src, status: "failed" })).toBe("loading");
     expect(memoryPictureState(null, null)).toBe("loading");
+    expect(memoryPictureState(picture.src, { src: picture.src, status: "ready" })).toBe("ready");
   });
 
   it("keeps the ruled frame and night treatment on the image", () => {
+    const image = blockOf(css, ".image");
+    expect(image).toContain("object-fit: cover");
+
     const ruled = blockOf(css, ':global([data-frame="ruled"]) .image');
     expect(ruled).toContain("padding: 5px");
     expect(ruled).toContain("border: 2px solid var(--rule)");

@@ -6,6 +6,7 @@
   display: block;
   width: 100%;
   height: auto;
+  object-fit: cover;
   visibility: hidden;
   mix-blend-mode: var(--plate-blend);
 }

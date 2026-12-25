@@ -32,7 +32,7 @@ const mocked = vi.hoisted(() => ({
   drafts: [] as unknown[],
   repairs: [] as unknown[],
   /** What each call saw: the prompt, the limits it was made under, and the budget in force. */
-  seen: [] as { id: string; system: string; prompt: string; maxOutputTokens?: number; signal?: AbortSignal; budget?: unknown }[],
+  seen: [] as { id: string; unit?: string; system: string; prompt: string; maxOutputTokens?: number; signal?: AbortSignal; budget?: unknown }[],
   /** A call by this prompt never answers until its deadline; or it asks the budget for more than any cap allows. */
   hang: null as string | null,
   overspend: null as string | null,
@@ -54,9 +54,9 @@ vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.read
 // The model: answers the drafting prompt with the candidates a test sets, and the repair prompt with the repairs it sets.
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: async (ctx: { maxOutputTokens?: number; signal?: AbortSignal }, prompt: PromptModule<unknown, unknown>, input: unknown) => {
+  callStructured: async (ctx: { unit?: string; maxOutputTokens?: number; signal?: AbortSignal }, prompt: PromptModule<unknown, unknown>, input: unknown) => {
     const { currentBudget, BuildHalt } = await import("@/src/llm/budget");
-    mocked.seen.push({ id: prompt.id, system: prompt.system, prompt: prompt.render(input), maxOutputTokens: ctx.maxOutputTokens, signal: ctx.signal, budget: currentBudget() });
+    mocked.seen.push({ id: prompt.id, unit: ctx.unit, system: prompt.system, prompt: prompt.render(input), maxOutputTokens: ctx.maxOutputTokens, signal: ctx.signal, budget: currentBudget() });
     if (mocked.foreignHalt) throw new BuildHalt("cap", "the build's cap would be passed");
     if (mocked.overspend === prompt.id) await currentBudget()!.admit(1_000);
     if (mocked.hang === prompt.id) {
@@ -529,6 +529,8 @@ describe("drafting three kits", () => {
     expect(drafts.dropped[0]).toMatchObject({ name: "Hopeless", problems: [expect.stringMatching(/^words\.end: .*risk/)] });
     // One repair each, never a second.
     expect(mocked.seen.map((s) => s.id)).toEqual(["looks.draft", "looks.repair", "looks.repair"]);
+    // Slot names, not drafted names: a build redrafted after a cut-off pays for the same units.
+    expect(mocked.seen.map((s) => s.unit)).toEqual(["draft", "repair:2", "repair:3"]);
     expect(mocked.seen[1].prompt).toMatch(/colors\.ink2: Secondary ink on the page is/);
     // With no brief the drafter works from the profile alone.
     expect(mocked.seen[0].prompt).not.toContain("<brief>");

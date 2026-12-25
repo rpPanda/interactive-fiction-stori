@@ -159,13 +159,15 @@ async function sendEach<T>(kind: keyof Recovered, page: (offset: number) => Prom
 /**
  * A run whose lease lapsed while it was running stopped without a word (its consumer was cut off), so it counts as an error in a
  * row, as a run that throws does (runner.ts). Each lapse counts once: the lease that lapsed (or 'none') is kept with the count, so a
- * duplicate tick that sees the same lapse counts nothing more. Returns true when the count ends the job, which is then failed for good.
+ * duplicate tick that sees the same lapse counts nothing more. A lapse that paid for a unit no earlier lapse had paid for made
+ * progress, so it starts the count again. Returns true when the count ends the job, which is then failed for good.
  */
 export async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
+  const paid = await paidUnits(db, jobId);
   const counted = await db
     .updateTable("build_job")
     .set({
-      report: sql`jsonb_set(jsonb_set(report, '{consecutiveErrors}', to_jsonb(coalesce((report ->> 'consecutiveErrors')::int, 0) + 1)), '{lapsedLease}', to_jsonb(coalesce(lease_until::text, 'none')))`,
+      report: sql`jsonb_set(jsonb_set(jsonb_set(report, '{consecutiveErrors}', to_jsonb(case when ${paid}::int > coalesce((report ->> 'paidUnits')::int, 0) then 0 else coalesce((report ->> 'consecutiveErrors')::int, 0) + 1 end)), '{lapsedLease}', to_jsonb(coalesce(lease_until::text, 'none'))), '{paidUnits}', to_jsonb(${paid}::int))`,
     })
     .where("id", "=", jobId)
     .where("status", "=", "running")
@@ -183,4 +185,22 @@ export async function countLapsedRun(db: Db, jobId: string): Promise<boolean> {
     .where(sql<boolean>`coalesce(lease_until::text, 'none') = ${counted.lease}`)
     .executeTakeFirst();
   return Number(failed.numUpdatedRows) > 0;
+}
+
+/**
+ * The distinct (stage, unit) pairs the build has paid for: successful calls made by a run of their own stage, which a rerun of
+ * that stage reuses. A rerun that repays the same units adds none.
+ */
+async function paidUnits(db: Db, jobId: string): Promise<number> {
+  const units = db
+    .selectFrom("model_call")
+    .innerJoin("builder_run", "builder_run.id", "model_call.run_id")
+    .innerJoin("build_job", "build_job.world_id", "builder_run.world_id")
+    .select(["model_call.stage", "model_call.unit"])
+    .distinct()
+    .where("build_job.id", "=", jobId)
+    .where("model_call.error", "is", null)
+    .where(sql<boolean>`builder_run.stage = model_call.stage`);
+  const row = await db.selectFrom(units.as("units")).select(sql<string>`count(*)`.as("n")).executeTakeFirstOrThrow();
+  return Number(row.n);
 }

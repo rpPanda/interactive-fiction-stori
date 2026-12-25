@@ -8,7 +8,7 @@ import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import type { AgentRun } from "@/src/agents";
 import { ingestUpload, runJob, startBuild } from "@/src/builder/job";
-import { STAGE_DEFS } from "@/src/builder/job/stages";
+import { createWorldFor, STAGE_DEFS } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import type { AuthorStory, StoryPlanPool } from "@/src/db/types";
 import type { ModelChoice } from "@/src/llm/providers";
@@ -344,6 +344,47 @@ describe("work the queue lost, found by the scheduled tick", () => {
     expect(await stateOf(job.id)).toMatchObject({ status: "failed", error: expect.stringContaining("problem on our side") });
   });
 
+  /** A build with its world and a survey run in it, as a first run leaves it. */
+  async function runningBuild() {
+    const job = await newBuild();
+    const { work_id: workId } = await db.selectFrom("build_job").select("work_id").where("id", "=", job.id).executeTakeFirstOrThrow();
+    const worldId = await createWorldFor(db, workId, async () => undefined);
+    await db.updateTable("build_job").set({ world_id: worldId }).where("id", "=", job.id).execute();
+    const runId = randomUUID();
+    await db.insertInto("builder_run").values({ id: runId, world_id: worldId, stage: "survey", params: "{}" }).execute();
+    return { jobId: job.id, runId };
+  }
+  const payUnit = (runId: string, unit: string) =>
+    db
+      .insertInto("model_call")
+      .values({ id: randomUUID(), run_id: runId, stage: "survey", unit, prompt_id: "p", prompt_version: 1, provider: "openai", model: "m", settings: "{}", request_sha256: "x", request: "{}", latency_ms: 1000, attempt: 1, fallback_used: false, cost_usd: "0.010000", key_owner: null, reader_id: null })
+      .execute();
+  /** A run that was cut off: its lease ran out, and the tick counts it. */
+  async function cutOff(jobId: string) {
+    await db.updateTable("build_job").set({ status: "running", lease_until: sql`now() - interval '1 minute'` }).where("id", "=", jobId).execute();
+    return countLapsedRun(db, jobId);
+  }
+
+  it("a build cut off four times, each after paying for a unit no earlier run had paid for, is not failed", async () => {
+    const { jobId, runId } = await runningBuild();
+    for (let i = 1; i <= 4; i++) {
+      await payUnit(runId, `part ${i}#1`);
+      expect(await cutOff(jobId)).toBe(false);
+    }
+    expect(await stateOf(jobId)).toMatchObject({ status: "running" });
+  });
+
+  it("a build whose runs keep paying for the same unit is failed at the third cut-off that adds no unit", async () => {
+    const { jobId, runId } = await runningBuild();
+    const failed: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      await payUnit(runId, "part 1#1");
+      failed.push(await cutOff(jobId));
+    }
+    expect(failed).toEqual([false, false, false, true]);
+    expect(await stateOf(jobId)).toMatchObject({ status: "failed" });
+  });
+
   it("a build that cannot run does not hold back a newer one that can, however many older ones there are", async () => {
     // A reader who is not an author: their builds are refused, so each older one is queued and never runnable.
     const reader = randomUUID();
@@ -369,12 +410,12 @@ describe("work the queue lost, found by the scheduled tick", () => {
       .set({ status: "running", lease_until: sql`now() - interval '1 minute'`, report: sql`'{"consecutiveErrors": 2}'::jsonb` })
       .where("id", "=", job.id)
       .execute();
-    // The count is the first query through this handle; the duplicate takes the job right after it, before the failing update.
+    // The duplicate takes the job right after the count, before the failing update.
     let counted = false;
     const duplicate: KyselyPlugin = {
       transformQuery: ({ node }) => node,
       transformResult: async ({ result }) => {
-        if (!counted) {
+        if (!counted && result.rows.some((row) => "errors" in row)) {
           counted = true;
           await db.updateTable("build_job").set({ lease_until: sql`clock_timestamp() + interval '1 hour'` }).where("id", "=", job.id).execute();
         }

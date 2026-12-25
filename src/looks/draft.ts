@@ -283,15 +283,15 @@ async function insertRun(
 /** Keeps the candidates whose kit passes the floor, giving each failing one a single repair. */
 export async function settleCandidates(
   candidates: Candidate[],
-  repair: (candidate: Candidate, problems: string[]) => Promise<Candidate | null>,
+  repair: (candidate: Candidate, problems: string[], slot: number) => Promise<Candidate | null>,
 ): Promise<{ kept: Drafted[]; dropped: { name: string; problems: string[] }[] }> {
   const settled = await Promise.all(
-    candidates.map(async (candidate) => {
+    candidates.map(async (candidate, i) => {
       const rationale = oneLine(candidate.rationale, RATIONALE_CHARS);
       const first = checked(candidate);
       if (first.kit && !first.problems.length) return { kept: { look: first.kit, rationale, reasons: reasonsOf(candidate), repaired: false } };
       const problems = problemLines(first.problems);
-      const fixed = await repair(candidate, problems);
+      const fixed = await repair(candidate, problems, i + 1);
       if (!fixed) return { dropped: { name: candidate.name, problems } };
       const second = checked(fixed);
       // The repair is told to keep the idea, so the first reasons stand unless the repaired kit wrote its own.
@@ -388,11 +388,12 @@ export async function draftKits(
   const raw = drafted.output.candidates;
   log(`  ${raw.length} of ${DRAFT_CANDIDATES} candidates drafted`);
 
-  return settleCandidates(raw, async (candidate, problems) => {
+  // A repair is named by its slot, not the drafted name: a cut-off build counts a new unit as progress, so a redraft must not make new ones.
+  return settleCandidates(raw, async (candidate, problems, slot) => {
     log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
     try {
       const fixed = await callOrReuse(
-        { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}repair:${candidate.name.slice(0, 40)}`, signal: ctx.signal, maxOutputTokens: REPAIR_MAX_OUTPUT_TOKENS },
+        { db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: `${prefix}repair:${slot}`, signal: ctx.signal, maxOutputTokens: REPAIR_MAX_OUTPUT_TOKENS },
         repairPrompt,
         { candidate, problems },
         reuse,

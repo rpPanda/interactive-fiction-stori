@@ -4,7 +4,7 @@
 
 The app runs as one Cloudflare Worker, `ifstori`, at https://ifstori.ruddhipanda99.workers.dev (Cloudflare account ruddhipanda99@gmail.com, **Workers Paid**, $5/month, already paid; the Free plan's 10 ms CPU limit can't run this app).
 Data lives in Neon Postgres (project `snowy-shape-29389749`, region aws-ap-southeast-1, database `neondb`, default branch `production`) reached through the Hyperdrive config `ifstori-db` (caching off).
-Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=20`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=2` (see "Providers, keys and the monthly budget (BYOK)" below), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
+Place pictures live in the R2 bucket `ifstori-plates`; long story work goes through the queue `ifstori-work`. Production vars (in `wrangler.jsonc`): `WORLD_EDITING=on`, `STORY_MONTHLY_USD=20`, `SPEND_SITE=cloudflare`, `SITE_USER_DAILY_USD=2` (see "Providers, keys and the monthly budget (BYOK)" below), `MEMORY_ART_LIVE` unset (off, see `docs/rx/chapter-illustrations.md`), `BETTER_AUTH_URL=https://ifstori.website`, `BETTER_AUTH_IP_HEADER=cf-connecting-ip`, `SITE_SIGNIN_REQUIRED=on`, `SIGNUP=on`.
 
 Source: GitHub `origin` is https://github.com/rpPanda/interactive-fiction-stori.git. The repository has no deploy workflow, so a deploy runs from a local checkout (see Deploy). Pushing does not deploy.
 
@@ -803,6 +803,7 @@ Production vars in `wrangler.jsonc`:
 | `STORY_MONTHLY_USD` | `20` | What the site's keys may spend in a UTC calendar month, counting story work, asks, covers and builds |
 | `SPEND_SITE` | `cloudflare` | Names this deployment. Each call it makes writes it to `model_call.site`, and only rows with this value count toward the month |
 | `SITE_USER_DAILY_USD` | off unless set; production sets `2` | What one reader may spend of the site's keys in 24 hours. The owner is exempt |
+| `MEMORY_ART_LIVE` | not set (off) | Draws a private picture of each finished chapter, on the site's key, under its own $1 cap. Only `1` turns it on; read `docs/rx/chapter-illustrations.md` first |
 
 `STORY_DAILY_USD` is removed from the production vars. With `STORY_MONTHLY_USD` set, the daily limit applies only if `STORY_DAILY_USD` is set too. `WORLD_EDITING` is `on`.
 

@@ -15,7 +15,7 @@ export const DEFAULT_SPEECH_BUDGET_USD = 0.5;
 export const SPEECH_LIMITS: StageLimits = {
   deadlineMs: 4 * 60_000,
   budgetUsd: DEFAULT_SPEECH_BUDGET_USD,
-  maxInputTokens: 6_000,
+  maxInputTokens: 20_000,
   maxOutputTokens: 1_800,
 };
 

@@ -92,7 +92,7 @@ export function MemoryPicture({ picture, reserve, variant = "plate", off = false
           width={source.width}
           height={source.height}
           sizes={variant === "thumbnail" ? "6rem" : "(max-width: 700px) 100vw, 40rem"}
-          loading="lazy"
+          loading={variant === "thumbnail" ? "lazy" : "eager"}
           decoding="async"
           unoptimized
           className={styles.image}

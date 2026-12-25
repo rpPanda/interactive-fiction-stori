@@ -61,6 +61,8 @@ describe("reading a story's progress", () => {
 
     pinned.experience.mockResolvedValueOnce({ interlude: "memory", effect: "still", interior: "off" });
     expect(await readLiveStory(id)).toMatchObject({ memoryArt: [] });
+    pinned.experience.mockResolvedValueOnce(null);
+    expect(await readLiveStory(id)).toMatchObject({ memoryArt: [] });
     expect(art.readMemoryArtForReader).toHaveBeenCalledTimes(2);
   });
 

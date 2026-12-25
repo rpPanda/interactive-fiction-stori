@@ -75,7 +75,8 @@ async function waitingExperience(storyId: string): Promise<LiveReaderStory["expe
 }
 
 async function readerMemoryArt(storyId: string, experience: LiveReaderStory["experience"]): Promise<ReaderMemoryPicture[]> {
-  if (experience?.interior === "off") return [];
+  // Only a selected edition ever has pictures, so no other one pays for the read.
+  if (experience?.interior !== "selected") return [];
   return (await readMemoryArtForReader(storyDb(), storyId).catch(() => null)) ?? [];
 }
 

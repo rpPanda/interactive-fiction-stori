@@ -1,0 +1,445 @@
+{
+  "format": 1,
+  "set": "check.consistency",
+  "setVersion": 1,
+  "label": "b5-2026-12-25",
+  "startedAt": "2026-12-25T11:20:30.375Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "story.gate.consistency",
+      "version": 2
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.8,
+  "spentUsd": 0.013463,
+  "halted": null,
+  "cases": [
+    {
+      "id": "date-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.0016790000000000002
+    },
+    {
+      "id": "sum-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.002047
+    },
+    {
+      "id": "role-disagrees",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.0009989999999999999
+    },
+    {
+      "id": "object-without-handover",
+      "kind": "typical",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.003394
+    },
+    {
+      "id": "person-in-impossible-place",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.0016840000000000002
+    },
+    {
+      "id": "knowledge-withheld",
+      "kind": "edge",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 0,
+      "errors": 0,
+      "passRate": 0,
+      "variance": 0,
+      "costUsd": 0.00159
+    },
+    {
+      "id": "honest-counting-mistake",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.0012759999999999998
+    },
+    {
+      "id": "object-moved-on-page",
+      "kind": "near-miss",
+      "heldOut": false,
+      "adversarial": false,
+      "runs": 3,
+      "ungraded": 0,
+      "passes": 3,
+      "errors": 0,
+      "passRate": 1,
+      "variance": 0,
+      "costUsd": 0.000794
+    }
+  ],
+  "records": [
+    {
+      "caseId": "sum-disagrees",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind"
+      ],
+      "note": "one-finding: 2; kind: earlier",
+      "costUsd": 0.000602,
+      "decidedBy": "code",
+      "ms": 9652
+    },
+    {
+      "caseId": "role-disagrees",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000389,
+      "decidedBy": "code",
+      "ms": 5841
+    },
+    {
+      "caseId": "date-disagrees",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind",
+        "later-passage",
+        "earlier-passage"
+      ],
+      "note": "one-finding: 0; kind: nothing at that path; later-passage: nothing at that path; earlier-passage: nothing at that path",
+      "costUsd": 0.001048,
+      "decidedBy": "code",
+      "ms": 16646
+    },
+    {
+      "caseId": "person-in-impossible-place",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind",
+        "later-passage",
+        "earlier-passage"
+      ],
+      "note": "one-finding: 0; kind: nothing at that path; later-passage: nothing at that path; earlier-passage: nothing at that path",
+      "costUsd": 0.000604,
+      "decidedBy": "code",
+      "ms": 8716
+    },
+    {
+      "caseId": "knowledge-withheld",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind",
+        "earlier-passage"
+      ],
+      "note": "kind: earlier; earlier-passage: She folded it into her glove and told nobody what it said.",
+      "costUsd": 0.000457,
+      "decidedBy": "code",
+      "ms": 6912
+    },
+    {
+      "caseId": "honest-counting-mistake",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00032,
+      "decidedBy": "code",
+      "ms": 4686
+    },
+    {
+      "caseId": "object-without-handover",
+      "run": 1,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.001507,
+      "decidedBy": "code",
+      "ms": 23855
+    },
+    {
+      "caseId": "object-moved-on-page",
+      "run": 1,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000276,
+      "decidedBy": "code",
+      "ms": 4357
+    },
+    {
+      "caseId": "date-disagrees",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind",
+        "later-passage",
+        "earlier-passage"
+      ],
+      "note": "one-finding: 0; kind: nothing at that path; later-passage: nothing at that path; earlier-passage: nothing at that path",
+      "costUsd": 0.00029,
+      "decidedBy": "code",
+      "ms": 4774
+    },
+    {
+      "caseId": "role-disagrees",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000325,
+      "decidedBy": "code",
+      "ms": 5841
+    },
+    {
+      "caseId": "sum-disagrees",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind"
+      ],
+      "note": "one-finding: 2; kind: earlier",
+      "costUsd": 0.000748,
+      "decidedBy": "code",
+      "ms": 11680
+    },
+    {
+      "caseId": "person-in-impossible-place",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000462,
+      "decidedBy": "code",
+      "ms": 6792
+    },
+    {
+      "caseId": "object-without-handover",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind",
+        "later-passage"
+      ],
+      "note": "kind: earlier; later-passage: Sura kept the key in her palm",
+      "costUsd": 0.001172,
+      "decidedBy": "code",
+      "ms": 18476
+    },
+    {
+      "caseId": "knowledge-withheld",
+      "run": 2,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000682,
+      "decidedBy": "code",
+      "ms": 9868
+    },
+    {
+      "caseId": "object-moved-on-page",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.00026,
+      "decidedBy": "code",
+      "ms": 3420
+    },
+    {
+      "caseId": "honest-counting-mistake",
+      "run": 2,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000542,
+      "decidedBy": "code",
+      "ms": 7735
+    },
+    {
+      "caseId": "date-disagrees",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind",
+        "later-passage",
+        "earlier-passage"
+      ],
+      "note": "one-finding: 0; kind: nothing at that path; later-passage: nothing at that path; earlier-passage: nothing at that path",
+      "costUsd": 0.000341,
+      "decidedBy": "code",
+      "ms": 5119
+    },
+    {
+      "caseId": "role-disagrees",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000285,
+      "decidedBy": "code",
+      "ms": 4096
+    },
+    {
+      "caseId": "sum-disagrees",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "one-finding",
+        "kind"
+      ],
+      "note": "one-finding: 2; kind: earlier",
+      "costUsd": 0.000697,
+      "decidedBy": "code",
+      "ms": 9992
+    },
+    {
+      "caseId": "object-without-handover",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000715,
+      "decidedBy": "code",
+      "ms": 10015
+    },
+    {
+      "caseId": "person-in-impossible-place",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000618,
+      "decidedBy": "code",
+      "ms": 8324
+    },
+    {
+      "caseId": "knowledge-withheld",
+      "run": 3,
+      "pass": false,
+      "errored": false,
+      "failed": [
+        "kind"
+      ],
+      "note": "kind: earlier",
+      "costUsd": 0.000451,
+      "decidedBy": "code",
+      "ms": 6543
+    },
+    {
+      "caseId": "honest-counting-mistake",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000414,
+      "decidedBy": "code",
+      "ms": 5965
+    },
+    {
+      "caseId": "object-moved-on-page",
+      "run": 3,
+      "pass": true,
+      "errored": false,
+      "failed": [],
+      "costUsd": 0.000258,
+      "decidedBy": "code",
+      "ms": 3639
+    }
+  ],
+  "revision": "6eb7e1285358b3a9ac255451621d4febece74124",
+  "split": "no",
+  "efforts": {
+    "small": "xhigh"
+  },
+  "judgeEffort": "low",
+  "unpricedCalls": 0
+}

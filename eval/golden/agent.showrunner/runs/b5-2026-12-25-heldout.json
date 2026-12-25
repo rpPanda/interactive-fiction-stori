@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "set": "agent.showrunner",
+  "setVersion": 5,
+  "label": "b5-2026-12-25-heldout",
+  "startedAt": "2026-12-25T12:28:14.035Z",
+  "model": "openai/gpt-6.1-terra",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "agent.agent-showrunner",
+      "version": 383888
+    }
+  ],
+  "runsPerCase": 1,
+  "capUsd": 1.8,
+  "spentUsd": 0.229265,
+  "halted": null,
+  "cases": [],
+  "records": [],
+  "revision": "6eb7e1285358b3a9ac255451621d4febece74124",
+  "split": "only",
+  "efforts": {
+    "strong": "high",
+    "prose": "high"
+  },
+  "judgeEffort": "low",
+  "unpricedCalls": 0,
+  "heldOut": {
+    "cases": 7,
+    "runs": 7,
+    "passes": 5,
+    "fails": 2,
+    "errors": 0,
+    "ungraded": 0,
+    "mandatoryFails": 2,
+    "missing": 0,
+    "costUsd": 1.023808
+  }
+}

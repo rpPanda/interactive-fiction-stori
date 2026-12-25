@@ -299,7 +299,7 @@ export async function writeChapter(db: Db, k: ChapterKey, options: { noRetry?: b
       signal: AbortSignal.timeout(RECALL_MS),
     }).catch(() => []);
     if (!held) return;
-    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor, speechSamples), memory: inChapterOrder(recalled).map(evidenceLine) };
+    const ctx = { ...chapterContext(state, brief, world, passages, soFar, endsStory(state, k), anchor, speechSamples, k.branch), memory: inChapterOrder(recalled).map(evidenceLine) };
     let error = "not attempted";
     // Every chapter is the prose role's, a key chapter too: the strong role is the director's (the planners and the showrunner), and the prose is not its job.
     const primary = proseModel();

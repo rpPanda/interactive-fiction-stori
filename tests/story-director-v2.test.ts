@@ -6,6 +6,7 @@ import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Finding, LedgerFact } from "@/src/story/state";
 import type { Db } from "@/src/db";
+import { Brief } from "@/src/story/brief";
 import { chapterContext } from "@/src/story/telling/context";
 import { evidenceLine, inChapterOrder, prioritizeRecall, RECALL_LIMIT, recallCandidates, requiredFactIds } from "@/src/story/memory/recall";
 import { writerPrompt } from "@/src/story/telling/prompt";
@@ -34,7 +35,7 @@ import { findContradictions } from "@/src/story/memory/record";
 import { checksBeforeRelease, repairBeforeRelease, repairChapter } from "@/src/story/memory/repair";
 import type { Route } from "@/src/story/telling/gate";
 import { genreOf, hiddenTexts, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
-import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
+import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, offeredAfter, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
 const V2: Settings = { ...SETTINGS, director: 2 };
@@ -180,9 +181,58 @@ describe("C4 writer context, AR-C1-S1 (offline, no prose)", () => {
     expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
   });
 
-  it.fails("offers the writer only the choices the search-room route can take (C4-F1; passes once fixed, so C5 converts it to a plain test)", () => {
+  it("offers the writer only the choices the search-room route can take", () => {
     const { afterChoice, context } = trace("search-room");
     expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
+  });
+
+  it("offers the writer the choices open at each point of another plan's route", () => {
+    for (const state of route(medium)) {
+      const context = chapterContext(state, briefFor(state), WORLD, [], "", false);
+      expect(context.offered).toEqual(legalActions(state).map((a) => a.label));
+    }
+  });
+
+  it("keeps the choices a chapter was offered under once its offer is recorded", () => {
+    const { afterChoice, brief } = trace("search-room");
+    const offer = legalActions(afterChoice).map((a) => ({ action: a.key, label: a.label, told: a.label, title: "Chapter 2" }));
+    const recorded = { ...afterChoice, offered: { 2: offer } };
+    expect(chapterContext(recorded, brief, WORLD, [], "", false).offered).toEqual(offeredAfter(PLAN, 2).map((a) => a.label));
+  });
+
+  it("lists the choices open on the branch a written-ahead chapter was planned for", () => {
+    const before = { ...start(PLAN, CURRENT), facts };
+    for (const key of branches) {
+      // As write.ts gets it: the reader's state before the choice, the brief planChapter stored (read back from the row), and the stored branch.
+      const stored = Brief.parse(JSON.parse(JSON.stringify(briefFor(takeAction(before, key)))));
+      expect(chapterContext(before, stored, WORLD, [], "", false, [], new Map(), key).offered).toEqual(legalActions(takeAction(before, key)).map((a) => a.label));
+    }
+  });
+
+  it("takes a written-ahead chapter's choices from its branch when the author's intentions changed its brief", () => {
+    const before = { ...start(PLAN, CURRENT), facts };
+    for (const key of branches) {
+      const next = takeAction(before, key);
+      // Intentions reach a brief only as its pace (director.ts paceOf), so the stored brief carries a pace briefFor does not give.
+      const pace = briefFor(next).pace === "tighten" ? "rest" : "tighten";
+      const stored = Brief.parse({ ...JSON.parse(JSON.stringify(briefFor(next))), pace });
+      expect(stored.pace).not.toBe(briefFor(next).pace);
+      expect(chapterContext(before, stored, WORLD, [], "", false, [], new Map(), key).offered).toEqual(legalActions(next).map((a) => a.label));
+    }
+  });
+
+  it("takes each written-ahead chapter's choices from its own branch when two branches share one brief", () => {
+    const before = { ...start(PLAN, CURRENT), facts };
+    const shared = Brief.parse(JSON.parse(JSON.stringify(briefFor(takeAction(before, "search-room")))));
+    for (const key of branches) {
+      expect(chapterContext(before, shared, WORLD, [], "", false, [], new Map(), key).offered).toEqual(legalActions(takeAction(before, key)).map((a) => a.label));
+    }
+  });
+
+  it("keeps the plan's choices when a written-ahead chapter's branch is not a legal next step", () => {
+    const before = { ...start(PLAN, CURRENT), facts };
+    const stored = Brief.parse(JSON.parse(JSON.stringify(briefFor(takeAction(before, "search-room")))));
+    expect(chapterContext(before, stored, WORLD, [], "", false, [], new Map(), "no-such-action").offered).toEqual(offeredAfter(PLAN, 2).map((a) => a.label));
   });
 });
 

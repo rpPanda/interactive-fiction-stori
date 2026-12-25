@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "set": "check.consistency",
+  "setVersion": 1,
+  "label": "b5-2026-12-25-heldout",
+  "startedAt": "2026-12-25T12:22:55.928Z",
+  "model": "openai/gpt-6-luna",
+  "judge": "anthropic/claude-haiku-5-5",
+  "prompts": [
+    {
+      "id": "story.gate.consistency",
+      "version": 2
+    }
+  ],
+  "runsPerCase": 3,
+  "capUsd": 0.2,
+  "spentUsd": 0.002106,
+  "halted": null,
+  "cases": [],
+  "records": [],
+  "revision": "6eb7e1285358b3a9ac255451621d4febece74124",
+  "split": "only",
+  "efforts": {
+    "small": "xhigh"
+  },
+  "judgeEffort": "low",
+  "unpricedCalls": 0,
+  "heldOut": {
+    "cases": 2,
+    "runs": 6,
+    "passes": 6,
+    "fails": 0,
+    "errors": 0,
+    "ungraded": 0,
+    "mandatoryFails": 0,
+    "missing": 0,
+    "costUsd": 0.0021060000000000002
+  }
+}

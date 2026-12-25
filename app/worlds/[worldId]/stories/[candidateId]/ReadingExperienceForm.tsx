@@ -734,7 +734,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               />
               {saved.unavailable && draft.interior === "selected" ? (
                 <p className={styles.hint} role="status">
-                  Selected chapter illustrations are unavailable right now. Your saved mode and chapter numbers are kept; choose another picture mode and save it before publishing.
+                  Selected chapter illustrations are unavailable right now. Your saved choice is kept{draft.chapters.length ? ` (after chapters ${draft.chapters.join(", ")})` : ""}; choose another picture mode and save it before publishing.
                 </p>
               ) : null}
               {draft.interior === "selected" ? (

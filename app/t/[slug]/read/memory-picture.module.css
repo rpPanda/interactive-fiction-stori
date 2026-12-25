@@ -1,0 +1,54 @@
+.figure {
+  margin: 0.5rem 0 2rem;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  visibility: hidden;
+  mix-blend-mode: var(--plate-blend);
+}
+
+.figure[data-ready="true"] .image {
+  visibility: visible;
+}
+
+.reserved {
+  display: block;
+  width: 100%;
+}
+
+:global([data-frame="ruled"]) .image {
+  padding: 5px;
+  border: 2px solid var(--rule);
+}
+
+:global([data-frame="ruled"]) .reserved {
+  box-sizing: content-box;
+  width: calc(100% - 14px);
+  padding: 5px;
+  border: 2px solid transparent;
+}
+
+.figure figcaption {
+  margin-top: 0.6rem;
+  font-size: 0.9375rem;
+  font-style: italic;
+  color: var(--ink-2);
+  visibility: hidden;
+}
+
+.figure[data-ready="true"] figcaption {
+  visibility: visible;
+}
+
+:global([data-dark]) .image {
+  mix-blend-mode: var(--night-plate-blend);
+  filter: brightness(0.74) contrast(0.95);
+}
+
+.figure[data-variant="thumbnail"] {
+  width: 6rem;
+  margin: 0.5rem 0 0;
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Fence } from "@/src/builder/job/stages";
+import { storedCall } from "@/src/builder/extract/common";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { RETENTION_TEXT_REMOVED } from "@/src/privacy/retention";
@@ -20,6 +21,8 @@ export interface SurveyOptions {
   concurrency?: number;
   /** Use the stored model outputs of an earlier run instead of calling the model. */
   reuseRunId?: string;
+  /** Earlier interrupted runs: a window one of them recorded with the same request is not called again. */
+  reuseRunIds?: string[];
   log?: (message: string) => void;
   fence?: Fence;
 }
@@ -125,7 +128,8 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
   } else {
     let done = 0;
     outputs = await pool(prepared, options.concurrency ?? 6, async ({ window, input }) => {
-      const result = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: unitOf(window) }, surveyPrompt, input);
+      const unit = unitOf(window);
+      const result = (await storedCall(db, surveyPrompt, input, options.reuseRunIds ?? [], unit)) ?? (await callStructured({ db, stage: STAGE, tier: "strong", runId, unit }, surveyPrompt, input));
       done += 1;
       log(`  window ${window.index + 1}/${prepared.length} ${result.ok ? `${result.output.entities.length} entities` : `failed: ${result.error}`} (${done} done)`);
       if (!result.ok) {

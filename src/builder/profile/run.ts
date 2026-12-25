@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { LeaseLost } from "@/src/builder/job/types";
 import type { Fence } from "@/src/builder/job/stages";
+import { storedCall } from "@/src/builder/extract/common";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
 import { estimateTokens } from "@/src/builder/survey/windows";
@@ -57,6 +58,8 @@ export interface ProfileOptions {
   worldId: string;
   budgetTokens?: number;
   concurrency?: number;
+  /** Earlier interrupted runs: a call one of them recorded with the same request is not made again. */
+  reuseRunIds?: string[];
   log?: (message: string) => void;
   fence?: Fence;
 }
@@ -91,12 +94,9 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
   let cost = 0;
   const failures: string[] = [];
   const outputs = await pool(windows, options.concurrency ?? 6, async (window, i) => {
-    const result = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: `window:${i}` }, observePrompt, {
-      workTitle: window[0].workTitle,
-      windowIndex: i,
-      windowCount: windows.length,
-      paragraphs: window.map((p) => p.text),
-    });
+    const input = { workTitle: window[0].workTitle, windowIndex: i, windowCount: windows.length, paragraphs: window.map((p) => p.text) };
+    const unit = `window:${i}`;
+    const result = (await storedCall(db, observePrompt, input, options.reuseRunIds ?? [], unit)) ?? (await callStructured({ db, stage: STAGE, tier: "strong", runId, unit }, observePrompt, input));
     log(`  window ${i + 1}/${windows.length}: ${result.ok ? `${result.output.observations.length} notes` : `failed: ${result.error}`}`);
     if (!result.ok) {
       failures.push(`window ${i}: ${result.error}`);
@@ -118,10 +118,8 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
   });
   if (!notes.length) throw new Error(`no observations: ${failures.join("; ")}`);
 
-  const combined = await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: "combine" }, combinePrompt, {
-    workTitles: [...new Set(paragraphs.map((p) => p.workTitle))].join(", "),
-    observations: notes,
-  });
+  const combineInput = { workTitles: [...new Set(paragraphs.map((p) => p.workTitle))].join(", "), observations: notes };
+  const combined = (await storedCall(db, combinePrompt, combineInput, options.reuseRunIds ?? [], "combine")) ?? (await callStructured({ db, stage: STAGE, tier: "strong", runId, unit: "combine" }, combinePrompt, combineInput));
   if (!combined.ok) throw new Error(`combine failed: ${combined.error}`);
   cost += combined.costUsd ?? 0;
 

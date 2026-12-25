@@ -5,6 +5,8 @@ import { APICallError } from "ai";
 import { z } from "zod";
 import { PUBLISHED } from "@/lib/published-looks";
 import { setAnchor } from "@/src/builder/anchor/run";
+import { draftProfile } from "@/src/builder/profile/run";
+import { runSurvey } from "@/src/builder/survey/run";
 import { buildIsRunnable, carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
@@ -834,6 +836,92 @@ describe("a real stage, resumed", () => {
       expect(vi.mocked(generateText).mock.calls.length).toBe(paid + 1);
       expect(await relationships.run(ctx)).toMatchObject({ unread: [] });
       expect(vi.mocked(generateText).mock.calls.length).toBe(paid + 1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("a survey or profile cut off mid-run goes on from what it recorded", () => {
+  const ENV = () => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  };
+  const reply = (output: unknown) => ({ ...answer(), text: JSON.stringify(output), output });
+  const stage = (name: StageName) => STAGE_DEFS.find((d) => d.name === name)!;
+  // Two books in one world, so a stage has a window to record before it is cut off and one left to call.
+  const twoBooks = async () => {
+    const { job, workId } = await newJob(5);
+    const worldId = await createWorldFor(db, workId);
+    const second = await ingestUpload(db, { file: { name: "second.md", content: `# Second ${books}\n\n## One\n\n${para(5)}\n\n## Two\n\n${para(6)}\n` }, title: `Second ${books}`, author: null, rights: "wrote_it" });
+    if (!second.ok) throw new Error(second.message);
+    await db.insertInto("world_source").values({ world_id: worldId, work_id: second.work.id, publication_order: 2, in_world_order: 2 }).execute();
+    await db.updateTable("build_job").set({ world_id: worldId }).where("id", "=", job.id).execute();
+    return { worldId, firstWork: workId, ctx: { db, worldId, jobId: job.id, log: () => {}, keep: async () => {} } satisfies StageContext };
+  };
+  // Dies on the first window it hears of: that window's call is recorded, and the run ends before its report.
+  const dieAfterFirstWindow = () => {
+    let seen = 0;
+    return (message: string) => {
+      if (message.startsWith("  window") && ++seen === 1) throw new Error("the process died");
+    };
+  };
+  const callsOf = async (worldId: string, stageName: string) =>
+    Number((await db.selectFrom("model_call").innerJoin("builder_run", "builder_run.id", "model_call.run_id").select((eb) => eb.fn.countAll<string>().as("n")).where("builder_run.world_id", "=", worldId).where("model_call.stage", "=", stageName).where("model_call.error", "is", null).executeTakeFirstOrThrow()).n);
+  const windowsOf = async (worldId: string, stageName: string) =>
+    ((await db.selectFrom("builder_run").select("report").where("world_id", "=", worldId).where("stage", "=", stageName).where("report", "is not", null).orderBy("created_at", "desc").executeTakeFirstOrThrow()).report as { windows: number }).windows;
+
+  it("a survey cut off after one window calls the model for the rest only, and completes", async () => {
+    ENV();
+    try {
+      const { worldId, ctx } = await twoBooks();
+      vi.mocked(generateText).mockImplementation((async () => reply({ notes: "", entities: [] })) as unknown as typeof generateText);
+      await expect(runSurvey(db, { worldId, concurrency: 1, log: dieAfterFirstWindow() })).rejects.toThrow("the process died");
+      const cutOff = vi.mocked(generateText).mock.calls.length;
+      expect(cutOff).toBe(1);
+
+      await stage("survey").run(ctx);
+      const windows = await windowsOf(worldId, "survey");
+      expect(windows).toBeGreaterThan(1);
+      expect(vi.mocked(generateText).mock.calls.length - cutOff).toBe(windows - 1);
+      expect(await callsOf(worldId, "survey")).toBe(windows);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("a survey window whose text changed since the cut is called again, not taken from the cut run", async () => {
+    ENV();
+    try {
+      const { worldId, firstWork, ctx } = await twoBooks();
+      vi.mocked(generateText).mockImplementation((async () => reply({ notes: "", entities: [] })) as unknown as typeof generateText);
+      await expect(runSurvey(db, { worldId, concurrency: 1, log: dieAfterFirstWindow() })).rejects.toThrow("the process died");
+      const cutOff = vi.mocked(generateText).mock.calls.length;
+      await db.updateTable("block").set({ text: sql`text || ' Revised.'` }).where("work_id", "=", firstWork).where("kind", "=", "paragraph").execute();
+
+      await stage("survey").run(ctx);
+      expect(vi.mocked(generateText).mock.calls.length - cutOff).toBe(await windowsOf(worldId, "survey"));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("a profile cut off after one window reads the rest and drafts its combine, calling the model for those only", async () => {
+    ENV();
+    try {
+      const { worldId, ctx } = await twoBooks();
+      const observed = reply({ observations: [{ topic: "setting", device: "", note: "A harbour town.", paragraphs: [1] }] });
+      const combined = reply({ profile: [], voice: [], devices: [{ name: "The ledger", text: "A ledger of debts, kept by hand.", evidence: ["w1.1"] }] });
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => (options.system.includes("write a world's profile") ? combined : observed)) as unknown as typeof generateText);
+      await expect(draftProfile(db, { worldId, concurrency: 1, log: dieAfterFirstWindow() })).rejects.toThrow("the process died");
+      const cutOff = vi.mocked(generateText).mock.calls.length;
+      expect(cutOff).toBe(1);
+
+      await stage("profile").run(ctx);
+      const windows = await windowsOf(worldId, "profile");
+      expect(windows).toBeGreaterThan(1);
+      expect(vi.mocked(generateText).mock.calls.length - cutOff).toBe(windows);
+      expect(await callsOf(worldId, "profile")).toBe(windows + 1);
     } finally {
       vi.unstubAllEnvs();
     }

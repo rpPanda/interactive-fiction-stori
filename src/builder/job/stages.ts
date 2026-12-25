@@ -144,7 +144,7 @@ export const STAGE_DEFS: StageDef[] = [
     retryUnread: false,
     run: async (ctx) => {
       // A survey that finished (its report was written with its work) is not made twice.
-      const report = (await finishedReport<{ calls: { windowsWithoutOutput: { window: number }[] } }>(ctx, "survey")) ?? (await runSurvey(ctx.db, { worldId: ctx.worldId, log: ctx.log, fence: ctx.fence }));
+      const report = (await finishedReport<{ calls: { windowsWithoutOutput: { window: number }[] } }>(ctx, "survey")) ?? (await runSurvey(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "survey", true), log: ctx.log, fence: ctx.fence }));
       return { unread: report.calls.windowsWithoutOutput.map((w) => `part ${w.window + 1} of the book`) };
     },
   },
@@ -153,7 +153,7 @@ export const STAGE_DEFS: StageDef[] = [
     needs: ["survey"],
     retryUnread: false,
     run: async (ctx) => {
-      const report = (await finishedReport<{ failures: string[] }>(ctx, "profile")) ?? (await draftProfile(ctx.db, { worldId: ctx.worldId, log: ctx.log, fence: ctx.fence }));
+      const report = (await finishedReport<{ failures: string[] }>(ctx, "profile")) ?? (await draftProfile(ctx.db, { worldId: ctx.worldId, reuseRunIds: await earlierRuns(ctx, "profile", true), log: ctx.log, fence: ctx.fence }));
       return { unread: windowPhrases(report.failures) };
     },
   },

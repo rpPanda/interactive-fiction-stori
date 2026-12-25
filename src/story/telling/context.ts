@@ -5,7 +5,7 @@ import type { Brief } from "@/src/story/brief";
 import { protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
-import { currentFacts, offeredAfter, type StoryState } from "@/src/story/state";
+import { currentFacts, legalActions, offeredAfter, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
 import { targetsFor } from "./cadence";
@@ -110,6 +110,15 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
   return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, settings.protagonist.name), plan.documents ?? []);
 }
 
+/**
+ * The choices the writer is told the reader is offered after a chapter. On the reader's own chapter, before its offer is recorded,
+ * these are the legal ones; a recorded offer keeps the list it was written under, and other chapters keep the plan's list.
+ */
+function offeredLabels(state: StoryState, chapter: number): string[] {
+  const open = state.chapter === chapter && !state.offered[chapter] ? legalActions(state) : offeredAfter(state.plan!, chapter);
+  return open.map((a) => a.label);
+}
+
 export function chapterContext(
   state: StoryState,
   brief: Brief,
@@ -189,7 +198,7 @@ export function chapterContext(
     anchor,
     ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
-    offered: offeredAfter(plan, brief.chapter.number).map((a) => a.label),
+    offered: offeredLabels(state, brief.chapter.number),
     storySoFar,
     brief,
   };

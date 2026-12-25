@@ -34,7 +34,7 @@ import { findContradictions } from "@/src/story/memory/record";
 import { checksBeforeRelease, repairBeforeRelease, repairChapter } from "@/src/story/memory/repair";
 import type { Route } from "@/src/story/telling/gate";
 import { genreOf, hiddenTexts, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
-import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
+import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, offeredAfter, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
 const V2: Settings = { ...SETTINGS, director: 2 };
@@ -180,9 +180,23 @@ describe("C4 writer context, AR-C1-S1 (offline, no prose)", () => {
     expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
   });
 
-  it.fails("offers the writer only the choices the search-room route can take (C4-F1; passes once fixed, so C5 converts it to a plain test)", () => {
+  it("offers the writer only the choices the search-room route can take", () => {
     const { afterChoice, context } = trace("search-room");
     expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
+  });
+
+  it("offers the writer the choices open at each point of another plan's route", () => {
+    for (const state of route(medium)) {
+      const context = chapterContext(state, briefFor(state), WORLD, [], "", false);
+      expect(context.offered).toEqual(legalActions(state).map((a) => a.label));
+    }
+  });
+
+  it("keeps the choices a chapter was offered under once its offer is recorded", () => {
+    const { afterChoice, brief } = trace("search-room");
+    const offer = legalActions(afterChoice).map((a) => ({ action: a.key, label: a.label, told: a.label, title: "Chapter 2" }));
+    const recorded = { ...afterChoice, offered: { 2: offer } };
+    expect(chapterContext(recorded, brief, WORLD, [], "", false).offered).toEqual(offeredAfter(PLAN, 2).map((a) => a.label));
   });
 });
 

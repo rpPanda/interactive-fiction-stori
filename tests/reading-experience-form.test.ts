@@ -141,6 +141,28 @@ describe("the candidate's reading experience", () => {
     expect(html).not.toContain("Save experience");
   });
 
+  it("shows unavailable saved chapters without calling the experience damaged, and lists frozen chapters after publication", () => {
+    const selected = { ...customExperiences["the-library"], interior: "selected" as const, chapters: [1, 3] };
+    const unavailable = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, {
+        ...base,
+        saved: { experience: selected, revision: 1, damaged: false, unavailable: true },
+      }),
+    );
+    expect(unavailable).toContain("Selected chapter illustrations are unavailable right now.");
+    expect(unavailable).not.toContain("Saved experience needs a replacement.");
+
+    const published = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, {
+        ...base,
+        saved: { experience: selected, revision: 1, damaged: false, unavailable: false },
+        published: true,
+      }),
+    );
+    expect(published).toContain("Illustrations after chapters 1, 3");
+    expect(published).not.toContain("<input");
+  });
+
   it("shows the saved summary and actual block reason without calling it published", () => {
     const reason = "This world is not open to new stories. Its reading experience remains visible, but cannot be changed or published.";
     const html = renderToStaticMarkup(

@@ -32,7 +32,7 @@ const props: CandidateReadingExperienceProps = {
   customExperiences,
   bases,
   worldDrafts: [],
-  saved: { experience: null, revision: 0, damaged: false },
+  saved: { experience: null, revision: 0, damaged: false, unavailable: false },
   readOnlyReason: null,
   openingText: ["The lamp was lit before the rain began."],
   hasCover: false,
@@ -64,10 +64,12 @@ describe("candidate reading experience and publication", () => {
         experience: null,
         revision: 1,
         damaged: false,
+        unavailable: false,
       }),
     ).toContain("Fix the marked");
     expect(readingExperiencePublishBlockReason(status({ valid: false }), props.saved)).toBeNull();
-    expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: true })).toContain("replacement");
+    expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: true, unavailable: false })).toContain("replacement");
+    expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: false, unavailable: true })).toContain("unavailable");
   });
 
   it("blocks publishing with the real unavailable reason and reserves the fixed summary for published stories", () => {

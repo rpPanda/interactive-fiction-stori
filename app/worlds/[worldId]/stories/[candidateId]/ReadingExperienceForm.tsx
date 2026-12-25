@@ -51,7 +51,7 @@ export type ReadingExperienceFormProps = {
   bases: ReadingBase[];
   /** The world's kit drafts: suggestions to use for this story, never changed by it. */
   worldDrafts: WorldKitDraft[];
-  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged?: boolean };
+  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged?: boolean; unavailable?: boolean };
   published: boolean;
   readOnlyReason: string | null;
   pending: boolean;
@@ -198,6 +198,11 @@ const toExperience = (draft: Draft): ReadingExperienceV1 => ({
   allowPronouns: draft.allowPronouns,
 });
 
+const interiorSummary = (draft: Draft) => {
+  if (draft.interior !== "selected") return labelOf(INTERIORS, draft.interior);
+  return draft.chapters.length ? `Illustrations after chapters ${draft.chapters.join(", ")}` : "Illustrations after selected chapters";
+};
+
 /** The world's own experience when no story has saved one: the same default the reader gets. */
 const worldDefault = (ctx: FormContext) =>
   resolveReadingExperience(null, { worldKit: ctx.worldKit, genre: ctx.genre, plannedChapters: ctx.plannedChapters }).experience;
@@ -327,12 +332,9 @@ function targetLabel(target: Target, ctx: FormContext): string {
 
 function focusIdFor(errors: ReadingExperienceIssue[]): string {
   for (const { field } of errors) {
-    const id =
-      field === "source" || field === "recipe"
-        ? "rx-mode"
-        : field === "chapters" || field.startsWith("chapters.")
-          ? "rx-chapters"
-          : idOf(field.replace(/^kit\./, ""));
+    let id = idOf(field.replace(/^kit\./, ""));
+    if (field === "source" || field === "recipe") id = "rx-mode";
+    else if (field === "chapters" || field.startsWith("chapters.")) id = "rx-chapters";
     if (document.getElementById(id)) return id;
   }
   return "rx-errors";
@@ -506,7 +508,7 @@ function Summary({
         <dt>Effect</dt>
         <dd>{draft.interlude === "quiet" ? "None, for a quiet interlude" : labelOf(EFFECTS, draft.effect)}</dd>
         <dt>Pictures inside the book</dt>
-        <dd>{draft.interior === "selected" ? "Illustrations after selected chapters" : labelOf(INTERIORS, draft.interior)}</dd>
+        <dd>{interiorSummary(draft)}</dd>
         <dt>Readers may choose pronouns</dt>
         <dd>{draft.allowPronouns ? "Yes" : "No"}</dd>
       </dl>
@@ -518,6 +520,9 @@ function Summary({
           {readOnlyReason}
         </p>
       )}
+      {saved.unavailable ? (
+        <p className={styles.hint}>The saved chapter illustrations are unavailable right now. Your saved settings are kept.</p>
+      ) : null}
     </>
   );
 }
@@ -591,8 +596,10 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     ? "Published."
     : readOnly
       ? "Not available to edit."
-    : pending
-      ? "Saving…"
+      : saved.unavailable
+        ? "Saved, but selected illustrations are unavailable."
+      : pending
+        ? "Saving…"
       : dirty
         ? "Unsaved changes."
         : saved.experience
@@ -725,6 +732,11 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
                 error={messageFor("interior")}
                 onChange={(interior) => dispatch({ type: "change", patch: { interior } })}
               />
+              {saved.unavailable && draft.interior === "selected" ? (
+                <p className={styles.hint} role="status">
+                  Selected chapter illustrations are unavailable right now. Your saved mode and chapter numbers are kept; choose another picture mode and save it before publishing.
+                </p>
+              ) : null}
               {draft.interior === "selected" ? (
                 <fieldset className={styles.group} aria-describedby={messageFor("chapters") ? "rx-chapters-error" : undefined}>
                   <legend className={styles.legend}>Eligible chapters</legend>

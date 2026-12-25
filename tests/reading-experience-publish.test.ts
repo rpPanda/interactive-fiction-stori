@@ -52,6 +52,15 @@ vi.mock("@/lib/kit", async (original) => {
 });
 
 const imageKinds = vi.hoisted(() => ({ override: null as string[] | null }));
+const chapterOptions = vi.hoisted(() => ({ override: null as number[] | null }));
+vi.mock("@/lib/experience-art", async (original) => {
+  const actual = await original<typeof import("@/lib/experience-art")>();
+  return {
+    ...actual,
+    selectedIllustrationChapterNumbers: (planned: number, kinds: readonly string[], enabled: boolean) =>
+      chapterOptions.override ?? actual.selectedIllustrationChapterNumbers(planned, kinds, enabled),
+  };
+});
 vi.mock("@/src/plates/style", async (original) => {
   const actual = await original<typeof import("@/src/plates/style")>();
   return {
@@ -130,6 +139,7 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
   beforeEach(() => {
     mocked.reader = user(AUTHOR);
     imageKinds.override = null;
+    chapterOptions.override = null;
     vi.stubEnv("MEMORY_ART_LIVE", "0");
   });
 
@@ -165,7 +175,7 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
     expect(await save(worldId, id, "0", { ...worldDraft, kit: { name: "Forged look" }, effect: "lantern" })).toEqual({ ok: true, revision: 1 });
     expect(await save(worldId, id, "0", worldDraft)).toEqual({ ok: false, error: STALE });
     const view = await authorExperienceAction(worldId, id);
-    expect(view?.saved).toEqual({ experience: { ...worldDraft, kit: view?.worldKit }, revision: 1, damaged: false });
+    expect(view?.saved).toEqual({ experience: { ...worldDraft, kit: view?.worldKit }, revision: 1, damaged: false, unavailable: false });
 
     const racing = await Promise.all([
       saveAuthorExperienceAction(null, form({ worldId, storyId: id, expectedRevision: "1", experience: JSON.stringify({ ...worldDraft, effect: "fog" }) })),
@@ -186,6 +196,7 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
 
     expect(await save(worldId, id, "0", { ...custom, kit: { ...worldKit, name: "Another look" } })).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.objectContaining({ field: "kit.name" })]) });
     expect(await save(worldId, id, "0", { ...custom, interior: "selected", chapters: [1] })).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.objectContaining({ field: "interior" })]) });
+    expect(await save(worldId, id, "0", { ...custom, interior: "selected", chapters: [] })).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.objectContaining({ field: "chapters" })]) });
     expect(await save(worldId, id, "0", { ...custom, interior: "selected", chapters: [plannedChapters] })).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.objectContaining({ field: "chapters.0" })]) });
     expect(await candidateRow(id)).toMatchObject({ experience: null, experience_revision: 0 });
     expect(await save(worldId, id, "0", custom)).toEqual({ ok: true, revision: 1 });
@@ -203,14 +214,26 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
     });
 
     vi.stubEnv("MEMORY_ART_LIVE", "1");
+    chapterOptions.override = [1];
+    expect((await authorExperienceAction(worldId, id))?.selectedIllustrationChapters).toEqual([1]);
+    expect(await save(worldId, id, "0", selected)).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([expect.objectContaining({ field: "chapters" })]),
+    });
+    chapterOptions.override = null;
     const view = await authorExperienceAction(worldId, id);
     expect(view?.selectedIllustrationChapters).toEqual([1, 2]);
     expect(await save(worldId, id, "0", selected)).toEqual({ ok: true, revision: 1 });
 
     vi.stubEnv("MEMORY_ART_LIVE", "0");
+    expect((await authorExperienceAction(worldId, id))?.saved).toMatchObject({
+      experience: expect.objectContaining({ interior: "selected", chapters: [2] }),
+      damaged: false,
+      unavailable: true,
+    });
     expect(await publish(worldId, id, "1")).toEqual({
       ok: false,
-      error: "The saved reading experience no longer checks, so this story cannot be published. Save it again.",
+      error: "Selected chapter illustrations are unavailable right now. Choose another picture mode and save it again before publishing.",
     });
     expect(await titlesOf(worldId)).toEqual([]);
 
@@ -219,6 +242,15 @@ describe("an author's reading experience for a candidate: saved, checked, and fr
     const [title] = await titlesOf(worldId);
     expect(await db.selectFrom("story_plan_pool_experience").select("experience").where("pool_id", "=", title.id).executeTakeFirstOrThrow()).toEqual({
       experience: expect.objectContaining({ interior: "selected", chapters: [2] }),
+    });
+    const frozen = await db.selectFrom("story_plan_pool_experience").select("experience").where("pool_id", "=", title.id).executeTakeFirstOrThrow();
+    await db.updateTable("author_story").set({ experience: null }).where("id", "=", id).execute();
+    vi.stubEnv("MEMORY_ART_LIVE", "0");
+    expect((await authorExperienceAction(worldId, id))?.saved).toEqual({
+      experience: frozen.experience,
+      revision: 1,
+      damaged: false,
+      unavailable: false,
     });
   });
 

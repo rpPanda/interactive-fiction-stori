@@ -11,7 +11,8 @@ import type { Db } from "@/src/db";
 import { runWork, Work } from "@/src/work";
 import { advanceAuthorStory } from "@/src/story/service";
 import { AUTHOR_ATTEMPTS, authorStoriesOf, authorStoryPreview, authorStoryStatus, AUTHOR_PREMISE_MAX, type Claim, claimCandidate, failCandidate, holdsClaim, keepCandidatePlan, missedTry, publishCandidate, releaseCandidate, requestAuthorStory, startTry, STALE_PIN } from "@/src/story/author-story";
-import { freePlans, PROTAGONIST } from "@/src/story/pool";
+import { freePlans, PROTAGONIST, startFromTitle } from "@/src/story/pool";
+import { reconcileWork } from "@/src/work/reconcile";
 import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner";
 import { claim as claimChapter, writeChapter } from "@/src/story/telling/write";
 import { applyEdits } from "@/src/world/edits";
@@ -25,6 +26,7 @@ import { worldPlaces } from "@/src/plates/resolve";
 import { StoryPlan } from "@/src/story/plan";
 import { loadStory, loadStoryOperations } from "@/src/story/store";
 import { titlesInWorld } from "@/src/story/titles";
+import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
 
 // Nothing here may reach a model: the planner, the writer and every small call are answered below.
@@ -204,6 +206,41 @@ describe("an author's candidate story: a request from a premise, private until p
     expect(await advanceAuthorStory(made.id)).toBe("done");
     expect(planner.calls).toEqual([]);
     expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", problems: [expect.stringContaining("site's keys")] });
+  });
+
+  it("recovers a request whose send was lost and whose run died, publishes it once and takes a first choice, with no page open", async () => {
+    const worldId = await world("Trace world");
+    // The schedule recovers only worlds open to others, which needs the book's rights confirmed.
+    await confirmFixtureBook(db, workId);
+    await db.updateTable("world").set({ visibility: "public" }).where("id", "=", worldId).execute();
+    vi.mocked(writeChapter).mockClear();
+    // Nothing was ever sent for the request, and the run that claimed it is gone.
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    expect(await claimCandidate(db, made.id)).not.toBeNull();
+    await db.updateTable("author_story").set({ claimed_until: new Date(Date.now() - 60_000), updated_at: new Date(Date.now() - 600_000) }).where("id", "=", made.id).execute();
+
+    const sent: Work[] = [];
+    await reconcileWork(db, { send: async (work: Work) => void sent.push(work) });
+    const work = sent.find((w) => w.kind === "author" && w.authorStoryId === made.id);
+    if (!work) throw new Error("the schedule did not send the candidate");
+    await runWork(work);
+    await runWork(work); // Delivered again, as after a commit that was never acknowledged.
+
+    const status = await authorStoryStatus(db, worldId, made.id);
+    expect(status).toMatchObject({ state: "ready", attempts: 1, published: false });
+    expect(planner.calls).toHaveLength(1);
+    expect(writeChapter).toHaveBeenCalledTimes(1);
+    expect((await loadStoryOperations(db, status!.storyId!)).filter((op) => op.body.kind === "choice.offer" && op.body.after === 1)).toHaveLength(1);
+
+    const published = await publishCandidate(db, worldId, made.id, false);
+    if (!published.ok) throw new Error("the candidate was not published");
+    const begun = await startFromTitle(db, published.poolId, { printedFor: "Ada Lovelace" }, randomUUID(), Infinity, { readerId: "trace-reader", keyOwner: null });
+    const storyId = (begun as { storyId: string }).storyId;
+    const offered = await storyPlay.prepare(db, storyId, { models: false });
+    const next = await storyPlay.makeChoice(db, storyId, offered.offered[1][0].action, { models: false });
+    expect(next.chapter).toBe(2);
+    expect(await db.selectFrom("author_story").select("author_id").where("id", "=", made.id).executeTakeFirstOrThrow()).toEqual({ author_id: AUTHOR });
   });
 
   it("publishes a written story to the shelf once, as one title that a reader can count", async () => {

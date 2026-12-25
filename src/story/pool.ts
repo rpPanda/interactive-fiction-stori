@@ -419,11 +419,12 @@ function startPolicyForTitle(
         : allowed.find((canon) => canon !== "after") ?? DEFAULT_CANON;
   }
 
-  // A reader may choose a closeness only if the start takes it for this title (canonToBegin, then the firmness). A plan made to begin after the books end begins there whatever is chosen, so it offers none.
+  // A reader may choose a closeness only if the start takes it for this title (canonToBegin, then the firmness). A plan made to begin after the books end begins there whatever is chosen, so it offers none: its one closeness is the title's own (`closeness`).
   const canons = requested && plan.canon !== "after" ? READER_CANONS.filter((asked) => {
     const begun = canonToBegin(plan.canon, asked);
     return begun !== null && allowed.includes(begun);
   }) : [];
+  const closeness: Canon | null = requested && plan.canon === "after" && allowed.includes("after") ? "after" : null;
 
   const fallbackTelling = narrationToBegin(plan, narrationFor(plan, plan.narrationAsked, authorsAllowed(controls.authors)));
   const narration = template.settings
@@ -450,6 +451,7 @@ function startPolicyForTitle(
       requested,
       allowPronouns,
       canons,
+      closeness,
       locked,
       controls: {
         tone: requested,

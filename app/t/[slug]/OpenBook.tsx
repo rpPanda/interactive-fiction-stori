@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ARRIVE_KEY, openBook as openEdition, useEdition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as openEdition, openedTerms, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { arrivalOf, takeOpenIntent } from "@/src/auth/safe-next";
+import { permittedEditionTerms } from "./read/actions";
 
 /** Open the book on the defaults, or go on where this browser left it. */
 export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
@@ -31,7 +32,9 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     if (opening) return;
     setOpening(true);
     const figure = document.getElementById(cover)?.querySelector("figure");
-    openEdition(t);
+    // The terms a book already begun keeps are its own; for the rest, only what this title takes is kept, as the server checks it.
+    const kept = begun ? {} : await openedTerms(permittedEditionTerms(t.slug, edition ?? {}), t.tone);
+    openEdition(t, kept);
     if (begun || !figure) {
       router.push(`/t/${t.slug}/read`);
       return;

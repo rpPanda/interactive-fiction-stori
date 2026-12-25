@@ -248,7 +248,7 @@ describe("an edition's terms begin the book they were opened with", () => {
     await setFirmness("after");
     const id = await requested("The After Ledger", { canon: "after" });
     const policy = await titleStartPolicy(db, titleSlug("The After Ledger", id), { readerId: owner });
-    expect(policy).toMatchObject({ requested: true, canons: [], controls: { canon: false } });
+    expect(policy).toMatchObject({ requested: true, canons: [], closeness: "after", controls: { canon: false } });
     const begun = await startFromTitle(db, id, sent(policy!, { tone: "tense", canon: "keep", narration: undefined, protagonistPronouns: null, protagonistAbout: "" }), randomUUID(), Infinity, reader);
     expect(begun).toMatchObject({ fresh: true });
     if (!("storyId" in begun)) return;

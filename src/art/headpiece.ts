@@ -11,6 +11,7 @@ import type { ImagePack } from "@/src/packs/image";
 import { drawnPiece, drawPieces, failedDraws, wantPiece } from "@/src/plates/pieces";
 import { matchPlace } from "@/src/plates/resolve";
 import { imageStyleOf, storedLook } from "@/src/plates/style";
+import { interiorOff } from "@/src/story/experience";
 import { StoryClosed, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import type { Rating } from "@/src/world/operations";
@@ -63,6 +64,7 @@ async function wantsOf(db: Db, storyId: string, openers: PartOpener[]): Promise<
  * never a model; a store that cannot answer shows none.
  */
 export async function headpiecesFor(db: Db, storyId: string, openers: PartOpener[], dir?: string): Promise<{ shown: Record<number, string>; pending: boolean }> {
+  if (await interiorOff(db, storyId)) return { shown: {}, pending: false };
   const shown: Record<number, string> = {};
   let pending = false;
   try {
@@ -85,6 +87,7 @@ export async function headpiecesFor(db: Db, storyId: string, openers: PartOpener
  * a picture, a style that draws none, or a picture that has failed twice.
  */
 export async function drawHeadpieces(db: Db, storyId: string, options: { dir?: string; apiKey?: string; fetch?: typeof fetch; capUsd?: number } = {}): Promise<DrawReport | null> {
+  if (await interiorOff(db, storyId)) return null;
   const state = await loadStory(db, storyId).catch((e: unknown) => {
     if (e instanceof StoryClosed) return null;
     throw e;

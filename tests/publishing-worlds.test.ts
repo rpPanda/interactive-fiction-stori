@@ -12,6 +12,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { kitWorn } from "@/src/looks/current";
 import { MARK_READY_FIRST, NOT_READY_FOR_STORY, TAKEN_DOWN, WORLD_CLOSED } from "@/src/publishing/messages";
 import { newShareKey, worldAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { writePlate } from "@/src/plates/files";
@@ -286,12 +287,21 @@ describe("a title's pages", () => {
     }
   });
 
-  const read = async (slug: string) => {
+  const reading = async (slug: string, searchParams: Record<string, string> = {}) => {
     const page = (await import("@/app/t/[slug]/read/page")).default as (props: unknown) => ReactElement<{ children: ReactElement<{ params: unknown }> }>;
-    const edition = page({ params: Promise.resolve({ slug }) }).props.children;
-    const inner = (await (edition.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<{ title: unknown }> }>>)(edition.props)).props.children;
-    return inner.props.title as { slug: string } | null;
+    const edition = page({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(searchParams) }).props.children;
+    const inner = (await (edition.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<{ title: unknown; look: unknown }> }>>)(edition.props)).props.children;
+    return inner.props as { title: { slug: string } | null; look: unknown };
   };
+  const read = async (slug: string) => (await reading(slug)).title;
+
+  it("an earlier copy is first painted in the published look, not its title's: the URL does not name the copy's story", async () => {
+    as("owner");
+    const own = (await reading(world.public.titleSlug)).look;
+    const copy = (await reading(world.public.titleSlug, { copy: "412" })).look;
+    expect(copy).toEqual(kitWorn(look));
+    expect(own).not.toEqual(copy);
+  });
 
   it.each(matrix)("the reading page: %s, a %s world", async (who, kind) => {
     as(who);

@@ -11,6 +11,7 @@ import { isDrawn } from "@/src/plates/files";
 import { styleAt, styleRef } from "@/src/plates/style";
 import { randomUUID } from "node:crypto";
 import { atLimit, type DrawReport } from "@/src/plates/draw";
+import { interiorOff } from "@/src/story/experience";
 import { reckoning, StoryClosed, type StoryState } from "@/src/story/state";
 import { loadStory } from "@/src/story/store";
 import { readiness } from "@/src/world/ready";
@@ -108,6 +109,7 @@ async function makeArtToken(db: Db, storyId: string): Promise<string> {
  * failed twice. Never throws for a story that simply has nothing to draw.
  */
 export async function drawFrontispiece(db: Db, storyId: string, options: { dir?: string; apiKey?: string; fetch?: typeof fetch; capUsd?: number } = {}): Promise<DrawReport | null> {
+  if (await interiorOff(db, storyId)) return null;
   const story = await rowOf(db, storyId);
   if (!story) return null;
   const state = await loadStory(db, storyId).catch((e: unknown) => {
@@ -141,6 +143,7 @@ export interface Frontispiece {
  */
 export async function frontispieceFor(db: Db, storyId: string, dir?: string): Promise<{ shown: Frontispiece | null; pending: boolean }> {
   const none = { shown: null, pending: false };
+  if (await interiorOff(db, storyId)) return none;
   try {
     const story = await rowOf(db, storyId);
     if (!story) return none;

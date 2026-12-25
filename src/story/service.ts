@@ -33,7 +33,7 @@ import { repairCaps } from "./memory/repair";
 import { keepWriting, makeChoice, MEMORY_BACKLOG, prepare, type StoryPosition } from "./play";
 import { isCustomCast } from "./cast-policy";
 import { CASTING_LIMITS } from "./casting-agent";
-import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, releaseCandidate, startTry, thrownTry, writeCandidate } from "./author-story";
+import { candidateProblem, candidateRow, claimCandidate, type CandidateRow, type Claim, failCandidate, holdsClaim, keepCandidatePlan, missedTry, OPENING_FAILED, PLAN_FAILED, releaseCandidate, startTry, thrownTry, writeCandidate } from "./author-story";
 import { ASK_PREFIX, planAhead, planFromPremise, retireStaleTitles, startFromTitle, type CastTerms } from "./pool";
 import { shelfSlots, type ShelfSlot } from "./genres";
 import { Terms, type Canon, type Length } from "./terms";
@@ -616,7 +616,7 @@ export async function advanceAuthorStory(id: string): Promise<"done" | "retry"> 
     if (!row?.author_id || (row.state !== "planning" && row.state !== "writing")) return "done";
     return await runAuthorStory(db, claim, { ...row, author_id: row.author_id });
   } catch (e: unknown) {
-    // A planner that throws is a try, handled inside the run. Logged by its redacted message only; the queue gets no story text.
+    // A run that throws is a try: thrownTry keeps the candidate for a retry while one is left, else fails it. Logged by its redacted message only; the queue gets no story text.
     console.error(`author story ${id} stopped`, safeMessage(e));
     if (await thrownTry(db, claim)) throw new Error(`author story ${id} stopped; it will be tried again`);
     return "done";
@@ -641,8 +641,10 @@ async function runAuthorStory(db: Db, claim: Claim, row: CandidateRow & { author
       const tries = await startTry(db, claim);
       if (tries === null) return;
       const made = await planFromPremise(db, row.world_id, row.premise, { genre: row.genre, tone: row.tone ?? undefined }).catch((e: unknown) => {
+        // A spend cap stops the plan as a failed try, as it always has; any other error is a try that threw (thrownTry).
+        if (!isCapHalt(e)) throw e;
         console.error(`author story ${claim.id} could not be planned`, safeMessage(e));
-        return { ok: false as const, problems: ["the plan could not be made"] };
+        return { ok: false as const, problems: [PLAN_FAILED] };
       });
       if (!made.ok) {
         outcome = (await missedTry(db, claim, tries, made.problems)) ? "retry" : "done";
@@ -662,9 +664,15 @@ async function runAuthorStory(db: Db, claim: Claim, row: CandidateRow & { author
     if (!(await holdsClaim(db, claim))) return;
     const problem = await candidateProblem(db, next);
     if (problem) return failCandidate(db, claim, [problem]);
-    await writeCandidate(db, claim);
+    await writeCandidate(db, claim).catch(async (e: unknown) => {
+      // As with planning: a spend cap fails the first chapter, as it always has; any other error is a try that threw (thrownTry).
+      if (!isCapHalt(e)) throw e;
+      console.error(`author story ${claim.id} failed`, safeMessage(e));
+      await failCandidate(db, claim, [OPENING_FAILED]);
+    });
   });
-  if (written !== "ran" && row.state === "planning") await failCandidate(db, claim, [await refusedWhy(db, payer)]);
+  // As for planning, a first run's refused writing ends it; a later run is left as it is, for recovery to send again.
+  if (written !== "ran" && row.attempts === 0) await failCandidate(db, claim, [await refusedWhy(db, payer)]);
   return "done";
 }
 

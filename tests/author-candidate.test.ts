@@ -9,7 +9,7 @@ import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { runWork, Work } from "@/src/work";
-import { advanceAuthorStory } from "@/src/story/service";
+import { advanceAuthorStory, LIMITS } from "@/src/story/service";
 import { AUTHOR_ATTEMPTS, authorStoriesOf, authorStoryPreview, authorStoryStatus, AUTHOR_PREMISE_MAX, type Claim, claimCandidate, failCandidate, holdsClaim, keepCandidatePlan, missedTry, publishCandidate, releaseCandidate, requestAuthorStory, startTry, STALE_PIN } from "@/src/story/author-story";
 import { freePlans, PROTAGONIST } from "@/src/story/pool";
 import { hintText, PACK, premiseText, shortPlanners } from "@/src/story/planner";
@@ -107,6 +107,7 @@ describe("an author's candidate story: a request from a premise, private until p
   beforeEach(() => {
     planner.calls.length = 0;
     planner.failures = 0;
+    planner.crashes = 0;
   });
 
   it("is kept as a private request at the world's pin, and is not a title on the shelf", async () => {
@@ -556,7 +557,7 @@ describe("an author's candidate story: a request from a premise, private until p
     const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
     if (!made.ok) throw new Error("the request was refused");
     planner.crashes = AUTHOR_ATTEMPTS;
-    expect(await advanceAuthorStory(made.id)).toBe("retry");
+    await expect(advanceAuthorStory(made.id)).rejects.toThrow("it will be tried again");
     expect(await advanceAuthorStory(made.id)).toBe("done");
     expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", attempts: AUTHOR_ATTEMPTS, problems: ["the plan could not be made"] });
     expect(planner.calls).toHaveLength(AUTHOR_ATTEMPTS);
@@ -615,8 +616,28 @@ describe("an author's candidate story: a request from a premise, private until p
     await expect(advanceAuthorStory(made.id)).rejects.toThrow("it will be tried again");
     expect(await advanceAuthorStory(made.id)).toBe("done");
     expect(await advanceAuthorStory(made.id)).toBe("done");
-    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", attempts: AUTHOR_ATTEMPTS, problems: ["the story could not be made; ask again"] });
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "failed", attempts: AUTHOR_ATTEMPTS, problems: ["the first chapter could not be written"] });
     expect(vi.mocked(writeChapter).mock.calls.length - callsBefore).toBe(2);
     expect(await publishCandidate(db, worldId, made.id, false)).toEqual({ ok: false, reason: "not-ready" });
+  });
+
+  it("leaves a candidate whose plan was made on a later try for recovery when the writing budget refuses it, rather than failing it", async () => {
+    const worldId = await world("Budget after plan world");
+    const made = await requestAuthorStory(db, worldId, AUTHOR, randomUUID(), premise);
+    if (!made.ok) throw new Error("the request was refused");
+    planner.failures = 1;
+    expect(await advanceAuthorStory(made.id)).toBe("retry");
+    const dailyUsd = LIMITS.dailyUsd;
+    planner.onPlan = async () => {
+      LIMITS.dailyUsd = 0;
+    };
+    try {
+      expect(await advanceAuthorStory(made.id)).toBe("done");
+    } finally {
+      LIMITS.dailyUsd = dailyUsd;
+    }
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "writing", attempts: 2, problems: [] });
+    expect(await advanceAuthorStory(made.id)).toBe("done");
+    expect(await authorStoryStatus(db, worldId, made.id)).toMatchObject({ state: "ready", attempts: 2 });
   });
 });

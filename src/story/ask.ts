@@ -7,9 +7,11 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { withAdvisoryLock } from "@/src/db/lock";
 import type { Viewer } from "@/src/publishing/visibility";
 import { currentReaderWorld } from "@/src/world/reader-world";
-import { visibilityOf, type WorldGate } from "@/src/publishing/visibility";
+import { visibilityOf, worldOpenToOthers, type WorldGate } from "@/src/publishing/visibility";
+import { askedWorldGate } from "@/src/publishing/gates";
 import { visibleTo } from "./title-access";
 import { readyWorlds } from "@/src/world/ready";
 import { NOBODY, type Who } from "@/src/keys/run";
@@ -26,6 +28,10 @@ const READY_NOTICES: readonly ReadyNotice[] = ["none", "pending", "attempting", 
 export const readyNoticeOf = (value: string): ReadyNotice => (READY_NOTICES.includes(value as ReadyNotice) ? (value as ReadyNotice) : "none");
 
 const keyOf = (askKey: string) => `${ASK_PREFIX}${askKey}`;
+/** The most runs of planning or of the first chapter a request gets; mirrors AUTHOR_ATTEMPTS (author-story.ts). */
+export const ASK_ATTEMPTS = 2;
+/** Why paid work for a request is held by its payer's budget, or null when it may run. The caller supplies it. */
+export type AskBudgetProbe = (askKey: string) => Promise<string | null>;
 /** What an ask wants besides its canon and length and the cast: a genre other than the default, and how it is told. */
 export interface AskExtras {
   genre?: string;
@@ -147,6 +153,7 @@ type AskRow = Row & {
   reader_id: string | null;
   ready_notice: string;
   ready_notice_email: string | null;
+  ask_failed_at: Date | null;
 };
 
 /**
@@ -168,6 +175,7 @@ export async function askStanding(db: Db, askKey: string, readerId: string | nul
       "story_plan_pool.reader_id as reader_id",
       "story_plan_pool.ready_notice as ready_notice",
       "story_plan_pool.ready_notice_email as ready_notice_email",
+      "story_plan_pool.ask_failed_at as ask_failed_at",
       "world.owner_id as owner_id",
       "world.visibility as visibility",
       "world.share_key as share_key",
@@ -181,14 +189,11 @@ export async function askStanding(db: Db, askKey: string, readerId: string | nul
   return { row, world: { owner_id, visibility: visibilityOf(visibility), share_key, removed_at } };
 }
 
-async function requestRow(
-  db: Db,
-  askKey: string,
-): Promise<(Row & { key_owner: string | null; reader_id: string | null; ready_notice: string; ready_notice_email: string | null }) | null> {
+async function requestRow(db: Db, askKey: string): Promise<AskRow | null> {
   return (
     (await db
       .selectFrom("story_plan_pool")
-      .select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id", "ready_notice", "ready_notice_email"])
+      .select(["id", "world_id", "plan", "created_at", "story_id", "key_owner", "reader_id", "ready_notice", "ready_notice_email", "ask_failed_at"])
       .where("begin_key", "=", keyOf(askKey))
       .executeTakeFirst()) ?? null
   );
@@ -213,6 +218,7 @@ export async function askedOf(db: Db, row: AskRow): Promise<{ status: AskStatus;
   const { ask, problems } = stateOf(row.plan);
   if (ask === "planning") return { status: "planning", startedAt: row.created_at };
   if (ask === "failed") return failure(row, problems?.join("; "));
+  if (row.ask_failed_at) return failure(row, "its first chapter failed to write");
   // Ready only once the first chapter and the offer after it are written, so opening it is at once.
   const listed = await listing(db, row);
   if ("title" in listed) return { status: "ready", title: listed.title, startedAt: row.created_at };
@@ -225,7 +231,7 @@ export async function askedOf(db: Db, row: AskRow): Promise<{ status: AskStatus;
  */
 export async function waitingRequest(db: Db, askKey: string): Promise<({ id: string; worldId: string; stage: "plan" | "write"; canon?: Canon; length?: Length; keyOwner: string | null; readerId: string | null } & CastTerms & AskExtras) | null> {
   const row = await requestRow(db, askKey);
-  if (!row) return null;
+  if (!row || row.ask_failed_at) return null;
   if (stateOf(row.plan).ask === "planning") return { id: row.id, worldId: row.world_id, stage: "plan", canon: stateOf(row.plan).canon, length: stateOf(row.plan).length, ...castTermsOf(row.plan), ...extrasOf(row.plan), keyOwner: row.key_owner, readerId: row.reader_id };
   if (stateOf(row.plan).ask === "failed") return null;
   const listed = await listing(db, row);
@@ -246,4 +252,53 @@ export async function planRequest(db: Db, rowId: string, worldId: string, canon?
   }
   const kept = await db.selectFrom("story_plan_pool").select("id").where("id", "=", rowId).where(titled).executeTakeFirst();
   return kept?.id ?? null;
+}
+
+/**
+ * Whether recovery should queue this request's work now. Paid work it is owed (planning, or its first chapter) is queued
+ * only while its world is open to others and the payer's budget does not hold it. A pending ready email is queued once the
+ * request is ready. Attempts are not checked here: a request that has spent them must still reach runAskWork, which fails it.
+ */
+export async function askRecoveryEligible(db: Db, askKey: string, budgetBlock: AskBudgetProbe): Promise<boolean> {
+  const row = await requestRow(db, askKey);
+  if (!row || row.ask_failed_at) return false;
+  const world = await askedWorldGate(db, askKey);
+  if (!world || !worldOpenToOthers(world)) return false;
+  if (await waitingRequest(db, askKey)) return !(await budgetBlock(askKey));
+  return row.ready_notice === "pending" && (await askedOf(db, row)).status === "ready";
+}
+
+/**
+ * Runs the queued work for a request. A run that plans it or writes its first chapter is counted in ask_attempts before it
+ * pays; only the run holding the claim counts, and a run that finds the claim taken does nothing. A retry is not made while
+ * the payer's budget holds the request: that counts nothing and fails nothing. A first run is made whatever the budget says,
+ * so planAsked fails a spent budget with its reason, as it always has. Resolves when nothing is owed; throws while the
+ * request is still owed and has attempts left, so the queue tries again. Once its attempts are spent it is failed for good.
+ */
+export async function runAskWork(db: Db, askKey: string, plan: (askKey: string) => Promise<unknown>, budgetBlock: AskBudgetProbe): Promise<void> {
+  await withAdvisoryLock(db, `ask-work:${askKey}`, { wait: false }, async () => {
+    const row = await db.selectFrom("story_plan_pool").select(["id", "ask_attempts", "ask_failed_at"]).where("begin_key", "=", keyOf(askKey)).executeTakeFirst();
+    if (!row || row.ask_failed_at) return;
+    const owed = await waitingRequest(db, askKey);
+    let attempts = row.ask_attempts;
+    if (owed) {
+      if (attempts >= ASK_ATTEMPTS) return failExhaustedAsk(db, row.id);
+      // Only a retry waits for the budget: a first run is planned, and planAsked fails it with the budget's reason.
+      if (attempts > 0 && (await budgetBlock(askKey))) return;
+      // On the pool, not in the claim's transaction: the count commits before the paid call, so a run that dies in it still counts.
+      attempts = (await db.updateTable("story_plan_pool").set({ ask_attempts: sql<number>`ask_attempts + 1` }).where("id", "=", row.id).returning("ask_attempts").executeTakeFirstOrThrow()).ask_attempts;
+    }
+    await plan(askKey);
+    if (!owed || !(await waitingRequest(db, askKey))) return;
+    if (attempts >= ASK_ATTEMPTS) return failExhaustedAsk(db, row.id);
+    throw new Error(`ask row ${row.id} is still owed its planning or first chapter`);
+  });
+}
+
+/** Fails a request for good once its attempts are spent; one not yet planned says why (failRequest). */
+async function failExhaustedAsk(db: Db, rowId: string): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable("story_plan_pool").set({ ask_failed_at: sql`now()` }).where("id", "=", rowId).execute();
+    await failRequest(trx, rowId, [`it could not be planned after ${ASK_ATTEMPTS} tries`]);
+  });
 }

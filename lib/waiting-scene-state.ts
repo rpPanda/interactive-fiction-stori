@@ -26,7 +26,7 @@ export type WaitState =
       stage: "immediate" | "scene" | "activity" | "recall" | "long";
       nextAt: number | null; // elapsed milliseconds from the wait start, or null after the final threshold
     }
-  | { phase: "ready"; destination: "passage" | "choices" | "ending" };
+  | { phase: "ready"; destination: "passage" | "choices" | "ending" }; // W5 derives passage from an engaged latch
 
 export type WaitStateInput = {
   /** Reader.tsx `closed`, derived from `liveView?.closed`. */
@@ -49,18 +49,11 @@ export type WaitStateInput = {
   pendingPartEnd: boolean;
   /** The chapter is read but its choice offer has not arrived, from `awaitingOffer`. */
   awaitingOffer: boolean;
-  /** The current live edge has no readable next prose, from `waiting`/the waiting `blank`. */
-  waitingForPassage: boolean;
-  /** Requested paragraph boundary, from Reader.tsx `askedFrom`. */
-  askedFrom: number | null;
-  /** First passage end after the request, from `answer`; `allSet` already closes a short final passage. */
-  answer: number | undefined;
-  /** Existing revealed paragraph count, from Reader.tsx `revealed`. */
-  revealed: number;
-  /** Currently set paragraph count, from Reader.tsx `set`. */
-  set: number;
-  /** Reader.tsx `showAll`: whole chapter, reduced motion, preview, or pending choice. */
-  showAll: boolean;
+  /**
+   * Reader.tsx `blank`: `!unavailable && !allSet && (showAll || waiting)`.
+   * True means nothing new is readable at the live edge while more is coming.
+   */
+  blank: boolean;
   /** Choices are actually offered, from `choosing`. */
   choicesReady: boolean;
   /** The completed ending is readable, from `finished`. */
@@ -70,17 +63,10 @@ export type WaitStateInput = {
 };
 
 /**
- * Stopped and ready states outrank waiting. A closed classification must not hide an already-finished ending;
- * W5 keeps Reader.tsx's existing ending-first render order.
+ * Stopped and ready states outrank waiting. A closed phase stays closed; Reader still renders an ending from `finished`.
+ * Passage readiness after engagement is owned by W5's latch, not recomputed here.
  */
 export function classifyWaitState(input: WaitStateInput): WaitState {
-  const passageReady = input.showAll
-    ? input.set > input.revealed
-    : input.askedFrom !== null &&
-      input.answer !== undefined &&
-      input.answer > input.askedFrom &&
-      input.revealed <= input.askedFrom;
-
   if (input.closed) return { phase: "stopped", reason: "closed" };
   if (input.unavailable) return { phase: "stopped", reason: "unavailable" };
   if (input.failed) return { phase: "stopped", reason: "failed" };
@@ -90,7 +76,6 @@ export function classifyWaitState(input: WaitStateInput): WaitState {
 
   if (input.endingReady) return { phase: "ready", destination: "ending" };
   if (input.choicesReady) return { phase: "ready", destination: "choices" };
-  if (passageReady) return { phase: "ready", destination: "passage" };
 
   const reason: WaitReason | null = !input.hasView
     ? "first"
@@ -100,7 +85,7 @@ export function classifyWaitState(input: WaitStateInput): WaitState {
         ? "chapter"
         : input.awaitingOffer
           ? "offer"
-          : input.waitingForPassage
+          : input.blank
             ? "passage"
             : null;
 
@@ -146,7 +131,9 @@ export type WaitLatchAction =
 
 /**
  * W5 dispatches `response` on every classification change, including local reveals. Keep the first target;
- * only explicit return, edition change, rejection, or terminal state clears the latch.
+ * W5 records the first unread target at `engage`, then dispatches `ready: true` when content beyond it,
+ * choices, or an ending becomes readable. When only passage content is ready, W5 composes the `passage`
+ * destination from this latch. Only explicit return, edition change, rejection, or terminal state clears it.
  */
 export function waitLatchReducer(latch: WaitLatch | null, action: WaitLatchAction): WaitLatch | null {
   if (action.type === "return" || action.type === "new-edition" || action.type === "rejected" || action.type === "terminal") {

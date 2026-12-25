@@ -20,12 +20,7 @@ const base: WaitStateInput = {
   pendingChoice: false,
   pendingPartEnd: false,
   awaitingOffer: false,
-  waitingForPassage: false,
-  askedFrom: null,
-  answer: undefined,
-  revealed: 0,
-  set: 0,
-  showAll: false,
+  blank: false,
   choicesReady: false,
   endingReady: false,
   elapsedMs: 0,
@@ -43,13 +38,8 @@ const w5Examples: [string, Partial<WaitStateInput>, WaitState][] = [
   ],
   [
     "partial chapter",
-    { waitingForPassage: true, askedFrom: 0, set: 2, elapsedMs: 30_000 },
+    { blank: true, elapsedMs: 30_000 },
     { phase: "waiting", reason: "passage", stage: "activity", nextAt: 45_000 },
-  ],
-  [
-    "show-all with unread set prose",
-    { showAll: true, set: 3, revealed: 1 },
-    { phase: "ready", destination: "passage" },
   ],
   ["delayed offer", { awaitingOffer: true }, { phase: "waiting", reason: "offer", stage: "immediate", nextAt: 5_000 }],
   ["failed", { failed: true }, { phase: "stopped", reason: "failed" }],
@@ -72,7 +62,7 @@ describe("classifyWaitState", () => {
     [74_999, "recall", 75_000],
     [75_000, "long", null],
   ] as const)("uses elapsed threshold %i", (elapsedMs, stage, nextAt) => {
-    expect(classify({ waitingForPassage: true, elapsedMs })).toEqual({
+    expect(classify({ blank: true, elapsedMs })).toEqual({
       phase: "waiting",
       reason: "passage",
       stage,
@@ -83,7 +73,7 @@ describe("classifyWaitState", () => {
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_VALUE])(
     "treats non-finite or huge elapsed time (%s) as long",
     (elapsedMs) => {
-      expect(classify({ waitingForPassage: true, elapsedMs })).toEqual({
+      expect(classify({ blank: true, elapsedMs })).toEqual({
         phase: "waiting",
         reason: "passage",
         stage: "long",
@@ -92,56 +82,46 @@ describe("classifyWaitState", () => {
     },
   );
 
-  it("prioritizes stopped states, then readable content, over waiting", () => {
-    expect(
-      classify({
-        closed: true,
-        failed: true,
-        askedFrom: 0,
-        answer: 2,
-        revealed: 0,
-        waitingForPassage: true,
-      }),
-    ).toEqual({ phase: "stopped", reason: "closed" });
-    expect(classify({ failed: true, choicesReady: true, pendingChoice: true })).toEqual({
+  it("prioritizes stopped, ending, and choice states before a blank", () => {
+    expect(classify({ closed: true, failed: true, blank: true, endingReady: true })).toEqual({
+      phase: "stopped",
+      reason: "closed",
+    });
+    expect(classify({ failed: true, choicesReady: true, blank: true })).toEqual({
       phase: "stopped",
       reason: "failed",
     });
-    expect(classify({ askedFrom: 0, answer: 2, revealed: 0, awaitingOffer: true })).toEqual({
+    expect(classify({ endingReady: true, choicesReady: true, blank: true })).toEqual({
       phase: "ready",
-      destination: "passage",
+      destination: "ending",
+    });
+    expect(classify({ choicesReady: true, blank: true })).toEqual({ phase: "ready", destination: "choices" });
+  });
+
+  it("classifies a Reader blank as a passage wait", () => {
+    expect(classify({ blank: true })).toEqual({ phase: "waiting", reason: "passage", stage: "immediate", nextAt: 5_000 });
+  });
+
+  it("returns none when Reader is not blank and nothing else is ready or waiting", () => {
+    expect(classify({ blank: false })).toEqual({ phase: "none" });
+  });
+
+  it("lets a pending choice reason beat a passage blank", () => {
+    expect(classify({ pendingChoice: true, blank: true })).toEqual({
+      phase: "waiting",
+      reason: "chapter",
+      stage: "immediate",
+      nextAt: 5_000,
     });
   });
 
-  it("waits when an asked-for passage is still an unclosed fragment", () => {
-    expect(
-      classify({
-        waitingForPassage: true,
-        askedFrom: 0,
-        answer: undefined,
-        revealed: 0,
-        set: 2,
-      }),
-    ).toEqual({ phase: "waiting", reason: "passage", stage: "immediate", nextAt: 5_000 });
-  });
-
-  it("is ready when the requested passage has closed", () => {
-    expect(classify({ askedFrom: 0, answer: 2, revealed: 0, set: 2 })).toEqual({
-      phase: "ready",
-      destination: "passage",
+  it("lets a pending part-end choice reason beat a passage blank", () => {
+    expect(classify({ pendingChoice: true, pendingPartEnd: true, blank: true })).toEqual({
+      phase: "waiting",
+      reason: "part",
+      stage: "immediate",
+      nextAt: 5_000,
     });
-  });
-
-  it("is ready for an unread final passage once chapter completion closes it", () => {
-    // `answer` comes from passageEnds(..., allSet), which closes the final short passage at chapter completion.
-    expect(classify({ askedFrom: 2, answer: 3, revealed: 2, set: 3 })).toEqual({
-      phase: "ready",
-      destination: "passage",
-    });
-  });
-
-  it.each(["whole chapter", "reduced motion"])("%s follows the show-all reveal rule", () => {
-    expect(classify({ showAll: true, set: 4, revealed: 2 })).toEqual({ phase: "ready", destination: "passage" });
   });
 
   it("changes the reason from pending chapter to partial passage without changing choice identity", () => {
@@ -153,11 +133,7 @@ describe("classifyWaitState", () => {
     };
     const snapshots = [
       { currentChapter: 3, acceptedChapter: 3, state: classify({ pendingChoice: true }) },
-      {
-        currentChapter: 4,
-        acceptedChapter: 3,
-        state: classify({ waitingForPassage: true, askedFrom: 0, set: 2, elapsedMs: 30_000 }),
-      },
+      { currentChapter: 4, acceptedChapter: 3, state: classify({ blank: true, elapsedMs: 30_000 }) },
     ];
     const identities = snapshots.map((snapshot) =>
       waitIdentity({ ...acceptedChoice, acceptedChapter: snapshot.acceptedChapter }),
@@ -169,14 +145,6 @@ describe("classifyWaitState", () => {
     expect(
       waitIdentity({ ...acceptedChoice, acceptedChapter: snapshots[1].currentChapter }),
     ).not.toBe(identities[0]);
-  });
-
-  it("targets choices when only the choice offer is ready", () => {
-    expect(classify({ choicesReady: true })).toEqual({ phase: "ready", destination: "choices" });
-  });
-
-  it("returns none when there is no stopped, ready, or waiting state", () => {
-    expect(classify()).toEqual({ phase: "none" });
   });
 });
 

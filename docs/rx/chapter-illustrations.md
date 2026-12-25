@@ -19,7 +19,7 @@ Code on this branch:
 
 ## Current state
 
-- **Off.** Nothing sets `MEMORY_ART_LIVE`, so `memoryArtLive()` is false. With the switch off, the reading action queues nothing (`app/t/[slug]/read/actions.ts:218`), and `drawMemoryArt` returns before it reads the database.
+- **Off.** Nothing sets `MEMORY_ART_LIVE`, so `memoryArtLive()` is false. With the switch off, the reading action queues nothing (`app/t/[slug]/read/actions.ts:272`), and `drawMemoryArt` returns before it reads the database.
 - **Tested with fake pictures only:** `tests/memory-art-draw.test.ts`, `tests/art-memory.test.ts`, `tests/memory-art-store.test.ts`, `tests/memory-art-delivery.test.ts`, `tests/memory-picture.test.ts`, `tests/interlude-leaf.test.ts` (the reader's picture in the interlude), `tests/worker-retention.test.ts` and `tests/account-erasure.test.ts`. The provider is faked. No real model or image call has been made, and no cloud path has run (step 6).
 - **Styles:** `plate-landscape@1`, the default style that every shipped look names, and `plate-pieces@1` both list `memory`. Both were changed in place, with no version bump, on purpose: kits name a style by id and take its latest version, so a new version would move every picture to a new address and redraw it at cost. The default style lists only `place` and `memory`, so it draws no headpiece, cameo, map, initial or frontispiece.
 - **Built** (card G4): an author can choose selected illustrations for nonfinal chapters, and the reading page shows a ready picture in the interlude and in the collection. The bound Contents show a noninteractive thumbnail for each chapter with a ready picture, none when interior is off. The journal shows none: DESIGN.md describes it as text. Quiet mode shows no picture.
@@ -47,7 +47,7 @@ When one is reached, nothing is queued and nothing is drawn.
 
 The default style now lists `memory`. Each consumer of a style's kinds was checked (every `kinds` in the TypeScript source):
 
-- `src/art/memory-draw.ts:75` is the only new reader of `memory`, and it runs only after the switch check (`memory-draw.ts:41`). With the switch off nothing reaches it, because the reading action queues nothing (`actions.ts:218`).
+- `src/art/memory-draw.ts:75` is the only new reader of `memory`, and it runs only after the switch check (`memory-draw.ts:41`). With the switch off nothing reaches it, because the reading action queues nothing (`actions.ts:272`).
 - `src/plates/pieces.ts:43` (`wantPiece`) and `src/art/brief.ts` (`BriefPiece`, `BRIEF_KINDS`) accept no `memory` request, so no memory picture is drawn through them.
 - `src/plates/draw.ts:174` and `:513` check `place`, which the default style still lists.
 - `src/art/headpiece.ts:46`, `src/art/frontispiece.ts:122` and `:150`, and `src/story/interlude.ts:39` check their own kinds, which the default style does not list. They return nothing, as before.
@@ -76,7 +76,7 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
 
    Until the canary passes, **the cloud paths are untested.** No memory picture has been written to, read from or deleted from R2 by the deployed Worker. The recovery tick's cleanup has not run against real files, account deletion has not run against the cloud, and the deployed Worker has not served a picture. The tests use a folder on disk and a fake R2 bucket, and they mock the recovery tick's call to the cleanup (`tests/worker-retention.test.ts`).
 
-7. **Canary, on the cloud.** Read this first: **once G4 ships and the switch is on, any author of any world on a shipped look can opt chapters in, and their readers' confirmed choices can draw pictures. That includes the canary's window.** The canary does not isolate the test story. Each confirmed choice in such a story queues one memory job, and each draws if the gates pass. Spend is bounded by the caps in "Money": $1 in total for memory pictures, the site's monthly budget and each reader's 24-hour share. When a cap is reached, further chapters draw nothing. Until the deployed branch carries card G4, nobody can select a chapter (`checkExperience` refused `selected` before it), so nothing can draw.
+7. **Canary, on the cloud.** Read this first: **once G4 ships and the switch is on, any author of any world on a shipped look can opt chapters in, and their readers' confirmed choices in those chapters can draw pictures. That includes the canary's window.** The canary does not isolate the test story. Each confirmed choice in such a story queues one memory job, and each draws if the gates pass. Spend is bounded by the caps in "Money": $1 in total for memory pictures, the site's monthly budget and each reader's 24-hour share. When a cap is reached, further chapters draw nothing. Until the deployed branch carries card G4, nobody can select a chapter (`checkExperience` refused `selected` before it), so nothing can draw.
 
    Owner-approved spend, each at its ceiling (`src/llm/prices.ts`): the memory picture, up to $0.06, one picture. Nothing else is new spend: the default style draws no headpieces, cameos, maps, initials or frontispieces, and place plates are drawn as they are today. If the owner draws the test title's cover with the author's cover action, that is an existing place picture, up to $0.06.
 

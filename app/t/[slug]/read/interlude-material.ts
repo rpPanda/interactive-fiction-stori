@@ -1,276 +1,282 @@
-import type { Paragraph, SectionView } from "@/lib/story";
+import { fill, namedIn, type Place } from "@/lib/reading-text";
+import type { ChapterView, Paragraph, SectionView } from "@/lib/story";
+import type { Groups } from "@/lib/kit-vocab";
+import { platesHere } from "./kit-marks";
 
 const PASSAGE_MAX_CHARS = 360;
 
-export type InterludePlate = { src: string; alt: string; placeName: string };
+export type InterludeChapter = Omit<
+  Pick<ChapterView, "number" | "title" | "paragraphs" | "sections" | "complete" | "chosen" | "part">,
+  "paragraphs" | "sections"
+> & { paragraphs: readonly Paragraph[]; sections?: readonly SectionView[] };
 
-/** A chapter on the confirmed route that was completed and read before its choice was accepted. */
-export type InterludeConfirmedChapter = {
-  number: number;
-  heading: string;
-  acceptedChoice: { id: string; told: string };
-  paragraphs: readonly Paragraph[];
-  sections?: readonly SectionView[];
+export type InterludePlate = {
+  src: string;
+  alt: string;
+  placeName: string;
+  width: number;
+  height: number;
+  unoptimized: boolean;
 };
 
-/** A bound ending; callers provide it only after the ending has been fully read. */
+export type InterludeShownPlate = InterludePlate & {
+  chapter: number;
+  section: number | null;
+  placeId: string;
+};
+
 export type InterludeReadEnding = {
   read: true;
   number: number;
-  heading: string;
+  title: string;
+  part?: number;
+  paragraphs: readonly Paragraph[];
+  sections?: readonly SectionView[];
   line: string;
   epilogue: readonly Paragraph[];
-  sections?: readonly SectionView[];
+  epilogueSections?: readonly SectionView[];
 };
 
 export type InterludeMaterialInput = {
-  /** Only completed, read chapters on the chosen route with accepted choices, in reading order; never include `picked`. */
-  readHistory: readonly InterludeConfirmedChapter[];
-  /** People already shown as entries in the existing journal; entryKey is the key used to open that entry. */
-  journalPeople: readonly { name: string; entryKey: string }[];
-  /** Places actually shown in readHistory or the read ending, in reading order. */
-  displayedPlaces: readonly {
-    chapter: number;
-    section: number | null;
-    placeId: string;
-    placeName: string;
-    /** Present only for an image already displayed successfully. */
-    plate: { src: string; alt: string } | null;
-  }[];
-  /** Null means the reader has not read a bound ending. */
+  chapters: readonly InterludeChapter[];
+  readerName: string;
+  journalNames: readonly string[];
+  placeNames: Readonly<Record<string, string>>;
+  shownPlates: readonly InterludeShownPlate[];
   readEnding: InterludeReadEnding | null;
 };
 
-export type InterludePassage = {
-  chapter: number;
-  /** Exact paragraph (at most 360 characters) or exact accepted told line. */
-  text: string;
-  source: "paragraph" | "told-line";
-  /** Null means no already-displayed place reference matched this passage's scene. */
-  placeName: string | null;
-};
-
-export type InterludeLetter = {
-  chapter: number;
-  attribution: string;
-  /** The typed lines of the document through its signature, in their original order and form. */
-  lines: { kind: NonNullable<Paragraph["kind"]>; text: string }[];
-};
-
-export type InterludeStop = {
-  chapter: number;
-  placeName: string;
-  /** Null means no plate for this stop was displayed. */
-  plate: InterludePlate | null;
-  /** Null means this safe chapter has no non-empty accepted told line. */
-  toldLine: string | null;
-};
-
-export type InterludeRecord = {
-  chapter: number;
-  heading: string;
-  toldLine: string;
-  /** Null means no already-displayed miniature belongs to this chapter. */
-  miniature: InterludePlate | null;
-};
-
-/**
- * Every field is always present: null means an unavailable single item, and [] means no available items.
- * A plate beside a passage is only returned when it belongs to that passage's displayed scene.
- */
+/** Null means an unavailable single item; [] means there are no safe items of that kind. */
 export type InterludeMaterial = {
-  passage: InterludePassage | null;
+  passage: { chapter: number; text: string; source: "paragraph" | "told-line" } | null;
   plate: InterludePlate | null;
-  letter: InterludeLetter | null;
-  people: { name: string; entryKey: string }[];
-  stops: InterludeStop[];
-  records: InterludeRecord[];
+  letter: { chapter: number; attribution: string; lines: { kind: NonNullable<Paragraph["kind"]>; text: string }[] } | null;
+  people: string[];
+  stops: { chapter: number; placeName: string; toldLine: string | null; plate: InterludePlate | null }[];
+  records: { chapter: number; heading: string; toldLine: string; miniature: InterludePlate | null }[];
 };
 
-type Segment = {
-  number: number;
-  heading: string;
-  toldLine: string;
-  paragraphs: readonly Paragraph[];
-  sections?: readonly SectionView[];
-};
+type ReadChapter = InterludeChapter & { chosen: NonNullable<InterludeChapter["chosen"]> };
+type TextPart = { number: number; title: string; paragraphs: readonly Paragraph[]; sections?: readonly SectionView[] };
+type Entry = { number: number; title: string; told: string };
 
 const hasText = (text: string) => text.trim().length > 0;
+const placeIdOf = (paragraph: Paragraph) => paragraph.place ?? paragraph.plate;
+const sectionOf = (paragraph: Paragraph) => paragraph.section ?? null;
+const sceneKey = (chapter: number, section: number | null, placeId: string) => `${chapter}/${section ?? ""}/${placeId}`;
 
-function plateOf(place: InterludeMaterialInput["displayedPlaces"][number]): InterludePlate | null {
-  if (!place.plate || !hasText(place.plate.src) || !hasText(place.placeName)) return null;
-  return { src: place.plate.src, alt: place.plate.alt, placeName: place.placeName };
-}
-
-function isProse(segment: Segment, paragraph: Paragraph) {
+function proseParagraph(chapter: TextPart, paragraph: Paragraph) {
   if ((paragraph.kind ?? "prose") !== "prose") return false;
-  return (segment.sections?.[paragraph.section ?? 0]?.form ?? "prose") === "prose";
+  const form = paragraph.section === undefined ? undefined : chapter.sections?.[paragraph.section]?.form;
+  return (form ?? "prose") === "prose";
 }
 
-function scenePlaces(segment: Segment) {
-  let placeId: string | undefined;
-  let section: number | null = null;
-  return segment.paragraphs.map((paragraph) => {
-    const paragraphSection = paragraph.section ?? null;
-    if (paragraphSection !== section) {
-      section = paragraphSection;
-      placeId = undefined;
-    }
-    const namedPlace = paragraph.place ?? paragraph.plate;
-    if (namedPlace) placeId = namedPlace;
-    return { paragraph, placeId, section: paragraphSection };
+/** Paragraphs Reader sends through renderBeat; document bodies stay typed documents, not scene prose. */
+function renderedParagraphs(chapter: InterludeChapter): readonly Paragraph[] {
+  if (!chapter.sections) return chapter.paragraphs;
+  return chapter.paragraphs.filter((paragraph) => {
+    const section = chapter.sections?.[paragraph.section ?? -1];
+    if (!section || section.form === "prose") return paragraph.kind === undefined || paragraph.kind === "prose";
+    const items = chapter.paragraphs.filter((item) => item.section === paragraph.section);
+    const signature = items.findLastIndex((item) => item.kind === "signature");
+    return signature >= 0 && items.indexOf(paragraph) > signature;
   });
 }
 
-function latestPlaceForScene(
-  places: InterludeMaterialInput["displayedPlaces"],
-  chapter: number,
-  section: number | null,
-  placeId: string | undefined,
-) {
-  if (!placeId) return undefined;
-  for (let index = places.length - 1; index >= 0; index -= 1) {
-    const place = places[index];
-    if (place.chapter === chapter && place.section === section && place.placeId === placeId && hasText(place.placeName)) return place;
-  }
-  return undefined;
-}
-
-function letterIn(segment: Segment, sectionIndex: number): InterludeLetter | null {
-  const section = segment.sections?.[sectionIndex];
-  if (section?.form !== "letter") return null;
-  const items = segment.paragraphs.filter((paragraph) => paragraph.section === sectionIndex);
-  const lead = items.findIndex((paragraph) => paragraph.kind !== "break");
-  if (lead < 0) return null;
-  const signature = items.findLastIndex((paragraph) => paragraph.kind === "signature");
-  const lines = items
-    .slice(lead, signature >= lead ? signature + 1 : undefined)
-    .filter((paragraph) => paragraph.kind === "break" || hasText(paragraph.text))
-    .map((paragraph) => ({ kind: paragraph.kind ?? "prose", text: paragraph.text }));
-  const attribution =
-    lines.find((line) => line.kind === "heading")?.text ??
-    lines.findLast((line) => line.kind === "signature")?.text;
-  if (!attribution || !hasText(attribution) || !lines.length) return null;
-  return { chapter: segment.number, attribution, lines };
-}
-
-/**
- * Selects only from the caller's confirmed read history and already-displayed references.
- * Optimistic choice labels are deliberately not an input; rejected or pending choices therefore cannot enter the result.
- */
-export function selectInterludeMaterial(input: InterludeMaterialInput): InterludeMaterial {
-  const readHistory: Segment[] = input.readHistory.map((chapter) => ({
+/** Replays the reader's plate-frequency bookkeeping over confirmed, fully read chapters. */
+export function shownInterludePlates(
+  chapters: readonly InterludeChapter[],
+  places: Readonly<Record<string, Place>>,
+  frequency: Groups["pictures"]["frequency"],
+  failedPlates: ReadonlySet<string> = new Set(),
+  readEnding: InterludeReadEnding | null = null,
+): InterludeShownPlate[] {
+  const confirmed = chapters.filter((chapter) => chapter.complete && chapter.chosen !== null);
+  const lastNumber = confirmed.at(-1)?.number ?? 0;
+  const ending = readEnding?.read && readEnding.number > lastNumber ? readEnding : null;
+  const parts: { number: number; part: number; paragraphs: readonly Paragraph[] }[] = confirmed.map((chapter) => ({
     number: chapter.number,
-    heading: chapter.heading,
-    toldLine: chapter.acceptedChoice.told,
-    paragraphs: chapter.paragraphs,
-    sections: chapter.sections,
+    part: chapter.part ?? 1,
+    paragraphs: renderedParagraphs(chapter),
   }));
-  const lastReadNumber = readHistory.at(-1)?.number ?? 0;
-  const ending = input.readEnding?.read && input.readEnding.number > lastReadNumber ? input.readEnding : null;
-  const segments: Segment[] = [
-    ...readHistory,
-    ...(ending
-      ? [{
-          number: ending.number,
-          heading: ending.heading,
-          toldLine: ending.line,
-          paragraphs: ending.epilogue,
-          sections: ending.sections,
-        }]
-      : []),
-  ];
-  const segmentByNumber = new Map(segments.map((segment) => [segment.number, segment]));
-  const allowedChapters = new Set(segmentByNumber.keys());
-  const displayedPlaces = input.displayedPlaces.filter(
-    (place) => allowedChapters.has(place.chapter) && hasText(place.placeId) && hasText(place.placeName),
-  );
+  if (ending) {
+    parts.push(
+      { number: ending.number, part: ending.part ?? 1, paragraphs: renderedParagraphs({ ...ending, complete: true, chosen: null }) },
+      { number: ending.number, part: ending.part ?? 1, paragraphs: renderedParagraphs({ ...ending, paragraphs: ending.epilogue, sections: ending.epilogueSections, complete: true, chosen: null }) },
+    );
+  }
 
-  let passage: InterludePassage | null = null;
+  const seenPlaces = new Set<string>();
+  const platedChapters = new Set<number>();
+  const platedParts = new Set<number>();
+  const shown: InterludeShownPlate[] = [];
+  for (const part of parts) {
+    for (const paragraph of part.paragraphs) {
+      const placeId = placeIdOf(paragraph);
+      if (!placeId) continue;
+      const place = places[placeId];
+      const plate = place?.plate;
+      if (
+        platesHere(frequency, {
+          hasPlate: Boolean(plate),
+          placeSeen: seenPlaces.has(placeId),
+          chapterPlated: platedChapters.has(part.number),
+          partPlated: platedParts.has(part.part),
+        }) &&
+        plate
+      ) {
+        platedChapters.add(part.number);
+        platedParts.add(part.part);
+        if (!failedPlates.has(plate.src)) {
+          shown.push({
+            chapter: part.number,
+            section: sectionOf(paragraph),
+            placeId,
+            src: plate.src,
+            alt: plate.alt,
+            placeName: place.name,
+            width: plate.width,
+            height: plate.height,
+            unoptimized: true,
+          });
+        }
+      }
+      seenPlaces.add(placeId);
+    }
+  }
+  return shown;
+}
+
+function interludePlate(shown: InterludeShownPlate | undefined, placeName: string | undefined): InterludePlate | null {
+  return shown && placeName
+    ? {
+        src: shown.src,
+        alt: shown.alt,
+        placeName,
+        width: shown.width,
+        height: shown.height,
+        unoptimized: shown.unoptimized,
+      }
+    : null;
+}
+
+function letterIn(chapter: TextPart, chapterNumber: number, readerName: string) {
+  for (let sectionIndex = (chapter.sections?.length ?? 0) - 1; sectionIndex >= 0; sectionIndex -= 1) {
+    if (chapter.sections?.[sectionIndex].form !== "letter") continue;
+    const items = chapter.paragraphs.filter((paragraph) => paragraph.section === sectionIndex);
+    const lead = items.findIndex((paragraph) => paragraph.kind !== "break");
+    const signature = items.findLastIndex((paragraph) => paragraph.kind === "signature" && hasText(paragraph.text));
+    if (lead < 0 || signature < lead) continue;
+    const lines = items
+      .slice(lead, signature + 1)
+      .filter((paragraph) => paragraph.kind === "break" || hasText(paragraph.text))
+      .map((paragraph) => ({ kind: paragraph.kind ?? "prose", text: fill(paragraph.text, readerName) }));
+    const attribution = lines.find((line) => line.kind === "heading")?.text ?? lines.findLast((line) => line.kind === "signature")?.text;
+    if (attribution) return { chapter: chapterNumber, attribution, lines };
+  }
+  return null;
+}
+
+export function selectInterludeMaterial(input: InterludeMaterialInput): InterludeMaterial {
+  const chapters = input.chapters.filter((chapter): chapter is ReadChapter => chapter.complete && chapter.chosen !== null);
+  const lastNumber = chapters.at(-1)?.number ?? 0;
+  const ending = input.readEnding?.read && input.readEnding.number > lastNumber ? input.readEnding : null;
+  const entries: Entry[] = chapters.map((chapter) => ({ number: chapter.number, title: chapter.title, told: chapter.chosen.told }));
+  if (ending) entries.push({ number: ending.number, title: ending.title, told: ending.line });
+  const parts: TextPart[] = chapters.map(({ number, title, paragraphs, sections }) => ({ number, title, paragraphs, sections }));
+  if (ending) {
+    parts.push(
+      { number: ending.number, title: ending.title, paragraphs: ending.paragraphs, sections: ending.sections },
+      { number: ending.number, title: ending.title, paragraphs: ending.epilogue, sections: ending.epilogueSections },
+    );
+  }
+
+  const marked = new Set(
+    parts.flatMap((part) =>
+      part.paragraphs.flatMap((paragraph) => {
+        const placeId = placeIdOf(paragraph);
+        return placeId ? [sceneKey(part.number, sectionOf(paragraph), placeId)] : [];
+      }),
+    ),
+  );
+  const shown = input.shownPlates.filter((plate) => marked.has(sceneKey(plate.chapter, plate.section, plate.placeId)));
+  const plateForScene = (chapter: number, section: number | null, placeId?: string) => {
+    if (!placeId) return null;
+    const name = input.placeNames[placeId];
+    return interludePlate(shown.find((plate) => plate.chapter === chapter && plate.section === section && plate.placeId === placeId), name);
+  };
+
+  let passage: InterludeMaterial["passage"] = null;
   let passagePlate: InterludePlate | null = null;
-  for (let segmentIndex = segments.length - 1; segmentIndex >= 0 && !passage; segmentIndex -= 1) {
-    const segment = segments[segmentIndex];
-    const scenes = scenePlaces(segment);
-    for (let paragraphIndex = scenes.length - 1; paragraphIndex >= 0; paragraphIndex -= 1) {
-      const scene = scenes[paragraphIndex];
-      const text = scene.paragraph.text;
-      if (!isProse(segment, scene.paragraph) || !hasText(text) || text.length > PASSAGE_MAX_CHARS) continue;
-      const place = latestPlaceForScene(displayedPlaces, segment.number, scene.section, scene.placeId);
-      passage = {
-        chapter: segment.number,
-        text,
-        source: "paragraph",
-        placeName: place?.placeName ?? null,
-      };
-      passagePlate = place ? plateOf(place) : null;
+  for (let partIndex = parts.length - 1; partIndex >= 0 && !passage; partIndex -= 1) {
+    const part = parts[partIndex];
+    let scene: string | undefined;
+    let section: number | null = null;
+    const located = part.paragraphs.map((paragraph) => {
+      const nextSection = sectionOf(paragraph);
+      if (nextSection !== section) {
+        section = nextSection;
+        scene = undefined;
+      }
+      const placeId = placeIdOf(paragraph);
+      if (placeId) scene = placeId;
+      return { paragraph, section: nextSection, scene };
+    });
+    for (let index = located.length - 1; index >= 0; index -= 1) {
+      const item = located[index];
+      if (!proseParagraph(part, item.paragraph) || !hasText(item.paragraph.text) || item.paragraph.text.length > PASSAGE_MAX_CHARS) continue;
+      passage = { chapter: part.number, text: fill(item.paragraph.text, input.readerName), source: "paragraph" };
+      passagePlate = plateForScene(part.number, item.section, item.scene);
       break;
     }
-    if (!passage && hasText(segment.toldLine)) {
-      passage = { chapter: segment.number, text: segment.toldLine, source: "told-line", placeName: null };
+  }
+  if (!passage) {
+    const newest = entries.findLast((entry) => hasText(entry.told));
+    if (newest) passage = { chapter: newest.number, text: fill(newest.told, input.readerName), source: "told-line" };
+  }
+
+  let letter: InterludeMaterial["letter"] = null;
+  for (let index = parts.length - 1; index >= 0 && !letter; index -= 1) {
+    letter = letterIn(parts[index], parts[index].number, input.readerName);
+  }
+
+  const confirmedParagraphs = parts.flatMap((part) => part.paragraphs);
+  const confirmedText = confirmedParagraphs.map((paragraph) => paragraph.text).join("\n");
+  const met = new Set(confirmedParagraphs.flatMap((paragraph) => paragraph.meets ?? []));
+  const people = [...new Set(input.journalNames.filter((name) => met.has(name) || namedIn(confirmedText, name)))].slice(0, 3);
+
+  const stops: InterludeMaterial["stops"] = [];
+  const seenPlaces = new Set<string>();
+  for (const part of parts) {
+    for (const paragraph of part.paragraphs) {
+      const placeId = placeIdOf(paragraph);
+      const placeName = placeId ? input.placeNames[placeId] : undefined;
+      if (!placeId || !placeName || seenPlaces.has(placeId)) continue;
+      seenPlaces.add(placeId);
+      const line = entries.findLast((entry) => entry.number === part.number)?.told;
+      const shownPlate = shown.find((plate) => plate.chapter === part.number && plate.section === sectionOf(paragraph) && plate.placeId === placeId);
+      stops.push({
+        chapter: part.number,
+        placeName,
+        toldLine: line && hasText(line) ? fill(line, input.readerName) : null,
+        plate: interludePlate(shownPlate, placeName),
+      });
     }
   }
 
-  let letter: InterludeLetter | null = null;
-  for (let segmentIndex = segments.length - 1; segmentIndex >= 0 && !letter; segmentIndex -= 1) {
-    const segment = segments[segmentIndex];
-    for (let sectionIndex = (segment.sections?.length ?? 0) - 1; sectionIndex >= 0; sectionIndex -= 1) {
-      letter = letterIn(segment, sectionIndex);
-      if (letter) break;
-    }
-  }
-
-  const people: InterludeMaterial["people"] = [];
-  const seenPeople = new Set<string>();
-  for (const person of input.journalPeople) {
-    if (!hasText(person.name) || !hasText(person.entryKey) || seenPeople.has(person.name)) continue;
-    seenPeople.add(person.name);
-    people.push({ name: person.name, entryKey: person.entryKey });
-    if (people.length === 3) break;
-  }
-
-  const stops: InterludeStop[] = [];
-  const stopByPlaceId = new Map<string, number>();
-  for (const place of displayedPlaces) {
-    const segment = segmentByNumber.get(place.chapter);
-    if (!segment) continue;
-    const plate = plateOf(place);
-    const stop = {
-      chapter: place.chapter,
-      placeName: place.placeName,
-      plate,
-      toldLine: hasText(segment.toldLine) ? segment.toldLine : null,
-    };
-    const existingIndex = stopByPlaceId.get(place.placeId);
-    if (existingIndex === undefined) {
-      stopByPlaceId.set(place.placeId, stops.length);
-      stops.push(stop);
-    } else if (!stops[existingIndex].plate && plate) {
-      // Keep the first visit's position, but use a later already-shown plate with its matching chapter line.
-      stops[existingIndex] = stop;
-    }
-  }
-
-  const plateByChapter = new Map<number, InterludePlate>();
-  for (const place of displayedPlaces) {
-    const plate = plateOf(place);
-    if (plate) plateByChapter.set(place.chapter, plate);
-  }
-  const records = segments
-    .filter((segment) => hasText(segment.heading) && hasText(segment.toldLine))
-    .map((segment) => ({
-      chapter: segment.number,
-      heading: segment.heading,
-      toldLine: segment.toldLine,
-      miniature: plateByChapter.get(segment.number) ?? null,
-    }))
-    .slice(-4);
-
-  return {
-    passage,
-    plate: passagePlate,
-    letter,
-    people,
-    stops,
-    records,
+  const miniatureFor = (chapter: number) => {
+    const plate = shown.find((shownPlate) => shownPlate.chapter === chapter);
+    return plate ? interludePlate(plate, input.placeNames[plate.placeId]) : null;
   };
+  const records = entries
+    .filter((entry) => hasText(entry.title) && hasText(entry.told))
+    .slice(-4)
+    .map((entry) => ({
+      chapter: entry.number,
+      heading: fill(entry.title, input.readerName),
+      toldLine: fill(entry.told, input.readerName),
+      miniature: miniatureFor(entry.number),
+    }));
+
+  return { passage, plate: passagePlate, letter, people, stops, records };
 }

@@ -1,0 +1,722 @@
+"use client";
+
+// A candidate's reading experience: the world's design, or a look for this story alone, chosen as printed samples and
+// fine-tuned within the kit's own closed vocabulary. The form holds only its draft; the server gives it the world, the
+// recipes and their custom experiences, and the parent saves. Props that cross from a server component must be
+// serializable, so the callbacks come from a client parent.
+
+import "@/lib/font-faces.css";
+import { useEffect, useRef, useState } from "react";
+import type { Genre } from "@/lib/catalogue";
+import { directorMay, type Kit } from "@/lib/kit";
+import { ARRIVALS, CHAPTER_NUMBERS, FIRST_LINES, JUSTIFICATIONS, PARAGRAPHS, PICTURE_FREQUENCIES, REVEALS, SCENE_BREAKS, TEMPOS, TEXTURES } from "@/lib/kit-vocab";
+import { kitData } from "@/lib/kit-style";
+import { CLOSES, lookStyle } from "@/lib/look";
+import {
+  READING_EXPERIENCE_VERSION,
+  resolveReadingExperience,
+  validateReadingExperience,
+  type InteriorMode,
+  type Interlude,
+  type ReadingEffect,
+  type ReadingExperienceIssue,
+  type ReadingExperienceV1,
+  type ReadingRecipeDefinition,
+  type RecipeId,
+} from "@/lib/reading-experience";
+import { markOrnament, ORNAMENTS } from "@/app/t/[slug]/read/kit-marks";
+import { getAt, sameKit, setAt } from "@/src/looks/kit-edit";
+import { valueLabel, VARIABLE_INFO } from "@/src/looks/variables";
+import styles from "./reading-experience-form.module.css";
+
+export type ReadingExperienceRecipe = ReadingRecipeDefinition & { baseKit: Kit };
+
+export type WorldKitDraft = { name: string; kit: Kit; rationale: string };
+
+export type ReadingExperienceDraftStatus = { dirty: boolean; valid: boolean; errors: ReadingExperienceIssue[] };
+
+export type ReadingExperienceFormProps = {
+  storyTitle: string;
+  genre: Genre;
+  plannedChapters: number;
+  worldKit: Kit;
+  recipes: ReadingExperienceRecipe[];
+  /** Each recipe built on this world's kit by the server (buildCustomExperience). */
+  customExperiences: Record<RecipeId, ReadingExperienceV1>;
+  /** The world's kit drafts: suggestions to use for this story, never changed by it. */
+  worldDrafts: WorldKitDraft[];
+  saved: { experience: ReadingExperienceV1 | null; revision: number };
+  readOnly: boolean;
+  pending: boolean;
+  error: string | null;
+  /** The save was refused because the story changed since it was loaded. */
+  stale?: boolean;
+  onReload?: () => void;
+  /** The last valid experience, or null until one exists, and how the draft stands against the saved one. */
+  onDraftChange: (experience: ReadingExperienceV1 | null, status: ReadingExperienceDraftStatus) => void;
+  onSave: (experience: ReadingExperienceV1, expectedRevision: number) => void;
+};
+
+type FormContext = Pick<ReadingExperienceFormProps, "genre" | "plannedChapters" | "worldKit" | "recipes" | "customExperiences" | "worldDrafts" | "saved">;
+
+type Setting = Pick<ReadingExperienceV1, "interlude" | "effect" | "interior" | "allowPronouns">;
+
+type Draft = Setting & {
+  source: "world" | "custom";
+  recipe: RecipeId | null;
+  kit: Kit;
+  chapters: number[];
+};
+
+type Target = { kind: "world" } | { kind: "recipe"; id: RecipeId } | { kind: "draft"; index: number };
+
+type FormState = {
+  draft: Draft;
+  /** The sample last chosen, so "Customize this story" returns to it. */
+  lastRecipe: RecipeId;
+  /** The draft has changed since a look was chosen, so switching now would replace that work. */
+  edited: boolean;
+  confirm: Target | null;
+  errors: ReadingExperienceIssue[];
+  lastValid: ReadingExperienceV1 | null;
+};
+
+type FormAction =
+  | { type: "choose"; target: Target }
+  | { type: "answer"; replace: boolean }
+  | { type: "change"; patch: Partial<Setting> }
+  | { type: "design"; path: string; value: unknown };
+
+type Option<T extends string> = { value: T; label: string; hint?: string };
+
+const WORLD_SENTENCE = "The world’s own paper, type and marks, as its other stories are set.";
+
+const SAMPLE_TEXT = [
+  "The lamp was lit before the rain began, and nobody in the house spoke of the letter on the hall table.",
+  "By morning the letter had gone, and so had the blue ribbon that had been tied round it.",
+  "Nobody asked where it went. The rain kept on until the lamp burned low.",
+];
+
+const INTERLUDES: Option<Interlude>[] = [
+  { value: "quiet", label: "Quiet", hint: "A rule or an ornament and one sentence." },
+  { value: "memory", label: "Memory", hint: "A picture or a passage from the same scene, when the reader asks for it." },
+  { value: "casebook", label: "Casebook", hint: "Up to three people already met, with their entries." },
+  { value: "letters", label: "Letters", hint: "An already-read letter, unfolded on request." },
+  { value: "journey", label: "Journey", hint: "The places visited so far, in reading order." },
+  { value: "collection", label: "Collection", hint: "The latest chapter headings and their lines." },
+];
+
+const EFFECTS: Option<ReadingEffect>[] = [
+  { value: "still", label: "Still", hint: "The picture stays still while the reader waits." },
+  { value: "lantern", label: "Lantern", hint: "A light moves over the picture while the reader waits." },
+  { value: "candles", label: "Candles", hint: "Candlelight glows over the picture while the reader waits." },
+  { value: "fog", label: "Fog", hint: "A fog the reader wipes away while the reader waits." },
+];
+
+const INTERIORS: Option<InteriorMode>[] = [
+  { value: "off", label: "Off", hint: "No pictures inside the book; the text stands alone." },
+  { value: "existing", label: "As the design sets them", hint: "The pictures the world’s design already sets, within the spending caps." },
+];
+
+/** The kit's closed lists the fine-tuning offers, by path; each label and hint comes from the variable's own entry. */
+const KIT_CHOICES: Record<string, readonly string[]> = {
+  "paper.texture": TEXTURES,
+  "type.paragraph": PARAGRAPHS,
+  "type.firstLine": FIRST_LINES,
+  "type.justify": JUSTIFICATIONS,
+  "openings.number": CHAPTER_NUMBERS,
+  "marks.close": CLOSES,
+  "breaks.scene": SCENE_BREAKS,
+  "motion.arrival": ARRIVALS,
+  "motion.reveal": REVEALS,
+  "motion.tempo": TEMPOS,
+  "pictures.frequency": PICTURE_FREQUENCIES,
+};
+
+const idOf = (path: string) => `rx-${path.replace(/\./g, "-")}`;
+
+const labelOf = <T extends string>(options: Option<T>[], value: T) => options.find((o) => o.value === value)?.label ?? value;
+
+const draftOf = (experience: ReadingExperienceV1): Draft => ({
+  source: experience.source,
+  recipe: experience.recipe,
+  kit: structuredClone(experience.kit),
+  interlude: experience.interlude,
+  effect: experience.effect,
+  interior: experience.interior,
+  chapters: [...experience.chapters],
+  allowPronouns: experience.allowPronouns,
+});
+
+const toExperience = (draft: Draft): ReadingExperienceV1 => ({
+  version: READING_EXPERIENCE_VERSION,
+  source: draft.source,
+  recipe: draft.recipe,
+  kit: draft.kit,
+  interlude: draft.interlude,
+  effect: draft.effect,
+  interior: draft.interior,
+  chapters: draft.interior === "selected" ? draft.chapters : [],
+  allowPronouns: draft.allowPronouns,
+});
+
+/** The world's own experience when no story has saved one: the same default the reader gets. */
+const worldDefault = (ctx: FormContext) =>
+  resolveReadingExperience(null, { worldKit: ctx.worldKit, genre: ctx.genre, plannedChapters: ctx.plannedChapters }).experience;
+
+const baseline = (ctx: FormContext) => ctx.saved.experience ?? worldDefault(ctx);
+
+function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
+  return (
+    a.source === b.source &&
+    a.recipe === b.recipe &&
+    a.interlude === b.interlude &&
+    a.effect === b.effect &&
+    a.interior === b.interior &&
+    a.allowPronouns === b.allowPronouns &&
+    JSON.stringify(a.chapters) === JSON.stringify(b.chapters) &&
+    sameKit(a.kit, b.kit)
+  );
+}
+
+const isDirty = (state: FormState, ctx: FormContext) => !sameExperience(toExperience(state.draft), baseline(ctx));
+
+/** A lock whose open values the edited kit no longer holds is dropped, as the recipes drop theirs: locks constrain the director, not the author. */
+function withoutStaleLocks(kit: Kit): Kit {
+  const locks = Object.fromEntries(Object.entries(kit.locks).filter(([path, lock]) => lock === "fixed" || directorMay(kit, path, getAt(kit, path))));
+  return { ...kit, locks };
+}
+
+function settle(state: FormState, ctx: FormContext): FormState {
+  const checked = validateReadingExperience(toExperience(state.draft), { plannedChapters: ctx.plannedChapters });
+  return checked.success ? { ...state, errors: [], lastValid: checked.value } : { ...state, errors: checked.errors };
+}
+
+function chooseDesign(state: FormState, target: Target, ctx: FormContext): FormState {
+  if (target.kind === "world") return { ...state, draft: draftOf(worldDefault(ctx)), edited: false, confirm: null };
+  if (target.kind === "recipe") {
+    const experience = ctx.customExperiences[target.id];
+    return experience ? { ...state, draft: draftOf(experience), lastRecipe: target.id, edited: false, confirm: null } : state;
+  }
+  const suggestion = ctx.worldDrafts[target.index];
+  if (!suggestion) return state;
+  return { ...state, draft: { ...state.draft, source: "custom", recipe: null, kit: structuredClone(suggestion.kit) }, edited: false, confirm: null };
+}
+
+export function initialFormState(ctx: FormContext): FormState {
+  const base = baseline(ctx);
+  return settle({ draft: draftOf(base), lastRecipe: base.recipe ?? ctx.recipes[0].id, edited: false, confirm: null, errors: [], lastValid: null }, ctx);
+}
+
+/** The form's state after one action. Switching look while unsaved fine-tuning exists asks first; a value that fails validation keeps the last valid experience. */
+export function reduceForm(state: FormState, action: FormAction, ctx: FormContext): FormState {
+  if (action.type === "choose") {
+    return state.edited && isDirty(state, ctx) ? { ...state, confirm: action.target } : settle(chooseDesign(state, action.target, ctx), ctx);
+  }
+  if (action.type === "answer") {
+    if (!state.confirm) return state;
+    const next = action.replace ? chooseDesign(state, state.confirm, ctx) : state;
+    return settle({ ...next, confirm: null }, ctx);
+  }
+  if (action.type === "change") {
+    const patch = action.patch.interlude === "quiet" ? { effect: "still" as const, ...action.patch } : action.patch;
+    return settle({ ...state, draft: { ...state.draft, ...patch }, edited: true }, ctx);
+  }
+  const kit = withoutStaleLocks(setAt(state.draft.kit, action.path, action.value));
+  return settle({ ...state, draft: { ...state.draft, source: "custom", kit }, edited: true }, ctx);
+}
+
+/** What the design is called and how it reads, in one sentence, for the look as it now stands. */
+function describeLook(draft: Draft, ctx: FormContext): { name: string; sentence: string } {
+  if (draft.source === "world" || sameKit(draft.kit, ctx.worldKit)) return { name: ctx.worldKit.name, sentence: WORLD_SENTENCE };
+  const recipe = ctx.recipes.find(({ id }) => id === draft.recipe);
+  if (recipe) {
+    const changed = !sameKit(draft.kit, ctx.customExperiences[recipe.id].kit);
+    return { name: recipe.label, sentence: changed ? `${recipe.sentence} Changed for this story.` : recipe.sentence };
+  }
+  const matched = ctx.worldDrafts.find((d) => sameKit(d.kit, draft.kit));
+  return matched
+    ? { name: matched.name, sentence: matched.rationale }
+    : { name: ctx.worldKit.name, sentence: "Changed from the world’s design, for this story only." };
+}
+
+function targetLabel(target: Target, ctx: FormContext): string {
+  if (target.kind === "world") return "the world’s design";
+  if (target.kind === "recipe") return ctx.recipes.find(({ id }) => id === target.id)?.label ?? "a sample";
+  return ctx.worldDrafts[target.index]?.name ?? "a suggestion";
+}
+
+function focusIdFor(errors: ReadingExperienceIssue[]): string {
+  for (const { field } of errors) {
+    const id = field === "source" || field === "recipe" ? "rx-mode" : idOf(field.replace(/^kit\./, ""));
+    if (document.getElementById(id)) return id;
+  }
+  return "rx-errors";
+}
+
+function SampleOrnament({ mark }: { mark: string }) {
+  const name = markOrnament(mark);
+  if (!name) return null;
+  const { box, pieces } = ORNAMENTS[name];
+  return (
+    <svg className={styles.ornament} viewBox={box} aria-hidden="true" focusable="false">
+      {pieces.map((p, i) => (
+        <path
+          key={i}
+          d={p.d}
+          fill={p.stroke ? "none" : "currentColor"}
+          fillRule={p.evenodd ? "evenodd" : undefined}
+          stroke={p.stroke ? "currentColor" : undefined}
+          strokeWidth={p.stroke ? 1.4 : undefined}
+          strokeLinecap={p.stroke ? "round" : undefined}
+          transform={p.mirror ? `matrix(-1 0 0 1 ${box.split(" ")[2]} 0)` : undefined}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function SampleOption({ id, name, line, kit, checked, onChoose }: { id?: string; name: string; line: string; kit: Kit; checked: boolean; onChoose: () => void }) {
+  return (
+    <label className={styles.sampleOption}>
+      <input id={id} type="radio" name="rx-sample" checked={checked} onChange={onChoose} />
+      <span className={styles.sampleName}>{name}</span>
+      <span className={styles.sampleLine}>{line}</span>
+      <span className={styles.sample} style={lookStyle(kit)} {...kitData(kit)} aria-hidden="true">
+        <span className={styles.sampleHead}>Chapter one</span>
+        <span className={styles.sampleP}>
+          <span className={styles.sampleFirst}>{SAMPLE_TEXT[0]}</span>
+        </span>
+        <span className={`${styles.sampleP} ${styles.sampleIndent}`}>{SAMPLE_TEXT[1]}</span>
+        <span className={styles.sceneBreak}>
+          <SampleOrnament mark={kit.breaks.scene} />
+        </span>
+        <span className={styles.sampleP}>{SAMPLE_TEXT[2]}</span>
+      </span>
+    </label>
+  );
+}
+
+function Choice<T extends string>({
+  id,
+  legend,
+  hint,
+  options,
+  value,
+  error,
+  onChange,
+}: {
+  id: string;
+  legend: string;
+  hint?: string;
+  options: Option<T>[];
+  value: string;
+  error?: string;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className={styles.group}>
+      <legend className={styles.legend}>{legend}</legend>
+      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      {options.map((option, i) => (
+        <label key={option.value} className={styles.option}>
+          <input
+            id={i === 0 ? id : undefined}
+            type="radio"
+            name={id}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+            aria-describedby={i === 0 && error ? `${id}-error` : undefined}
+          />
+          <span>
+            <span className={styles.optionName}>{option.label}</span>
+            {option.hint ? <span className={styles.optionHint}>{option.hint}</span> : null}
+          </span>
+        </label>
+      ))}
+      {error ? (
+        <p id={`${id}-error`} className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
+function Slider({
+  id,
+  label,
+  hint,
+  min,
+  max,
+  step,
+  value,
+  error,
+  format,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  error?: string;
+  format: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className={styles.field}>
+      <div className={styles.fieldHead}>
+        <label htmlFor={id} className={styles.legend}>
+          {label}
+        </label>
+        <span className={styles.value}>{format(value)}</span>
+      </div>
+      <p className={styles.hint}>{hint}</p>
+      <input
+        id={id}
+        type="range"
+        className={styles.range}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={format(value)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {error ? (
+        <p id={`${id}-error`} className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Summary({ draft, look }: { draft: Draft; look: { name: string; sentence: string } }) {
+  return (
+    <>
+      <dl className={styles.summary}>
+        <dt>Look</dt>
+        <dd>
+          <strong>{look.name}.</strong> {look.sentence}
+        </dd>
+        <dt>Interlude</dt>
+        <dd>{labelOf(INTERLUDES, draft.interlude)}</dd>
+        <dt>Effect</dt>
+        <dd>{draft.interlude === "quiet" ? "None, for a quiet interlude" : labelOf(EFFECTS, draft.effect)}</dd>
+        <dt>Pictures inside the book</dt>
+        <dd>{draft.interior === "selected" ? "Chosen pictures" : labelOf(INTERIORS, draft.interior)}</dd>
+        <dt>Readers may choose pronouns</dt>
+        <dd>{draft.allowPronouns ? "Yes" : "No"}</dd>
+      </dl>
+      <p className={styles.hint}>Published. The reading experience is fixed for this story.</p>
+    </>
+  );
+}
+
+export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
+  const { storyTitle, saved, readOnly, pending, error, stale, onReload, onDraftChange, onSave, worldKit, recipes, worldDrafts } = props;
+  const savedKey = JSON.stringify(saved);
+  const [seenKey, setSeenKey] = useState(savedKey);
+  const [state, setState] = useState(() => initialFormState(props));
+  if (seenKey !== savedKey) {
+    setSeenKey(savedKey);
+    setState(initialFormState(props));
+  }
+  const [fineOpen, setFineOpen] = useState(false);
+  const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const emit = useRef(onDraftChange);
+
+  const { draft } = state;
+  const dirty = isDirty(state, props);
+  const valid = state.errors.length === 0;
+  const look = describeLook(draft, props);
+  const messageFor = (path: string) => state.errors.find((e) => e.field === path || e.field === `kit.${path}`)?.message;
+  const dispatch = (action: FormAction) => setState((current) => reduceForm(current, action, props));
+
+  useEffect(() => {
+    emit.current = onDraftChange;
+  });
+  useEffect(() => {
+    emit.current(state.lastValid, { dirty, valid, errors: state.errors });
+  }, [state.lastValid, state.errors, dirty, valid]);
+  useEffect(() => {
+    if (focus) document.getElementById(focus.id)?.focus();
+  }, [focus]);
+  useEffect(() => {
+    if (state.confirm) confirmRef.current?.focus();
+  }, [state.confirm]);
+
+  function save() {
+    if (!valid) {
+      setFocus({ id: focusIdFor(state.errors) });
+      return;
+    }
+    if (state.lastValid) onSave(state.lastValid, saved.revision);
+  }
+
+  const samples: { id: string; name: string; line: string; kit: Kit; target: Target; checked: boolean }[] = [
+    {
+      id: "world",
+      name: "The world’s design",
+      line: `${worldKit.name}: the paper, type and marks the world already uses.`,
+      kit: worldKit,
+      target: { kind: "world" },
+      checked: draft.source === "world",
+    },
+    ...recipes.map((recipe) => ({
+      id: recipe.id,
+      name: recipe.label,
+      line: recipe.sentence,
+      kit: recipe.baseKit,
+      target: { kind: "recipe", id: recipe.id } as Target,
+      checked: draft.source === "custom" && draft.recipe === recipe.id,
+    })),
+  ];
+
+  const status = readOnly
+    ? "Published. Read only."
+    : dirty
+      ? "Unsaved changes."
+      : saved.experience
+        ? "Saved."
+        : "Using the world’s design. Nothing is saved for this story yet.";
+
+  const kitChoice = (path: string) => (
+    <Choice
+      key={path}
+      id={idOf(path)}
+      legend={VARIABLE_INFO[path].label}
+      hint={VARIABLE_INFO[path].effect}
+      options={KIT_CHOICES[path].map((v) => ({ value: v, label: valueLabel(path, v) }))}
+      value={String(getAt(draft.kit, path))}
+      error={messageFor(path)}
+      onChange={(value) => dispatch({ type: "design", path, value })}
+    />
+  );
+
+  return (
+    <section className={styles.root} aria-labelledby="rx-heading">
+      <div className={styles.head}>
+        <h2 className={styles.heading} id="rx-heading">
+          Reading experience
+        </h2>
+        <p className={styles.status} role="status">
+          {status}
+        </p>
+      </div>
+
+      {readOnly ? (
+        <Summary draft={draft} look={look} />
+      ) : (
+        <>
+          <fieldset className={styles.group}>
+            <legend className={styles.legend}>The look of this story</legend>
+            <label className={styles.option}>
+              <input id="rx-mode" type="radio" name="rx-mode" checked={draft.source === "world"} onChange={() => dispatch({ type: "choose", target: { kind: "world" } })} />
+              <span>
+                <span className={styles.optionName}>Use the world’s design</span> <span className={styles.optionHint}>Default</span>
+              </span>
+            </label>
+            <label className={styles.option}>
+              <input
+                type="radio"
+                name="rx-mode"
+                checked={draft.source === "custom"}
+                onChange={() => dispatch({ type: "choose", target: { kind: "recipe", id: state.lastRecipe } })}
+              />
+              <span className={styles.optionName}>Customize this story</span>
+            </label>
+            <p className={styles.look}>
+              <strong>{look.name}.</strong> {look.sentence}
+            </p>
+          </fieldset>
+
+          {state.confirm ? (
+            <div ref={confirmRef} tabIndex={-1} className={styles.confirm} role="group" aria-label="Confirm the change of look">
+              <p>{`Switching to ${targetLabel(state.confirm, props)} replaces your unsaved changes to this story’s look.`}</p>
+              <div className={styles.actions}>
+                <button type="button" className={styles.button} onClick={() => dispatch({ type: "answer", replace: true })}>
+                  Replace my changes
+                </button>
+                <button type="button" className={styles.text} onClick={() => dispatch({ type: "answer", replace: false })}>
+                  Keep editing
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <fieldset className={styles.group}>
+            <legend className={styles.legend}>A sample of the look</legend>
+            <p className={styles.hint}>Each sample sets its own paper, type and marks, with the same synthetic text. Choosing one changes this story only.</p>
+            <div className={styles.samples}>
+              {samples.map((sample, i) => (
+                <SampleOption
+                  key={sample.id}
+                  id={i === 0 ? "rx-sample" : undefined}
+                  name={sample.name}
+                  line={sample.line}
+                  kit={sample.kit}
+                  checked={sample.checked}
+                  onChoose={() => dispatch({ type: "choose", target: sample.target })}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <details className={styles.fine} open={fineOpen || state.errors.length > 0} onToggle={(e) => setFineOpen(e.currentTarget.open)}>
+            <summary className={styles.fineSummary}>Fine-tune</summary>
+            <div className={styles.fineBody}>
+              <Choice
+                id="rx-interlude"
+                legend="Interlude"
+                hint="What the reader sees between chapters, once a chapter has closed."
+                options={INTERLUDES}
+                value={draft.interlude}
+                error={messageFor("interlude")}
+                onChange={(interlude) => dispatch({ type: "change", patch: { interlude } })}
+              />
+              {draft.interlude !== "quiet" ? (
+                <Choice
+                  id="rx-effect"
+                  legend="Effect"
+                  hint="The effect that moves over a picture while the reader waits."
+                  options={EFFECTS}
+                  value={draft.effect}
+                  error={messageFor("effect")}
+                  onChange={(effect) => dispatch({ type: "change", patch: { effect } })}
+                />
+              ) : null}
+              <Choice
+                id="rx-interior"
+                legend="Pictures inside the book"
+                hint={draft.interior === "selected" ? "Chosen pictures are set in a later step; this story keeps them until then." : undefined}
+                options={INTERIORS}
+                value={draft.interior}
+                error={messageFor("interior")}
+                onChange={(interior) => dispatch({ type: "change", patch: { interior } })}
+              />
+              {draft.interior === "existing" ? kitChoice("pictures.frequency") : null}
+              <label className={styles.option}>
+                <input
+                  id="rx-allowPronouns"
+                  type="checkbox"
+                  checked={draft.allowPronouns}
+                  aria-describedby={messageFor("allowPronouns") ? "rx-allowPronouns-error" : undefined}
+                  onChange={(e) => dispatch({ type: "change", patch: { allowPronouns: e.target.checked } })}
+                />
+                <span>
+                  <span className={styles.optionName}>Readers may choose pronouns</span>
+                  <span className={styles.optionHint}>Off unless you allow it. When it is on, a reader may give their own pronouns for this story.</span>
+                </span>
+              </label>
+              {messageFor("allowPronouns") ? (
+                <p id="rx-allowPronouns-error" className={styles.error}>
+                  {messageFor("allowPronouns")}
+                </p>
+              ) : null}
+              <p className={styles.hint}>These settings never change the cover, which is chosen and drawn separately.</p>
+
+              {Object.keys(KIT_CHOICES).filter((path) => path !== "pictures.frequency").map(kitChoice)}
+              <Slider
+                id="rx-paper-vignette"
+                label={VARIABLE_INFO["paper.vignette"].label}
+                hint={VARIABLE_INFO["paper.vignette"].effect}
+                min={0}
+                max={1}
+                step={0.05}
+                value={Number(getAt(draft.kit, "paper.vignette"))}
+                format={(v) => `${Math.round(v * 100)}%`}
+                error={messageFor("paper.vignette")}
+                onChange={(value) => dispatch({ type: "design", path: "paper.vignette", value })}
+              />
+              <Slider
+                id="rx-paper-margin"
+                label={VARIABLE_INFO["paper.margin"].label}
+                hint={VARIABLE_INFO["paper.margin"].effect}
+                min={0.75}
+                max={1.5}
+                step={0.05}
+                value={Number(getAt(draft.kit, "paper.margin"))}
+                format={(v) => `${v.toFixed(2)} times today’s`}
+                error={messageFor("paper.margin")}
+                onChange={(value) => dispatch({ type: "design", path: "paper.margin", value })}
+              />
+            </div>
+          </details>
+
+          <details className={styles.fine}>
+            <summary className={styles.fineSummary}>Help me choose</summary>
+            <div className={styles.fineBody}>
+              <p className={styles.hint}>
+                New suggestions are made on the world’s design page. These are the ones already drafted for this world; using one changes this story only.
+              </p>
+              {worldDrafts.length ? (
+                <ol className={styles.list}>
+                  {worldDrafts.map((suggestion, index) => (
+                    <li key={index} className={styles.listRow}>
+                      <p>
+                        <strong>{suggestion.name}.</strong> {suggestion.rationale}
+                      </p>
+                      {sameKit(suggestion.kit, draft.kit) ? (
+                        <p className={styles.hint}>In use for this story.</p>
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.text}
+                          aria-label={`Use ${suggestion.name} for this story`}
+                          onClick={() => dispatch({ type: "choose", target: { kind: "draft", index } })}
+                        >
+                          Use this
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={styles.hint}>No suggestions have been drafted for this world yet.</p>
+              )}
+            </div>
+          </details>
+
+          <div className={styles.save}>
+            {state.errors.length ? (
+              <div id="rx-errors" role="alert" tabIndex={-1} className={styles.problem}>
+                <p>
+                  <strong>Fix the marked settings before saving.</strong>
+                </p>
+                <ul className={styles.problemList}>
+                  {state.errors.map((e, i) => (
+                    <li key={i}>{e.message}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {error ? (
+              <p role="alert" className={styles.problem}>
+                <strong>Not saved.</strong> {error}{" "}
+                {stale && onReload ? (
+                  <button type="button" className={styles.text} onClick={onReload}>
+                    Reload the saved version
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
+            <p className={styles.hint}>Saving changes only the reading experience of “{storyTitle}”. The world’s design, its other stories and the cover are not changed.</p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.button} disabled={!dirty || pending} onClick={save}>
+                {pending ? "Saving…" : "Save experience"}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

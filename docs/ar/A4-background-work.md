@@ -26,6 +26,8 @@ Gates run in the recovery predicate before anything is enqueued. A cron run has 
 | `headpieces` (best-effort) | None. | 204 | 204 | 204, caught and logged (`service.ts:685`) | 204 |
 | `spike.wallclock` | Diagnostic only; no recovery. | 204 | n/a | 500 if thrown (`work/index.ts:60`) | n/a |
 
+**Changed by A5.1:** an `author` run that throws now releases its claim and rethrows (500) while tries are left, so the Transient cell above is out of date.
+
 ## Reconciliation rules
 
 - **Enumerate and cap.** A7's tick finds candidates from durable state, then applies the predicates above: stories with a recent `story_operation.created_at` (`src/db/types.ts:480`), worlds with stalled author candidates, asks with `waitingRequest` or a pending notice, and `buildIsIdle` jobs. It sends at most a fixed LIMIT per tick. Retry counters do not count first claims.

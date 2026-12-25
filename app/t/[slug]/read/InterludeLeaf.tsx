@@ -24,13 +24,20 @@ export type LeafBlock =
 const QUIET: LeafBlock = { kind: "quiet" };
 
 /** One mode's content with the §4 fallbacks applied. Interior off removes every picture; text substitutes stay. */
-export function leafBlock(mode: Interlude, material: InterludeMaterial, interior: InteriorMode): LeafBlock {
+export function leafBlock(
+  mode: Interlude,
+  material: InterludeMaterial,
+  interior: InteriorMode,
+  overrides: { plate?: InterludePlate | null; records?: InterludeMaterial["records"] } = {},
+): LeafBlock {
   const picture = (plate: InterludePlate | null) => (interior === "off" ? null : plate);
+  const selectedPlate = overrides.plate === undefined ? material.plate : overrides.plate;
+  const records = overrides.records ?? material.records;
   const memory = (): LeafBlock =>
-    material.passage ? { kind: "memory", plate: picture(material.plate), excerpt: material.passage.text } : QUIET;
+    material.passage ? { kind: "memory", plate: picture(selectedPlate), excerpt: material.passage.text } : QUIET;
   const collection = (): LeafBlock =>
-    material.records.length
-      ? { kind: "collection", records: material.records.map((record) => ({ ...record, miniature: picture(record.miniature) })) }
+    records.length
+      ? { kind: "collection", records: records.map((record) => ({ ...record, miniature: picture(record.miniature) })) }
       : QUIET;
   switch (mode) {
     case "quiet":
@@ -211,6 +218,9 @@ export type InterludeLeafProps = {
   effect: ReadingEffect;
   interior: InteriorMode;
   material: InterludeMaterial;
+  /** A part-end leaf hides collection history and may use its own plate without cloning all material. */
+  partEnd?: boolean;
+  partPlate?: InterludePlate | null;
   /** Part-end wording only; the parent knows whether the part is being planned or written. */
   partStage?: "planning" | "writing";
   /** Read only when wait is ready: the stage the wait had reached when its content arrived. Nothing opens beyond it. */
@@ -236,6 +246,8 @@ export function InterludeLeaf({
   effect,
   interior,
   material,
+  partEnd = false,
+  partPlate,
   partStage,
   stageReached = "immediate",
   placeSaved = false,
@@ -258,7 +270,10 @@ export function InterludeLeaf({
   const keepFocus = useCallback(() => recapRef.current?.focus({ preventScroll: true }), []);
   const panelId = useId();
 
-  const block = leafBlock(mode, material, interior);
+  const block = leafBlock(mode, material, interior, {
+    ...(partEnd ? { records: [] } : {}),
+    ...(partPlate !== undefined ? { plate: partPlate } : {}),
+  });
   const rank = STAGE_RANK[wait.phase === "ready" ? stageReached : wait.stage];
   const fail = (src: string) => setFailed((list) => (list.includes(src) ? list : [...list, src]));
   const usable = (plate: InterludePlate | null) => (plate && !failed.includes(plate.src) ? plate : null);
@@ -269,7 +284,7 @@ export function InterludeLeaf({
     ? ACTIVITY[block.kind]
     : null;
   const showSkip = !skipped && (art !== null || activityLabel !== null);
-  const recent = rank >= 3 ? (material.records.at(-1)?.toldLine ?? null) : null;
+  const recent = rank >= 3 && !partEnd ? (material.records.at(-1)?.toldLine ?? null) : null;
 
   function activate() {
     onEngage?.();
@@ -300,7 +315,7 @@ export function InterludeLeaf({
       <p className={styles.status}>{statusFor(wait, partStage, placeSaved)}</p>
       {block.kind === "quiet" ? <span className={styles.ornament} aria-hidden="true" /> : null}
       {wait.phase === "ready" ? (
-        <button type="button" className={styles.ready} onClick={onReturn}>
+        <button type="button" id="wait-return" className={styles.ready} onClick={onReturn}>
           {READY[wait.destination].action}
         </button>
       ) : null}

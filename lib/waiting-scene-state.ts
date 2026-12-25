@@ -1,20 +1,3 @@
-export function waitingSceneState({
-  allSet,
-  waiting,
-  askedFrom,
-  answer,
-  revealed,
-}: {
-  allSet: boolean;
-  waiting: boolean;
-  askedFrom: number | null;
-  answer: number | undefined;
-  revealed: number;
-}) {
-  const ready = !allSet && askedFrom !== null && answer !== undefined && answer > askedFrom && revealed <= askedFrom;
-  return { visible: !allSet && (waiting || ready), ready };
-}
-
 export type WaitReason = "first" | "chapter" | "part" | "passage" | "offer";
 
 export type WaitState =
@@ -120,6 +103,51 @@ export function waitIdentity(input: WaitIdentityInput): string {
 }
 
 export type WaitLatch = { identity: string; firstUnreadTarget: string; ready: boolean };
+
+export type WaitCursor = {
+  identity: string;
+  chapter: number;
+  shown: number;
+  targetChapter: number;
+  firstUnreadTarget: string;
+};
+
+export type WaitDestination = "passage" | "choices" | "ending";
+
+/** A passage is ready only after its boundary closes beyond the reader's saved point. */
+export function passageIsReady(
+  cursor: WaitCursor | null,
+  activeIdentity: string | null,
+  currentChapter: number | undefined,
+  answer: number | undefined,
+): boolean {
+  return Boolean(
+    cursor &&
+      cursor.identity === activeIdentity &&
+      currentChapter !== undefined &&
+      currentChapter >= cursor.targetChapter &&
+      answer !== undefined &&
+      answer > (currentChapter === cursor.chapter ? cursor.shown : 0),
+  );
+}
+
+/** Return to the chosen destination, or the first unread beat captured when the wait was engaged. */
+export function waitReturnTargetFor(
+  destination: WaitDestination,
+  cursor: WaitCursor | null,
+  currentChapter?: number,
+  paragraphs: ReadonlyArray<{ id: string }> = [],
+): string {
+  if (destination === "choices") return "reading-choices";
+  if (destination === "ending") return "bound-heading";
+  if (!cursor) return "reading-anchor";
+  const paragraph =
+    currentChapter === cursor.targetChapter
+      ? paragraphs.find((item) => `beat-${item.id}` === cursor.firstUnreadTarget) ??
+        paragraphs[cursor.targetChapter === cursor.chapter ? cursor.shown : 0]
+      : undefined;
+  return paragraph ? `beat-${paragraph.id}` : `chapter-${cursor.targetChapter}`;
+}
 
 export type WaitLatchAction =
   | { type: "engage"; identity: string; firstUnreadTarget: string }

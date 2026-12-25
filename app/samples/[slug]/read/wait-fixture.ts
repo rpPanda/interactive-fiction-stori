@@ -20,13 +20,6 @@ const AVAILABLE_ART = "/covers/ifstori-share.png";
 const BROKEN_ART = "/covers/missing-interlude.webp";
 const SINCE = "2026-12-25T09:00:00.000Z";
 
-// Exclusion controls: text the journey must never show. The name is only in the unchosen "sevens" branch, not even in the
-// chosen route's ending; the paragraph only in "trap", which the route never reaches.
-export const WAIT_EXCLUSIONS = {
-  siblingName: "Watson",
-  futureParagraph: "turned the Mount Street lamps back on at ten",
-};
-
 // A longer book: the part break falls after Hanway Street.
 function sampleStory(): SampleStory {
   const base = getStory(SAMPLE);

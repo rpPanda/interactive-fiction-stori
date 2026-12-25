@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { WaitingType } from "@/app/t/[slug]/read/WaitingType";
 import { waitBoundaryDelay, waitStageAt } from "@/app/t/[slug]/read/Reader";
 import { waitingEffectFor } from "@/app/t/[slug]/read/WaitingEffect";
-import { waitingSceneState } from "@/lib/waiting-scene-state";
 
 const css = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "waiting-type.module.css"), "utf8");
 const component = readFileSync(path.join(import.meta.dirname, "..", "app", "t", "[slug]", "read", "WaitingType.tsx"), "utf8");
@@ -37,11 +36,7 @@ describe("the typesetter's wait", () => {
     expect(forced).toContain("CanvasText");
   });
 
-  it("keeps the legacy reveal guard and schedules each integrated wait boundary", () => {
-    expect(waitingSceneState({ allSet: false, waiting: true, askedFrom: null, answer: undefined, revealed: 0 })).toEqual({ visible: true, ready: false });
-    expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: null, answer: 3, revealed: 0 })).toEqual({ visible: false, ready: false });
-    expect(waitingSceneState({ allSet: false, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: true, ready: true });
-    expect(waitingSceneState({ allSet: true, waiting: false, askedFrom: 4, answer: 7, revealed: 4 })).toEqual({ visible: false, ready: false });
+  it("schedules each integrated wait boundary", () => {
     expect(waitStageAt(4_999)).toBe("immediate");
     expect(waitStageAt(5_000)).toBe("scene");
     expect(waitStageAt(20_000)).toBe("activity");

@@ -56,7 +56,17 @@ import { useKeepPlace } from "./keep-place";
 import { epigraphOf, legendOf, nameForms, nameRuns, notesOf, partEndWords, peopleMet, platesHere, recapOf, runningHead, sectionRuns, startsScene, type ChapterExtras } from "./kit-marks";
 import { ChapterNumber, ChoiceMark, CloseMark, Epigraph, Footnotes, Headpiece, MarginPeople, PartEnd, PartPage, SceneBreak, SectionRun } from "./KitParts";
 import { waitingEffectFor } from "./WaitingEffect";
-import { classifyWaitState, waitIdentity, waitLatchReducer, type WaitIdentityInput, type WaitState } from "@/lib/waiting-scene-state";
+import {
+  classifyWaitState,
+  passageIsReady,
+  waitIdentity,
+  waitLatchReducer,
+  waitReturnTargetFor,
+  type WaitCursor,
+  type WaitDestination,
+  type WaitIdentityInput,
+  type WaitState,
+} from "@/lib/waiting-scene-state";
 import styles from "./read.module.css";
 
 export type SampleState = "resume" | "elsewhere" | "turn" | "slow" | "offline" | "journey" | EndingTone;
@@ -511,16 +521,6 @@ type SampleJourney = {
   waitSinceMs: number | null;
 };
 
-type WaitCursor = {
-  identity: string;
-  chapter: number;
-  shown: number;
-  targetChapter: number;
-  firstUnreadTarget: string;
-  partEnd: boolean;
-  destination: "passage" | "choices" | "ending";
-};
-
 const NO_PLACES: Record<string, Place> = {};
 const NO_PATHS: SamplePaths = {};
 const NO_WAIT_STATE: WaitState = { phase: "none" };
@@ -693,18 +693,15 @@ function Book({
   const [missingStory, setMissingStory] = useState<string | null>(null);
   const [missingRecheck, setMissingRecheck] = useState<string | null>(null);
   const [choicePending, setChoicePending] = useState<string | null>(null);
-  const refusedChoiceNote = useRef<RefusedChoiceNote | null>(null);
-  const [refusedWaitStory, setRefusedWaitStory] = useState<string | null>(null);
+  const [refusedChoiceNote, setRefusedChoiceNote] = useState<RefusedChoiceNote | null>(null);
   // The live choice just made, told at once: the engine's own answer replaces it (see chooseLiveStory).
   const [picked, setPicked] = useState<{ storyId: string; chapter: number; choiceId: string; told: string; startedAt: number } | null>(null);
   const [readIssue, setReadIssue] = useState<string | null>(null); // a rejected read, cleared by the next response
   const [waitLatch, dispatchWaitLatch] = useReducer(waitLatchReducer, null);
   const [waitCursor, setWaitCursor] = useState<WaitCursor | null>(null);
-  const [waitClock, setWaitClock] = useState<{ identity: string; startedAt: number } | null>(null);
-  const [waitClockNow, setWaitClockNow] = useState(0);
-  const waitReturn = useRef<{ destination: "passage" | "choices" | "ending"; target: string } | null>(null);
-  const [waitReturnTarget, setWaitReturnTarget] = useState<string | null>(null);
-  const [waitReturnVersion, setWaitReturnVersion] = useState(0);
+  const [waitClock, setWaitClock] = useState<{ identity: string; startedAt: number; now: number } | null>(null);
+  const [waitReturn, setWaitReturn] = useState<{ destination: WaitDestination; target: string } | null>(null);
+  const waitReturnTarget = waitReturn?.target ?? null;
   const [whoRead, setWhoRead] = useState<{ storyId: string; lines: Record<string, WhoLine[]> } | null>(null); // what the world adds to the people met
   const [whoAsk, setWhoAsk] = useState<{ name: string; n: number } | null>(null); // a person asked for, in the prose or on the part-end page
   const beginning = useRef(false);
@@ -739,6 +736,8 @@ function Book({
     if (el) followRef.current = el;
   }, []);
   const engageWaitRef = useRef<() => void>(() => {});
+  const autoFollowing = useRef(false);
+  const autoFollowTimer = useRef<number | null>(null);
   useEffect(() => {
     const update = () => {
       const edge = followRef.current;
@@ -746,14 +745,28 @@ function Book({
         edge?.isConnected && atLiveReadingEdge(edge.getBoundingClientRect(), window.innerHeight),
       );
       atLiveEdge.current = atEdge;
-      if (!atEdge) engageWaitRef.current();
+      if (!atEdge && !autoFollowing.current) engageWaitRef.current();
+    };
+    const readerScroll = () => {
+      autoFollowing.current = false;
+      if (autoFollowTimer.current !== null) window.clearTimeout(autoFollowTimer.current);
+      autoFollowTimer.current = null;
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+    window.addEventListener("scrollend", readerScroll);
+    window.addEventListener("wheel", readerScroll, { passive: true });
+    window.addEventListener("touchstart", readerScroll, { passive: true });
+    window.addEventListener("pointerdown", readerScroll);
     return () => {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      window.removeEventListener("scrollend", readerScroll);
+      window.removeEventListener("wheel", readerScroll);
+      window.removeEventListener("touchstart", readerScroll);
+      window.removeEventListener("pointerdown", readerScroll);
+      readerScroll();
     };
   }, []);
   const toldRef = useRef<HTMLParagraphElement | null>(null);
@@ -865,7 +878,7 @@ function Book({
   const ending = current?.last ? (view?.ending ?? null) : null;
   const seq: Paragraph[] = current ? [...current.paragraphs, ...(ending?.epilogue ?? [])] : [];
   // A story begun under the old rules is read as far as it was written, and goes no further.
-  const closed = Boolean((isLive && liveView?.closed) || journeyView?.closed);
+  const closed = Boolean((isLive && (liveView?.closed || closedStory === storyId)) || journeyView?.closed);
   const unavailable = sample === "offline" || Boolean((isLive && liveView?.failed) || journeyView?.failed) || closed;
   // The reader has chosen and the chapter that follows is not written into the book yet (an act planned late): the last
   // chapter is read, whatever this device had kept, and what comes next is a ruled blank and one sentence.
@@ -978,28 +991,27 @@ function Book({
     sample === "journey"
       ? undefined
       : pickedHere?.startedAt ??
-        (waitIdentityInput?.kind === "choice"
+        (waitIdentityInput?.kind === "first" || waitIdentityInput?.kind === "choice"
           ? progress.arrivedAt
           : waitIdentityInput?.kind === "passage"
             ? (asked?.path === basis ? asked.startedAt : sample && turnAt !== undefined && turnAt >= 0 ? turnAt : undefined)
             : undefined);
-  const waitStartedAt =
-    activeWaitIdentity && waitClock?.identity === activeWaitIdentity
-      ? waitClock.startedAt
-      : knownWaitStart ?? waitClockNow;
+  const waitClockForIdentity = waitClock?.identity === activeWaitIdentity ? waitClock : null;
+  const waitStartedAt = waitClockForIdentity?.startedAt ?? knownWaitStart ?? 0;
   const waitElapsedMs =
     sample === "journey"
       ? sampleWaitElapsed
       : activeWaitIdentity
-        ? Math.max(0, waitClockNow - waitStartedAt)
+        ? Math.max(0, (waitClockForIdentity?.now ?? waitStartedAt) - waitStartedAt)
         : 0;
+  const choiceRefused = Boolean(isLive && refusedChoiceNote?.storyId === storyId);
   const classifiedWaitState = useMemo(
     () =>
       classifyWaitState({
         closed,
         unavailable: unavailableEdition || sample === "offline",
         failed: Boolean(liveView?.failed || journeyView?.failed),
-        refused: Boolean(isLive && refusedWaitStory === storyId),
+        refused: choiceRefused,
         budgetHold: Boolean(blockedWhy),
         transportOutage: sample === "offline" || Boolean(isLive && readIssue === storyId),
         hasView: Boolean(current),
@@ -1018,8 +1030,8 @@ function Book({
       liveView?.failed,
       journeyView?.failed,
       isLive,
-      refusedWaitStory,
       storyId,
+      choiceRefused,
       blockedWhy,
       readIssue,
       current,
@@ -1034,16 +1046,7 @@ function Book({
   );
   const waitState: WaitState = waitingEnabled ? classifiedWaitState : NO_WAIT_STATE;
   const waitLatchMatches = Boolean(activeWaitIdentity && waitLatch?.identity === activeWaitIdentity);
-  const responseDestination =
-    classifiedWaitState.phase === "ready" ? classifiedWaitState.destination : ("passage" as const);
-  const passageReady = Boolean(
-    waitCursor &&
-      waitCursor.identity === activeWaitIdentity &&
-      current &&
-      current.number >= waitCursor.targetChapter &&
-      answer !== undefined &&
-      answer > (current.number === waitCursor.chapter ? waitCursor.shown : 0),
-  );
+  const passageReady = passageIsReady(waitCursor, activeWaitIdentity, current?.number, answer);
   const waitResponseReady = classifiedWaitState.phase === "ready" || passageReady;
   const latchedReady = waitLatchMatches && (waitLatch?.ready || waitResponseReady);
   const visibleWait: InterludeWait | null =
@@ -1052,19 +1055,16 @@ function Book({
       : latchedReady
         ? {
             phase: "ready",
-            destination:
-              classifiedWaitState.phase === "ready"
-                ? classifiedWaitState.destination
-                : waitResponseReady
-                  ? responseDestination
-                  : (waitCursor?.destination ?? "passage"),
+            destination: classifiedWaitState.phase === "ready" ? classifiedWaitState.destination : "passage",
           }
         : waitState.phase === "waiting"
           ? waitState
           : waitState.phase === "ready" && waitLatchMatches
             ? waitState
-    : null;
+            : null;
   const waitStageReached = waitStageAt(waitElapsedMs);
+  const readyPassage = visibleWait?.phase === "ready" && visibleWait.destination === "passage";
+  const canContinueInFlow = canContinue && !readyPassage;
   function engageWait() {
     if (waitState.phase !== "waiting" || !activeWaitIdentity || !waitKind) return;
     if (waitLatch?.identity === activeWaitIdentity && waitCursor?.identity === activeWaitIdentity) return;
@@ -1074,8 +1074,6 @@ function Book({
       shown,
       targetChapter: waitTargetChapter,
       firstUnreadTarget: firstUnreadId ? `beat-${firstUnreadId}` : `chapter-${waitTargetChapter}`,
-      partEnd: pending && partEndPending,
-      destination: "passage",
     };
     setWaitCursor((was) => (was?.identity === activeWaitIdentity ? was : cursor));
     dispatchWaitLatch({
@@ -1090,24 +1088,27 @@ function Book({
   useEffect(() => {
     if (sample === "journey" || !activeWaitIdentity) return;
     const timer = window.setTimeout(() => {
-      const startedAt = knownWaitStart ?? Date.now() - sampleWaitElapsed;
-      setWaitClock((was) => (was?.identity === activeWaitIdentity ? was : { identity: activeWaitIdentity, startedAt }));
-      setWaitClockNow(Date.now());
+      const now = Date.now();
+      setWaitClock((was) =>
+        was?.identity === activeWaitIdentity
+          ? was
+          : { identity: activeWaitIdentity, startedAt: knownWaitStart ?? now - sampleWaitElapsed, now },
+      );
     }, 0);
     return () => window.clearTimeout(timer);
   }, [sample, activeWaitIdentity, knownWaitStart, sampleWaitElapsed]);
   useEffect(() => {
     if (sample === "journey" || !activeWaitIdentity || waitState.phase !== "waiting" || waitState.nextAt === null) return;
-    const startedAt =
-      waitClock?.identity === activeWaitIdentity
-        ? waitClock.startedAt
-        : knownWaitStart ?? Date.now() - sampleWaitElapsed;
+    const startedAt = waitClockForIdentity?.startedAt ?? knownWaitStart ?? Date.now() - sampleWaitElapsed;
     const elapsedMs = Date.now() - startedAt;
     const delay = waitBoundaryDelay(waitState, elapsedMs);
     if (delay === null) return;
-    const timer = window.setTimeout(() => setWaitClockNow(Date.now()), delay);
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setWaitClock((was) => (was?.identity === activeWaitIdentity ? { ...was, now } : was));
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [sample, activeWaitIdentity, waitState, waitClock, knownWaitStart, sampleWaitElapsed]);
+  }, [sample, activeWaitIdentity, waitState, waitClockForIdentity, knownWaitStart, sampleWaitElapsed]);
   useEffect(() => {
     if (!waitLatchMatches || !activeWaitIdentity || !waitResponseReady) return;
     let cancelled = false;
@@ -1281,8 +1282,7 @@ function Book({
     let gone = false;
     const waitIdentity = JSON.stringify([ek, "first", beginKey]);
     const waitStartedAt = Date.now();
-    setWaitClock({ identity: waitIdentity, startedAt: waitStartedAt });
-    setWaitClockNow(waitStartedAt);
+    setWaitClock({ identity: waitIdentity, startedAt: waitStartedAt, now: waitStartedAt });
     const timingAttempt = ++readingAttempt.current;
     const startedAt = performance.now();
     if (readingEligible && document.visibilityState === "visible") {
@@ -1356,19 +1356,17 @@ function Book({
     read: number,
     chapters?: ReadonlyArray<Pick<StoryView["chapters"][number], "number" | "chosen">>,
   ) => {
-    const refusal = refusedChoiceNote.current;
+    const refusal = refusedChoiceNote;
     if (!refusal) return;
     if (refusal.storyId !== storyId) {
-      refusedChoiceNote.current = null;
-      setRefusedWaitStory(null);
+      setRefusedChoiceNote(null);
       setLiveNote((current) => (current === refusal.text ? null : current));
       return;
     }
     if (read <= refusal.afterRead || (chapters !== undefined && !choiceFailureIsStale(refusal, storyId, read, chapters))) return;
-    refusedChoiceNote.current = null;
-    setRefusedWaitStory(null);
+    setRefusedChoiceNote(null);
     setLiveNote((current) => (current === refusal.text ? null : current));
-  }, [storyId]);
+  }, [storyId, refusedChoiceNote]);
   useEffect(() => {
     // An ended story is read no more, but for a while while its frontispiece is on its way (about two minutes).
     const missing = missingStory === storyId;
@@ -1386,7 +1384,7 @@ function Book({
       try {
         if (document.hidden) return true;
         // A timed read asks for the mark first, and reads the story only if it moved. Not while a choice or a picture is awaited: the mark does not tell of those.
-        const asks = timed && !liveView?.ending && !liveView?.headpiecePending && !choiceReconcileAfter.current && !refusedChoiceNote.current;
+        const asks = timed && !liveView?.ending && !liveView?.headpiecePending && !choiceReconcileAfter.current && !refusedChoiceNote;
         const stamp = asks ? await readLiveStamp(storyId) : null;
         const whole = wholeRead.current;
         if (stamp && whole.storyId === storyId && whole.stamp === stamp && Date.now() - whole.at < (liveSettled ? LIVE_WHOLE.settled : LIVE_WHOLE.waiting)) {
@@ -1455,7 +1453,7 @@ function Book({
       statusReads.stop();
       if (!missing) document.removeEventListener("visibilitychange", back);
     };
-  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, liveView?.headpiecePending, storedMade, refresh, holdLive, clearRefusedChoiceNote, statusReads]);
+  }, [storyId, missingStory, missingRecheck, liveSettled, liveView?.ending, liveView?.frontispiecePending, liveView?.headpiecePending, storedMade, refresh, holdLive, refusedChoiceNote, clearRefusedChoiceNote, statusReads]);
 
   useLayoutEffect(() => {
     if (unavailableEdition) {
@@ -1630,6 +1628,12 @@ function Book({
     const height = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
     const follow = followRef.current?.isConnected ? followRef.current : null;
     const behavior = reduced ? "auto" : "smooth";
+    autoFollowing.current = true;
+    if (autoFollowTimer.current !== null) window.clearTimeout(autoFollowTimer.current);
+    autoFollowTimer.current = window.setTimeout(() => {
+      autoFollowing.current = false;
+      autoFollowTimer.current = null;
+    }, reduced ? 200 : 2_000);
     if (height + (follow?.offsetHeight ?? 0) + 64 > window.innerHeight) {
       first.scrollIntoView({ block: "start", behavior });
     } else {
@@ -1646,7 +1650,7 @@ function Book({
     const active = document.activeElement;
     const move = focusMove(
       { continued: answering },
-      { free: !active || active === document.body || active.id === "reading-anchor", ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinue },
+      { free: !active || active === document.body || active.id === "reading-anchor", ending: finished && Boolean(boundRef.current), choices: choosing, continues: canContinueInFlow },
     );
     const target =
       move === "ending"
@@ -1660,20 +1664,19 @@ function Book({
     // The question is named by the live region unless this effect has just moved focus to the legend that names it (the legend is
     // rendered whenever the choices are). Decided again when the edition returns or the chapter changes.
     setQuestionSpoken(choosing && move !== "legend");
-  }, [presses, finished, choosing, canContinue, unavailableEdition, ci]);
+  }, [presses, finished, choosing, canContinueInFlow, unavailableEdition, ci]);
 
   useEffect(() => {
-    const request = waitReturn.current;
+    const request = waitReturn;
     if (!request) return;
-    waitReturn.current = null;
     const target =
       request.destination === "ending"
-        ? boundRef.current ?? document.getElementById(`chapter-${current?.number ?? 1}`)
+        ? boundRef.current ?? document.getElementById(request.target)
         : document.getElementById(request.target);
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
-  }, [waitReturnVersion, reduced, current?.number]);
+  }, [waitReturn, reduced]);
 
   // A returning reader lands at the kept place: the paragraph they last had in view, else the last one revealed. Until they
   // move the page themselves, it goes on following the kept place, which another device's arrives late, from the account.
@@ -1697,7 +1700,7 @@ function Book({
   });
 
   function advance() {
-    if (!canContinue) return;
+    if (!canContinueInFlow) return;
     pendingReading.current = null;
     setPresses((n) => n + 1);
     setLive(true);
@@ -1713,29 +1716,10 @@ function Book({
   function returnFromWait() {
     const destination = visibleWait?.phase === "ready" ? visibleWait.destination : "passage";
     const cursor = waitCursor?.identity === waitLatch?.identity ? waitCursor : null;
-    let target = "reading-anchor";
-    if (destination === "choices") {
-      target = "reading-choices";
-    } else if (destination === "ending") {
-      target = "bound-edition";
-    } else if (cursor) {
-      const chapter = view?.chapters.find((part) => part.number === cursor.targetChapter);
-      const index = cursor.targetChapter === cursor.chapter ? cursor.shown : 0;
-      const paragraphs = [
-        ...(chapter?.paragraphs ?? []),
-        ...(chapter?.last ? (view?.ending?.epilogue ?? []) : []),
-      ];
-      const paragraph =
-        paragraphs.find((part) => `beat-${part.id}` === cursor.firstUnreadTarget) ??
-        paragraphs[index];
-      target = paragraph ? `beat-${paragraph.id}` : `chapter-${cursor.targetChapter}`;
-    }
-    waitReturn.current = { destination, target };
-    setWaitReturnTarget(target);
+    const target = waitReturnTargetFor(destination, cursor, current?.number, seq);
+    setWaitReturn({ destination, target });
     dispatchWaitLatch({ type: "return" });
     setWaitCursor(null);
-    setWaitClock(null);
-    setWaitReturnVersion((version) => version + 1);
   }
 
   // Once the page has re-rendered after a choice, focus moves to the told line only where the press left it, and never over the journal.
@@ -1767,8 +1751,7 @@ function Book({
         choiceId: id,
       });
       setPicked({ storyId, chapter: current.number, choiceId: id, told: label, startedAt: at });
-      setWaitClock({ identity, startedAt: at });
-      setWaitClockNow(at);
+       setWaitClock({ identity, startedAt: at, now: at });
       requestAnimationFrame(() => toldRef.current?.focus({ preventScroll: true }));
     }
     const timingAttempt = ++readingAttempt.current;
@@ -1792,12 +1775,10 @@ function Book({
         if (pendingReading.current?.attempt === timingAttempt) pendingReading.current = null;
         dispatchWaitLatch({ type: "rejected" });
         setWaitCursor(null);
-        setWaitClock(null);
         // Perhaps another tab chose first: say so beside the choices, and read the story again.
         setLiveNote(result.error);
         choiceReconcileAfter.current = { storyId, read: reads.current.asked };
-        refusedChoiceNote.current = { storyId, chapter: current.number, afterRead: reads.current.asked, text: result.error };
-        setRefusedWaitStory(storyId);
+        setRefusedChoiceNote({ storyId, chapter: current.number, afterRead: reads.current.asked, text: result.error });
         refusedChoice.current = { storyId, chapter: current.number, held: heldFocus };
         setRefresh((n) => n + 1);
         return;
@@ -1821,8 +1802,7 @@ function Book({
         pendingReading.current = { ...timing, confirmed: true };
       }
       setLiveNote(null);
-      refusedChoiceNote.current = null;
-      setRefusedWaitStory(null);
+      setRefusedChoiceNote(null);
       if (choiceReconcileAfter.current?.storyId === storyId) choiceReconcileAfter.current = null;
       reads.current.applied = ++reads.current.asked;
       holdLive(storyId, result.story);
@@ -1892,8 +1872,6 @@ function Book({
   function newEdition() {
     dispatchWaitLatch({ type: "new-edition" });
     setWaitCursor(null);
-    setWaitClock(null);
-    setRefusedWaitStory(null);
     writeStoryCookie(t.slug, null);
     beginNewEdition(t.slug);
     router.push(`${root}/${t.slug}/title-page`);
@@ -1975,14 +1953,14 @@ function Book({
       if (e.key === "j" || e.key === "J") {
         e.preventDefault();
         openJournal();
-      } else if (canContinue && spaceContinues(e, !el.closest(SPACE_OWNERS), window.getSelection()?.toString() ?? "")) {
+      } else if ((canContinueInFlow || readyPassage) && spaceContinues(e, !el.closest(SPACE_OWNERS), window.getSelection()?.toString() ?? "")) {
         e.preventDefault();
-        document.getElementById("continue")?.click();
+        document.getElementById(readyPassage ? "wait-return" : "continue")?.click();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [journalOpen, closeJournal, openJournal, canContinue, unavailableEdition]);
+  }, [journalOpen, closeJournal, openJournal, canContinueInFlow, readyPassage, unavailableEdition]);
 
   const seenPlaces = new Set<string>();
   // The chapters and parts a plate has been set in, for the kit's picture frequency (the places seen are above).
@@ -2156,7 +2134,18 @@ function Book({
     });
   }
 
-  function renderWaitLeaf(wait: InterludeWait, partStage?: "planning" | "writing", material = interludeMaterial) {
+  function renderWaitLeaf(wait: InterludeWait, partStage?: "planning" | "writing", partEnd = false) {
+    const partPlate =
+      partEnd && view?.interludeArt
+        ? {
+            src: view.interludeArt,
+            alt: "",
+            placeName: "",
+            width: 1536,
+            height: 1024,
+            unoptimized: true,
+          }
+        : undefined;
     return (
       <div
         ref={follow}
@@ -2171,7 +2160,9 @@ function Book({
           mode="memory"
           effect={waitingEffectFor(t.genre)}
           interior="existing"
-          material={material}
+          material={interludeMaterial}
+          partEnd={partEnd}
+          partPlate={partPlate}
           partStage={partStage}
           stageReached={waitStageReached}
           placeSaved={Boolean(persist && storyId)}
@@ -2201,25 +2192,6 @@ function Book({
     const chapters = view?.chapters ?? [];
     // Between the acts: the part has ended, the reader has chosen, and the next part is not in the book yet.
     const partEnd = Boolean(ch.endsPart || view?.actBreak);
-    const partMaterial =
-      partEnd
-        ? {
-            ...interludeMaterial,
-            records: [],
-            ...(view?.interludeArt
-              ? {
-                  plate: {
-                    src: view.interludeArt,
-                    alt: "",
-                    placeName: "",
-                    width: 1536,
-                    height: 1024,
-                    unoptimized: true,
-                  },
-                }
-              : {}),
-          }
-        : interludeMaterial;
     const startsPart = opensPart(chapters, i);
     const toldIn = startsPart && i > 0 ? chapters[i - 1].chosen : null;
     const toldAfter = opensPart(chapters, i + 1) ? null : (ch.chosen ?? (isCurrent && pickedHere ? { told: pickedHere.told } : null));
@@ -2366,12 +2338,12 @@ function Book({
           </div>
         ) : null}
 
-        {isCurrent && canContinue ? (
+        {isCurrent && canContinueInFlow ? (
           <button type="button" id="continue" ref={follow} className={styles.continue} aria-keyshortcuts="Space" onClick={() => advance()}>
             {words.continue} <span className={styles.key}>Space</span>
           </button>
         ) : null}
-        {isCurrent && canContinue && ch.number === 1 && !live ? <p className={styles.cue}>At the end of the chapter, you choose what happens next.</p> : null}
+        {isCurrent && canContinueInFlow && ch.number === 1 && !live ? <p className={styles.cue}>At the end of the chapter, you choose what happens next.</p> : null}
 
         {isCurrent && awaitingOffer && !visibleWait ? (
           <div className={`${styles.blank} ${styles.offerBlank}`} ref={follow} tabIndex={-1}>
@@ -2404,8 +2376,7 @@ function Book({
             <ol>
               {ch.choices.map((c, k) => (
                 <li key={c.id}>
-                   <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp), e.timeStamp)}
-                  >
+                  <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp), e.timeStamp)}>
                     <span className={styles.marker} aria-hidden="true">
                       <ChoiceMark kind={choiceMark} index={k} />
                     </span>
@@ -2440,7 +2411,7 @@ function Book({
         ) : null}
 
         {isCurrent && visibleWait
-          ? renderWaitLeaf(visibleWait, view?.actBreak?.stage, partMaterial)
+          ? renderWaitLeaf(visibleWait, view?.actBreak?.stage, partEnd)
           : null}
       </section>
     );

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyWaitState,
+  passageIsReady,
   waitIdentity,
   waitLatchReducer,
+  waitReturnTargetFor,
+  type WaitCursor,
   type WaitIdentityInput,
   type WaitLatch,
   type WaitState,
@@ -96,6 +99,13 @@ describe("classifyWaitState", () => {
       destination: "ending",
     });
     expect(classify({ choicesReady: true, blank: true })).toEqual({ phase: "ready", destination: "choices" });
+  });
+
+  it("stops a pending wait when a closed-world poll arrives", () => {
+    expect(classify({ closed: true, pendingChoice: true, blank: true, elapsedMs: 75_000 })).toEqual({
+      phase: "stopped",
+      reason: "closed",
+    });
   });
 
   it("classifies a Reader blank as a passage wait", () => {
@@ -231,5 +241,34 @@ describe("waitLatchReducer", () => {
     expect(waitLatchReducer(latch, { type: "new-edition" })).toBeNull();
     expect(waitLatchReducer(latch, { type: "rejected" })).toBeNull();
     expect(waitLatchReducer(latch, { type: "terminal" })).toBeNull();
+  });
+});
+
+describe("engaged passage handoff", () => {
+  const cursor: WaitCursor = {
+    identity: "passage-1",
+    chapter: 2,
+    shown: 4,
+    targetChapter: 2,
+    firstUnreadTarget: "beat-new-paragraph",
+  };
+
+  it("does not mark a passage ready until a later passage boundary closes", () => {
+    expect(passageIsReady(cursor, cursor.identity, 2, undefined)).toBe(false);
+    expect(passageIsReady(cursor, cursor.identity, 2, 4)).toBe(false);
+    expect(passageIsReady(cursor, cursor.identity, 2, 5)).toBe(true);
+  });
+
+  it("returns to the first unread beat, choices, or the ending without an anchor fallback for a cursor", () => {
+    expect(waitReturnTargetFor("passage", cursor, 2, [{ id: "old" }, { id: "new-paragraph" }])).toBe("beat-new-paragraph");
+    expect(waitReturnTargetFor("choices", cursor)).toBe("reading-choices");
+    expect(waitReturnTargetFor("ending", cursor)).toBe("bound-heading");
+    expect(waitReturnTargetFor("passage", null)).toBe("reading-anchor");
+    expect(waitReturnTargetFor("passage", { ...cursor, firstUnreadTarget: "chapter-3", targetChapter: 3 }, 3)).toBe("chapter-3");
+  });
+
+  it("finds the first new paragraph when a chapter arrives after the wait was engaged", () => {
+    const chapterCursor = { ...cursor, targetChapter: 3, firstUnreadTarget: "chapter-3" };
+    expect(waitReturnTargetFor("passage", chapterCursor, 3, [{ id: "first-new" }, { id: "next" }])).toBe("beat-first-new");
   });
 });

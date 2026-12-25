@@ -18,6 +18,7 @@ import * as facts from "@/src/builder/facts/prompt";
 import * as frame from "@/src/builder/frame/prompt";
 import * as profile from "@/src/builder/profile/prompt";
 import * as relationships from "@/src/builder/relationships/prompt";
+import * as speech from "@/src/builder/speech/prompt";
 import * as seeds from "@/src/builder/seeds/prompt";
 import * as situations from "@/src/builder/situations/prompt";
 import * as standings from "@/src/builder/standings/prompt";
@@ -59,7 +60,7 @@ import * as telling from "@/src/story/telling/prompt";
 const isPrompt = (x: unknown): x is PromptModule<unknown, unknown> =>
   typeof x === "object" && x !== null && "schemaName" in x && "schema" in x && "system" in x && typeof (x as { render?: unknown }).render === "function";
 
-const modules = { judge, proseJudge, continuity, qualityStats, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, survey, looks, invariants, output, chronicle, developmental, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, tellingEdit, telling, gate };
+const modules = { judge, proseJudge, continuity, qualityStats, script, optimize, seeds, situations, standings, villain, derive, edit, order, facts, frame, profile, relationships, speech, survey, looks, invariants, output, chronicle, developmental, nextRead, reflect, leaks, narrow, record, repair, planner, long, review, tellingEdit, telling, gate };
 
 /** Every prompt that is a value of a module, and every one a factory makes (for every pack, form and mode it has). */
 function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
@@ -167,7 +168,7 @@ describe("the schema every prompt sends", () => {
       "eval/runner/judge.ts", "eval/prose-quality/judge.ts", "eval/story-quality/continuity.ts", "eval/story-quality/stats.ts", "eval/stress/script.ts", "src/botrun/optimize.ts", "src/quality/villain.ts",
       "src/builder/seeds/prompt.ts", "src/builder/situations/prompt.ts", "src/builder/standings/prompt.ts",
       "src/builder/derive/prompt.ts", "src/builder/edit/prompt.ts", "src/builder/facts/order.ts", "src/builder/facts/prompt.ts", "src/builder/frame/prompt.ts",
-      "src/builder/profile/prompt.ts", "src/builder/relationships/prompt.ts", "src/builder/survey/prompt.ts", "src/looks/prompt.ts",
+      "src/builder/profile/prompt.ts", "src/builder/relationships/prompt.ts", "src/builder/speech/prompt.ts", "src/builder/survey/prompt.ts", "src/looks/prompt.ts",
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
       "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-fill.ts", "src/story/planner-long.ts", "src/story/planner.ts",
@@ -247,6 +248,7 @@ describe("the schema every prompt sends", () => {
         whyItMatters: "Her brother's fees depend on her wages.",
         contradiction: "She asks for help, then hides the evidence.",
         vulnerability: "She cannot afford to lose the post.",
+        speech: "She answers a hard question with another question.",
       };
       const cast = form.cast.map((c) => ({ ...c, speech: "Short, dry sentences.", agenda: "To keep the house's good name." }));
       const romance = plannedFrom(getPack("genre", "romance")!, ROMANCE_SHORT);

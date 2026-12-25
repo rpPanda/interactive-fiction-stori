@@ -16,6 +16,7 @@ const RATES: Record<StageName, { usd: [number, number]; seconds: [number, number
   facts: { usd: [0, 0.00426], seconds: [0, 5.3] },
   chronology: { usd: [0.004, 0.00007], seconds: [30, 0.93] },
   derive: { usd: [0.02, 0.00047], seconds: [20, 1.34] },
+  speech: { usd: [0, 0.0003], seconds: [0, 0.2] },
   looks: { usd: [0.003, 0], seconds: [75, 0] },
 };
 

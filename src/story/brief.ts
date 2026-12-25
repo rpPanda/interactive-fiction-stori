@@ -53,6 +53,7 @@ export const Brief = z.object({
       whyItMatters: z.string().min(1).optional(),
       contradiction: z.string().min(1).optional(),
       vulnerability: z.string().min(1).optional(),
+      speech: z.string().min(1).optional(),
     })
     .optional(),
   must: z.array(z.string()).min(1),

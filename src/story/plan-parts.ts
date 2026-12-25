@@ -89,6 +89,7 @@ export const PlannedHeroCraft = z
     whyItMatters: line.describe("Why losing that specific thing matters personally to the protagonist"),
     contradiction: line.describe("A specific weakness shown as a contradictory action pattern: the gap between what they want or claim and what they do when afraid"),
     vulnerability: line.describe("A concrete exposure or need that can make their choices costly"),
+    speech: line.describe("Two or three habits of how they talk that no one else in the story has"),
   })
   .nullable()
   .default(null);

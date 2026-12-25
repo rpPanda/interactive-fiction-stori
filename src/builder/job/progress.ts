@@ -81,10 +81,12 @@ export async function jobProgress(db: Db, jobId: string): Promise<JobView | null
   const spentUsd = Number([...spentBy.values()].reduce((n, v) => n + v, 0).toFixed(4));
 
   const chapterTotal = row.world_id && Object.keys(BY_CHAPTER).some((s) => record[s as StageName]) ? (await loadColumns(db, row.world_id)).columns.length : 0;
+  // A job that finished before a stage was added has no record of it, and nothing left to do.
+  const stateOf = (stage: StageName) => record[stage]?.state ?? (summary.status === "done" ? "done" : "to_come");
   const stages: StageView[] = [];
   for (const stage of STAGES) {
     const r = record[stage];
-    const state = r?.state ?? "to_come";
+    const state = stateOf(stage);
     // A job that paused or was stopped sits in the stage it did not get to finish.
     const waiting = state === "to_come" && summary.stage === stage && (summary.status === "paused" || summary.status === "stopped");
     const view = state === "done" ? "done" : state === "running" || waiting ? "now" : state === "failed" || (state === "partial" && r?.unread.length) ? "trouble" : "to_come";
@@ -104,7 +106,7 @@ export async function jobProgress(db: Db, jobId: string): Promise<JobView | null
       moreUsd: finished ? 0 : Number(Math.max(estimate.usd - spent, 0).toFixed(4)),
     });
   }
-  const left = STAGES.filter((s) => !["done", "partial"].includes(record[s]?.state ?? ""));
+  const left = STAGES.filter((s) => !["done", "partial"].includes(stateOf(s)));
   const moreSeconds = left.reduce((n, s) => n + Math.max(estimateStage(s, words).seconds - (record[s]?.seconds ?? 0), 0), 0);
   const runningSince = STAGES.map((s) => record[s]).find((r) => r?.state === "running")?.startedAt;
   const seconds = STAGES.reduce((n, s) => n + (record[s]?.seconds ?? 0), 0) + (row.held && runningSince ? (Date.now() - Date.parse(runningSince)) / 1000 : 0);

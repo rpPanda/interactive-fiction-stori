@@ -405,6 +405,7 @@ type Grounding = {
     allowedPassages?: string[];
     missingPassages?: string[];
     allowedNames?: Record<string, { name: string; aliases: string[] } | null>;
+    notVisibleKnowledge?: string[];
   }[];
   quotations: { id: string; passage: string; quote: string }[];
 };
@@ -457,14 +458,26 @@ describe("labeled grounding cases (tests/fixtures/ar-grounding-cases.json)", () 
   it("answers each labeled case: addresses, names and what each knower may see, citing only paragraphs at or before its pin", async () => {
     const label = new Map(Object.entries(g.ref).map(([k, v]) => [v, k]));
     const every = grounding.book.chapters.flatMap((c) => c.paragraphs.map((p) => p.address));
-    const text = new Map(grounding.book.chapters.flatMap((c) => c.paragraphs.map((p) => [p.address, p.text])));
-    for (const q of grounding.quotations) expect(text.get(q.passage), q.id).toContain(q.quote);
+    const authored = new Map(grounding.book.chapters.flatMap((c) => c.paragraphs.map((p) => [p.address, p.text])));
+    const characters = Object.keys(grounding.records.entities).filter((k) => grounding.records.entities[k].kind === "character");
+    for (const q of grounding.quotations) expect(authored.get(q.passage), q.id).toContain(q.quote);
     expect(new Set(grounding.cases.map((c) => c.caseId)).size, "caseId is unique").toBe(grounding.cases.length);
     for (const c of grounding.cases) {
       const view: WorldView = { worldId: g.worldId, seq: g.seq, asOf: c.worldPin, ...(c.knower ? { knower: g.ref[c.knower] } : {}) };
       if (c.kind === "addressing") {
         const before = every.filter((a) => partOf(a) <= partOf(c.worldPin));
-        expect(await worldPassages(db, view, every), c.caseId).toMatchObject({ passages: before.map((address) => ({ address })), missing: every.filter((a) => !before.includes(a)) });
+        const plain: WorldView = { worldId: g.worldId, seq: g.seq, asOf: c.worldPin };
+        const shown = (await worldPassages(db, plain, every)) as { passages: { address: string; text: string }[]; missing: string[] };
+        expect(shown, c.caseId).toMatchObject({ passages: before.map((address) => ({ address })), missing: every.filter((a) => !before.includes(a)) });
+        const retrieved = new Map(shown.passages.map((p) => [p.address, p.text]));
+        for (const p of shown.passages) expect(p.text, `${c.caseId} ${p.address}`).toBe(authored.get(p.address));
+        const rows = async (r: Promise<unknown>) => ((await r) as { items?: { id: string; quote: string; passages: string[] }[] }).items ?? [];
+        const recorded = [
+          ...(await rows(worldFacts(db, plain, {}))),
+          ...(await rows(worldTimeline(db, plain))),
+          ...(await Promise.all(characters.map((who) => rows(worldKnowledge(db, plain, g.ref[who]))))).flat(),
+        ];
+        for (const r of recorded) expect(retrieved.get(r.passages[0]), `${c.caseId} ${label.get(r.id)} quote`).toContain(r.quote);
       }
       for (const [who, want] of Object.entries(c.allowedNames ?? {})) {
         const found = await worldEntity(db, view, g.ref[who]);
@@ -483,6 +496,11 @@ describe("labeled grounding cases (tests/fixtures/ar-grounding-cases.json)", () 
         for (const f of facts) expect(f.passages).toEqual(grounding.records.facts[label.get(f.id)!].passages);
         const cited = [...facts, ...events, ...knowledge].flatMap((r) => r.passages);
         expect(cited.every((a) => partOf(a) <= partOf(c.worldPin)), `${c.caseId} chronology`).toBe(true);
+        for (const k of c.notVisibleKnowledge ?? []) {
+          const owner = grounding.records.knowledge[k].who;
+          const asked = ((await worldKnowledge(db, view, g.ref[owner])) as { items?: { id: string }[] }).items ?? [];
+          expect(asked.map((r) => label.get(r.id)), `${c.caseId} asks ${owner} for ${k}`).not.toContain(k);
+        }
       }
     }
   });

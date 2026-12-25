@@ -1,12 +1,12 @@
 {
-  "about": "Labeled synthetic cases for source grounding and who-knows-what (AR card C2). Everything is invented; no real book is used. Each entry in cases[] is one labeled case: a stable caseId, the world pin (worldPin) and the chapter it sits in, the knower and allowed facts, events or knowledge (or, for a view with no knower, allowed names or passages), choice, expectedEffect and duePoint, actualEvidence and verdict, and an uncertainty. Expected values are the allowed values. actualEvidence is never stored here: the test named in checkedBy computes it at run time and compares it with the allowed values. verdict is the outcome of that comparison at this commit: pass when the named test asserts the whole case, unknown when only a human or approved-model judgment can decide it, fail when an asserting test does not pass. Expected values were written from the book text and the visibility rules in src/agents/tools/world.ts, not copied from a tool's output. choice is null in every case, because none offers a reader or story choice; expectedEffect and duePoint are filled only where a case has one. Consumers: C4 (tests/story-director-v2.test.ts) and C6 (tests/world-passage-index.test.ts) read this file from tests only. Product code must never import it.",
-  "version": 2,
+  "about": "Labeled synthetic cases for source grounding and who-knows-what (AR card C2). Everything is invented; no real book is used. Each entry in cases[] is one labeled case: a stable caseId, the world pin (worldPin) and the chapter it sits in, the knower and allowed facts, events or knowledge (or, for a view with no knower, allowed names or passages), notVisibleKnowledge (records a knower must not get when asking for their owner's knowledge), choice, expectedEffect and duePoint, actualEvidence and verdict, and an uncertainty. Expected values are the allowed values. actualEvidence is never stored here: the test named in checkedBy computes it at run time and compares it with the allowed values. verdict is the outcome of that comparison at this commit: pass when the named test asserts the whole case, unknown when only a human or approved-model judgment can decide it, fail when an asserting test does not pass. Expected values were written from the book text and the visibility rules in src/agents/tools/world.ts, not copied from a tool's output. choice is null in every case, because none offers a reader or story choice; expectedEffect and duePoint are filled only where a case has one. Consumers: C4 (tests/story-director-v2.test.ts) and C6 (tests/world-passage-index.test.ts) read this file from tests only. Product code must never import it.",
+  "version": 3,
   "scoring": {
     "factPrecision": "Returned fact labels that are expected, divided by returned fact labels. 1 when nothing is returned.",
     "factRecall": "Expected fact labels that are returned, divided by expected fact labels. 1 when nothing is expected.",
-    "support": "full, partial or none, per quotation: whether the cited paragraph supports the statement as stated (relation supports) or contradicts it (relation contradicts). Every grade is an unreviewed human or approved-model label (review: unreviewed). No code computes a grade. Tests check only that the quotation is a verbatim part of its cited paragraph (addressing).",
+    "support": "full, partial or none, per quotation: whether the cited paragraph supports the statement as stated (relation supports) or contradicts it (relation contradicts). Every grade is an unreviewed human or approved-model label (review: unreviewed). No code computes a grade. Tests check only that the quotation is a verbatim part of its cited paragraph, and that the retrieved text of that paragraph equals the authored text (addressing).",
     "chronology": "Every returned fact, event or knowledge record must cite only paragraphs in a part at or before the case's pin part. Violations are counted separately; the expected count is 0.",
-    "knower": "For a knower's case, the returned facts, events and knowledge must equal the allowed labels. Wrong inclusions and misses are counted separately; the expected count is 0.",
+    "knower": "For a knower's case, the returned facts, events and knowledge must equal the allowed labels. Wrong inclusions and misses are counted separately; the expected count is 0. A knower who asks for another character's knowledge must get no record of it that the knower does not hold.",
     "names": "The name and aliases an entity shows at a pin. null means the entity is not yet met, so the tool must return an error. An alias shows only once a paragraph at or before the pin uses it.",
     "reporting": "Report each measure on its own. Do not average precision, recall, support, chronology, knower and names into one number."
   },
@@ -97,6 +97,22 @@
       "checkedBy": "tests/world-tools.test.ts"
     },
     {
+      "caseId": "C2-ADDR-FINAL",
+      "kind": "addressing",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": null,
+      "allowedPassages": ["the-ledger-house/1/p1", "the-ledger-house/1/p2", "the-ledger-house/2/p1", "the-ledger-house/2/p2", "the-ledger-house/3/p1", "the-ledger-house/3/p2"],
+      "missingPassages": [],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "All six paragraphs are at or before the pin. Each retrieved text equals the authored paragraph, and each record quote lies in the text it cites.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
       "caseId": "C2-NAMES-BEFORE",
       "kind": "names",
       "worldPin": "the-ledger-house/1",
@@ -135,6 +151,7 @@
       "allowedFacts": ["lives", "claim"],
       "allowedEvents": [],
       "allowedKnowledge": [],
+      "notVisibleKnowledge": ["witness", "correction"],
       "choice": null,
       "expectedEffect": null,
       "duePoint": null,
@@ -152,6 +169,7 @@
       "allowedFacts": ["claim"],
       "allowedEvents": [],
       "allowedKnowledge": [],
+      "notVisibleKnowledge": ["reveal", "witness"],
       "choice": null,
       "expectedEffect": null,
       "duePoint": null,
@@ -169,6 +187,7 @@
       "allowedFacts": ["lives", "claim"],
       "allowedEvents": ["carry"],
       "allowedKnowledge": ["reveal"],
+      "notVisibleKnowledge": ["witness", "correction"],
       "choice": null,
       "expectedEffect": "The reveal to Ben (2/p1) is in Agnes's knowledge at this pin.",
       "duePoint": "the-ledger-house/2",
@@ -186,12 +205,49 @@
       "allowedFacts": ["claim"],
       "allowedEvents": [],
       "allowedKnowledge": [],
+      "notVisibleKnowledge": ["reveal", "witness"],
       "choice": null,
       "expectedEffect": "Corbin still holds the mistaken claim, and no correction is visible to him yet.",
       "duePoint": "the-ledger-house/3",
       "actualEvidence": null,
       "verdict": "pass",
-      "uncertainty": "The correction (3/p2) is due in chapter 3. This case checks that it is absent at this pin.",
+      "uncertainty": "The correction (3/p2) is due in chapter 3. This case checks that it is absent at this pin, and that Corbin cannot read Ben's witness account or Agnes's reveal.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-POST-AGNES",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": "agnes",
+      "allowedFacts": ["lives", "claim"],
+      "allowedEvents": ["carry", "flood"],
+      "allowedKnowledge": ["reveal"],
+      "notVisibleKnowledge": ["witness", "correction"],
+      "choice": null,
+      "expectedEffect": "The recalled flood, told in chapter 3, becomes Agnes's event at this pin.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The flood is hidden at both earlier pins and shown here, because chapter 3 is read. Ben's witness account and Corbin's correction stay out of her knowledge.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-POST-CORBIN",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": "corbin",
+      "allowedFacts": ["claim"],
+      "allowedEvents": [],
+      "allowedKnowledge": ["correction"],
+      "notVisibleKnowledge": ["reveal", "witness"],
+      "choice": null,
+      "expectedEffect": "Corbin learns the correction (3/p2), and the claim stays on record as his.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The flood is not Corbin's: he is neither a participant nor a holder of any record that cites its passage. Nothing in the world retires the claim.",
       "checkedBy": "tests/world-tools.test.ts"
     },
     {
@@ -207,6 +263,21 @@
       "actualEvidence": null,
       "verdict": "unknown",
       "uncertainty": "Support grade full is unreviewed. The verbatim check passes but cannot grade support.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-QUOTE-Q4",
+      "kind": "quotation",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": null,
+      "quotation": "Q4",
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "unknown",
+      "uncertainty": "Support grade none is unreviewed. The verbatim check passes but cannot grade support.",
       "checkedBy": "tests/world-tools.test.ts"
     },
     {
@@ -270,6 +341,16 @@
       "grade": "full",
       "review": "unreviewed",
       "note": "The later correction, told as narration, not as the claimant's account."
+    },
+    {
+      "id": "Q4",
+      "statement": "Agnes Pell was paid for the ledger.",
+      "passage": "the-ledger-house/2/p1",
+      "quote": "Nell told Ben Hale that the ledger had never been hers to keep",
+      "relation": "supports",
+      "grade": "none",
+      "review": "unreviewed",
+      "note": "The quoted words are verbatim in the cited paragraph, but they say nothing about payment, so they support the statement not at all."
     }
   ]
 }

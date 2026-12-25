@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/plates/[world]/[place]/route";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
-import { PUBLISHED } from "@/lib/published-looks";
+import { PUBLISHED, PUBLISHED_KITS } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import type { ImagePack } from "@/src/packs/image";
 import { plateFor, platesFor, openingPlace, planOpenings, readingPlaces } from "@/src/plates";
@@ -207,11 +207,14 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     }
   });
 
-  it("shows no places and draws no picture for an edition whose pinned experience turns interior art off", async () => {
+  it.each([
+    ["turns interior art off", JSON.stringify({ version: 1, source: "world", recipe: null, kit: PUBLISHED_KITS.austen, interlude: "memory", effect: "still", interior: "off", chapters: [], allowPronouns: false })],
+    ["no longer validates, so is taken as off", JSON.stringify({ interior: "existing" })],
+  ])("shows no places and draws no picture for an edition whose pinned experience %s", async (_, experience) => {
     const pin = (await planOpenings(db, [lanternTitle.planId])).get(lanternTitle.planId)?.seq;
     const storyId = await createStory(db, world.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
     await db.updateTable("story").set({ world_seq: pin! }).where("id", "=", storyId).execute();
-    await db.insertInto("story_reading_experience").values({ story_id: storyId, experience: JSON.stringify({ interior: "off" }) }).execute();
+    await db.insertInto("story_reading_experience").values({ story_id: storyId, experience }).execute();
     const file = await writePlate(world.worldId, lantern, marked("place plate"), "teens", dir, "plate-landscape@1");
     try {
       expect(await readingPlaces(db, storyId, ["They waited in the Blue Lantern."], dir)).toEqual({ placeIds: [null], places: {} });

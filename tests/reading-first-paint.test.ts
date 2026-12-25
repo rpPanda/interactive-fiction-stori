@@ -130,8 +130,19 @@ describe("the first paint wears the story's own kit", () => {
     expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, elsewhere) })).kit.name).toBe("Title kit");
   });
 
-  it("never wears the kit of a story begun from another title, even in this world", async () => {
+  it("never wears the kit of a story begun from another title, even in this world or from one whose id starts the same", async () => {
     expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, sibling) })).kit.name).toBe("Title kit");
+    const lookalike = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ copyOf: `${titlePlanId.slice(0, 8)}${randomUUID().slice(8)}` }), taken_at: new Date(), story_id: lookalike, begin_key: randomUUID() }).execute();
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, lookalike) })).kit.name).toBe("Title kit");
+  });
+
+  it("wears the kit its world pinned where the story's own pinned presentation no longer validates", async () => {
+    const { world_seq: seq } = await db.selectFrom("story").select("world_seq").where("id", "=", pinned).executeTakeFirstOrThrow();
+    const damaged = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test", seq);
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ copyOf: titlePlanId }), taken_at: new Date(), story_id: damaged, begin_key: randomUUID() }).execute();
+    await db.insertInto("story_reading_experience").values({ story_id: damaged, experience: JSON.stringify({ kit: kitNamed("Damaged kit", "wove") }) }).execute();
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, damaged) })).kit.name).toBe("First kit");
   });
 
   it("is in the reader's own light: the shell the server sends carries the mode they chose, and follows the device only where none is", async () => {

@@ -1,7 +1,8 @@
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import {
   validateReadingExperience,
   type ReadingExperienceIssue,
+  type ReadingExperienceV1,
 } from "@/lib/reading-experience";
 import type { DB } from "@/src/db/types";
 
@@ -121,14 +122,34 @@ export async function readEditionExperience(trx: Transaction<DB>, storyId: strin
 }
 
 /**
- * Whether a begun edition's pinned experience turns interior art off: no decorative plates, headpieces, interlude pictures or
- * frontispiece, and nothing drawn for them. An edition with no pinned experience keeps what its world gives it.
+ * The presentation pinned to a begun edition, checked against the chapters its plan has: null where none is pinned, "damaged" where
+ * what is stored no longer validates.
  */
-export async function interiorOff(db: Kysely<DB>, storyId: string): Promise<boolean> {
+export async function pinnedExperience(db: Kysely<DB>, storyId: string): Promise<ReadingExperienceV1 | "damaged" | null> {
   const row = await db
     .selectFrom("story_reading_experience")
     .select("experience")
     .where("story_id", "=", storyId)
     .executeTakeFirst();
-  return (row?.experience as { interior?: unknown } | undefined)?.interior === "off";
+  if (!row) return null;
+  // The chapters come from the start operation, so an art check does not replay the whole story.
+  const start = await db
+    .selectFrom("story_operation")
+    .select(sql<number | null>`jsonb_array_length(payload->'plan'->'acts')`.as("chapters"))
+    .where("story_id", "=", storyId)
+    .orderBy("seq")
+    .limit(1)
+    .executeTakeFirst();
+  const checked = validateReadingExperience(row.experience, { plannedChapters: start?.chapters ?? undefined });
+  return checked.success ? checked.value : "damaged";
+}
+
+/**
+ * Whether a begun edition's pinned experience turns interior art off: no decorative plates, headpieces, interlude pictures or
+ * frontispiece, and nothing drawn for them. An edition with no pinned experience keeps what its world gives it; one whose pinned
+ * experience no longer validates is off.
+ */
+export async function interiorOff(db: Kysely<DB>, storyId: string): Promise<boolean> {
+  const pinned = await pinnedExperience(db, storyId);
+  return pinned === "damaged" || pinned?.interior === "off";
 }

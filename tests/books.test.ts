@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { begunSavedPlanIds, BookSections } from "@/app/books/Books";
 import { bookCount, finishedLine, placeLines, plate, sortBooks, tally, whenLine } from "@/lib/books";
-import { beginNewEdition, openBook, splitKey, type Edition, type SavedTitle } from "@/lib/edition";
+import { beginNewEdition, openBook, openedTerms, splitKey, type Edition, type SavedTitle } from "@/lib/edition";
 
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(9, 12);
@@ -255,5 +255,16 @@ describe("beginning a new edition of a finished book", () => {
 
     beginNewEdition("told", null);
     expect(JSON.parse(store.get("eoo:edition:told")!)).not.toHaveProperty("tone");
+  });
+
+  it("keeps the terms an edition held when no check was made, and a failed check leaves a book's stored terms as they were", async () => {
+    store.set("eoo:edition:told", JSON.stringify(opened("Told", { ended: "hopeful", number: 412, tone: "wry", canon: "after", narration: { person: "second" }, protagonistPronouns: "she" })));
+    beginNewEdition("told");
+    expect(JSON.parse(store.get("eoo:edition:told")!)).toMatchObject({ tone: "wry", canon: "keep", narration: { person: "second" }, protagonistPronouns: "she" });
+
+    store.set("eoo:edition:told", JSON.stringify(opened("Told", { tone: "wry", canon: "depart", narration: { person: "second" }, protagonistPronouns: "she" })));
+    const title = { slug: "told", title: "Told", hook: "h", question: "q", telling: "t", viewpoints: [], world: { name: "W" }, tone: "tense" as const, canon: "keep" as const, picture: null };
+    openBook(title, await openedTerms(Promise.reject(new Error("offline")), title.tone));
+    expect(JSON.parse(store.get("eoo:edition:told")!)).toMatchObject({ tone: "wry", canon: "depart", narration: { person: "second" }, protagonistPronouns: "she" });
   });
 });

@@ -3,15 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ARRIVE_KEY, openBook as openEdition, useEdition, type OpenTerms } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as openEdition, openedTerms, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { arrivalOf, takeOpenIntent } from "@/src/auth/safe-next";
 import { permittedEditionTerms } from "./read/actions";
-
-// Without a checked answer from the server, the record keeps none of the stored terms: only the title's own tone.
-const TITLE_TERMS: OpenTerms = { canon: null, narration: null, protagonistPronouns: null, protagonistAbout: null };
 
 /** Open the book on the defaults, or go on where this browser left it. */
 export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
@@ -36,7 +33,7 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
     setOpening(true);
     const figure = document.getElementById(cover)?.querySelector("figure");
     // The terms a book already begun keeps are its own; for the rest, only what this title takes is kept, as the server checks it.
-    const kept = begun ? {} : ((await permittedEditionTerms(t.slug, edition ?? {}).catch(() => null)) ?? { ...TITLE_TERMS, tone: t.tone });
+    const kept = begun ? {} : await openedTerms(permittedEditionTerms(t.slug, edition ?? {}), t.tone);
     openEdition(t, kept);
     if (begun || !figure) {
       router.push(`/t/${t.slug}/read`);

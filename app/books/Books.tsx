@@ -254,7 +254,7 @@ export function Books({ tonight }: { tonight: ReactNode }) {
                     closed={Boolean(closed[b.storyId ?? ""])}
                     now={now}
                     onNewEdition={async () => {
-                      const permitted = await permittedEditionTerms(b.slug, readEdition(b.slug)).catch(() => null);
+                      const permitted = await permittedEditionTerms(b.slug, readEdition(b.slug)).catch(() => undefined);
                       if (beginNewEdition(b.slug, permitted) === null) return setNotStarted(true);
                       router.push(b.href);
                     }}

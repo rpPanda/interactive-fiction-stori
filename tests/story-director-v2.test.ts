@@ -3,9 +3,13 @@
 // live repair of a chapter before it is released. A story with no recorded director reads as it always did (tests/golden).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { syntheticPlan } from "@/fixtures/stories/long";
-import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
-import type { Finding } from "@/src/story/state";
+import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
+import type { Finding, LedgerFact } from "@/src/story/state";
 import type { Db } from "@/src/db";
+import { chapterContext } from "@/src/story/telling/context";
+import { evidenceLine, inChapterOrder, prioritizeRecall, RECALL_LIMIT, recallCandidates, requiredFactIds } from "@/src/story/memory/recall";
+import { writerPrompt } from "@/src/story/telling/prompt";
+import type { WorldMaterial } from "@/src/story/world";
 
 const calls = vi.hoisted(() => ({ structured: [] as unknown[], answer: null as unknown, found: null as unknown, gate: null as unknown }));
 vi.mock("@/src/llm/call", async (original) => ({
@@ -29,7 +33,7 @@ import { describePlan, describePlaythroughs, hitsText, playthroughs, spineProble
 import { findContradictions } from "@/src/story/memory/record";
 import { checksBeforeRelease, repairBeforeRelease, repairChapter } from "@/src/story/memory/repair";
 import type { Route } from "@/src/story/telling/gate";
-import { genreOf, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
+import { genreOf, hiddenTexts, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { applyStory, DIRECTOR_VERSION, type Settings, directorOf, emptyStory, legalActions, reckoning, replayStory, takeAction, type StoryState } from "@/src/story/state";
 
 const medium = syntheticPlan("medium");
@@ -83,6 +87,104 @@ const act = (key: string, over: Partial<Action> = {}): Action => ({
 });
 const sceneOf = (stage: string[], place = "The shop"): ((n: number, a: Action | undefined) => Scene) => (number, action) => ({ number, place, stage: new Set(stage), action });
 const labels = (c: { action: Action }[]) => c.map((x) => x.action.key);
+
+describe("C4 writer context, AR-C1-S1 (offline, no prose)", () => {
+  const WORLD: WorldMaterial = { id: "c4-synthetic", name: "C4 synthetic record", rating: null, profile: [], voice: [], characters: [], places: [] };
+  const branches = ["search-room", "follow-ned"] as const;
+  const castOf = { "search-room": "Dr. Grimesby Roylott", "follow-ned": "Ned Kettle" } as const;
+  const knowsOf = {
+    "search-room": ["Dr. Grimesby Roylott believes: Hester has been to Baker Street."],
+    "follow-ned": ["Ned Kettle believes: Hester will tell the clerks nothing."],
+  } as const;
+  const fact = (id: string, over: Partial<LedgerFact>): LedgerFact => ({ id, subject: "", text: "", kind: "detail", holder: null, cites: [], knownToProtagonist: false, importance: 2, quote: "", chapter: 1, retiredIn: null, ...over });
+  /** The record as chapter 2 begins: what Hester knows (f1, f2), what three people are shown to hold (f3 to f5), and an answer she does not know (f6). */
+  const facts: Record<string, LedgerFact> = Object.fromEntries(
+    [
+      fact("f1", { subject: "The side door", text: "Hester bolted the side door herself at six.", knownToProtagonist: true, quote: "Hester bolted it herself at six." }),
+      fact("f2", { kind: "setup", subject: "Kit's fees", text: "Kit's school fees are due at Michaelmas.", knownToProtagonist: true, importance: 3 }),
+      fact("f3", { kind: "belief", holder: "Dr. Grimesby Roylott", text: "Hester has been to Baker Street." }),
+      fact("f4", { kind: "belief", holder: "Ned Kettle", text: "Hester will tell the clerks nothing." }),
+      fact("f5", { kind: "belief", holder: "Mr. Farrant", text: "Lisle keeps a key to the side door." }),
+      fact("f6", { subject: "The settlement", text: PLAN_V2.secrets.truth, importance: 3 }),
+    ].map((f): [string, LedgerFact] => [f.id, f]),
+  );
+
+  /** Chapter 2's context and prompt after one choice, built as write.ts builds them. Memory uses recall's selection without embeddings, which nothing stores offline. */
+  function trace(key: (typeof branches)[number]) {
+    const afterChoice = takeAction({ ...start(PLAN, CURRENT), facts }, key);
+    const brief = briefFor(afterChoice);
+    const candidates = recallCandidates(afterChoice);
+    if (candidates.length > RECALL_LIMIT) throw new Error("the record outgrows RECALL_LIMIT: membership would depend on the embedding ranking");
+    const mandatory = new Set([
+      ...requiredFactIds(afterChoice, { place: brief.setting.place, present: brief.present }),
+      ...candidates.filter((f) => f.kind === "setup" && !f.says).map((f) => f.id),
+    ]);
+    const memory = inChapterOrder(prioritizeRecall(candidates, RECALL_LIMIT, mandatory)).map(evidenceLine);
+    const context = { ...chapterContext(afterChoice, brief, WORLD, [], "", false), memory };
+    return { afterChoice, brief, context, prompt: writerPrompt(context).prompt };
+  }
+
+  it.each(branches)("%s: chapter 2 of PLAN, in the chosen action's place, with the people on stage", (key) => {
+    const { afterChoice, brief, context } = trace(key);
+    expect(afterChoice.plan).toBe(PLAN);
+    expect(afterChoice.chosen).toEqual([{ after: 1, action: key }]);
+    expect(brief.chapter).toEqual({ number: 2, of: 3 });
+    expect(brief.setting.place).toBe(PLAN.actions.find((a) => a.key === key)!.place);
+    expect(brief.present).toEqual(expect.arrayContaining(["Mr. Edmund Lisle", castOf[key]]));
+    expect(context.characters.find((c) => c.name === castOf[key])!.sheet).toContain(PLAN_V2.cast.find((c) => c.name === castOf[key])!.part);
+  });
+
+  it("keeps Dr. Roylott's description on the page and drops the stored sample line", () => {
+    const sheet = trace("search-room").context.characters.find((c) => c.name === castOf["search-room"])!.sheet;
+    expect(sheet).toContain("Huge; fills a doorway");
+    expect(sheet).not.toContain("I am a dangerous man");
+  });
+
+  it.each(branches)("%s: the established facts are Hester's own knowledge, the open obligation first", (key) => {
+    const { context } = trace(key);
+    expect(context.memory).toHaveLength(2);
+    expect(context.memory[0]).toContain("Open obligation");
+    expect(context.memory.join("\n")).toContain("Hester bolted it herself at six.");
+  });
+
+  it.each(branches)("%s: each person on stage is shown only what the record holds them to conclude", (key) => {
+    expect(trace(key).context.knowledge).toEqual(knowsOf[key]);
+  });
+
+  it.each(branches)("%s: no hidden answer, motive, means or clue meaning reaches the writer before the last chapter", (key) => {
+    const { context, prompt } = trace(key);
+    const shown = `${JSON.stringify(context)}\n${prompt}`;
+    for (const hidden of hiddenTexts(PLAN)) expect(shown).not.toContain(hidden);
+  });
+
+  it.each(branches)("%s: no relationship changes are recorded on this route", (key) => {
+    const { afterChoice, brief } = trace(key);
+    expect(afterChoice.standings).toEqual([]);
+    expect(brief.should.some((line) => line.startsWith("In this story"))).toBe(false);
+  });
+
+  it.each(branches)("%s: the cost is due in the chapter 2 brief and called back in every chapter 3 brief", (key) => {
+    const { afterChoice, brief, prompt } = trace(key);
+    const cost = PLAN.actions.find((a) => a.key === key)!.effects.cost!;
+    expect(brief.must.filter((line) => line.endsWith(cost))).toHaveLength(1);
+    expect(prompt.split(cost)).toHaveLength(2);
+    for (const next of legalActions(afterChoice)) {
+      const callback = briefFor(takeAction(afterChoice, next.key));
+      expect(callback.chapter.number).toBe(3);
+      expect(callback.should.filter((line) => line.includes(cost))).toHaveLength(1);
+    }
+  });
+
+  it("offers the writer the choices the follow-ned route can take", () => {
+    const { afterChoice, context } = trace("follow-ned");
+    expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
+  });
+
+  it.fails("offers the writer only the choices the search-room route can take (C4-F1; passes once fixed, so C5 converts it to a plain test)", () => {
+    const { afterChoice, context } = trace("search-room");
+    expect(context.offered).toEqual(legalActions(afterChoice).map((a) => a.label));
+  });
+});
 
 describe("scored callbacks", () => {
   it("sorts essential plot above a specific reaction above general colour, and takes only the top few", () => {

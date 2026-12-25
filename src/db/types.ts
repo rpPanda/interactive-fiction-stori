@@ -492,6 +492,8 @@ export interface AuthorStory {
   claim_token: string | null;
   claimed_until: Timestamp | null;
   created_at: Generated<Timestamp>;
+  experience: Json | null;
+  experience_revision: Generated<number>;
   genre: string;
   id: string;
   plan: Json | null;
@@ -526,6 +528,16 @@ export interface StoryPlanPool {
   taken_at: Timestamp | null;
   world_id: string;
   world_seq: Int8 | null;
+}
+
+export interface StoryPlanPoolExperience {
+  experience: Json;
+  pool_id: string;
+}
+
+export interface StoryReadingExperience {
+  experience: Json;
+  story_id: string;
 }
 
 export interface Work {
@@ -701,6 +713,8 @@ export interface DB {
   world_index_failure: WorldIndexFailure;
   story_operation: StoryOperation;
   story_plan_pool: StoryPlanPool;
+  story_plan_pool_experience: StoryPlanPoolExperience;
+  story_reading_experience: StoryReadingExperience;
   work: Work;
   world: World;
   world_derived: WorldDerived;

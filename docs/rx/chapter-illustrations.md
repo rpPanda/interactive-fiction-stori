@@ -60,7 +60,9 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
    **Who else could draw while the switch is on.** The switch gates only memory pictures. Every confirmed choice in any story sends one memory job to the queue. A job draws only if every gate above passes, so for any other story it stops without spending. Before G4 ships, nobody can select a chapter: `checkExperience` refuses `selected` on save and when a title is frozen. After G4 ships, an author can opt in, but the story draws only if its pinned look names `plate-pieces`. Only the test world is meant to have that look (step 1b). Nothing enforces that, so step 7c checks it before the switch goes on. Headpieces, frontispieces and place pictures in other worlds keep their styles.
 
    a. Set the test world to the `plate-pieces` house kit (step 1b). It must be rated and ready for a story. Do this before the test reader begins its story: a story keeps the look it began with.
-   If the finished G4 offers the choice only while the switch is on (its card requires all prerequisites to be present), do steps c and e before step b.
+
+       If the finished G4 offers the choice only while the switch is on (its card requires all prerequisites to be present), do steps c and e before step b.
+
     b. As the owner, draft a title in the test world that selects one non-final chapter (step 1a), and publish it. Approve it if it waits for the owner's approval. The owner's account wrote the world, so it is not the account to erase. Set the test world to `unlisted`: only the owner and the superadmin can open a `private` world, so the test reader could not begin a story there.
    c. Before the switch goes on, run these read-only queries against the cloud database (for example in `psql`, with `CLOUD_DATABASE_URL` from `source scripts/cloud/env.sh`):
 

@@ -30,6 +30,8 @@ import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
 import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
 import { permittedTerms, TERMS_INCOMPLETE } from "../edition/terms";
 import type { OpenTerms } from "@/lib/edition";
+import type { ReadingExperienceV1 } from "@/lib/reading-experience";
+import { interiorOff, pinnedExperience } from "@/src/story/experience";
 
 const StoryId = z.uuid();
 const Slug = z.string().max(100);
@@ -56,8 +58,15 @@ const BeginInput = z.object({
 
 const StoredTerms = Terms.pick({ tone: true, canon: true, narration: true, protagonistPronouns: true, protagonistAbout: true }).partial();
 
-export type BeginResult = { storyId: string } | { busy: true } | { error: string };
-export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace> };
+/** `edition`: the reader can change the terms that refused the begin on their edition. */
+export type BeginResult = { storyId: string } | { busy: true } | { error: string; edition?: true };
+export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace>; experience: Pick<ReadingExperienceV1, "interlude" | "effect" | "interior"> | null };
+
+/** The edition's pinned interlude, effect and interior for the waiting page, and nothing of its kit or chapter selections; null where none valid is pinned. */
+async function waitingExperience(storyId: string): Promise<LiveReaderStory["experience"]> {
+  const pinned = await pinnedExperience(storyDb(), storyId);
+  return pinned && pinned !== "damaged" ? { interlude: pinned.interlude, effect: pinned.effect, interior: pinned.interior } : null;
+}
 
 async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
   const paragraphs = [...view.chapters.flatMap((chapter) => chapter.paragraphs), ...(view.ending?.epilogue ?? [])];
@@ -71,13 +80,13 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
     });
   const chapters = view.chapters.map((chapter) => ({ ...chapter, paragraphs: withPlaces(chapter.paragraphs) }));
   const ending = view.ending ? { ...view.ending, epilogue: withPlaces(view.ending.epilogue) } : null;
-  return { ...view, chapters, ending, placePlates: plates?.places ?? {} };
+  return { ...view, chapters, ending, placePlates: plates?.places ?? {}, experience: await waitingExperience(storyId) };
 }
 
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
-  if (!parsed.success) return { error: TERMS_INCOMPLETE };
+  if (!parsed.success) return { error: TERMS_INCOMPLETE, edition: true };
   const begun = await begin(parsed.data.slug, {
     tone: parsed.data.tone,
     canon: parsed.data.canon,
@@ -88,8 +97,8 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
-    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE };
-    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL };
+    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE, edition: true };
+    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL, edition: true };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
   // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.
@@ -234,7 +243,7 @@ export async function chooseLive(
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
-    if (chapter !== undefined && memoryArtLive()) later({ kind: "memory", storyId, chapter });
+    if (chapter !== undefined && memoryArtLive() && !(await interiorOff(storyDb(), storyId))) later({ kind: "memory", storyId, chapter });
     return { story: await withPlacePlates(storyId, story) };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };

@@ -34,6 +34,8 @@ vi.mock("@/src/story/service", () => ({
 }));
 vi.mock("@/src/publishing/gates", () => ({ storyWorldGate: async () => null, mayGoOn: async () => true }));
 vi.mock("@/src/plates", () => ({ readingPlaces: placeRead.readingPlaces }));
+const pinned = vi.hoisted(() => ({ experience: vi.fn(async (): Promise<unknown> => null) }));
+vi.mock("@/src/story/experience", () => ({ pinnedExperience: pinned.experience, interiorOff: async () => false }));
 
 const { readLiveProgress, readLiveStory } = await import("@/app/t/[slug]/read/actions");
 const id = "9661dd93-716d-4684-aaf4-d60d6d5f9561";
@@ -62,6 +64,17 @@ describe("reading a story's progress", () => {
     expect(shown).toMatchObject({ blocked: "writing on the site's keys is paused for now" });
     expect(writeOn).not.toHaveBeenCalled();
     delete (view as { blocked?: string }).blocked;
+  });
+
+  it("gives the waiting page only the edition's pinned interlude, effect and interior, and nothing for an edition that pins none", async () => {
+    needsWriting.mockResolvedValueOnce(false);
+    pinned.experience.mockResolvedValueOnce({ version: 1, source: "custom", recipe: "the-expedition", kit: { name: "Kit" }, interlude: "letters", effect: "fog", interior: "off", chapters: [2], allowPronouns: true });
+    const shown = await readLiveStory(id);
+    if (!shown || !("chapters" in shown)) throw new Error("Expected a live story.");
+    expect(shown.experience).toEqual({ interlude: "letters", effect: "fog", interior: "off" });
+
+    needsWriting.mockResolvedValueOnce(false);
+    expect(await readLiveStory(id)).toMatchObject({ experience: null });
   });
 
   it("refuses an id that is not a story id", async () => {

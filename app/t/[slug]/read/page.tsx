@@ -11,6 +11,7 @@ import { currentViewer } from "@/src/auth/access";
 import { plateFor } from "@/src/plates";
 import { worldAccess } from "@/src/publishing/visibility";
 import { cardOf } from "@/src/story/card";
+import { resolveTitleStartPolicy } from "@/src/story/pool";
 import { storyDb } from "@/src/story/service";
 import { nextEndingTitle, titleBySlug } from "@/src/story/titles";
 import { Reader, ReaderShell } from "./Reader";
@@ -48,9 +49,12 @@ async function Edition({ params, searchParams }: Pick<PageProps<"/t/[slug]/read"
   const { slug } = await params;
   const { copy } = await searchParams;
   const db = storyDb();
-  const title = await titleBySlug(db, slug, { readerId: (await currentViewer()).readerId });
+  const viewer = await currentViewer();
+  const title = await titleBySlug(db, slug, { readerId: viewer.readerId });
   // A title in a world this viewer may not open is as good as gone from the shelf: nothing of its world is read.
-  const found = title && worldAccess(await currentViewer(), title.world.gate) ? title : null;
+  const found = title && worldAccess(viewer, title.world.gate) ? title : null;
+  // What the title takes of this reader's terms (the same policy the edition page shows): the begin sends only those.
+  const policy = found ? await resolveTitleStartPolicy(db, found.planId, { readerId: viewer.readerId }) : null;
   const jar = await cookies();
   const read = (name: string) => jar.get(name)?.value;
   // Named as Reader.tsx reads it (the first value, digits only). The cookie names this edition's story, not a copy's, so a copy wears the published look.
@@ -64,7 +68,7 @@ async function Edition({ params, searchParams }: Pick<PageProps<"/t/[slug]/read"
   const first = comfortOf(read);
   return (
     <Suspense fallback={<ReaderShell look={kit} first={first} />}>
-      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={kit} first={first} after={afterOf(nextCard, found ? { href: `/w/${found.world.slug}/yours`, world: found.world.name } : null)} />
+      <Reader slug={slug} title={card ? liveReadTitle(card) : null} story={null} look={kit} first={first} policy={policy} after={afterOf(nextCard, found ? { href: `/w/${found.world.slug}/yours`, world: found.world.name } : null)} />
     </Suspense>
   );
 }

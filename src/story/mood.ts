@@ -3,8 +3,9 @@
 // ranges the author set. Every variant passes checkKit as applied, so a mood can never break the floor, in the day or at
 // night. The showrunner may pick again per act later; this is the pure function it will call. Server code reads the kit
 // from the world's log (moodFor); the rest is pure.
+import { sql } from "kysely";
 import { isKit, kitOf, type Kit } from "@/lib/kit";
-import { applyMood, fitToLock, type Mood } from "@/lib/kit-mood";
+import { applyMood, fitToLock, MoodSchema, type Mood } from "@/lib/kit-mood";
 import type { Db } from "@/src/db";
 import { storedLook } from "@/src/plates/style";
 
@@ -78,4 +79,17 @@ export async function moodFor(db: Db, worldId: string, seq: number | string | nu
   const stored = effectiveKit ? undefined : await storedLook(db, worldId, seq).catch(() => undefined);
   const kit = effectiveKit ?? kitOf(stored);
   return kit && isKit(kit) ? pickMood(kit, ctx) : null;
+}
+
+/** The mood a story picked when it began, read from its start (the only place its settings are set); null for a story begun without one. */
+export async function storyMood(db: Db, storyId: string): Promise<Mood | null> {
+  const start = await db
+    .selectFrom("story_operation")
+    .select(sql<unknown>`payload->'settings'->'mood'`.as("mood"))
+    .where("story_id", "=", storyId)
+    .orderBy("seq")
+    .limit(1)
+    .executeTakeFirst();
+  const mood = MoodSchema.safeParse(start?.mood);
+  return mood.success ? mood.data : null;
 }

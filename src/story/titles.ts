@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
-import { defaultCanon, onShelf } from "@/src/world/controls";
+import { allowedCanons, defaultCanon, onShelf } from "@/src/world/controls";
 import { controlsFor, deskOf } from "@/src/world/controls-read";
 import { slugWords, WORLD_ADDRESS_LOCK } from "@/src/world/address";
 import { withAdvisoryLock } from "@/src/db/lock";
@@ -18,7 +18,7 @@ import type { ShelfSlot } from "./genres";
 import { titleLeadProblem } from "./casting";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, resolveTitleStartPolicy, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
-import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length, type Tone } from "./terms";
+import { canonToBegin, DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length, type Tone } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import type { StoryTags } from "./tags";
 import { publicFields, publicTextProblems } from "./headless";
@@ -273,7 +273,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     telling,
     tellingLine: line,
     firstSentence: displayCopy(read.opening.sentence),
-    defaults: { tone: read.opening.tone, canon: plan.canon === "after" ? "after" : (defaultCanon(ctx.controls) ?? DEFAULT_CANON) },
+    defaults: { tone: read.opening.tone, canon: openingCanon(plan.canon, ctx.controls) },
     genre: plan.genre.id as Genre,
     rating: world.rating,
     ...(tags ? { tags } : {}),
@@ -282,6 +282,17 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.
     addedAt: new Date(Math.max(row.created_at.getTime(), world.readyAt.getTime(), read.opening.listedAt.getTime())),
   };
+}
+
+/**
+ * The closeness a title opens at when the reader chooses none: the author's default where the start takes it for this plan under the
+ * firmness, else the first closeness it takes, else the engine's. A plan made to begin after the books end takes only "after".
+ */
+function openingCanon(planned: Canon | undefined, controls: WorldControls): Canon {
+  const allowed = allowedCanons(controls);
+  const takes = (canon: Canon) => allowed.includes(canon) && canonToBegin(planned, canon) === canon;
+  const author = defaultCanon(controls);
+  return author && takes(author) ? author : (allowed.find(takes) ?? DEFAULT_CANON);
 }
 
 /** The controls and the desk of each of these worlds. */

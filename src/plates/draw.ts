@@ -368,10 +368,10 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: P
         if (!candidate || candidate.state !== "ready" || candidate.published_at) return { kind: "cancelled" as const };
       }
       if (want.replace && kind === "place" && (await authorCoverKeyIsProtected(db, want.worldId, want.placeKey))) {
-        return { kind: "failed" as const, error: "An author story's cover cannot be redrawn as a world place." };
+        return { kind: "failed" as const, error: "An author story's cover cannot be redrawn as a world place.", refused: true };
       }
       if (!want.replace && (await isDrawn(want.worldId, want.placeKey, o.dir, want.style, kind))) return { kind: "have" as const };
-      if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send" };
+      if (Buffer.byteLength(want.prompt, "utf8") > PROMPT_MAX_BYTES) return { kind: "failed" as const, error: "the prompt is too long to send", refused: true };
       if (await overLimit(db, o.pay, o.capUsd, ceilingFor(kind, o.style), kind)) return { kind: "cap" as const };
       const reservation = await reserve(db, want, o.pay, o.style);
       const made = await generate(want.prompt, o.pay.key, o.fetch, o.style, shapeOf(kind, o.style));
@@ -386,11 +386,20 @@ function drawOne(db: Db, want: Wanted, o: { capUsd: number; dir?: string; pay: P
         }
       }
       await settle(db, reservation, made, costUsd, error, ceilingFor(kind, o.style));
-      return error ? { kind: "failed" as const, error } : { kind: "drawn" as const, costUsd, file };
+      return error ? { kind: "failed" as const, error, refused: made.refused } : { kind: "drawn" as const, costUsd, file };
     });
   const mine = turn.then(run, run);
   turn = mine.catch(() => undefined);
   return mine;
+}
+
+/**
+ * Draws one picture on the site's key alone, whatever key the scope holds (a reader's own is never spent here), under the kind's
+ * cap, reservation and site limits, as drawWanted does. A failure says whether it was `refused`: the API or a check before it turned
+ * the request down, so nothing was billed; any other failure leaves the outcome unknown.
+ */
+export function drawOnSite(db: Db, want: Wanted, o: { apiKey: string; readerId: string | null; capUsd: number; dir?: string; fetch?: typeof fetch }) {
+  return drawOne(db, want, { capUsd: o.capUsd, dir: o.dir, pay: { key: o.apiKey, owner: null, readerId: o.readerId, monthlyCapUsd: null }, fetch: o.fetch ?? fetch, style: imagePackOf(want.style) });
 }
 
 export async function drawWanted(db: Db, wanted: Wanted[], options: DrawOptions, report: DrawReport): Promise<DrawReport> {

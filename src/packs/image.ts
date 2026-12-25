@@ -7,7 +7,7 @@ import { isOfferedImageModel } from "@/src/llm/catalog";
 import { imageCeilingUsd } from "@/src/llm/prices";
 
 /** The kinds of picture a style can draw: a place's, which every style may draw, and the pieces of G4 (headpiece, cameo, map, initial, and the bound edition's frontispiece). */
-export const PICTURE_KINDS = ["place", ...PIECE_KINDS] as const;
+export const PICTURE_KINDS = ["place", ...PIECE_KINDS, "memory"] as const;
 export type PictureKind = (typeof PICTURE_KINDS)[number];
 
 /**
@@ -47,7 +47,7 @@ export const ImagePack = z
     else if (imageCeilingUsd(p.model, p.size, p.quality) === null) ctx.addIssue({ code: "custom", path: ["size"], message: `${p.model} has no reserved ceiling for ${p.size} at ${p.quality} quality in src/llm/prices.ts` });
     if (new Set(p.kinds).size !== p.kinds.length) ctx.addIssue({ code: "custom", path: ["kinds"], message: "a kind is listed twice" });
     for (const kind of p.kinds) {
-      if (kind === "place") continue;
+      if (kind === "place" || kind === "memory") continue;
       const { size, quality } = PIECE_SHAPES[kind];
       if (imageCeilingUsd(p.model, size, quality) === null) ctx.addIssue({ code: "custom", path: ["kinds"], message: `${p.model} has no reserved ceiling for a ${kind} (${size} at ${quality} quality) in src/llm/prices.ts` });
     }

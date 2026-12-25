@@ -262,7 +262,7 @@ describe("pictures of the other kinds", () => {
     const mapAgain = await want({ kind: "map", placeIds: [world.id.lantern, world.id.quell] });
     const mapSpent = await spend(db, "map");
     expect(await drawPieces(db, [{ ...mapAgain, placeKey: randomUUID() }], { dir, apiKey: "k", fetch: stub(), capUsd: mapSpent + 0.06 - 0.001 })).toMatchObject({ drawn: [], stoppedBy: "cap" });
-    expect(KIND_CAP_USD).toEqual({ place: 2, headpiece: 1, cameo: 1, map: 0.5, initial: 0.5, frontispiece: 2 });
+    expect(KIND_CAP_USD).toEqual({ place: 2, headpiece: 1, cameo: 1, map: 0.5, initial: 0.5, frontispiece: 2, memory: 1 });
   });
 
   it("keeps a lost request at its kind's ceiling and releases one the API refused", async () => {

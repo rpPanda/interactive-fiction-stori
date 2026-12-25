@@ -28,6 +28,7 @@ export interface R2Bucket {
     value: ArrayBuffer | ArrayBufferView | string,
     options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> },
   ): Promise<unknown>;
+  delete(key: string): Promise<unknown>;
 }
 export interface CloudflareBindings {
   /** Long work (story writing, planning) sent to the queue consumer. */

@@ -36,6 +36,7 @@ vi.mock("@/src/story/service", () => ({
   storyDb: () => ({}),
 }));
 vi.mock("@/src/story/view", () => ({ storyView: vi.fn() }));
+vi.mock("@/src/story/experience", () => ({ pinnedExperience: async () => null, interiorOff: async () => false }));
 vi.mock("@/src/work", () => ({ later: vi.fn() }));
 vi.mock("@/app/t/[slug]/read/record-milestone", () => ({
   recordOwnedReadingMilestone: mocked.record,

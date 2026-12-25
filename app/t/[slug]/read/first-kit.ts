@@ -6,10 +6,12 @@
 import { sql } from "kysely";
 import { storyOfCookie } from "@/lib/comfort-cookie";
 import type { Kit } from "@/lib/kit";
+import { applyMood } from "@/lib/kit-mood";
 import { resolveReadingExperience } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
 import { currentKitForWorld } from "@/src/looks/current";
 import { pinnedExperience, readTitleExperience } from "@/src/story/experience";
+import { storyMood } from "@/src/story/mood";
 import type { Title } from "@/src/story/titles";
 import { publishedPin } from "@/src/world/snapshot";
 
@@ -17,15 +19,17 @@ import { publishedPin } from "@/src/world/snapshot";
 export type FirstPaintTitle = Pick<Title, "slug" | "planId" | "genre" | "chapters"> & { world: { id: string } };
 
 /**
- * The kit a story is read in; with `worldId`, only if the story is in that world. Null for no such story. A pinned presentation that no
- * longer validates is read in the kit its world pinned, not in what is stored.
+ * The kit a story is read in, with the mood it picked moved on top of it, so the first paint and the hydrated page agree; with `worldId`,
+ * only if the story is in that world. Null for no such story. A pinned presentation that no longer validates is read in the kit its world
+ * pinned, not in what is stored.
  */
 export async function storyKit(db: Db, storyId: string, worldId?: string): Promise<Kit | null> {
   const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
   if (!story || (worldId && story.world_id !== worldId)) return null;
   const pinned = await pinnedExperience(db, storyId);
-  if (pinned && pinned !== "damaged") return pinned.kit;
-  return currentKitForWorld(story.world_id, { seq: story.world_seq === null ? null : Number(story.world_seq) });
+  const kit = pinned && pinned !== "damaged" ? pinned.kit : await currentKitForWorld(story.world_id, { seq: story.world_seq === null ? null : Number(story.world_seq) });
+  const mood = await storyMood(db, storyId);
+  return mood ? applyMood(kit, mood) : kit;
 }
 
 /** The kit a title wears before a story of it is begun: the one frozen for it at publication (if valid), else the one a new story would pin. */

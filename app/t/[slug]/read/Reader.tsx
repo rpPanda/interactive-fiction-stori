@@ -34,7 +34,6 @@ import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie, writeStoryCookie } from 
 import { bookCount, sortBooks } from "@/lib/books";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import type { Kit } from "@/lib/kit";
-import { applyMood } from "@/lib/kit-mood";
 import { groupsOf } from "@/lib/kit-style";
 import { motionMs } from "@/lib/kit-vocab";
 import { lookData, lookStyle, lookWords, type Look } from "@/lib/look";
@@ -793,12 +792,12 @@ function Book({
   const places = sampleData?.places ?? (liveRead && liveRead.storyId === storyId ? liveRead.view.placePlates : NO_PLACES);
   const unavailableEdition = Boolean(storyId && missingStory === storyId);
   const blockedWhy = liveView?.blocked ?? journeyView?.blocked ?? null;
-  // The kit the page wears: the editor's draft in a preview; else the one the world's log recorded when this story began (the
-  // page's own is the one a new story would pin), with the director's mood for the story moved on top of it, within what the
-  // kit leaves open (lib/kit-mood.ts). The reader's comfort is applied over all of it, as ever.
+  // The kit the page wears: the editor's draft in a preview; else the kit the story is read in (readStoryKit, which has the director's mood
+  // moved on top of it, so the first paint and this agree); else the page's own. The reader's comfort is applied over all of it, as ever.
   const pinned = storyKit && storyKit.storyId === storyId ? storyKit.kit : null;
-  const worn = preview && draft ? draft : (pinned ?? published);
-  const look = useMemo(() => applyMood(worn, liveView?.mood), [worn, liveView?.mood]);
+  const look = preview && draft ? draft : (pinned ?? published);
+  // The edition's own waiting page: its pinned interlude, effect and interior; undefined for an edition that pins none, which keeps the page's defaults.
+  const pinnedWait = liveView?.experience;
   // Asked once for each story: a story begun before the world's kit changed keeps the kit it began in.
   useEffect(() => {
     if (!storyId) return;
@@ -2177,9 +2176,9 @@ function Book({
         <InterludeLeaf
           key={activeWaitIdentity ?? "waiting"}
           wait={wait}
-          mode="memory"
-          effect={waitingEffectFor(t.genre)}
-          interior="existing"
+          mode={pinnedWait?.interlude ?? "memory"}
+          effect={pinnedWait?.effect ?? waitingEffectFor(t.genre)}
+          interior={pinnedWait?.interior ?? "existing"}
           material={interludeMaterial}
           partEnd={partEnd}
           partPlate={partPlate}

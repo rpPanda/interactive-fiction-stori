@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { parseArgs } from "node:util";
 import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { assertLocalDatabase } from "@/src/db/local-only";
+import { listMemoryArtKeysForStories, purgeMemoryArtFiles, type MemoryArtFileKey } from "@/src/art/memory-store";
 
 export type DeleteTargetDecision =
   | { ok: true; target: string }
@@ -16,6 +17,7 @@ export interface AccountErasureReport {
   tableCounts?: Record<string, number>;
   guestEditionWorlds?: number;
   publishedEditions?: number;
+  memoryArtCleanupFailures?: number;
 }
 
 const HOST_USAGE = "This database target requires --confirm-host with its exact host.";
@@ -99,9 +101,10 @@ export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?:
   const email = rawEmail.trim().toLowerCase();
   if (!email) throw new Error("An account email is required.");
   const ledgerMarker = `erased-${randomUUID()}`;
+  let memoryArtKeys: MemoryArtFileKey[] = [];
 
   try {
-    return await db.transaction().execute(async (trx) => {
+    const report = await db.transaction().execute(async (trx): Promise<AccountErasureReport> => {
       await sql`set transaction isolation level repeatable read`.execute(trx);
       await sql`set local lock_timeout = '3s'`.execute(trx);
       const user = await trx
@@ -232,6 +235,8 @@ export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?:
       const counts: Record<string, number> = Object.fromEntries(
         Object.entries(deletedRows.rows[0]).map(([table, count]) => [table, Number(count)]),
       );
+      const storiesToDelete = await trx.selectFrom("story").select("id").where("reader_id", "=", user.id).execute();
+      memoryArtKeys = await listMemoryArtKeysForStories(trx, storiesToDelete.map((story) => story.id));
 
       const poolUpdate = await sql`
         update story_plan_pool
@@ -372,6 +377,9 @@ export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?:
       if (options.dryRun) throw new DryRunRollback(report);
       return report;
     });
+    if (report.status !== "deleted" || options.dryRun) return report;
+    const cleanup = await purgeMemoryArtFiles(db, memoryArtKeys);
+    return { ...report, memoryArtCleanupFailures: cleanup.failed };
   } catch (error) {
     if (error instanceof DryRunRollback) return error.report;
     throw error;
@@ -428,6 +436,9 @@ async function main() {
         }
       } else {
         console.log("Account deletion completed.");
+        if (report.memoryArtCleanupFailures) {
+          console.warn(`${report.memoryArtCleanupFailures} private memory art file pair(s) remain queued for retry.`);
+        }
       }
     } else if (report.status === "missing") console.log("No matching account was found.");
     else {

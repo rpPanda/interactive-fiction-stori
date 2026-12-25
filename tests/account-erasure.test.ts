@@ -1,17 +1,29 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DATABASE_URL } from "@/src/db";
 import { eraseAccount, deleteTarget } from "@/scripts/delete-account";
+import { plateRecord, readPlate, writePlate } from "@/src/plates/files";
+import * as plateFiles from "@/src/plates/files";
+import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
 import { createTestDb } from "./test-db";
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
+let artDir: string;
+const WEBP = Buffer.from("RIFF\x04\0\0\0WEBPVP8 ");
 
 beforeAll(async () => {
   testDb = await createTestDb();
+  artDir = await mkdtemp(path.join(tmpdir(), "account-memory-art-"));
+  vi.stubEnv("PLATES_DIR", artDir);
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(artDir, { recursive: true, force: true });
   await testDb?.drop();
 });
 
@@ -88,6 +100,11 @@ describe("account deletion", () => {
     const poolId = randomUUID();
     const publicPoolId = randomUUID();
     const retainedPoolId = randomUUID();
+    const memoryArt = ["ready", "held", "failed"].map((state) => ({
+      state,
+      pieceKey: randomUUID(),
+      requestKey: `${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`,
+    }));
 
     await addUser(targetId, targetEmail);
     await addUser(otherId, otherEmail);
@@ -160,6 +177,24 @@ describe("account deletion", () => {
       { id: targetStoryId, world_id: worldId, reader_id: targetId, key_owner: targetId, reader_world_id: readerWorldId, read_world_id: readerWorldId, published_at: new Date("2026-12-01T00:00:00.000Z") },
       { id: retainedStoryId, world_id: worldId, reader_id: otherId, key_owner: targetId, removed_by: targetId },
     ]).execute();
+    await db().insertInto("story_memory_art").values(
+      memoryArt.map((art, index) => ({
+        request_key: art.requestKey,
+        story_id: targetStoryId,
+        chapter: index + 1,
+        state: art.state,
+        style_id: "plate-landscape",
+        style_version: 1,
+        rating: "teens",
+        piece_key: art.pieceKey,
+        claim_token: null,
+      })),
+    ).execute();
+    await Promise.all(
+      memoryArt.map((art) =>
+        writePlate(worldId, art.pieceKey, WEBP, "teens", artDir, "plate-landscape@1", "memory", { alt: `Chapter art ${art.state}` }),
+      ),
+    );
     await db().insertInto("story_operation").values({
       story_id: targetStoryId,
       seq: 1,
@@ -331,7 +366,7 @@ describe("account deletion", () => {
     }).execute();
 
     const erased = await eraseAccount(db(), targetEmail.toUpperCase());
-    expect(erased).toMatchObject({ status: "deleted", guestEditionWorlds: 1, publishedEditions: 1 });
+    expect(erased).toMatchObject({ status: "deleted", guestEditionWorlds: 1, publishedEditions: 1, memoryArtCleanupFailures: 0 });
     expect(await eraseAccount(db(), targetEmail)).toMatchObject({ status: "missing" });
     expect(erased.tableCounts).toMatchObject({
       auth_user: 1,
@@ -359,6 +394,12 @@ describe("account deletion", () => {
     expect(await db().selectFrom("reader_world_operation").select("reader_world_id").where("reader_world_id", "=", readerWorldId).execute()).toHaveLength(0);
     expect(await db().selectFrom("story_operation").select("story_id").where("story_id", "=", targetStoryId).execute()).toHaveLength(0);
     expect(await db().selectFrom("story").select("id").where("id", "=", targetStoryId).execute()).toHaveLength(0);
+    for (const art of memoryArt) {
+      expect(await readPlate(worldId, art.pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
+      expect(await plateRecord(worldId, art.pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
+    }
+    const cleanupRows = await sql<{ count: string }>`select count(*)::text as count from story_memory_art_cleanup where world_id = ${worldId}::uuid`.execute(db());
+    expect(Number(cleanupRows.rows[0].count)).toBe(0);
     expect(await db().selectFrom("reading_milestone").select("story_id").where("story_id", "=", targetStoryId).execute()).toHaveLength(0);
     expect(await db().selectFrom("spend_reservation").select("id").where("reader_id", "=", targetId).execute()).toHaveLength(0);
     expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", poolId).execute()).toHaveLength(0);
@@ -630,7 +671,24 @@ describe("account deletion", () => {
   it("dry-runs the deletion transaction, reports per-table counts, and rolls everything back", async () => {
     const id = `dry-run-${randomUUID()}`;
     const email = `dry-run-${randomUUID()}@example.test`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    const pieceKey = randomUUID();
     await addUser(id, email);
+    await addWorld(worldId, "Dry run world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db().insertInto("story_memory_art").values({
+      request_key: `${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`,
+      story_id: storyId,
+      chapter: 1,
+      state: "held",
+      style_id: "plate-landscape",
+      style_version: 1,
+      rating: "teens",
+      piece_key: pieceKey,
+      claim_token: null,
+    }).execute();
+    await writePlate(worldId, pieceKey, WEBP, "teens", artDir, "plate-landscape@1", "memory", { alt: "Dry run picture" });
     await db().insertInto("auth_session").values({
       id: `session-${randomUUID()}`,
       user_id: id,
@@ -664,8 +722,46 @@ describe("account deletion", () => {
       publishedEditions: 0,
     });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story").select("id").where("id", "=", storyId).execute()).toHaveLength(1);
+    expect(await readPlate(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toEqual(WEBP);
+    expect(await plateRecord(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toMatchObject({ alt: "Dry run picture" });
+    const cleanupRows = await sql<{ count: string }>`select count(*)::text as count from story_memory_art_cleanup where world_id = ${worldId}::uuid`.execute(db());
+    expect(Number(cleanupRows.rows[0].count)).toBe(0);
     const call = await db().selectFrom("model_call").select(["request", "raw_output", "parsed", "reader_id"]).where("reader_id", "=", id).executeTakeFirstOrThrow();
     expect(call).toMatchObject({ request: { prompt: "private" }, raw_output: "private", parsed: { private: true }, reader_id: id });
+  });
+
+  it("reports a failed file deletion and leaves its key queued for retry", async () => {
+    const id = `cleanup-${randomUUID()}`;
+    const email = `cleanup-${randomUUID()}@example.test`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    const pieceKey = randomUUID();
+    await addUser(id, email);
+    await addWorld(worldId, "Cleanup world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db().insertInto("story_memory_art").values({
+      request_key: `${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}`,
+      story_id: storyId,
+      chapter: 1,
+      state: "failed",
+      style_id: "plate-landscape",
+      style_version: 1,
+      rating: "teens",
+      piece_key: pieceKey,
+      claim_token: null,
+    }).execute();
+    await writePlate(worldId, pieceKey, WEBP, "teens", artDir, "plate-landscape@1", "memory", { alt: "A cleanup picture." });
+
+    const remove = vi.spyOn(plateFiles, "removePlate").mockRejectedValueOnce(new Error("storage unavailable"));
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "deleted", memoryArtCleanupFailures: 1 });
+    const queued = await sql<{ count: string }>`select count(*)::text as count from story_memory_art_cleanup where world_id = ${worldId}::uuid`.execute(db());
+    expect(Number(queued.rows[0].count)).toBe(1);
+
+    remove.mockRestore();
+    expect(await purgeQueuedMemoryArtFiles(db(), artDir)).toEqual({ removed: 1, failed: 0 });
+    expect(await readPlate(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
+    expect(await plateRecord(worldId, pieceKey, artDir, "plate-landscape@1", "memory")).toBeNull();
   });
 });
 

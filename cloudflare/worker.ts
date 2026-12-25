@@ -5,6 +5,7 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { createDb } from "@/src/db";
 import { applyPrivacyRetention } from "@/src/privacy/retention";
+import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
 import type { CloudflareBindings } from "@/src/cloudflare/env";
 import { reconcileWork } from "@/src/work/reconcile";
 
@@ -97,6 +98,7 @@ async function recover(env: Env, ctx: Context): Promise<void> {
     const db = createDb();
     try {
       console.log("work recovery", await reconcileWork(db, queue));
+      console.log("private memory art cleanup", await purgeQueuedMemoryArtFiles(db));
     } catch (error) {
       console.error("work recovery failed");
       throw error;

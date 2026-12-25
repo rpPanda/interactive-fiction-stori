@@ -3,7 +3,7 @@ import { sql, type Selectable } from "kysely";
 import { readableStoryArt } from "@/src/auth/access";
 import type { Db } from "@/src/db";
 import type { StoryMemoryArt } from "@/src/db/types";
-import { fitsRating } from "@/src/plates/files";
+import { fitsRating, removePlate } from "@/src/plates/files";
 import { readiness } from "@/src/world/ready";
 import { RATINGS, type Rating } from "@/src/world/operations";
 import type { MemoryArtSelection } from "./memory";
@@ -27,6 +27,11 @@ export interface ReadyMemoryArt {
   pieceKey: string;
   style: string;
   rating: Rating;
+}
+
+export interface MemoryArtCleanupResult {
+  removed: number;
+  failed: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -215,11 +220,18 @@ export async function readMemoryArt(db: Db, worldId: string, pieceKey: string): 
 /** Lists every possible image and sidecar key before the owning story is deleted. */
 export async function listMemoryArtKeys(db: Db, storyId: string): Promise<MemoryArtFileKey[]> {
   if (!UUID.test(storyId)) return [];
+  return listMemoryArtKeysForStories(db, [storyId]);
+}
+
+/** Lists all state files before stories and their memory-art rows cascade away. */
+export async function listMemoryArtKeysForStories(db: Db, storyIds: readonly string[]): Promise<MemoryArtFileKey[]> {
+  const ids = storyIds.filter((storyId) => UUID.test(storyId));
+  if (!ids.length) return [];
   const rows = await db
     .selectFrom("story_memory_art")
     .innerJoin("story", "story.id", "story_memory_art.story_id")
     .select(["story.world_id", "story_memory_art.piece_key", "story_memory_art.style_id", "story_memory_art.style_version"])
-    .where("story_memory_art.story_id", "=", storyId)
+    .where("story_memory_art.story_id", "in", ids)
     .orderBy("story_memory_art.piece_key")
     .execute();
   return rows.map((row) => ({
@@ -227,4 +239,36 @@ export async function listMemoryArtKeys(db: Db, storyId: string): Promise<Memory
     pieceKey: row.piece_key,
     style: `${row.style_id}@${row.style_version}`,
   }));
+}
+
+/** Removes each private picture and sidecar, then clears its cleanup entry. Failures remain queued for retry. */
+export async function purgeMemoryArtFiles(db: Db, keys: readonly MemoryArtFileKey[], dir?: string): Promise<MemoryArtCleanupResult> {
+  let removed = 0;
+  let failed = 0;
+  for (const key of keys) {
+    try {
+      await removePlate(key.worldId, key.pieceKey, dir, key.style, "memory");
+      await sql`
+        delete from story_memory_art_cleanup
+        where world_id = ${key.worldId}::uuid and piece_key = ${key.pieceKey}::uuid
+      `.execute(db);
+      removed += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return { removed, failed };
+}
+
+/** Retries a bounded batch of cleanup keys left by failed file deletes or database cascades. */
+export async function purgeQueuedMemoryArtFiles(db: Db, dir?: string, limit = 100): Promise<MemoryArtCleanupResult> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new TypeError("Memory art cleanup limit is out of range.");
+  const queued = await sql<MemoryArtFileKey>`
+    select world_id as "worldId", piece_key as "pieceKey",
+           style_id || '@' || style_version::text as style
+    from story_memory_art_cleanup
+    order by queued_at, piece_key
+    limit ${limit}
+  `.execute(db);
+  return purgeMemoryArtFiles(db, queued.rows, dir);
 }

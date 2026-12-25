@@ -334,12 +334,12 @@ describe("saved runs are judged before they count as evidence", () => {
     split: "no",
     ...over,
   });
-  const today = { setVersion: 1, prompts: [{ id: "t.prompt", version: 3 }] };
+  const today = { setVersion: 1, prompts: [{ id: "t.prompt", version: 3 }], revision: "abc1234", devCases: ["a", "b"], heldOutCases: 0 };
 
   it("keeps a pair out of the evidence when a result is stale, has no revision, stopped, misses a case or verdict, or adds a mandatory failure", () => {
     const before = saved("before", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])]);
     const after = saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])]);
-    expect(promotionProblems(before, after, { setVersion: 2, prompts: [{ id: "t.prompt", version: 4 }] })).toEqual([
+    expect(promotionProblems(before, after, { ...today, setVersion: 2, prompts: [{ id: "t.prompt", version: 4 }] })).toEqual([
       "before is stale: set v1, the code has v2",
       "before is stale: t.prompt v3, the code has v4",
       "after is stale: set v1, the code has v2",
@@ -347,10 +347,37 @@ describe("saved runs are judged before they count as evidence", () => {
     ]);
     expect(promotionProblems(saved("before", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { revision: undefined }), after, today)).toEqual(["the code revision is unknown for a run (not recorded, or uncommitted changes)"]);
     expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { halted: { reason: "cap", message: "the cap of $0.04 is reached" } }), today)).toEqual(["after was STOPPED (cap)"]);
-    expect(promotionProblems(before, saved("after", RUNS("a", [true, true])), today)).toEqual(["missing case, run on one side only: b"]);
+    expect(promotionProblems(before, saved("after", RUNS("a", [true, true])), today)).toEqual(["after does not cover the set's development cases: b"]);
     const targetError: RunRecord = { caseId: "b", run: 2, pass: false, errored: true, failed: [], costUsd: 0, ms: 1 };
     expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true]), targetError]), today)).toEqual(["missing mandatory verdicts: b"]);
     expect(promotionProblems(before, saved("after", [...RUNS("a", [true, true]), ...RUNS("b", [true, false])]), today)).toEqual(["new mandatory failures: b"]);
+  });
+
+  it("does not count two runs of the same subset as evidence: each covers every development case, and the held-out ones when its split ran them", () => {
+    expect(promotionProblems(saved("before", RUNS("a", [true, true])), saved("after", RUNS("a", [true, true])), today)).toEqual([
+      "before does not cover the set's development cases: b",
+      "after does not cover the set's development cases: b",
+    ]);
+    const withHeldOut = (label: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true]), ...RUNS("held-7", [true, true])], ["held-7"], { split: "also" });
+    expect(promotionProblems(withHeldOut("before"), withHeldOut("after"), { ...today, heldOutCases: 2 })).toEqual([
+      "before does not cover the set's held-out cases: 1 of 2",
+      "after does not cover the set's held-out cases: 1 of 2",
+    ]);
+  });
+
+  it("compares both results with the commit the code is at now, and a dirty or unknown current state is not evidence", () => {
+    const run = (label: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { revision: "old1111" });
+    expect(promotionProblems(run("before"), run("after"), { ...today, revision: "new2222" })).toEqual([
+      "before is stale: run at old1111, the code is at new2222",
+      "after is stale: run at old1111, the code is at new2222",
+    ]);
+    expect(promotionProblems(run("before"), run("after"), { ...today, revision: null })).toEqual(["the code's revision is unknown or uncommitted"]);
+  });
+
+  it("requires the same judge effort on both sides of a judged pair, and rejects a judged run that does not record one", () => {
+    const judged = (label: string, judgeEffort?: string) => saved(label, [...RUNS("a", [true, true]), ...RUNS("b", [true, true])], [], { judge: "anthropic/claude-haiku-5-5", judgeEffort });
+    expect(promotionProblems(judged("before", "low"), judged("after", "high"), today)).toEqual(["the judge effort differs: low and high"]);
+    expect(promotionProblems(judged("before"), judged("after", "low"), today)).toEqual(["the judge effort is unknown for a run that had a judge"]);
   });
 
   it("keeps a held-out case as one aggregate: its id, records and answers are neither saved nor printed", () => {
@@ -384,10 +411,7 @@ describe("saved runs are judged before they count as evidence", () => {
         return file;
       };
       const before = await write("before");
-      const after = await write("after");
       const old = await write("old", { prompts: [{ ...prompts[0], version: prompts[0].version - 1 }, ...prompts.slice(1)] });
-      const fresh = await run("npx", ["tsx", "scripts/eval-run.ts", "--compare", before, after], { env, cwd: process.cwd() });
-      expect(fresh.stdout).toMatch(/Promotion evidence: meets the approval gate/);
       const stale = await run("npx", ["tsx", "scripts/eval-run.ts", "--compare", before, old], { env, cwd: process.cwd() });
       const now = prompts.filter((p) => p.id === prompts[0].id).map((p) => `v${p.version}`).join(", ");
       expect(stale.stdout).toContain(`old is stale: ${prompts[0].id} v${prompts[0].version - 1}, the code has ${now}`);

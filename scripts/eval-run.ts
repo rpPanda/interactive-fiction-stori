@@ -51,21 +51,30 @@ async function readResult(file: string) {
 
 const execGit = promisify(execFile);
 
-/** The commit the code runs at, or null when that is not known: git fails, or the tree has uncommitted changes. */
+/**
+ * The commit the code runs at, or null when that is not known: git fails, or the code has uncommitted changes. Saved eval runs
+ * are output, not code, so they do not make it uncommitted.
+ */
 async function revisionOf(): Promise<string | null> {
   try {
-    const [head, status] = await Promise.all([execGit("git", ["rev-parse", "HEAD"]), execGit("git", ["status", "--porcelain"])]);
+    const [head, status] = await Promise.all([execGit("git", ["rev-parse", "HEAD"]), execGit("git", ["status", "--porcelain", "--", ".", ":(exclude)eval/golden/*/runs/*"])]);
     return status.stdout.trim() ? null : head.stdout.trim();
   } catch {
     return null;
   }
 }
 
-/** What the code runs today for a set: its version and the prompt versions its targets read (no database, no model). */
-function currentOf(set: GoldenSet): Current {
+/** What the code runs today for a set: its version and cases, the prompt versions its targets read, and its commit (no database, no model). */
+async function currentOf(set: GoldenSet): Promise<Current> {
   const targets = makeTargets(undefined as unknown as Db);
   const used = [...new Set(set.cases.map((c) => c.target ?? set.target))];
-  return { setVersion: set.version, prompts: used.flatMap((t) => targets[t]?.prompts() ?? []) };
+  return {
+    setVersion: set.version,
+    prompts: used.flatMap((t) => targets[t]?.prompts() ?? []),
+    revision: await revisionOf(),
+    devCases: set.cases.filter((c) => !c.heldOut).map((c) => c.id),
+    heldOutCases: set.cases.filter((c) => c.heldOut).length,
+  };
 }
 
 /** Calls under a unit prefix whose cost is not priced: the summed spend leaves them out, so their amount is unknown. */
@@ -106,7 +115,7 @@ async function main() {
     if (!before || !after) throw new Error("--compare takes two result files: before.json after.json");
     const a = await readResult(before);
     const b = await readResult(after);
-    console.log(renderComparison(a, b, currentOf(await loadGoldenSet(ROOT, a.set))));
+    console.log(renderComparison(a, b, await currentOf(await loadGoldenSet(ROOT, a.set))));
     return;
   }
 

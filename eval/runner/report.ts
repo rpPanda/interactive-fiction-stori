@@ -47,10 +47,16 @@ export const GoldenResult = z.object({
 });
 export type GoldenResult = z.infer<typeof GoldenResult>;
 
-/** What the code runs today for a set: its version and the prompt versions its targets read. A stored result is stale against it. */
+/**
+ * What the code runs today: the set's version, its development and held-out cases, the prompt versions its targets read, and
+ * the commit it is at (null when it has uncommitted changes, or git is unavailable). A stored result is stale against it.
+ */
 export interface Current {
   setVersion: number;
   prompts: { id: string; version: number }[];
+  revision: string | null;
+  devCases: string[];
+  heldOutCases: number;
 }
 
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
@@ -158,35 +164,43 @@ const codeFailsOf = (r: GoldenResult, id: string) => runsOf(r, id).filter(codeFa
 const devIds = (r: GoldenResult) => r.cases.filter((c) => !c.heldOut).map((c) => c.id);
 
 /**
- * Why a pair is not evidence for approving a change (none when it is): a stop, a revision that is unknown or differs, a
- * split or prompts that differ, a result stale against the code today, a case on one side only, a case short of its code
- * verdicts, or a new mandatory failure (a code check that fails where it did not). Judged results are not here: a person
- * reads them. Nothing here promotes a model.
+ * Why a pair is not evidence for approving a change (none when it is): a stop; a revision that is unknown, uncommitted or not
+ * the commit the code is at now; a split, prompts or judge effort that are unknown or differ; a result stale against the set or
+ * prompts today; a run that does not cover every development case (or the held-out cases, when its split ran them); a case short
+ * of its code verdicts; or a new mandatory failure (a code check that fails where it did not). Judged results are not here: a
+ * person reads them. Nothing here promotes a model.
  */
 export function promotionProblems(before: GoldenResult, after: GoldenResult, current?: Current): string[] {
+  if (!current) return ["nothing says what the code runs today, so no run can be checked against it"];
   const problems: string[] = [];
   for (const r of [before, after]) if (r.halted) problems.push(`${r.label} was STOPPED (${r.halted.reason})`);
+  if (!current.revision) problems.push("the code's revision is unknown or uncommitted");
   if (!before.revision || !after.revision) problems.push("the code revision is unknown for a run (not recorded, or uncommitted changes)");
   else if (before.revision !== after.revision) problems.push(`the code revisions differ: ${before.revision} and ${after.revision}`);
+  for (const r of [before, after]) if (current.revision && r.revision && r.revision !== current.revision) problems.push(`${r.label} is stale: run at ${r.revision}, the code is at ${current.revision}`);
   if (!before.split || !after.split) problems.push("the held-out split is unknown for a run");
   else if (before.split !== after.split) problems.push(`the split differs: ${before.split} and ${after.split}`);
   if (promptsKey(before.prompts) !== promptsKey(after.prompts)) problems.push(`the prompts differ: ${promptsKey(before.prompts)} and ${promptsKey(after.prompts)}`);
-  if (current) {
-    for (const r of [before, after]) {
-      if (r.setVersion !== current.setVersion) problems.push(`${r.label} is stale: set v${r.setVersion}, the code has v${current.setVersion}`);
-      for (const p of r.prompts) {
-        // One id can name several prompts (story.choices has two), so a prompt is current only as its id and version together.
-        if (current.prompts.some((q) => q.id === p.id && q.version === p.version)) continue;
-        const now = current.prompts.filter((q) => q.id === p.id).map((q) => `v${q.version}`);
-        problems.push(`${r.label} is stale: ${p.id} v${p.version}, the code has ${now.join(", ") || "no such prompt"}`);
-      }
+  if (before.judge || after.judge) {
+    if (!before.judgeEffort || !after.judgeEffort) problems.push("the judge effort is unknown for a run that had a judge");
+    else if (before.judgeEffort !== after.judgeEffort) problems.push(`the judge effort differs: ${before.judgeEffort} and ${after.judgeEffort}`);
+  }
+  for (const r of [before, after]) {
+    if (r.setVersion !== current.setVersion) problems.push(`${r.label} is stale: set v${r.setVersion}, the code has v${current.setVersion}`);
+    for (const p of r.prompts) {
+      // One id can name several prompts (story.choices has two), so a prompt is current only as its id and version together.
+      if (current.prompts.some((q) => q.id === p.id && q.version === p.version)) continue;
+      const now = current.prompts.filter((q) => q.id === p.id).map((q) => `v${q.version}`);
+      problems.push(`${r.label} is stale: ${p.id} v${p.version}, the code has ${now.join(", ") || "no such prompt"}`);
     }
   }
-  const b = devIds(before);
-  const a = devIds(after);
-  const onOneSide = [...new Set([...b, ...a])].filter((id) => !(b.includes(id) && a.includes(id)));
-  if (onOneSide.length) problems.push(`missing case, run on one side only: ${onOneSide.join(", ")}`);
-  const paired = b.filter((id) => a.includes(id));
+  for (const r of [before, after]) {
+    const notRun = current.devCases.filter((id) => !devIds(r).includes(id));
+    if (notRun.length) problems.push(`${r.label} does not cover the set's development cases: ${notRun.join(", ")}`);
+    const held = heldOutOf(r);
+    if (r.split && r.split !== "no" && (held?.cases ?? 0) !== current.heldOutCases) problems.push(`${r.label} does not cover the set's held-out cases: ${held?.cases ?? 0} of ${current.heldOutCases}`);
+  }
+  const paired = devIds(before).filter((id) => devIds(after).includes(id));
   const newFails = paired.filter((id) => codeFailsOf(after, id) > codeFailsOf(before, id));
   if (newFails.length) problems.push(`new mandatory failures: ${newFails.join(", ")}`);
   const short = paired.filter((id) => missingOf(before, id) > 0 || missingOf(after, id) > 0);
@@ -195,7 +209,6 @@ export function promotionProblems(before: GoldenResult, after: GoldenResult, cur
   const ha = heldOutOf(after);
   if (Boolean(hb) !== Boolean(ha)) problems.push("held-out cases were run on one side only");
   else if (hb && ha) {
-    if (hb.cases !== ha.cases) problems.push(`the held-out cases differ in number: ${hb.cases} and ${ha.cases}`);
     if (ha.mandatoryFails > hb.mandatoryFails) problems.push(`new held-out mandatory failures: ${hb.mandatoryFails} → ${ha.mandatoryFails} (aggregate)`);
     if (hb.missing || ha.missing) problems.push(`held-out mandatory verdicts missing: ${hb.missing} and ${ha.missing} (aggregate)`);
   }
@@ -211,7 +224,7 @@ export function renderComparison(before: GoldenResult, after: GoldenResult, curr
   const gate = promotionProblems(before, after, current);
   const lines = [
     `${after.set} v${after.setVersion} · ${model}`,
-    gate.length ? `Not promotion evidence: ${gate.join("; ")}.` : "Promotion evidence: meets the approval gate (no new mandatory failures, no missing mandatory verdicts). The owner decides; nothing is promoted automatically.",
+    gate.length ? `Not promotion evidence: ${gate.join("; ")}.` : "Promotion evidence: meets the approval gate (the current clean revision and set, every development case, no new mandatory failures, no missing mandatory verdicts). The owner decides; nothing is promoted automatically.",
     ...[before, after].filter((r) => r.halted).map((r) => `${r.label} was STOPPED (${r.halted!.reason}), with ${usd(unrecordedUsd(r))} spent in no record; only cases with the same number of graded runs on both sides are compared.`),
     `before: ${before.label} (${versions(before)}) · after: ${after.label} (${versions(after)})`,
     `cost: ${spend(before)} → ${spend(after)}`,

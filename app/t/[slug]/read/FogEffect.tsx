@@ -6,17 +6,110 @@ import styles from "./waiting-type.module.css";
 
 type WipePoint = { x: number; y: number; at: number };
 
-export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMotion }: WaitingEffectProps) {
+// Wipes expire only while motion runs, so a frozen history must be capped. 1024 holds 8.5 s of one point per pointer
+// event at 120 Hz, so a stroke at that rate is never trimmed before it expires.
+export const MAX_WIPE_POINTS = 1024;
+
+export function keepNewestWipes(points: WipePoint[]) {
+  return points.length > MAX_WIPE_POINTS ? points.slice(-MAX_WIPE_POINTS) : points;
+}
+
+/** A frame loop runs only while the scene can be seen and the reader has not paused it or asked for less motion. */
+export function frameLoopRuns(state: { hidden: boolean; onScreen: boolean; obscured: boolean; paused: boolean; reducedMotion: boolean }) {
+  return !state.hidden && state.onScreen && !state.obscured && !state.paused && !state.reducedMotion;
+}
+
+type Motion = { elapsed: number; since: number | null };
+
+// Wipes fade on the time the scene has spent moving, so pausing or hiding the scene freezes them.
+export function motionNow(motion: Motion) {
+  return motion.elapsed + (motion.since === null ? 0 : performance.now() - motion.since);
+}
+
+export function setMotion(motion: Motion, moving: boolean) {
+  if (moving && motion.since === null) motion.since = performance.now();
+  if (!moving && motion.since !== null) {
+    motion.elapsed += performance.now() - motion.since;
+    motion.since = null;
+  }
+}
+
+const OPEN_MODAL = "dialog[open], [aria-modal='true']";
+const MODAL_NODE = "dialog, [aria-modal='true']";
+
+// An open dialog or aria-modal element that does not hold the scene covers it. The journal's wide-screen leaf is an open
+// dialog that is not modal, so it covers nothing. Where `:modal` is unsupported, every open dialog counts as covering.
+function coversScene(modal: Element, scene: Element) {
+  if (modal.contains(scene)) return false;
+  if (modal.getAttribute("aria-modal") === "true") return true;
+  try {
+    return modal.matches(":modal");
+  } catch {
+    return true;
+  }
+}
+
+function coveredByModal(scene: Element) {
+  return Array.from(document.querySelectorAll(OPEN_MODAL)).some((modal) => coversScene(modal, scene));
+}
+
+// Only attribute changes and nodes that are, or hold, a dialog or aria-modal element can change what covers the scene.
+function touchesModal(record: MutationRecord) {
+  if (record.type === "attributes") return true;
+  return [...record.addedNodes, ...record.removedNodes].some(
+    (node) => node instanceof Element && (node.matches(MODAL_NODE) || node.querySelector(MODAL_NODE) !== null),
+  );
+}
+
+/** Calls `onChange` whenever the scene's loop may start or must stop. After the returned cleanup, no observer reports again. */
+export function watchFrameLoop(scene: Element, { paused, reducedMotion }: Pick<WaitingEffectProps, "paused" | "reducedMotion">, onChange: (run: boolean) => void) {
+  let live = true;
+  let hidden = document.visibilityState === "hidden";
+  let onScreen = false;
+  let obscured = coveredByModal(scene);
+  const report = () => {
+    if (live) onChange(frameLoopRuns({ hidden, onScreen, obscured, paused, reducedMotion }));
+  };
+  const onVisibility = () => {
+    hidden = document.visibilityState === "hidden";
+    report();
+  };
+  const intersection = new IntersectionObserver(([entry]) => {
+    onScreen = entry?.isIntersecting ?? false;
+    report();
+  });
+  const modals = new MutationObserver((records) => {
+    if (!records.some(touchesModal)) return;
+    obscured = coveredByModal(scene);
+    report();
+  });
+  document.addEventListener("visibilitychange", onVisibility);
+  intersection.observe(scene);
+  modals.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
+  report();
+  return () => {
+    live = false;
+    document.removeEventListener("visibilitychange", onVisibility);
+    intersection.disconnect();
+    modals.disconnect();
+  };
+}
+
+export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef<() => void>(() => {});
   const wipes = useRef<WipePoint[]>([]);
   const lastWipe = useRef<WipePoint | null>(null);
   const drawingPointer = useRef<number | null>(null);
+  const motion = useRef<Motion>({ elapsed: 0, since: null });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
+    if (!canvas || !context) {
+      onActivationAvailabilityChange?.(false);
+      return;
+    }
 
     const colors = getComputedStyle(canvas.parentElement!);
     const paper = colors.getPropertyValue("--wait-paper").trim();
@@ -32,26 +125,14 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
     if (!artContext || !fogContext || !maskContext || !revealContext) return;
 
     let frame = 0;
-    let expiryTimer: number | undefined;
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
-    const now = () => performance.now();
     const drawCover = (target: CanvasRenderingContext2D, source: HTMLImageElement) => {
       const scale = Math.max(width / source.naturalWidth, height / source.naturalHeight);
       const drawnWidth = source.naturalWidth * scale;
       const drawnHeight = source.naturalHeight * scale;
       target.drawImage(source, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
-    };
-    const scheduleExpiry = (points: WipePoint[]) => {
-      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
-      expiryTimer = undefined;
-      if ((!paused && !reducedMotion) || points.length === 0) return;
-      const expiresAt = Math.min(...points.map((point) => point.at + 8500));
-      expiryTimer = window.setTimeout(() => {
-        expiryTimer = undefined;
-        drawRef.current();
-      }, Math.max(0, expiresAt - now()));
     };
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -66,9 +147,11 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
         drawingContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       }
       const source = imageRef.current;
+      const hasArt = Boolean(source?.complete && source.naturalWidth);
+      onActivationAvailabilityChange?.(hasArt);
       artContext.clearRect(0, 0, width, height);
       fogContext.clearRect(0, 0, width, height);
-      if (source?.complete && source.naturalWidth) {
+      if (hasArt && source) {
         drawCover(artContext, source);
         fogContext.save();
         fogContext.filter = "blur(6px) saturate(.58) brightness(1.08)";
@@ -79,7 +162,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
     };
     const drawFrame = () => {
       if (!width || !height) return;
-      const time = now();
+      const time = motionNow(motion.current);
       const source = imageRef.current;
       context.clearRect(0, 0, width, height);
       if (source?.complete && source.naturalWidth) context.drawImage(fogCanvas, 0, 0, width, height);
@@ -124,7 +207,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
       maskContext.clearRect(0, 0, width, height);
       revealContext.clearRect(0, 0, width, height);
       for (const point of stillVisible) {
-        const life = paused || reducedMotion ? 1 : Math.max(0, 1 - (time - point.at) / 8500);
+        const life = reducedMotion ? 1 : Math.max(0, 1 - (time - point.at) / 8500);
         const edge = 72;
         const brush = maskContext.createRadialGradient(point.x, point.y, 0, point.x, point.y, edge);
         brush.addColorStop(0, `rgba(255, 255, 255, ${life})`);
@@ -142,12 +225,18 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
         revealContext.globalCompositeOperation = "source-over";
         context.drawImage(revealCanvas, 0, 0, width, height);
       }
-      scheduleExpiry(stillVisible);
     };
-    const animate = () => {
-      frame = 0;
+    const tick = () => {
       drawFrame();
-      if (!paused && !reducedMotion) frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(tick);
+    };
+    const setRunning = (run: boolean) => {
+      setMotion(motion.current, run);
+      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (!run && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
     };
     const activate = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -155,21 +244,39 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
     };
     const resizeObserver = new ResizeObserver(resize);
     const source = imageRef.current;
+    let mounted = true;
     source?.addEventListener("load", resize);
+    source?.decode().then(() => {
+      if (mounted) resize();
+    }, () => {});
     resizeObserver.observe(canvas);
     drawRef.current = drawFrame;
     activateRef.current = activate;
     resize();
-    if (!paused && !reducedMotion) frame = requestAnimationFrame(animate);
+    const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
     return () => {
+      mounted = false;
+      stopWatching();
       source?.removeEventListener("load", resize);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
-      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
       drawRef.current = () => {};
       if (activateRef.current === activate) activateRef.current = null;
+      onActivationAvailabilityChange?.(true);
     };
-  }, [activateRef, imageRef, imageSrc, paused, reducedMotion]);
+  }, [activateRef, imageRef, imageSrc, onActivationAvailabilityChange, paused, reducedMotion]);
+
+  useEffect(() => {
+    const release = () => {
+      drawingPointer.current = null;
+      lastWipe.current = null;
+    };
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, []);
 
   function wipeAt(clientX: number, clientY: number) {
     const canvas = canvasRef.current;
@@ -178,7 +285,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
     const point = {
       x: Math.max(0, Math.min(bounds.width, clientX - bounds.left)),
       y: Math.max(0, Math.min(bounds.height, clientY - bounds.top)),
-      at: performance.now(),
+      at: motionNow(motion.current),
     };
     const previous = drawingPointer.current !== null ? lastWipe.current : null;
     const distance = previous ? Math.hypot(point.x - previous.x, point.y - previous.y) : 0;
@@ -189,6 +296,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
         ? { x: previous.x + (point.x - previous.x) * progress, y: previous.y + (point.y - previous.y) * progress, at: point.at }
         : point);
     }
+    wipes.current = keepNewestWipes(wipes.current);
     lastWipe.current = drawingPointer.current !== null ? point : null;
     drawRef.current();
   }
@@ -216,6 +324,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, paused, reducedMoti
       }}
       onPointerUp={endWipe}
       onPointerCancel={endWipe}
+      onLostPointerCapture={endWipe}
     />
   );
 }

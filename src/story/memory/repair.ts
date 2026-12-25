@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import { roleChoice } from "@/src/llm/providers";
 import { inputCapFor, outputCapFor, wordsIn } from "@/src/story/chapter-size";
-import { directorOf, type Finding, type StoryState } from "@/src/story/state";
+import { currentFacts, directorOf, type Finding, type StoryState } from "@/src/story/state";
 import { quoteIn } from "@/src/story/text-match";
 import { asData } from "@/src/story/untrusted";
 import { consistencyCheck, type EarlierFinding, type Route } from "@/src/story/telling/gate";
@@ -80,7 +80,7 @@ async function repairAttempt(
             .map(({ f }) => ({ fact: f.kind === "earlier" ? f.earlier : evidenceLine(state.facts[f.factId]), quote: f.quote, explanation: f.explanation })),
     }))
     .filter((f) => f.findings.length);
-  if (!flagged.length) return { status: "no_change" };
+  if (!flagged.length) return { status: "failure" };
   const result = await callStructured(
     { db, stage: "story-memory", tier: "small", unit, choice: roleChoice("small", "medium"), ...repairCaps(wordsIn(paragraphs)), signal },
     repairPrompt,
@@ -92,12 +92,28 @@ async function repairAttempt(
   const allowed = new Set(flagged.flatMap((f) => [f.index - 1, f.index, f.index + 1]));
   const repaired = [...paragraphs];
   let changed = false;
+  let unchanged = false;
+  let rejected = false;
   for (const r of result.output.paragraphs) {
-    if (!allowed.has(r.index) || !acceptRewrite(paragraphs[r.index], r.text)) continue;
+    if (!allowed.has(r.index)) {
+      rejected = true;
+      continue;
+    }
+    const original = paragraphs[r.index];
+    if (original !== undefined && r.text.trim() === original.trim()) {
+      unchanged = true;
+      continue;
+    }
+    if (!acceptRewrite(original, r.text)) {
+      rejected = true;
+      continue;
+    }
     repaired[r.index] = r.text.trim();
     changed = true;
   }
-  return changed ? { status: "repaired", paragraphs: repaired } : { status: "no_change" };
+  if (changed) return { status: "repaired", paragraphs: repaired };
+  if (rejected || !unchanged) return { status: "failure" };
+  return { status: "no_change" };
 }
 
 /** The chapter with its flagged paragraphs rewritten, or null if nothing could be repaired. */
@@ -145,17 +161,18 @@ export interface Released {
  * its own findings once it is reached). Nothing here throws: a stopped call or a limit leaves the chapter as written.
  */
 export async function repairBeforeRelease(db: Db, storyId: string, state: StoryState, paragraphs: string[], route: Route | null, unit: string, signal?: AbortSignal): Promise<Released> {
+  let routeFinding = false;
   const [ledger, earlier] = await Promise.all([
     findContradictions(db, storyId, state, paragraphs.join("\n\n"), `${unit}/check`, withRepairDeadline(signal)).catch(() => null),
-    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal) : null,
+    route ? consistencyCheck(db, route, paragraphs, `${unit}/consistency`, signal, () => (routeFinding = true)) : null,
   ]);
   if (ledger === null) console.error(`ledger check of ${unit} could not be made: the chapter is released as written`);
   const findings = ledger === null && earlier === null ? null : [...(ledger ?? []), ...(earlier ?? [])];
-  type CheckStatus = "clean" | "finding" | "unavailable" | "inapplicable";
-  const checkStatus = (result: unknown[] | null): Exclude<CheckStatus, "inapplicable"> =>
+  const checkStatus = (result: unknown[] | null): "clean" | "finding" | "unavailable" =>
     result === null ? "unavailable" : result.length ? "finding" : "clean";
-  const ledgerStatus = checkStatus(ledger);
-  const routeStatus = route ? checkStatus(earlier) : "inapplicable";
+  const ledgerStatus =
+    ledger === null ? "unavailable" : currentFacts(state).length ? checkStatus(ledger) : "inapplicable";
+  const routeStatus = !route ? "inapplicable" : routeFinding ? "finding" : checkStatus(earlier);
   let repairStatus: RepairAttempt["status"] | "not_needed" = "not_needed";
   let fixed: string[] | null = null;
   if (findings?.length) {
@@ -165,6 +182,6 @@ export async function repairBeforeRelease(db: Db, storyId: string, state: StoryS
     repairStatus = attempt.status;
     if (attempt.status === "repaired") fixed = attempt.paragraphs;
   }
-  console.info(`continuity checks: ledger=${ledgerStatus}; route=${routeStatus}; repair=${repairStatus}`);
+  console.info(`continuity checks for ${unit}: ledger=${ledgerStatus}; route=${routeStatus}; repair=${repairStatus}`);
   return { paragraphs: fixed ?? paragraphs, findings, repaired: fixed !== null };
 }

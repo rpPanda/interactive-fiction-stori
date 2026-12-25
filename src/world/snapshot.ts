@@ -19,6 +19,27 @@ const CACHE_MAX = 6;
 const cache = new Map<string, WorldSnapshot>();
 /** Reads and builds under way, so callers that miss together wait for one. */
 const loading = new Map<string, Promise<WorldSnapshot>>();
+const SNAPSHOT_FORMAT = 1;
+
+const REQUIRED_RECORDS = [
+  "entities",
+  "profile",
+  "voice",
+  "devices",
+  "interactions",
+  "links",
+  "facts",
+  "events",
+  "knowledge",
+  "rules",
+  "sheets",
+  "seats",
+  "tensions",
+  "invariants",
+  "look",
+] as const;
+const OPTIONAL_RECORDS = ["brief", "checked", "situations", "seeds", "standings", "names", "controls", "desk"] as const;
+const STATE_KEYS = new Set(["seq", "versions", "dependencies", "personas", "rating", "ready", ...REQUIRED_RECORDS, ...OPTIONAL_RECORDS]);
 
 /** The seq of the world's latest published version, or null if it never was published. A rollback (`of`) names the earlier version's seq. */
 export async function publishedPin(db: Db, worldId: string): Promise<number | null> {
@@ -121,8 +142,15 @@ export async function snapshotAt(db: Db, worldId: string, seq: number): Promise<
 async function stored(db: Db, worldId: string, seq: number): Promise<WorldSnapshot | null> {
   const row = await db.selectFrom("world_snapshot").select("state").where("world_id", "=", worldId).where("seq", "=", String(seq)).executeTakeFirst();
   if (!row) return null;
-  const { state, mentions } = row.state as unknown as Pick<WorldSnapshot, "state" | "mentions">;
-  return { worldId, seq, state, mentions };
+  const envelope = row.state;
+  if (!isObject(envelope)) throw new Error(`invalid world snapshot at ${worldId}:${seq}`);
+  const marked = Object.prototype.hasOwnProperty.call(envelope, "format");
+  if (marked && envelope.format !== SNAPSHOT_FORMAT) throw new Error(`unsupported world snapshot format at ${worldId}:${seq}`);
+  const expectedKeys = marked ? ["format", "state", "mentions"] : ["state", "mentions"];
+  if (!hasOnlyKeys(envelope, expectedKeys) || !validState(envelope.state, seq) || !validMentions(envelope.mentions)) {
+    throw new Error(`invalid world snapshot at ${worldId}:${seq}`);
+  }
+  return { worldId, seq, state: envelope.state as unknown as WorldState, mentions: envelope.mentions as Record<string, number> };
 }
 
 async function build(db: Db, worldId: string, seq: number): Promise<WorldSnapshot> {
@@ -132,8 +160,51 @@ async function build(db: Db, worldId: string, seq: number): Promise<WorldSnapsho
   const mentions = Object.fromEntries([...found.byEntity].map(([id, m]) => [id, m.count]));
   await db
     .insertInto("world_snapshot")
-    .values({ world_id: worldId, seq, state: JSON.stringify({ state, mentions }) })
+    .values({ world_id: worldId, seq, state: JSON.stringify({ format: SNAPSHOT_FORMAT, state, mentions }) })
     .onConflict((oc) => oc.columns(["world_id", "seq"]).doNothing())
     .execute();
   return (await stored(db, worldId, seq))!;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function hasOnlyKeys(value: Record<string, unknown>, expected: string[]): boolean {
+  const keys = Object.keys(value);
+  return keys.length === expected.length && keys.every((key) => expected.includes(key));
+}
+
+function validState(value: unknown, seq: number): value is WorldState {
+  if (!isObject(value) || typeof value.seq !== "number" || !Number.isSafeInteger(value.seq) || value.seq !== seq || value.seq < 0) return false;
+  if (Object.keys(value).some((key) => !STATE_KEYS.has(key))) return false;
+  if (!REQUIRED_RECORDS.every((key) => isObjectMap(value[key]))) return false;
+  if (!isObject(value.dependencies) || !Object.values(value.dependencies).every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"))) return false;
+  if (!isObject(value.personas) || !Object.values(value.personas).every((id) => typeof id === "string")) return false;
+  if (OPTIONAL_RECORDS.some((key) => key in value && !isObject(value[key]))) return false;
+  if (["brief", "situations", "seeds", "standings", "desk"].some((key) => key in value && !isObjectMap(value[key]))) return false;
+  if (value.checked !== undefined && (!isObject(value.checked) || !Object.values(value.checked).every((checked) => checked === true))) return false;
+  if (value.rating !== undefined && value.rating !== "everyone" && value.rating !== "teens" && value.rating !== "adults") return false;
+  if (value.ready !== undefined && value.ready !== true) return false;
+  if (!Array.isArray(value.versions) || !value.versions.every(validVersion)) return false;
+  return true;
+}
+
+function isObjectMap(value: unknown): value is Record<string, Record<string, unknown>> {
+  return isObject(value) && Object.values(value).every(isObject);
+}
+
+function validVersion(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.every((key) => key === "label" || key === "seq" || key === "of") &&
+    typeof value.label === "string" &&
+    typeof value.seq === "number" &&
+    Number.isSafeInteger(value.seq) &&
+    Number(value.seq) > 0 &&
+    (value.of === undefined || (typeof value.of === "number" && Number.isSafeInteger(value.of) && value.of > 0))
+  );
+}
+
+function validMentions(value: unknown): value is Record<string, number> {
+  return isObject(value) && Object.values(value).every((count) => typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
 }

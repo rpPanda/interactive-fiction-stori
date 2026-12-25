@@ -56,6 +56,7 @@ describe("pinned world snapshots", () => {
     expect(rows.map((r) => Number(r.seq))).toEqual([seq]);
     expect(stateHash((rows[0].state as unknown as { state: typeof live }).state)).toBe(stateHash(live));
     await expect(snapshotAt(db, worldId, seq + 5)).rejects.toThrow(/no operation/);
+    expect(await db.selectFrom("world_snapshot").select("seq").where("world_id", "=", worldId).where("seq", "=", String(seq + 5)).executeTakeFirst()).toBeUndefined();
   });
 
   it("pins to the latest published version, or else the current seq, and an older snapshot stays as it was", async () => {
@@ -118,10 +119,56 @@ describe("pinned world snapshots", () => {
     expect(c).toBe(a);
     const rows = await db.selectFrom("world_snapshot").select("state").where("world_id", "=", world.worldId).where("seq", "=", String(seq)).execute();
     expect(rows).toHaveLength(1);
-    const kept = rows[0].state as unknown as { state: typeof a.state; mentions: typeof a.mentions };
+    const kept = rows[0].state as unknown as { format: number; state: typeof a.state; mentions: typeof a.mentions };
+    expect(kept.format).toBe(1);
     expect(Object.keys(a.state.entities)).toEqual(Object.keys(kept.state.entities));
     expect(Object.keys(a.mentions)).toEqual(Object.keys(kept.mentions));
     expect(a.state.entities[world.id.agnes].description).toBe("Keeper, again.");
+  });
+
+  it("reads the original unmarked snapshot at its pin after the live world moves on", async () => {
+    const pinned = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.harrow, description: "At the legacy pin." }], world.actor);
+    const seq = pinned.applied[0].seq;
+    const state = replay((await loadOperations(db, world.worldId)).filter((op) => op.seq <= seq));
+    const legacyState = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+    for (const field of ["brief", "situations", "seeds", "standings", "names", "controls", "desk"]) delete legacyState[field];
+    const mentions = Object.fromEntries(Object.keys(state.entities).map((id) => [id, 0]));
+    await db.insertInto("world_snapshot").values({ world_id: world.worldId, seq, state: JSON.stringify({ state: legacyState, mentions }) }).execute();
+
+    const later = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.harrow, description: "After the legacy pin." }], world.actor);
+    expect(later.rejected).toEqual([]);
+
+    const snapshot = await snapshotAt(db, world.worldId, seq);
+    expect(snapshot.seq).toBe(seq);
+    expect(snapshot.state.entities[world.id.harrow].description).toBe("At the legacy pin.");
+    expect(snapshot.state).not.toHaveProperty("brief");
+    const pinnedMaterial = await loadWorldMaterial(db, world.worldId, seq);
+    const currentMaterial = await loadWorldMaterial(db, world.worldId);
+    expect(pinnedMaterial.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("At the legacy pin.");
+    expect(currentMaterial.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("After the legacy pin.");
+  });
+
+  it("rejects an unknown stored snapshot format without rewriting the row", async () => {
+    const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.abe, description: "Before the future format." }], world.actor);
+    const seq = edited.applied[0].seq;
+    const state = replay((await loadOperations(db, world.worldId)).filter((op) => op.seq <= seq));
+    const future = { format: 2, state, mentions: {} };
+    await db.insertInto("world_snapshot").values({ world_id: world.worldId, seq, state: JSON.stringify(future) }).execute();
+
+    await expect(snapshotAt(db, world.worldId, seq)).rejects.toThrow(/unsupported world snapshot format/);
+    const row = await db.selectFrom("world_snapshot").select("state").where("world_id", "=", world.worldId).where("seq", "=", String(seq)).executeTakeFirstOrThrow();
+    expect(row.state).toEqual(future);
+  });
+
+  it("rejects a malformed versioned state at the read boundary", async () => {
+    const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.abe, description: "Malformed snapshot pin." }], world.actor);
+    const seq = edited.applied[0].seq;
+    const state = JSON.parse(JSON.stringify(replay((await loadOperations(db, world.worldId)).filter((op) => op.seq <= seq)))) as { entities: Record<string, unknown> };
+    state.entities[world.id.abe] = null;
+    const malformed = { format: 1, state, mentions: {} };
+    await db.insertInto("world_snapshot").values({ world_id: world.worldId, seq, state: JSON.stringify(malformed) }).execute();
+
+    await expect(snapshotAt(db, world.worldId, seq)).rejects.toThrow(/invalid world snapshot/);
   });
 });
 

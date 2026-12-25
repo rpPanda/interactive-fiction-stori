@@ -18,7 +18,7 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { askSlug, beginNewEdition, keepAskedTitle, readLocal, ownName, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, readLocal, ownName, readProgress, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
 import { coverOf, lengthKind } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
@@ -255,10 +255,10 @@ export function Books({ tonight }: { tonight: ReactNode }) {
               ) : null}
               <FinishedShelf
                 books={shelf.finished}
-                chapters={(b) => stories[b.storyId ?? ""]?.target ?? LENGTH_CHAPTERS[b.length ?? "short"].target}
+                chapters={chaptersRead}
                 row={(b, taken) => (
                   <FinishedRow
-                    chapters={stories[b.storyId ?? ""]?.target ?? LENGTH_CHAPTERS[b.length ?? "short"].target}
+                    chapters={chaptersRead(b)}
                     taken={taken}
                     key={b.key}
                     book={b}
@@ -409,6 +409,12 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
 }
 
 const FINISHED_ON = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** How long a finished book is: a choice closed every chapter but the last. The browser knows it at once, so the shelf never re-spaces itself. */
+function chaptersRead(book: Book): number {
+  const turns = readProgress(book.edition).made.length;
+  return turns ? turns + 1 : LENGTH_CHAPTERS[book.length ?? "short"].target;
+}
 
 /** The stories whose books this browser has already stood on the shelf, so a book slides in once, the first time it is seen there. */
 const SHELVED_KEY = "eoo:shelved";

@@ -26,7 +26,7 @@ export function carry(from: HTMLElement, path: string, find: () => HTMLElement |
   const layer = document.createElement("div");
   layer.setAttribute("aria-hidden", "true");
   layer.inert = true;
-  Object.assign(layer.style, { position: "fixed", inset: "0", zIndex: "90", pointerEvents: "none", perspective: "90rem", overflow: "hidden" });
+  Object.assign(layer.style, { position: "fixed", inset: "0", zIndex: "90", pointerEvents: "none", perspective: "90rem" });
   const copy = from.cloneNode(true) as HTMLElement;
   const place = (r: DOMRect) => Object.assign(copy.style, { position: "absolute", margin: "0", transform: "none", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, transformOrigin: "0 0" });
   place(start);
@@ -68,6 +68,14 @@ export function carry(from: HTMLElement, path: string, find: () => HTMLElement |
       const rest = to.getBoundingClientRect();
       const scale = start.width / rest.width;
       place(rest);
+      // The place itself can still move, as the page around it fills in or is scrolled.
+      const follow = () => {
+        if (drop !== end) return;
+        const now = to.getBoundingClientRect();
+        layer.style.translate = `${now.left - rest.left}px ${now.top - rest.top}px`;
+        requestAnimationFrame(follow);
+      };
+      follow();
       await copy
         .animate(
           [

@@ -257,6 +257,17 @@ describe("beginning a new edition of a finished book", () => {
     expect(JSON.parse(store.get("eoo:edition:told")!)).not.toHaveProperty("tone");
   });
 
+  it("carries the reader's description of the protagonist into a new edition while the title takes it", () => {
+    const about = "a grown woman of thirty";
+    store.set("eoo:edition:adult", JSON.stringify(opened("Adult", { ended: "hopeful", number: 412, protagonistAbout: about })));
+    beginNewEdition("adult", { protagonistAbout: about });
+    expect(JSON.parse(store.get("eoo:edition:adult")!).protagonistAbout).toBe(about);
+    beginNewEdition("adult");
+    expect(JSON.parse(store.get("eoo:edition:adult")!).protagonistAbout).toBe(about);
+    beginNewEdition("adult", { protagonistAbout: null });
+    expect(JSON.parse(store.get("eoo:edition:adult")!)).not.toHaveProperty("protagonistAbout");
+  });
+
   it("keeps the terms an edition held when no check was made, and a failed check leaves a book's stored terms as they were", async () => {
     store.set("eoo:edition:told", JSON.stringify(opened("Told", { ended: "hopeful", number: 412, tone: "wry", canon: "after", narration: { person: "second" }, protagonistPronouns: "she" })));
     beginNewEdition("told");

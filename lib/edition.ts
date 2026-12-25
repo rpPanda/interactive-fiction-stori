@@ -355,7 +355,7 @@ export function beginNewEdition(slug: string, permitted?: OpenTerms | null): num
   const now = Date.now();
   const terms: OpenTerms =
     permitted === undefined
-      ? { tone: earlier?.tone, canon: earlier?.canon, narration: earlier?.narration, protagonistPronouns: earlier?.protagonistPronouns }
+      ? { tone: earlier?.tone, canon: earlier?.canon, narration: earlier?.narration, protagonistPronouns: earlier?.protagonistPronouns, protagonistAbout: earlier?.protagonistAbout }
       : (permitted ?? {});
   const kept = {
     name,
@@ -373,6 +373,7 @@ export function beginNewEdition(slug: string, permitted?: OpenTerms | null): num
     canon: unbegunCanon(terms.canon ?? undefined),
     protagonistPronouns: terms.protagonistPronouns ?? undefined,
     narration: terms.narration ?? undefined,
+    protagonistAbout: terms.protagonistAbout ?? undefined,
   };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;

@@ -48,6 +48,7 @@ describe("the typesetter's wait", () => {
     for (const source of [effect, lantern, candle]) expect(source).not.toMatch(/--wait-(ink|paper)|rgba\(10, 13, 22/);
     expect(effect).toContain("watchSceneColours(canvas, drawFrame)");
     expect(lantern).toContain("watchSceneColours(canvas, drawFrame)");
+    for (const source of [effect, lantern]) expect(source).not.toContain("color-mix");
   });
 
   it("keeps the legacy reveal guard and schedules each integrated wait boundary", () => {

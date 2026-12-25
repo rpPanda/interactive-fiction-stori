@@ -13,7 +13,7 @@ const PLACES = [
   { x: 0.73, y: 0.72 },
   { x: 0.27, y: 0.74 },
 ];
-const shade = (colour: string, alpha: number) => `color-mix(in srgb, ${colour} ${alpha * 100}%, transparent)`;
+const shade = (channels: string, alpha: number) => `rgba(${channels}, ${alpha})`;
 const warm = (alpha: number) => `rgba(255, 170, 72, ${alpha})`;
 
 export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
@@ -46,7 +46,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       context.save();
       context.translate(x, y);
       context.lineWidth = 2;
-      context.strokeStyle = light;
+      context.strokeStyle = `rgb(${light})`;
       context.fillStyle = shade(light, lit ? 0.3 : 0.12);
       context.beginPath();
       context.arc(0, -19, 7, Math.PI, 0);

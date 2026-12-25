@@ -99,10 +99,22 @@ export function watchFrameLoop(scene: Element, { paused, reducedMotion }: Pick<W
   };
 }
 
-/** The scene's light and dark as the page has them now. They swap with the night setting and the kit, so a paint reads them again. */
+let probe: CanvasRenderingContext2D | undefined;
+
+/** A CSS colour as "r, g, b", read back through a canvas, so every canvas takes it inside rgb() or rgba() with any alpha. */
+function channels(colour: string) {
+  probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = colour;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  return `${r}, ${g}, ${b}`;
+}
+
+/** The scene's light and dark as the page has them now, as "r, g, b". They swap with the night setting and the kit, so a paint reads them again. */
 export function sceneColours(scene: Element) {
   const style = getComputedStyle(scene);
-  return { light: style.getPropertyValue("--wait-light").trim(), dark: style.getPropertyValue("--wait-dark").trim() };
+  return { light: channels(style.getPropertyValue("--wait-light").trim()), dark: channels(style.getPropertyValue("--wait-dark").trim()) };
 }
 
 /** Calls `onChange` when an ancestor's attributes change (the night setting, a kit), so a scene already on screen repaints. */
@@ -187,7 +199,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       context.clearRect(0, 0, width, height);
       if (source?.complete && source.naturalWidth) context.drawImage(fogCanvas, 0, 0, width, height);
       context.globalAlpha = 0.7;
-      context.fillStyle = light;
+      context.fillStyle = `rgb(${light})`;
       context.fillRect(0, 0, width, height);
       context.globalAlpha = 1;
       context.save();
@@ -198,7 +210,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
         const y = height * (0.2 + (i % 3) * 0.31) + Math.cos(drift * 0.8 + i) * height * 0.08;
         const radius = Math.max(width, height) * (0.36 + (i % 2) * 0.12);
         const mist = context.createRadialGradient(x, y, 0, x, y, radius);
-        mist.addColorStop(0, light);
+        mist.addColorStop(0, `rgb(${light})`);
         mist.addColorStop(1, "transparent");
         context.globalAlpha = 0.18;
         context.fillStyle = mist;
@@ -208,7 +220,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       context.restore();
 
       if (!reducedMotion && !paused) {
-        context.strokeStyle = dark;
+        context.strokeStyle = `rgb(${dark})`;
         context.globalAlpha = 0.22;
         context.lineWidth = 1;
         for (let i = 0; i < 42; i += 1) {

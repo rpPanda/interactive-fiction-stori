@@ -17,7 +17,7 @@ vi.mock("@/src/plates/draw", () => ({ drawPlatesForTitle: vi.fn(), drawPlates })
 vi.mock("@/src/story/ask", () => ({ askedTitle: vi.fn() }));
 
 import { POST } from "@/app/internal/work/route";
-import { startBuildRunner } from "@/src/work";
+import { later, startBuildRunner } from "@/src/work";
 
 const call = (secret: string | null, body: unknown) =>
   POST(new Request("http://localhost/internal/work", { method: "POST", headers: secret ? { "x-work-secret": secret } : {}, body: JSON.stringify(body) }));
@@ -69,12 +69,12 @@ describe("a book's build as queued work", () => {
     runJob.mockResolvedValue(undefined);
   });
 
-  it("is run to its end by the route, with the runner's own failure kept from the queue", async () => {
+  it("is run to its end by the route; a runner that throws is a failure the queue tries again", async () => {
     cloudflareEnv.mockReturnValue({ WORK_SECRET: "s3cret" });
     expect((await call("s3cret", { kind: "build", jobId })).status).toBe(204);
     expect(runJob).toHaveBeenCalledWith(expect.anything(), jobId);
     runJob.mockRejectedValue(new Error("the provider went away"));
-    expect((await call("s3cret", { kind: "build", jobId })).status).toBe(204);
+    await expect(call("s3cret", { kind: "build", jobId })).rejects.toThrow("the provider went away");
     expect((await call("s3cret", { kind: "build", jobId: "nope" })).status).toBe(400);
   });
 
@@ -92,5 +92,58 @@ describe("a book's build as queued work", () => {
     cloudflareEnv.mockReturnValue(null);
     await startBuildRunner({} as never, jobId);
     expect(resumeIfIdle).toHaveBeenCalledOnce();
+  });
+});
+
+describe("queued work across deliveries", () => {
+  const send = vi.fn();
+  /** The queue acks a 2xx and otherwise delivers the message once more (wrangler.jsonc max_retries 1); a route that throws is a 500. */
+  const deliver = async (body: unknown) => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 2 && statuses.at(-1) !== 204; attempt++) {
+      statuses.push(await call("s3cret", body).then((r) => r.status, () => 500));
+    }
+    return statuses;
+  };
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  beforeEach(() => {
+    for (const mock of [cloudflareEnv, runWork, runJob, drawPlates, send]) mock.mockReset();
+    runJob.mockResolvedValue(undefined);
+    cloudflareEnv.mockReturnValue({ WORK_SECRET: "s3cret", WORK: { send } });
+  });
+
+  it("a worker cut off mid-run is delivered once more and finishes; a build delivered twice is acked each time", async () => {
+    const storyId = randomUUID();
+    const jobId = randomUUID();
+    runWork.mockRejectedValueOnce(new Error("the worker went away"));
+    expect(await deliver({ kind: "write", storyId })).toEqual([500, 204]);
+    expect(runWork).toHaveBeenCalledTimes(2);
+    expect(await deliver({ kind: "build", jobId })).toEqual([204]);
+    expect(await deliver({ kind: "build", jobId })).toEqual([204]);
+    expect(runJob).toHaveBeenCalledTimes(2);
+  });
+
+  it("a run stopped at the cap or by a budget hold is done; a failed picture is tried once more, then left", async () => {
+    const worldId = randomUUID();
+    const jobId = randomUUID();
+    drawPlates.mockResolvedValueOnce({ failed: [], unmatched: [], noLook: [], stoppedBy: "cap" });
+    expect(await deliver({ kind: "plates", worldId })).toEqual([204]);
+    runJob.mockResolvedValueOnce(undefined);
+    expect(await deliver({ kind: "build", jobId })).toEqual([204]);
+    drawPlates.mockResolvedValue({ failed: [{ error: "the picture was refused" }], unmatched: [], noLook: [], stoppedBy: "failures" });
+    expect(await deliver({ kind: "plates", worldId })).toEqual([500, 500]);
+  });
+
+  it("a send that failed does not hold back the next request for the same work", async () => {
+    const storyId = randomUUID();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    send.mockRejectedValueOnce(new Error("queue unavailable")).mockResolvedValue(undefined);
+    later({ kind: "write", storyId });
+    await settle();
+    later({ kind: "write", storyId });
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith({ kind: "write", storyId });
+    log.mockRestore();
   });
 });

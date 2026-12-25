@@ -11,6 +11,7 @@
   "avoid": [],
   "references": [],
   "kinds": [
-    "place"
+    "place",
+    "memory"
   ]
 }

@@ -13,69 +13,86 @@ Code on this branch:
 - `src/art/memory.ts`: decides whether a chapter qualifies and builds the request.
 - `src/art/memory-store.ts` and migration `0050_memory_art.sql`: one row per request, in `story_memory_art`, in states `queued`, `drawing`, `ready`, `failed` or `held`.
 - `src/art/memory-draw.ts`: draws the picture under the `memory` kind's cap.
+- Card G2.3: the reader's routes (`app/memory-art/`), `src/art/memory-read.ts`, migration `0051_memory_art_cleanup.sql`, the cleanup in the recovery tick (`cloudflare/worker.ts`), and the erase change (`scripts/delete-account.ts`).
 - `app/t/[slug]/read/MemoryPicture.tsx` (card G3): the component that would show it. Only its test imports it; no page renders it yet.
 
 ## Current state
 
 - **Off.** Nothing sets `MEMORY_ART_LIVE`, so `memoryArtLive()` is false. With the switch off, the reading action queues nothing (`app/t/[slug]/read/actions.ts:218`), and `drawMemoryArt` returns before it reads the database.
-- **Tested with fake pictures only:** `tests/memory-art-draw.test.ts`, `tests/art-memory.test.ts`, `tests/memory-art-store.test.ts` and `tests/memory-picture.test.ts`. The provider is faked. No real model or image call has been made.
-- **Not on this branch yet** (card G2.3, branch `rx/g23-1`): the reader routes (`app/memory-art/`), migration `0051_memory_art_cleanup.sql`, the cleanup in the 10-minute recovery tick, and the account-deletion change.
+- **Tested with fake pictures only:** `tests/memory-art-draw.test.ts`, `tests/art-memory.test.ts`, `tests/memory-art-store.test.ts`, `tests/memory-art-delivery.test.ts`, `tests/memory-picture.test.ts`, `tests/worker-retention.test.ts` and `tests/account-erasure.test.ts`. The provider is faked. No real model or image call has been made, and no cloud path has run (step 6).
+- **Styles:** `plate-landscape@1`, the default style that every shipped look names, and `plate-pieces@1` both list `memory`. Both were changed in place, with no version bump, on purpose: kits name a style by id and take its latest version, so a new version would move every picture to a new address and redraw it at cost. The default style lists only `place` and `memory`, so it draws no headpiece, cameo, map, initial or frontispiece.
 - **Not built yet** (card G4): no author can choose selected illustrations, and no page shows the picture.
-- **Style:** `plate-pieces@1` lists `memory`. It was added in place, with no version bump on purpose: kits name a style by id and take its latest version, so a new version would move every picture to a new address and redraw it at cost. `plate-landscape@1` does not list `memory`.
+- **Account deletion** for readers of published titles is refused today (step 1b).
 
 ## The gates
 
 All of these must hold before a picture is drawn:
 
 1. **Server switch.** `MEMORY_ART_LIVE=1`. Any other value, or no value, is off. The switch gates only memory pictures.
-2. **The style lists `memory`.** Only `plate-pieces` does. Every shipped look names `plate-landscape`, so no world qualifies today.
-3. **The story's pinned look names `plate-pieces`.** A story keeps the look its world had when it began (`world_seq`, read by `styleAt` in `src/plates/style.ts`). No screen offers it (step 1b); the server's kit save does not itself restrict the style, so a hand-made request by a world's owner could set it. Setting it would also change the other pictures the world draws, each under its own cap: headpieces and the frontispiece, which a reader's visit requests (`app/t/[slug]/read/actions.ts:119-121`), and place pictures, drawn when a title's pictures are next drawn (the refill, the ask and the author's cover action). Reading does not draw place pictures (`readingPlaces` only reads). Cameos, maps and initials have no draw path on this branch (`drawVisualBrief` has no caller outside its tests).
+2. **The style lists `memory`.** `plate-landscape@1` and `plate-pieces@1` do. Every shipped look names `plate-landscape`, so every shipped world passes this gate.
+3. **The story's pinned style lists `memory`.** A story keeps the look its world had when it began (`world_seq`, read by `styleAt` in `src/plates/style.ts`). A style is read by id at its latest version (`imageStyleOf`, `getPack`), so the kinds change reaches stories already begun, at once.
 4. **The chapter is selected and eligible** (`selectMemoryArt`, `src/art/memory.ts`): the story's stored reading experience has interior `selected` and lists this chapter, the chapter is not the final one, it is complete and released, the reader has confirmed the choice after it, and its rating and place material pass.
 5. **Author selection** (card G4, not built): the author sets interior to `selected` and picks the non-final chapters. Until then no chapter qualifies. See step 1a.
 
-Money: a picture is paid by the site's key only, never by a reader's own key (`drawOnSite`, `src/plates/draw.ts`). It is held to three limits: the memory kind's cap (`KIND_CAP_USD.memory` in `src/plates/kinds.ts`, $1 in total across all memory pictures, reservations included, counted by `spend` in `src/plates/draw.ts`), the site's monthly budget (`STORY_MONTHLY_USD`), and the reader's daily share (`SITE_USER_DAILY_USD`).
+Money: a memory picture is paid by the site's key only, never by a reader's own key (`drawOnSite`, `src/plates/draw.ts`). It is drawn at the default style's size and quality, 1536×1024 at medium, so its ceiling is $0.06 (`src/llm/prices.ts`). Three limits apply, all checked before a picture is queued (`atLimit`, `src/art/memory-draw.ts`):
+
+- the memory kind's cap, `KIND_CAP_USD.memory` in `src/plates/kinds.ts`: $1 in total across all memory pictures, reservations included, with no time window (`spend` in `src/plates/draw.ts`);
+- the site's monthly budget, `STORY_MONTHLY_USD`, across all site-key spend;
+- each reader's 24-hour share, `SITE_USER_DAILY_USD` (superadmins are exempt).
+
+When one is reached, nothing is queued and nothing is drawn.
+
+### Nothing else changes while the switch is off
+
+The default style now lists `memory`. Each consumer of a style's kinds was checked (every `kinds` in the TypeScript source):
+
+- `src/art/memory-draw.ts:75` is the only new reader of `memory`, and it runs only after the switch check (`memory-draw.ts:41`). With the switch off nothing reaches it, because the reading action queues nothing (`actions.ts:218`).
+- `src/plates/pieces.ts:43` (`wantPiece`) and `src/art/brief.ts` (`BriefPiece`, `BRIEF_KINDS`) accept no `memory` request, so no memory picture is drawn through them.
+- `src/plates/draw.ts:174` and `:513` check `place`, which the default style still lists.
+- `src/art/headpiece.ts:46`, `src/art/frontispiece.ts:122` and `:150`, and `src/story/interlude.ts:39` check their own kinds, which the default style does not list. They return nothing, as before.
+- `src/packs/image.ts` exempts `memory` from the per-kind ceiling check and prices it at the style's own shape, which has a ceiling. The pack still validates.
+- Addresses and keys: place addresses come from the place, style and version (`src/plates/files.ts`). Piece keys hash the look's name and direction and the piece's own parts (`src/plates/kinds.ts`). None hashes a style's kinds, so no picture is re-keyed or redrawn. `plateVersion` hashes a stored file's stamp and size. `src/story/prompt-version.ts` hashes genre-pack prompt text only.
+- Kits and looks: a kit names its style by id and version (`styleRef`, `imageStyleOf`). The kit editor shows the house's style and no kinds.
+- `SKILL.md` and the generated `src/packs/generated.ts` (rebuilt by `npm run packs`) are text. `skillSource` has no caller in drawing code; its only callers are in tests.
 
 ## Turn-on plan
 
 Do these in order. Stop at the first failed step and report it. Every step uses the app's own actions, an existing script, or the documented deploy. No row is written by hand.
 
-1. **Prerequisites. Both must be done before step 3.**
-   a. **Card G4 (selection and author opt-in).** Nothing can select a chapter yet. The editor offers only Off and As the design sets them (`ReadingExperienceForm.tsx`), and `checkExperience` refuses `selected` (`src/story/author-story.ts:453`: "Selected illustrations are not available yet."). It runs on save (`saveAuthorExperience`) and when a title is frozen for the shelf (`snapshotToFreeze`). G4 must lift the refusal and add the choice and the per-chapter opt-in to the form. It must be on the branch deployed in step 6, because the canary selects through it. Do not write a stored experience by hand to get around it.
-   b. **A house kit that names `plate-pieces`.** None exists. The kit editor shows the picture style as the house's, not the kit's (`app/looks/[world]/KitEditor.tsx:277`). The house kits are the `HOUSE` list in `lib/published-looks.ts`, and every shipped house kit and look pack names `plate-landscape`. So no screen offers `plate-pieces` today. The server's kit save (`saveKitAction`) does not restrict the style, so do not treat this as enforced. The owner decides how to add one: a new house kit (added to `HOUSE`, built with `npm run packs`, deployed), or a change to an existing one, which changes what every author is offered. The test world then takes that kit whole in the kit editor. Until this exists, the canary cannot start.
-   c. **Account deletion for readers of published titles.** Today it is refused. Beginning a title writes a `story_plan_pool` copy row with no `reader_id` (`startFromTitle`, `src/story/pool.ts`), and `scripts/delete-account.ts` reads that row as another account's data (`shared-reader-data`). So such a reader's account, and their pictures, cannot be erased. This predates this work and also happens on `main`. Fix it, including rows already written, before step 7: the canary's deletion check cannot pass without it.
-2. **Check prices and the cap.** One picture's ceiling is $0.06 at 1536×1024, medium quality (`src/llm/prices.ts`; image prices checked 9 December 2026). The output-token figure in that file is an estimate until a real picture is measured. At that ceiling, $1 buys at most 16 memory pictures in total. Check both against OpenAI's current price for `gpt-image-2.5-flare`, and confirm the cap with the owner. If the price changes, update the ceiling first: the pack schema refuses a style with no ceiling (`src/packs/image.ts`).
-3. **Pick the sample world.** Sampling needs a local test world on `plate-pieces` (gates 2 and 3), set up as step 1b describes.
+1. **Prerequisites.**
+   a. **Card G4 (selection and author opt-in).** Nothing can select a chapter yet. The editor offers only Off and As the design sets them (`ReadingExperienceForm.tsx`), and `checkExperience` refuses `selected` (`src/story/author-story.ts:453`: "Selected illustrations are not available yet."). It runs on save (`saveAuthorExperience`) and when a title is frozen for the shelf (`snapshotToFreeze`). G4 must lift the refusal and add the choice and the per-chapter opt-in to the form. It must be done before step 4, and it must be on the branch deployed in step 6, because the canary selects through it. Do not write a stored experience by hand to get around it.
+   b. **Account deletion for readers of published titles.** Today it is refused. Beginning a title writes a `story_plan_pool` copy row with no `reader_id` (`startFromTitle`, `src/story/pool.ts`), and `scripts/delete-account.ts` reads that row as another account's data (`shared-reader-data`). So such a reader's account, and their pictures, cannot be erased. This predates this work and also happens on `main`. A fix is being made on `fix/erasure-title-copy`; as of this check that branch has no commit this branch lacks, so there is nothing to merge yet. The fix must include rows already written, and it must be on the deployed branch before step 7. The canary's deletion check cannot pass without it.
+
+2. **Check prices and the cap.** One memory picture's ceiling is $0.06 at 1536×1024, medium quality (`src/llm/prices.ts`; image prices checked 9 December 2026), the default style's own size and quality. The output-token figure in that file is an estimate until a real picture is measured. At that ceiling, $1 buys at most 16 memory pictures in total. Check both against OpenAI's current price for `gpt-image-2.5-flare`, and confirm the cap with the owner. If the price changes, update the ceiling first: the pack schema refuses a style with no ceiling (`src/packs/image.ts`).
+
+3. **Pick a sample world.** Any world on a shipped look qualifies (gates 2 and 3). Use a local test edition.
+
 4. **Draw a few real samples, locally.** The owner approves the spend first, for example three to five pictures. On a local database, with `MEMORY_ART_LIVE=1` and the site key set locally, select a non-final chapter in a test edition (step 1a), read it, and confirm the next choice. Locally the job runs after the response in the same process (`later` in `src/work/index.ts`). No command draws one on demand. Note each cost from `model_call`.
+
 5. **Review the samples.** Check each picture's rating against the world's rating, the picture against the no-face and no-text rules (`lib/plate-prompt.ts`, `src/art/brief.ts`), and its alt text. A bad sample stops the plan.
-6. **Migrate, then deploy with the switch off.** Deploy a branch that has card G4 and `rx/g23-1` merged. `0050_memory_art.sql` is on this branch; `0051_memory_art_cleanup.sql` is on `rx/g23-1`. Run the normal Deploy steps in `docs/DEPLOY.md`: story art (step 1), the cloud migrate (step 2), then `npm run deploy` (step 3), with `MEMORY_ART_LIVE` unset. With the switch off nothing is queued or drawn (gate 1).
+
+6. **Migrate, then deploy with the switch off.** Deploy a branch that has card G4 on it. `0050_memory_art.sql` and `0051_memory_art_cleanup.sql`, and the card G2.3 code, are on this branch. The erasure fix (step 1b) must be in the deployed branch before step 7; it can ship with this deploy or a later one. Run Deploy steps 1–3 in `docs/DEPLOY.md`: story art (step 1), the cloud migrate (step 2), then `npm run deploy` (step 3), with `MEMORY_ART_LIVE` unset. With the switch off nothing is queued or drawn (gate 1).
 
    Until the canary passes, **the cloud paths are untested.** No memory picture has been written to, read from or deleted from R2 by the deployed Worker. The recovery tick's cleanup has not run against real files, account deletion has not run against the cloud, and the deployed Worker has not served a picture. The tests use a folder on disk and a fake R2 bucket, and they mock the recovery tick's call to the cleanup (`tests/worker-retention.test.ts`).
 
-7. **Canary, on the cloud.** Owner-approved spend, each picture at its ceiling (`src/llm/prices.ts`):
-   - the memory picture: up to $0.06 (one picture);
-   - headpieces, one per part the test story reaches: up to $0.04 each;
-   - the frontispiece: up to $0.06, only if the test story is read to its ending;
-   - the test title's cover, if the owner draws it with the author's cover action: up to $0.06.
+7. **Canary, on the cloud.** Read this first: **once G4 ships and the switch is on, any author of any world on a shipped look can opt chapters in, and their readers' confirmed choices can draw pictures. That includes the canary's window.** The canary does not isolate the test story. Each confirmed choice in such a story queues one memory job, and each draws if the gates pass. Spend is bounded by the caps in "Money": $1 in total for memory pictures, the site's monthly budget and each reader's 24-hour share. When a cap is reached, further chapters draw nothing. Before G4 ships, nobody can select a chapter (`checkExperience` refuses `selected` on save and when a title is frozen), so nothing can draw.
 
-   **Who else could draw while the switch is on.** The switch gates only memory pictures. Every confirmed choice in any story sends one memory job to the queue. A job draws only if every gate above passes, so for any other story it stops without spending. Before G4 ships, nobody can select a chapter: `checkExperience` refuses `selected` on save and when a title is frozen. After G4 ships, an author can opt in, but the story draws only if its pinned look names `plate-pieces`. Only the test world is meant to have that look (step 1b). Nothing enforces that, so step 7c checks it before the switch goes on. Headpieces, frontispieces and place pictures in other worlds keep their styles.
+   Owner-approved spend, each at its ceiling (`src/llm/prices.ts`): the memory picture, up to $0.06, one picture. Nothing else is new spend: the default style draws no headpieces, cameos, maps, initials or frontispieces, and place plates are drawn as they are today. If the owner draws the test title's cover with the author's cover action, that is an existing place picture, up to $0.06.
 
-   a. Set the test world to the `plate-pieces` house kit (step 1b). It must be rated and ready for a story. Do this before the test reader begins its story: a story keeps the look it began with.
-
-       If the finished G4 offers the choice only while the switch is on (its card requires all prerequisites to be present), do steps c and e before step b.
-
-    b. As the owner, draft a title in the test world that selects one non-final chapter (step 1a), and publish it. Approve it if it waits for the owner's approval. The owner's account wrote the world, so it is not the account to erase. Set the test world to `unlisted`: only the owner and the superadmin can open a `private` world, so the test reader could not begin a story there.
-   c. Before the switch goes on, run these read-only queries against the cloud database (for example in `psql`, with `CLOUD_DATABASE_URL` from `source scripts/cloud/env.sh`):
+   a. Create the test world on a shipped look: the default kit, nothing else to set. It must be rated and ready for a story.
+   b. **Audit before the switch goes on.** Run these read-only queries against the cloud database (for example in `psql`, with `CLOUD_DATABASE_URL` from `source scripts/cloud/env.sh`):
 
       ```sql
-      select world_id from world_derived where look::text like '%plate-pieces%';
       select s.world_id, count(*) from story_reading_experience r join story s on s.id = r.story_id where r.experience->>'interior' = 'selected' group by s.world_id;
       select p.world_id, count(*) from story_plan_pool_experience e join story_plan_pool p on p.id = e.pool_id where e.experience->>'interior' = 'selected' group by p.world_id;
       select world_id, count(*) from author_story where experience->>'interior' = 'selected' group by world_id;
+      select count(*), coalesce(sum(cost_usd), 0) from model_call where prompt_id = 'plate-memory';
       ```
 
-      Stop if the first query lists any world but the test world, or if the owner knows another world was ever set to `plate-pieces`: the first query reads only the live look, and a story's pinned look is kept in its world's log (`src/world/snapshot.ts`). The other three list drafts and stored selections, and the test world will appear there once its title is saved. Another world there is harmless while its look does not name `plate-pieces`.
-   d. Sign up a throwaway reader account, which must have authored nothing. Give it the test world's link, and begin its story from the test title. Do not share the story: a shared story is readable by the people it is shared with, and the second account in step g would then be let in.
-   e. Switch on: set `MEMORY_ART_LIVE=1` in the production vars in `wrangler.jsonc`, then deploy with `npm run deploy`.
+      Stop if the last query shows any spend: the switch has been on in the cloud before, and the memory cap is a running total. Otherwise the first three list every world whose authors have opted chapters in. Each of those worlds may draw from the moment the switch goes on, within the caps. The owner accepts that, or the switch stays off.
+   c. Switch on: set `MEMORY_ART_LIVE=1` in the production vars in `wrangler.jsonc`, then deploy with `npm run deploy`.
+   d. Only now, because the choice is offered and accepted only while the switch is on: as the owner, draft a title in the test world that selects one non-final chapter (step 1a), and publish it. Approve it if it waits for the owner's approval. The owner's account wrote the world, so it is not the account to erase. Set the test world to `unlisted`: only the owner and the superadmin can open a `private` world, so the test reader could not begin a story there.
+   e. Sign up a throwaway reader account, which must have authored nothing. Give it the test world's link, and begin its story from the test title. Do not share the story: a shared story is readable by the people it is shared with, and the second account in step g would then be let in.
    f. As the test reader, read to the selected chapter and confirm the next choice. The queue draws the picture after the response, so it can take a little while; check the query in step 9 rather than the page. `story_memory_art` should then hold a `ready` row for that chapter. A `failed` or `held` row stops the canary: report it.
    g. **Delivery.** Signed in as the test reader, `/memory-art/<story id>` lists the picture, and `/memory-art/<story id>/<chapter>` returns it. Signed in as a second throwaway account, both return 404. Use a throwaway account, not the owner's: the superadmin can read every story.
    h. **Deletion and cleanup.** Erase the test reader against the cloud database, dry run first:
@@ -90,7 +107,7 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
       select piece_key, style_id, style_version from story_memory_art_cleanup where world_id = '<test world id>';
       ```
 
-      At the tick, `npx wrangler tail` logs `private memory art cleanup` with `{ removed: 1, failed: 0 }`. Then the bucket `ifstori-plates` no longer holds `<test world id>/<piece key>.memory.<style id>.<version>.webp` or its `.json` sidecar, and this returns 0:
+      At the tick, `npx wrangler tail` logs `private memory art cleanup` with `{ removed: 1, failed: 0 }`. Then the bucket `ifstori-plates` no longer holds `<test world id>/<piece key>.memory.plate-landscape.1.webp` or its `.json` sidecar, and this returns 0:
 
       ```sql
       select count(*) from story_memory_art_cleanup where world_id = '<test world id>';
@@ -98,7 +115,7 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
 
    i. If any check fails, unset `MEMORY_ART_LIVE` (or set it to anything but `1`), deploy, and report. Stop there.
 
-8. **Offer it to authors.** Only after the canary passes. The switch stays on. The house gives each production world that should get pictures the `plate-pieces` kit (step 1b), and tells its authors. No other world's style changes before this.
+8. **Offer it to authors.** Only after the canary passes. The switch stays on. Nothing needs changing per world: every shipped world already qualifies. The house tells authors that they can choose a chapter for a private picture (card G4), that it is drawn on the site's key within the caps, and that only people who may read the story can see it.
 
 9. **Monitor.** Each request has a `model_call` row with `prompt_id = 'plate-memory'`, reserved at its ceiling and then settled to the measured cost. A failure is in `error`. Check the total against $1 and the job states:
 
@@ -116,6 +133,6 @@ What stays:
 
 - Drawn pictures, their records, the `story_memory_art` rows and the `model_call` rows. The spend rows still count toward the $1 cap.
 - Migrations 0050 and 0051. The database is not rolled back: migrations are forward-only (`docs/DEPLOY.md`).
-- The `memory` kind in `plate-pieces@1`, which does nothing while the switch is off.
+- The `memory` kind in `plate-landscape@1` and `plate-pieces@1`, which does nothing while the switch is off.
 
-Switching off does not remove ready pictures, and reader delivery on `rx/g23-1` does not check the switch (`src/art/memory-read.ts`). To remove a story's pictures, erase the account that began the story, as in step 7h: its stories are deleted, and the recovery tick removes their files. A takedown (`takeDownStory`) only closes a story to everyone but its owner, and keeps its pictures. If erasure is refused, the files stay; report it. Today it is refused for any reader who began a published title (step 1c).
+Switching off does not remove ready pictures, and reader delivery does not check the switch (`src/art/memory-read.ts`). To remove a story's pictures, erase the account that began the story, as in step 7h: its stories are deleted, and the recovery tick removes their files. A takedown (`takeDownStory`) only closes a story to everyone but its owner, and keeps its pictures. If erasure is refused, the files stay; report it. Today it is refused for any reader who began a published title (step 1b).

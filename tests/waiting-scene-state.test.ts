@@ -16,33 +16,45 @@ const base: WaitStateInput = {
   refused: false,
   budgetHold: false,
   transportOutage: false,
-  dataArrived: false,
-  passageReady: false,
+  hasView: true,
+  pendingChoice: false,
+  pendingPartEnd: false,
+  awaitingOffer: false,
+  waitingForPassage: false,
+  askedFrom: null,
+  answer: undefined,
+  revealed: 0,
+  set: 0,
+  showAll: false,
   choicesReady: false,
   endingReady: false,
-  waitingFor: null,
   elapsedMs: 0,
 };
 
 const classify = (overrides: Partial<WaitStateInput> = {}) => classifyWaitState({ ...base, ...overrides });
 
 const w5Examples: [string, Partial<WaitStateInput>, WaitState][] = [
-  ["first open", { waitingFor: "first", elapsedMs: 0 }, { phase: "waiting", reason: "first", stage: "immediate", nextAt: 5_000 }],
-  ["choice pending", { waitingFor: "chapter", elapsedMs: 12_000 }, { phase: "waiting", reason: "chapter", stage: "scene", nextAt: 20_000 }],
+  ["first open", { hasView: false }, { phase: "waiting", reason: "first", stage: "immediate", nextAt: 5_000 }],
+  ["choice pending", { pendingChoice: true }, { phase: "waiting", reason: "chapter", stage: "immediate", nextAt: 5_000 }],
+  [
+    "choice pending at a part end",
+    { pendingChoice: true, pendingPartEnd: true },
+    { phase: "waiting", reason: "part", stage: "immediate", nextAt: 5_000 },
+  ],
   [
     "partial chapter",
-    { dataArrived: true, waitingFor: "passage", elapsedMs: 30_000 },
+    { waitingForPassage: true, askedFrom: 0, set: 2, elapsedMs: 30_000 },
     { phase: "waiting", reason: "passage", stage: "activity", nextAt: 45_000 },
   ],
   [
-    "show-all at its current live edge",
-    { dataArrived: true, waitingFor: "chapter", elapsedMs: 5_000 },
-    { phase: "waiting", reason: "chapter", stage: "scene", nextAt: 20_000 },
+    "show-all with unread set prose",
+    { showAll: true, set: 3, revealed: 1 },
+    { phase: "ready", destination: "passage" },
   ],
-  ["delayed offer", { waitingFor: "offer", elapsedMs: 20_000 }, { phase: "waiting", reason: "offer", stage: "activity", nextAt: 45_000 }],
-  ["failed", { failed: true, waitingFor: "passage" }, { phase: "stopped", reason: "failed" }],
-  ["closed", { closed: true, passageReady: true }, { phase: "stopped", reason: "closed" }],
-  ["ready while engaged", { choicesReady: true, waitingFor: "chapter" }, { phase: "ready", destination: "choices" }],
+  ["delayed offer", { awaitingOffer: true }, { phase: "waiting", reason: "offer", stage: "immediate", nextAt: 5_000 }],
+  ["failed", { failed: true }, { phase: "stopped", reason: "failed" }],
+  ["closed", { closed: true, endingReady: true }, { phase: "stopped", reason: "closed" }],
+  ["ready while engaged", { choicesReady: true, pendingChoice: true }, { phase: "ready", destination: "choices" }],
 ];
 
 describe("classifyWaitState", () => {
@@ -60,7 +72,7 @@ describe("classifyWaitState", () => {
     [74_999, "recall", 75_000],
     [75_000, "long", null],
   ] as const)("uses elapsed threshold %i", (elapsedMs, stage, nextAt) => {
-    expect(classify({ waitingFor: "passage", elapsedMs })).toEqual({
+    expect(classify({ waitingForPassage: true, elapsedMs })).toEqual({
       phase: "waiting",
       reason: "passage",
       stage,
@@ -68,32 +80,95 @@ describe("classifyWaitState", () => {
     });
   });
 
-  it("prioritizes stopped states, then readable content, over a wait", () => {
-    expect(classify({ closed: true, failed: true, passageReady: true, waitingFor: "first" })).toEqual({
-      phase: "stopped",
-      reason: "closed",
-    });
-    expect(classify({ failed: true, passageReady: true, waitingFor: "passage" })).toEqual({
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_VALUE])(
+    "treats non-finite or huge elapsed time (%s) as long",
+    (elapsedMs) => {
+      expect(classify({ waitingForPassage: true, elapsedMs })).toEqual({
+        phase: "waiting",
+        reason: "passage",
+        stage: "long",
+        nextAt: null,
+      });
+    },
+  );
+
+  it("prioritizes stopped states, then readable content, over waiting", () => {
+    expect(
+      classify({
+        closed: true,
+        failed: true,
+        askedFrom: 0,
+        answer: 2,
+        revealed: 0,
+        waitingForPassage: true,
+      }),
+    ).toEqual({ phase: "stopped", reason: "closed" });
+    expect(classify({ failed: true, choicesReady: true, pendingChoice: true })).toEqual({
       phase: "stopped",
       reason: "failed",
     });
-    expect(classify({ passageReady: true, waitingFor: "offer" })).toEqual({ phase: "ready", destination: "passage" });
-  });
-
-  it("keeps arrived fragments waiting until the reveal rules permit a passage", () => {
-    // Reader.tsx:839 gates longWait on `set === 0`, excluding waits with a short mid-chapter fragment already set.
-    expect(classify({ dataArrived: true, passageReady: false, waitingFor: "passage", elapsedMs: 75_000 })).toEqual({
-      phase: "waiting",
-      reason: "passage",
-      stage: "long",
-      nextAt: null,
+    expect(classify({ askedFrom: 0, answer: 2, revealed: 0, awaitingOffer: true })).toEqual({
+      phase: "ready",
+      destination: "passage",
     });
   });
 
-  it("returns ready content even after the chapter is all set", () => {
-    // Reader.tsx:834-835 and the legacy helper gate visibility on `!allSet`, removing the ready scene at completion.
-    // This API intentionally has no `allSet` gate: the caller supplies actual passage readiness instead.
-    expect(classify({ dataArrived: true, passageReady: true })).toEqual({ phase: "ready", destination: "passage" });
+  it("waits when an asked-for passage is still an unclosed fragment", () => {
+    expect(
+      classify({
+        waitingForPassage: true,
+        askedFrom: 0,
+        answer: undefined,
+        revealed: 0,
+        set: 2,
+      }),
+    ).toEqual({ phase: "waiting", reason: "passage", stage: "immediate", nextAt: 5_000 });
+  });
+
+  it("is ready when the requested passage has closed", () => {
+    expect(classify({ askedFrom: 0, answer: 2, revealed: 0, set: 2 })).toEqual({
+      phase: "ready",
+      destination: "passage",
+    });
+  });
+
+  it("is ready for an unread final passage once chapter completion closes it", () => {
+    // `answer` comes from passageEnds(..., allSet), which closes the final short passage at chapter completion.
+    expect(classify({ askedFrom: 2, answer: 3, revealed: 2, set: 3 })).toEqual({
+      phase: "ready",
+      destination: "passage",
+    });
+  });
+
+  it.each(["whole chapter", "reduced motion"])("%s follows the show-all reveal rule", () => {
+    expect(classify({ showAll: true, set: 4, revealed: 2 })).toEqual({ phase: "ready", destination: "passage" });
+  });
+
+  it("changes the reason from pending chapter to partial passage without changing choice identity", () => {
+    const acceptedChoice: WaitIdentityInput = {
+      editionKey: "edition-7",
+      kind: "choice",
+      acceptedChapter: 3,
+      choiceId: "take-the-lantern",
+    };
+    const snapshots = [
+      { currentChapter: 3, acceptedChapter: 3, state: classify({ pendingChoice: true }) },
+      {
+        currentChapter: 4,
+        acceptedChapter: 3,
+        state: classify({ waitingForPassage: true, askedFrom: 0, set: 2, elapsedMs: 30_000 }),
+      },
+    ];
+    const identities = snapshots.map((snapshot) =>
+      waitIdentity({ ...acceptedChoice, acceptedChapter: snapshot.acceptedChapter }),
+    );
+
+    expect(snapshots[0].state).toMatchObject({ phase: "waiting", reason: "chapter" });
+    expect(snapshots[1].state).toMatchObject({ phase: "waiting", reason: "passage" });
+    expect(identities[0]).toBe(identities[1]);
+    expect(
+      waitIdentity({ ...acceptedChoice, acceptedChapter: snapshots[1].currentChapter }),
+    ).not.toBe(identities[0]);
   });
 
   it("targets choices when only the choice offer is ready", () => {
@@ -106,24 +181,56 @@ describe("classifyWaitState", () => {
 });
 
 describe("waitIdentity", () => {
-  it("stays tied to the accepted choice across polls, confirmation, and its next chapter", () => {
-    const acceptedChoice: WaitIdentityInput = {
-      editionKey: "edition-7",
-      kind: "choice",
-      chapter: 3,
-      choiceId: "take-the-lantern",
-    };
-    const identity = waitIdentity(acceptedChoice);
+  it("keys a first open by edition and begin request", () => {
+    expect(waitIdentity({ editionKey: "edition-7", kind: "first", beginKey: "begin-42" })).toBe(
+      '["edition-7","first","begin-42"]',
+    );
+  });
 
-    // The confirmed/arriving chapter and poll number are deliberately not identity inputs.
-    expect(identity).toBe('["edition-7","choice",3,"take-the-lantern"]');
-    expect(waitIdentity(acceptedChoice)).toBe(identity);
+  it("stays tied to the accepted choice across polls, confirmation, and next-chapter arrival", () => {
+    const snapshots = [
+      { poll: 1, acceptedChapter: 3, currentChapter: 3, confirmed: false },
+      { poll: 2, acceptedChapter: 3, currentChapter: 3, confirmed: true },
+      { poll: 3, acceptedChapter: 3, currentChapter: 4, confirmed: true },
+    ] as const;
+    const identities = snapshots.map((snapshot) =>
+      waitIdentity({
+        editionKey: "edition-7",
+        kind: "choice",
+        acceptedChapter: snapshot.acceptedChapter,
+        choiceId: "take-the-lantern",
+      }),
+    );
+
+    expect(identities).toEqual([
+      '["edition-7","choice",3,"take-the-lantern"]',
+      '["edition-7","choice",3,"take-the-lantern"]',
+      '["edition-7","choice",3,"take-the-lantern"]',
+    ]);
+    expect(
+      waitIdentity({
+        editionKey: "edition-7",
+        kind: "choice",
+        acceptedChapter: snapshots[2].currentChapter,
+        choiceId: "take-the-lantern",
+      }),
+    ).not.toBe(identities[0]);
   });
 
   it("keys a passage wait by its requested boundary", () => {
     expect(waitIdentity({ editionKey: "edition-7", kind: "passage", chapter: 4, after: 9 })).toBe(
       '["edition-7","passage",4,9]',
     );
+  });
+
+  it("uses the previous accepted-choice identity for a delayed offer", () => {
+    const previousChoice: WaitIdentityInput = {
+      editionKey: "edition-7",
+      kind: "choice",
+      acceptedChapter: 3,
+      choiceId: "take-the-lantern",
+    };
+    expect(waitIdentity(previousChoice)).toBe('["edition-7","choice",3,"take-the-lantern"]');
   });
 });
 
@@ -135,11 +242,19 @@ describe("waitLatchReducer", () => {
       identity,
       firstUnreadTarget: "paragraph-12",
     });
-    latch = waitLatchReducer(latch, { type: "response", identity, firstUnreadTarget: "paragraph-14", ready: false });
-    latch = waitLatchReducer(latch, { type: "response", identity, firstUnreadTarget: "choices", ready: true });
-    latch = waitLatchReducer(latch, { type: "response", identity, firstUnreadTarget: "paragraph-18", ready: false });
+    latch = waitLatchReducer(latch, { type: "response", identity, ready: false });
+    latch = waitLatchReducer(latch, { type: "response", identity, ready: true });
+    latch = waitLatchReducer(latch, { type: "response", identity, ready: false });
 
     expect(latch).toEqual({ identity, firstUnreadTarget: "paragraph-12", ready: true });
+  });
+
+  it("starts a new latch when a different wait is engaged", () => {
+    const latchA = waitLatchReducer(null, { type: "engage", identity: "A", firstUnreadTarget: "paragraph-A" });
+    const readyA = waitLatchReducer(latchA, { type: "response", identity: "A", ready: true });
+    const latchB = waitLatchReducer(readyA, { type: "engage", identity: "B", firstUnreadTarget: "paragraph-B" });
+
+    expect(latchB).toEqual({ identity: "B", firstUnreadTarget: "paragraph-B", ready: false });
   });
 
   it("clears on explicit return, edition change, rejection, and terminal state", () => {

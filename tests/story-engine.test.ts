@@ -10,7 +10,7 @@ import { repeatNames as genericRepeatNames } from "@/src/story/planner-generic";
 import { checkPlan, hiddenTexts, namedBy, StoryPlan, tellingLine, type Action } from "@/src/story/plan";
 import { PlannedStoryV2 } from "@/src/story/plan-v2";
 import { repeatNames, repeatProblems, summarise, surname } from "@/src/story/recent";
-import { emptyStory, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
+import { emptyStory, legalActions, reckoning, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { storyView } from "@/src/story/view";
@@ -443,5 +443,103 @@ describe("story store", () => {
     const unfinished = (await storyView(db, id))!;
     expect(unfinished.chapters[1].paragraphs.map((p) => p.text)).toEqual(["The second.", "* * *", "After."]);
     expect(unfinished.ending).toBeNull();
+  });
+});
+
+describe("paired routes: a changed choice, with everything else held", () => {
+  // What the reader perceives, from structure only: what is known and paid, whom the protagonist named, which choices stay open, how it ends.
+  const perceived = (s: StoryState) =>
+    JSON.stringify({
+      chapter: s.chapter,
+      reveals: [...s.reveals].sort(),
+      flags: [...s.flags].sort(),
+      standings: s.standings,
+      costs: reckoning(s).costs,
+      threads: reckoning(s).threads,
+      next: legalActions(s).map((a) => a.key),
+      ending: s.ending,
+    });
+  // The same continuation on both sides of a change: the first legal action in plan order, one state at a time, to the ending.
+  const continuation = (s: StoryState): StoryState[] => {
+    const states = [s];
+    let t = s;
+    while (!t.ending && legalActions(t).length) {
+      t = takeAction(t, legalActions(t)[0].key);
+      states.push(t);
+    }
+    return states;
+  };
+  // Where a choice leads: its own place, or the next chapter's when it has none.
+  const sceneOf = (s: StoryState, key: string) => {
+    const act = legalActions(s).find((x) => x.key === key)!;
+    return act.place ?? s.plan!.acts[act.after]?.place ?? null;
+  };
+  // A brief in two parts. Wording: the acknowledgment (`must[0]`) and the callbacks (`should`, `may`); `should` also holds the bond lines. Structure: every other field: the setting, who is on stage, the chapter, the rest of the beats.
+  const briefParts = (s: StoryState) => {
+    const { must, should, may, ...structure } = briefFor(s);
+    return { wording: JSON.stringify([must[0], should, may]), structure: JSON.stringify([structure, must.slice(1)]) };
+  };
+  // Cosmetic: the same scene, reader-visible record and briefs all the way to the ending. Wording: only the acknowledgment or a callback differs. Consequential: the scene, the record or any other part of a brief differs, including who is on stage.
+  const verdict = (s: StoryState, a: string, b: string): "cosmetic" | "wording" | "consequential" => {
+    if (sceneOf(s, a) !== sceneOf(s, b)) return "consequential";
+    const [x, y] = [continuation(takeAction(s, a)), continuation(takeAction(s, b))];
+    if (x.length !== y.length || x.some((t, i) => perceived(t) !== perceived(y[i]))) return "consequential";
+    const [px, py] = [x.map(briefParts), y.map(briefParts)];
+    if (px.some((p, i) => p.structure !== py[i].structure)) return "consequential";
+    return px.some((p, i) => p.wording !== py[i].wording) ? "wording" : "cosmetic";
+  };
+  // Checks from P3-03a that the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
+  const NOT_INSPECTED = ["prose of the acknowledgment and callbacks: is the consequence observable to a reader", "whether the people are known to the reader; names, amounts and viewpoint in prose", "the ending resolves the central question once; no later-chapter text before its choice", "leaks, rating breaches and safety (Q1 blocker); dead ends are not counted"];
+  // At most `cap` distinct states are walked. A state met past the cap is uncovered: reported with the path that first reached it, its ending, and the choices it would offer.
+  const rubric = (plan: StoryPlan, cap = Infinity) => {
+    const seen = new Set<string>();
+    const exercised = new Set<string>();
+    const frontier = new Map<string, { path: string[]; ending: StoryState["ending"]; unvisited: string[] }>();
+    const unavailable = new Map<string, { chapter: number; action: string; unmet: string[] }>();
+    const pairs = { cosmetic: 0, wording: 0, consequential: 0 };
+    const walk = (s: StoryState, path: string[]) => {
+      const key = perceived(s);
+      if (seen.has(key)) return;
+      const keys = legalActions(s).map((a) => a.key);
+      if (seen.size >= cap) {
+        if (!frontier.has(key)) frontier.set(key, { path, ending: s.ending, unvisited: keys });
+        return;
+      }
+      seen.add(key);
+      for (const c of plan.actions) {
+        if (c.after !== s.chapter || keys.includes(c.key)) continue;
+        const unmet = [...c.requires.reveals.filter((r) => !s.reveals.includes(r)).map((r) => `reveal ${r}`), ...c.requires.flags.filter((f) => !s.flags.includes(f)).map((f) => `flag ${f}`)];
+        const entry = { chapter: s.chapter, action: c.key, unmet: unmet.length ? unmet : ["refused by a genre rule"] };
+        unavailable.set(JSON.stringify(entry), entry);
+      }
+      keys.forEach((a, i) => keys.slice(i + 1).forEach((b) => pairs[verdict(s, a, b)]++));
+      for (const a of keys) {
+        exercised.add(a);
+        walk(takeAction(s, a), [...path, a]);
+      }
+    };
+    walk({ ...emptyStory(), plan, settings: SETTINGS }, []);
+    return { visited: seen.size, exhausted: frontier.size > 0, frontier: [...frontier.values()], exercised, unavailable: [...unavailable.values()], pairs, unknown: NOT_INSPECTED };
+  };
+
+  it("holds the opening, changes one legal choice, and separates cosmetic, wording, consequential and unavailable choices", () => {
+    const opening = { ...emptyStory(), plan: PLAN, settings: SETTINGS };
+    expect(verdict(opening, "search-room", "follow-ned")).toBe("consequential");
+    expect(verdict(opening, "search-room", "ask-lisle")).toBe("consequential");
+    // Mechanically distinct, writer-identical: another key and a clue listed twice; label, outcome, scene, cost and ending are the same.
+    const room = PLAN.actions.find((a) => a.key === "search-room")!;
+    const twinOf = (change: Partial<Action>) => ({ ...opening, plan: { ...PLAN, actions: [...PLAN.actions, { ...room, key: "search-again", ...change }] } });
+    expect(verdict(twinOf({ effects: { ...room.effects, reveals: [...room.effects.reveals, ...room.effects.reveals] } }), "search-room", "search-again")).toBe("cosmetic");
+    // The same choice in other words: the acknowledgment reaches the writer, so it is wording.
+    expect(verdict(twinOf({ label: "Hester searches the room once more", outcome: "Hester searches the copying-room again, slowly." }), "search-room", "search-again")).toBe("wording");
+    // The same choice with another cost: the cost is carried into the later chapters, so it is consequential.
+    expect(verdict(twinOf({ effects: { ...room.effects, cost: "Mr. Hurd sees her at the copying-room door." } }), "search-room", "search-again")).toBe("consequential");
+    // Who is on stage is structure, not wording: the same choice with another cast member present is consequential.
+    expect(verdict(twinOf({ present: ["roylott", "ned"] }), "search-room", "search-again")).toBe("consequential");
+    const base = rubric(PLAN);
+    expect(base.exhausted).toBe(false);
+    expect(base.pairs.cosmetic).toBe(0);
+    expect([...base.exercised].sort()).toEqual(PLAN.actions.map((a) => a.key).sort());
+    expect(base.unavailable).toContainEqual({ chapter: 2, action: "green-ink-to-holmes", unmet: ["reveal green-ink"] });
   });
 });

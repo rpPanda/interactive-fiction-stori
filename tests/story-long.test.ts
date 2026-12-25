@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import { briefFor } from "@/src/story/director";
-import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
+import { allRoutes, describePlan, exploreStates, hopeProblems, MAX_STATES, playthroughs, TOO_BRANCHED, validatePlan } from "@/src/story/headless";
 import { ENDING_KINDS, lastChoice, namedBy, type Action, type EndingKind, type StoryPlan } from "@/src/story/plan";
 import { acceptedOffers, emptyStory, heavyCosts, hopefulOffer, legalActions, maxChoices, reckoning, takeAction, type StoryState } from "@/src/story/state";
 
@@ -141,5 +141,107 @@ describe("long stories: the director's brief", () => {
     const third = briefFor(takeAction(takeAction(start(PLAN), "follow-ned"), "wait-holmes"));
     expect(third.chapter).toEqual({ number: 3, of: 3 });
     expect(third.should).toEqual([`Chosen earlier: ${ned.label}. Its cost is still felt, in what people do or say: ${ned.effects.cost}`]);
+  });
+});
+
+describe("long stories: paired routes on a bounded state graph", () => {
+  // What the reader perceives, from structure only: what is known and paid, whom the protagonist named, which choices stay open, how it ends.
+  const perceived = (s: StoryState) =>
+    JSON.stringify({
+      chapter: s.chapter,
+      reveals: [...s.reveals].sort(),
+      flags: [...s.flags].sort(),
+      standings: s.standings,
+      costs: reckoning(s).costs,
+      threads: reckoning(s).threads,
+      next: legalActions(s).map((a) => a.key),
+      ending: s.ending,
+    });
+  // The same continuation on both sides of a change: the first legal action in plan order, one state at a time, to the ending.
+  const continuation = (s: StoryState): StoryState[] => {
+    const states = [s];
+    let t = s;
+    while (!t.ending && legalActions(t).length) {
+      t = takeAction(t, legalActions(t)[0].key);
+      states.push(t);
+    }
+    return states;
+  };
+  // Where a choice leads: its own place, or the next chapter's when it has none.
+  const sceneOf = (s: StoryState, key: string) => {
+    const act = legalActions(s).find((x) => x.key === key)!;
+    return act.place ?? s.plan!.acts[act.after]?.place ?? null;
+  };
+  // A brief in two parts. Wording: the acknowledgment (`must[0]`) and the callbacks (`should`, `may`); `should` also holds the bond lines. Structure: every other field: the setting, who is on stage, the chapter, the rest of the beats.
+  const briefParts = (s: StoryState) => {
+    const { must, should, may, ...structure } = briefFor(s);
+    return { wording: JSON.stringify([must[0], should, may]), structure: JSON.stringify([structure, must.slice(1)]) };
+  };
+  // Cosmetic: the same scene, reader-visible record and briefs all the way to the ending. Wording: only the acknowledgment or a callback differs. Consequential: the scene, the record or any other part of a brief differs, including who is on stage.
+  const verdict = (s: StoryState, a: string, b: string): "cosmetic" | "wording" | "consequential" => {
+    if (sceneOf(s, a) !== sceneOf(s, b)) return "consequential";
+    const [x, y] = [continuation(takeAction(s, a)), continuation(takeAction(s, b))];
+    if (x.length !== y.length || x.some((t, i) => perceived(t) !== perceived(y[i]))) return "consequential";
+    const [px, py] = [x.map(briefParts), y.map(briefParts)];
+    if (px.some((p, i) => p.structure !== py[i].structure)) return "consequential";
+    return px.some((p, i) => p.wording !== py[i].wording) ? "wording" : "cosmetic";
+  };
+  // Checks from P3-03a that the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
+  const NOT_INSPECTED = ["prose of the acknowledgment and callbacks: is the consequence observable to a reader", "whether the people are known to the reader; names, amounts and viewpoint in prose", "the ending resolves the central question once; no later-chapter text before its choice", "leaks, rating breaches and safety (Q1 blocker); dead ends are not counted"];
+  // At most `cap` distinct states are walked. A state met past the cap is uncovered: reported with the path that first reached it, its ending, and the choices it would offer.
+  const rubric = (plan: StoryPlan, cap = Infinity) => {
+    const seen = new Set<string>();
+    const exercised = new Set<string>();
+    const frontier = new Map<string, { path: string[]; ending: StoryState["ending"]; unvisited: string[] }>();
+    const unavailable = new Map<string, { chapter: number; action: string; unmet: string[] }>();
+    const pairs = { cosmetic: 0, wording: 0, consequential: 0 };
+    const walk = (s: StoryState, path: string[]) => {
+      const key = perceived(s);
+      if (seen.has(key)) return;
+      const keys = legalActions(s).map((a) => a.key);
+      if (seen.size >= cap) {
+        if (!frontier.has(key)) frontier.set(key, { path, ending: s.ending, unvisited: keys });
+        return;
+      }
+      seen.add(key);
+      for (const c of plan.actions) {
+        if (c.after !== s.chapter || keys.includes(c.key)) continue;
+        const unmet = [...c.requires.reveals.filter((r) => !s.reveals.includes(r)).map((r) => `reveal ${r}`), ...c.requires.flags.filter((f) => !s.flags.includes(f)).map((f) => `flag ${f}`)];
+        const entry = { chapter: s.chapter, action: c.key, unmet: unmet.length ? unmet : ["refused by a genre rule"] };
+        unavailable.set(JSON.stringify(entry), entry);
+      }
+      keys.forEach((a, i) => keys.slice(i + 1).forEach((b) => pairs[verdict(s, a, b)]++));
+      for (const a of keys) {
+        exercised.add(a);
+        walk(takeAction(s, a), [...path, a]);
+      }
+    };
+    walk({ ...emptyStory(), plan, settings: SETTINGS }, []);
+    return { visited: seen.size, exhausted: frontier.size > 0, frontier: [...frontier.values()], exercised, unavailable: [...unavailable.values()], pairs, unknown: NOT_INSPECTED };
+  };
+
+  it("walks the medium plan to a cap and reports the cut with its frontier, and separates cosmetic, wording and consequential twins of its first deed", () => {
+    const deed = medium.actions.find((a) => a.key === "c1-deed")!;
+    const twinOf = (change: Partial<Action>) => ({ ...start(medium), plan: { ...medium, actions: [...medium.actions, { ...deed, key: "c1-deed-again", ...change }] } });
+    expect(verdict(twinOf({ effects: { ...deed.effects, reveals: [...deed.effects.reveals, ...deed.effects.reveals] } }), "c1-deed", "c1-deed-again")).toBe("cosmetic");
+    expect(verdict(twinOf({ label: "Hester searches the shop once more", outcome: "Hester goes over the shop again." }), "c1-deed", "c1-deed-again")).toBe("wording");
+    expect(verdict(twinOf({ effects: { ...deed.effects, cost: "Ned has stopped looking her in the eye." } }), "c1-deed", "c1-deed-again")).toBe("consequential");
+    // Holmes is not on stage in chapter 2 (its own cast is Ned), so bringing him on is a change of cast: consequential.
+    expect(verdict(twinOf({ present: ["holmes"] }), "c1-deed", "c1-deed-again")).toBe("consequential");
+    // Cap behaviour: a cut walk stops at its cap, and reports each state it did not walk with the path to it and the choices it offers.
+    const cut = rubric(medium, 25);
+    expect(cut.visited).toBe(25);
+    expect(cut.exhausted).toBe(true);
+    expect(cut.frontier.length).toBeGreaterThan(0);
+    expect(cut.frontier.every((f) => f.path.length > 0)).toBe(true);
+    const walked = rubric(medium);
+    expect(walked.exhausted).toBe(false);
+    expect(walked.exercised.size).toBe(medium.actions.length);
+    expect(walked.unavailable.every((u) => u.unmet.length > 0)).toBe(true);
+    // Seeded playthroughs: every tone is reached, every run is accounted for, and the same seed gives the same runs.
+    const sim = playthroughs(medium, SETTINGS, { runs: 500, seed: 7 });
+    expect(Object.values(sim.tones).every((n) => n > 0)).toBe(true);
+    expect(Object.values(sim.tones).reduce((n, x) => n + x, 0) + sim.stranded).toBe(sim.runs);
+    expect(playthroughs(medium, SETTINGS, { runs: 500, seed: 7 })).toEqual(sim);
   });
 });

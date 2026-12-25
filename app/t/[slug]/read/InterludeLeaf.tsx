@@ -224,7 +224,7 @@ export type InterludeLeafProps = {
   effect: ReadingEffect;
   interior: InteriorMode;
   material: InterludeMaterial;
-  /** The reader's own chapter pictures. The one for the passage's chapter shows at the scene stage, and none shows when interior is off. */
+  /** The reader's own chapter pictures. The passage's chapter shows at the scene stage only if it was ready when that stage first showed; none in quiet mode or with interior off. */
   pictures?: InterludePicture[];
   /** A part-end leaf hides collection history and may use its own plate without cloning all material. */
   partEnd?: boolean;
@@ -275,6 +275,7 @@ export function InterludeLeaf({
   const [paused, setPaused] = useState(false);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
+  const [sceneChoice, setSceneChoice] = useState<InterludePicture | null | undefined>(undefined);
   const [activationAvailable, setActivationAvailable] = useState(true);
   const imageRef = useRef<HTMLImageElement>(null);
   const activateRef = useRef<(() => void) | null>(null);
@@ -290,8 +291,11 @@ export function InterludeLeaf({
   const fail = (src: string) => setFailed((list) => (list.includes(src) ? list : [...list, src]));
   const usable = (plate: InterludePlate | null) => (plate && !failed.includes(plate.src) ? plate : null);
 
+  if (sceneChoice === undefined && rank >= 1) {
+    setSceneChoice(mode === "quiet" || interior === "off" ? null : (pictures.find((picture) => picture.chapter === material.passage?.chapter) ?? null));
+  }
+  const scene = sceneChoice && !skipped && !failed.includes(sceneChoice.src) ? sceneChoice : null;
   const shownPictures = interior === "off" ? [] : pictures.filter((picture) => !failed.includes(picture.src));
-  const scene = !skipped && rank >= 1 ? (shownPictures.find((picture) => picture.chapter === material.passage?.chapter) ?? null) : null;
   const art = !skipped && rank >= 1 && block.kind === "memory" && !scene ? usable(block.plate) : null;
   const animated: WaitingEffectKind | null = art && effect !== "still" && !reducedMotion ? effect : null;
   const activityLabel = !skipped && rank >= 2 && block.kind !== "quiet" && !(block.kind === "memory" && !block.excerpt)
@@ -393,7 +397,7 @@ export function InterludeLeaf({
         </div>
       ) : null}
       {activityLabel && open ? (
-        <Panel id={panelId} block={block} usable={usable} pictures={shownPictures} onFail={fail} onOpenPerson={onOpenPerson} />
+        <Panel id={panelId} block={block} usable={usable} pictures={shownPictures.filter((picture) => picture.chapter !== scene?.chapter)} onFail={fail} onOpenPerson={onOpenPerson} />
       ) : null}
       {recent ? <p className={styles.recent}>{recent}</p> : null}
       <div className={styles.links}>

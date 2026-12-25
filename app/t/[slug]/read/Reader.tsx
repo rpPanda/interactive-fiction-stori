@@ -50,7 +50,8 @@ import { editionAudience, WORLD_CLOSED } from "@/src/publishing/messages";
 import { CopySampleLink } from "../CopySampleLink";
 import { permittedTerms } from "../edition/terms";
 import { beginLiveStory, chooseLive, permittedEditionTerms, readLiveStamp, readLiveStory, readOwnership, readSampleLink, readShare, readStoryKit, readWhosWho, retryLiveChapter, type BeginResult, type LiveReaderStory, type ShareState } from "./actions";
-import { InterludeLeaf, statusFor as interludeStatusFor, type InterludeWait } from "./InterludeLeaf";
+import { InterludeLeaf, statusFor as interludeStatusFor, type InterludePicture, type InterludeWait } from "./InterludeLeaf";
+import { MemoryPicture } from "./MemoryPicture";
 import { selectInterludeMaterial, shownInterludePlates } from "./interlude-material";
 import { Journal, JOURNAL_LEAF, whoIs } from "./Journal";
 import { useKeepPlace } from "./keep-place";
@@ -2606,6 +2607,7 @@ function Book({
             worldName={worldName}
             look={look}
             frontispiece={liveView?.frontispiece ?? null}
+            pictures={liveView?.memoryArt}
             end={words.end}
             endedOn={persist ? edition?.endedOn : undefined}
             onNewEdition={persist ? newEdition : undefined}
@@ -2898,6 +2900,7 @@ export function BoundEdition({
   worldName,
   look,
   frontispiece,
+  pictures,
   end,
   endedOn,
   onNewEdition,
@@ -2920,6 +2923,7 @@ export function BoundEdition({
   worldName?: string | null;
   look: Look | Kit;
   frontispiece: Frontispiece | null;
+  pictures?: InterludePicture[];
   end: string;
   endedOn?: string;
   onNewEdition?: () => void;
@@ -2968,12 +2972,16 @@ export function BoundEdition({
           Contents
         </h3>
         <ol className={styles.boundChoices}>
-          {view.chapters.map((c) => (
-            <li key={c.number} style={step()}>
-              <span className={styles.boundChapter}>{capital(numberWord(c.number))}.</span> {c.title}
-              {c.chosen ? <span className={styles.boundTold}>{fill(c.chosen.told, name)}</span> : null}
-            </li>
-          ))}
+          {view.chapters.map((c) => {
+            const picture = pictures?.find((shown) => shown.chapter === c.number);
+            return (
+              <li key={c.number} style={step()}>
+                <span className={styles.boundChapter}>{capital(numberWord(c.number))}.</span> {c.title}
+                {c.chosen ? <span className={styles.boundTold}>{fill(c.chosen.told, name)}</span> : null}
+                {picture ? <MemoryPicture picture={picture} variant="thumbnail" /> : null}
+              </li>
+            );
+          })}
         </ol>
 
         <div className={styles.boundColophon} style={step()}>

@@ -130,6 +130,16 @@ describe("rendering by stage, mode and effect", () => {
     expect(off).not.toContain("<img");
   });
 
+  it("never shows a picture for a chapter the reader has not finished", () => {
+    const next = { chapter: 3, src: "/memory-art/story/3", alt: "The quay at night.", placeName: "", width: 1536, height: 1024 };
+    expect(render({ wait: waiting("scene"), pictures: [next] })).not.toContain("/memory-art/");
+  });
+
+  it("shows no picture in quiet mode", () => {
+    const own = { chapter: 2, src: "/memory-art/story/2", alt: "The lamp in the archive.", placeName: "", width: 1536, height: 1024 };
+    expect(render({ wait: waiting("scene"), mode: "quiet", pictures: [own] })).not.toContain("/memory-art/");
+  });
+
   it("offers one activity closed at the activity stage, with the excerpt hidden until pressed", () => {
     const html = render({ wait: waiting("activity") });
     expect(html).toContain("Read the passage");

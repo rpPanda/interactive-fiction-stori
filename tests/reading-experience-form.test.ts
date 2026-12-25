@@ -3,15 +3,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { PUBLISHED_KITS, houseKits } from "@/lib/published-looks";
 import { type RecipeId, type ReadingExperienceV1, validateReadingExperience } from "@/lib/reading-experience";
-import { buildCustomExperience, readingRecipes } from "@/lib/reading-recipes";
+import { buildCustomExperience, composeCustomKit, readingRecipes } from "@/lib/reading-recipes";
 import { ReadingExperienceForm, type ReadingExperienceFormProps, initialFormState, reduceForm } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingExperienceForm";
 import { faintKit } from "./kit-author-fixture";
 
 const worldKit = structuredClone(PUBLISHED_KITS.holmes);
 const recipes = readingRecipes();
 const customExperiences = Object.fromEntries(recipes.map((recipe) => [recipe.id, buildCustomExperience(recipe.id, worldKit)])) as Record<RecipeId, ReadingExperienceV1>;
+const bases = houseKits().flatMap(({ kit }) => {
+  const composed = composeCustomKit(kit, worldKit);
+  return composed ? [{ name: kit.name, kit: composed }] : [];
+});
 
 const base: ReadingExperienceFormProps = {
   storyTitle: "The Lamp",
@@ -20,6 +24,7 @@ const base: ReadingExperienceFormProps = {
   worldKit,
   recipes,
   customExperiences,
+  bases,
   worldDrafts: [],
   saved: { experience: null, revision: 0 },
   readOnly: false,
@@ -97,5 +102,36 @@ describe("the candidate's reading experience", () => {
     expect(html).toContain("Readers may choose pronouns");
     expect(html).not.toContain("<input");
     expect(html).not.toContain("Save experience");
+  });
+
+  it("lists the five original kits for both worlds, and choosing one keeps this story's settings", () => {
+    for (const world of Object.values(PUBLISHED_KITS)) {
+      for (const { kit } of houseKits()) expect(composeCustomKit(kit, world), `${kit.name} on ${world.name}`).not.toBeNull();
+    }
+    expect(renderToStaticMarkup(createElement(ReadingExperienceForm, base))).toMatch(/<select[^>]*id="rx-base"/);
+
+    const tuned = reduceForm(initialFormState(base), { type: "change", patch: { interlude: "letters", effect: "candles", interior: "off", allowPronouns: true } }, base);
+    const woodcut = bases.findIndex(({ name }) => name === "Woodcut");
+    const next = reduceForm(tuned, { type: "choose", target: { kind: "base", index: woodcut } }, base);
+    expect(next.confirm).toBeNull();
+    expect(next.errors).toEqual([]);
+    expect(next.lastValid).toMatchObject({ source: "custom", recipe: null, interlude: "letters", effect: "candles", interior: "off", allowPronouns: true });
+    expect(next.lastValid?.kit).toMatchObject({ name: worldKit.name, plate: worldKit.plate, colors: bases[woodcut].kit.colors });
+
+    const texture = next.draft.kit.paper.texture;
+    const edited = reduceForm(next, { type: "design", path: "paper.texture", value: texture === "laid" ? "wove" : "laid" }, base);
+    expect(reduceForm(edited, { type: "choose", target: { kind: "base", index: 0 } }, base).confirm).toEqual({ kind: "base", index: 0 });
+  });
+
+  it("starts the draft again from the saved experience on reload or a change to published, and keeps it through pending and errors", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const edited = reduceForm(start, { type: "change", patch: { allowPronouns: true } }, props);
+    expect(edited.lastValid?.allowPronouns).toBe(true);
+
+    const busy = { ...props, pending: true, error: "The save did not complete." };
+    expect(reduceForm(edited, { type: "sync" }, busy)).toBe(edited);
+    expect(reduceForm(edited, { type: "sync" }, { ...props, readOnly: true }).lastValid).toEqual(start.lastValid);
+    expect(reduceForm(edited, { type: "reset" }, props).lastValid).toEqual(start.lastValid);
   });
 });

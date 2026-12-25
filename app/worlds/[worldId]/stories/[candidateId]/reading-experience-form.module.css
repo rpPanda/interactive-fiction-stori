@@ -255,6 +255,18 @@
   cursor: pointer;
 }
 
+.select {
+  width: 100%;
+  max-width: 24rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--proof);
+  color: var(--ink);
+  font: inherit;
+}
+
 .fine {
   border-top: 1px solid var(--rule);
   padding-top: 0.25rem;
@@ -383,6 +395,7 @@
 
 .button:focus-visible,
 .text:focus-visible,
+.select:focus-visible,
 .fineSummary:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;

@@ -33,6 +33,9 @@ export type ReadingExperienceRecipe = ReadingRecipeDefinition & { baseKit: Kit }
 
 export type WorldKitDraft = { name: string; kit: Kit; rationale: string };
 
+/** One of the five original house kits, set into this world by composeCustomKit. */
+export type ReadingBase = { name: string; kit: Kit };
+
 export type ReadingExperienceDraftStatus = { dirty: boolean; valid: boolean; errors: ReadingExperienceIssue[] };
 
 export type ReadingExperienceFormProps = {
@@ -43,6 +46,8 @@ export type ReadingExperienceFormProps = {
   recipes: ReadingExperienceRecipe[];
   /** Each recipe built on this world's kit by the server (buildCustomExperience). */
   customExperiences: Record<RecipeId, ReadingExperienceV1>;
+  /** The five original house kits, each set into this world by the server (composeCustomKit), for the Fine-tune base. */
+  bases: ReadingBase[];
   /** The world's kit drafts: suggestions to use for this story, never changed by it. */
   worldDrafts: WorldKitDraft[];
   saved: { experience: ReadingExperienceV1 | null; revision: number };
@@ -51,13 +56,14 @@ export type ReadingExperienceFormProps = {
   error: string | null;
   /** The save was refused because the story changed since it was loaded. */
   stale?: boolean;
+  /** Called after the draft has been taken from the saved experience again; the parent may load a newer one. */
   onReload?: () => void;
   /** The last valid experience, or null until one exists, and how the draft stands against the saved one. */
   onDraftChange: (experience: ReadingExperienceV1 | null, status: ReadingExperienceDraftStatus) => void;
   onSave: (experience: ReadingExperienceV1, expectedRevision: number) => void;
 };
 
-type FormContext = Pick<ReadingExperienceFormProps, "genre" | "plannedChapters" | "worldKit" | "recipes" | "customExperiences" | "worldDrafts" | "saved">;
+type FormContext = Pick<ReadingExperienceFormProps, "genre" | "plannedChapters" | "worldKit" | "recipes" | "customExperiences" | "bases" | "worldDrafts" | "saved" | "readOnly">;
 
 type Setting = Pick<ReadingExperienceV1, "interlude" | "effect" | "interior" | "allowPronouns">;
 
@@ -68,14 +74,16 @@ type Draft = Setting & {
   chapters: number[];
 };
 
-type Target = { kind: "world" } | { kind: "recipe"; id: RecipeId } | { kind: "draft"; index: number };
+type Target = { kind: "world" } | { kind: "recipe"; id: RecipeId } | { kind: "base"; index: number } | { kind: "draft"; index: number };
 
 type FormState = {
   draft: Draft;
+  /** The look and settings as the author last chose them; a switch is weighed against what has changed since. */
+  chosen: Draft;
+  /** The saved experience and published state this draft was started from. */
+  startedFrom: string;
   /** The sample last chosen, so "Customize this story" returns to it. */
   lastRecipe: RecipeId;
-  /** The draft has changed since a look was chosen, so switching now would replace that work. */
-  edited: boolean;
   confirm: Target | null;
   errors: ReadingExperienceIssue[];
   lastValid: ReadingExperienceV1 | null;
@@ -85,11 +93,14 @@ type FormAction =
   | { type: "choose"; target: Target }
   | { type: "answer"; replace: boolean }
   | { type: "change"; patch: Partial<Setting> }
-  | { type: "design"; path: string; value: unknown };
+  | { type: "design"; path: string; value: unknown }
+  | { type: "reset" } // a deliberate reload: take the saved experience again
+  | { type: "sync" }; // start again only if the saved experience or the published state has changed
 
 type Option<T extends string> = { value: T; label: string; hint?: string };
 
 const WORLD_SENTENCE = "The world’s own paper, type and marks, as its other stories are set.";
+const BASE_SENTENCE = "A house kit, set into this world’s name, plate and pictures.";
 
 const SAMPLE_TEXT = [
   "The lamp was lit before the rain began, and nobody in the house spoke of the letter on the hall table.",
@@ -166,6 +177,8 @@ const worldDefault = (ctx: FormContext) =>
 
 const baseline = (ctx: FormContext) => ctx.saved.experience ?? worldDefault(ctx);
 
+const startKey = (ctx: FormContext) => JSON.stringify([ctx.saved, ctx.readOnly]);
+
 function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
   return (
     a.source === b.source &&
@@ -181,6 +194,11 @@ function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
 
 const isDirty = (state: FormState, ctx: FormContext) => !sameExperience(toExperience(state.draft), baseline(ctx));
 
+const settingsOf = ({ interlude, effect, interior, allowPronouns, chapters }: Draft) => JSON.stringify([interlude, effect, interior, allowPronouns, chapters]);
+
+/** Whether the draft differs from the look last chosen, in its kit or in a setting: what a whole switch would replace. */
+const changedSinceChoice = ({ draft, chosen }: FormState) => !sameKit(draft.kit, chosen.kit) || settingsOf(draft) !== settingsOf(chosen);
+
 /** A lock whose open values the edited kit no longer holds is dropped, as the recipes drop theirs: locks constrain the director, not the author. */
 function withoutStaleLocks(kit: Kit): Kit {
   const locks = Object.fromEntries(Object.entries(kit.locks).filter(([path, lock]) => lock === "fixed" || directorMay(kit, path, getAt(kit, path))));
@@ -192,26 +210,44 @@ function settle(state: FormState, ctx: FormContext): FormState {
   return checked.success ? { ...state, errors: [], lastValid: checked.value } : { ...state, errors: checked.errors };
 }
 
+/** A look chosen whole, settings included: the world's design or a sample. */
+function adopt(state: FormState, draft: Draft): FormState {
+  return { ...state, draft, chosen: draft, confirm: null };
+}
+
+/** A kit chosen alone, as a base or a suggestion: the settings the author has made stay as they are. */
+function replaceKit(state: FormState, kit: Kit): FormState {
+  return {
+    ...state,
+    draft: { ...state.draft, source: "custom", recipe: null, kit: structuredClone(kit) },
+    chosen: { ...state.chosen, source: "custom", recipe: null, kit: structuredClone(kit) },
+    confirm: null,
+  };
+}
+
 function chooseDesign(state: FormState, target: Target, ctx: FormContext): FormState {
-  if (target.kind === "world") return { ...state, draft: draftOf(worldDefault(ctx)), edited: false, confirm: null };
+  if (target.kind === "world") return adopt(state, draftOf(worldDefault(ctx)));
   if (target.kind === "recipe") {
     const experience = ctx.customExperiences[target.id];
-    return experience ? { ...state, draft: draftOf(experience), lastRecipe: target.id, edited: false, confirm: null } : state;
+    return experience ? { ...adopt(state, draftOf(experience)), lastRecipe: target.id } : state;
   }
-  const suggestion = ctx.worldDrafts[target.index];
-  if (!suggestion) return state;
-  return { ...state, draft: { ...state.draft, source: "custom", recipe: null, kit: structuredClone(suggestion.kit) }, edited: false, confirm: null };
+  const kit = target.kind === "base" ? ctx.bases[target.index]?.kit : ctx.worldDrafts[target.index]?.kit;
+  return kit ? replaceKit(state, kit) : state;
 }
 
 export function initialFormState(ctx: FormContext): FormState {
   const base = baseline(ctx);
-  return settle({ draft: draftOf(base), lastRecipe: base.recipe ?? ctx.recipes[0].id, edited: false, confirm: null, errors: [], lastValid: null }, ctx);
+  return settle({ draft: draftOf(base), chosen: draftOf(base), startedFrom: startKey(ctx), lastRecipe: base.recipe ?? ctx.recipes[0].id, confirm: null, errors: [], lastValid: null }, ctx);
 }
 
-/** The form's state after one action. Switching look while unsaved fine-tuning exists asks first; a value that fails validation keeps the last valid experience. */
+/** The form's state after one action. Switching look while unsaved changes exist asks first; a value that fails validation keeps the last valid experience. */
 export function reduceForm(state: FormState, action: FormAction, ctx: FormContext): FormState {
+  if (action.type === "reset") return initialFormState(ctx);
+  if (action.type === "sync") return state.startedFrom === startKey(ctx) ? state : initialFormState(ctx);
   if (action.type === "choose") {
-    return state.edited && isDirty(state, ctx) ? { ...state, confirm: action.target } : settle(chooseDesign(state, action.target, ctx), ctx);
+    // A base or a suggestion keeps the settings, so only a changed kit would be lost by it.
+    const lost = action.target.kind === "base" || action.target.kind === "draft" ? !sameKit(state.draft.kit, state.chosen.kit) : changedSinceChoice(state);
+    return lost && isDirty(state, ctx) ? { ...state, confirm: action.target } : settle(chooseDesign(state, action.target, ctx), ctx);
   }
   if (action.type === "answer") {
     if (!state.confirm) return state;
@@ -220,10 +256,10 @@ export function reduceForm(state: FormState, action: FormAction, ctx: FormContex
   }
   if (action.type === "change") {
     const patch = action.patch.interlude === "quiet" ? { effect: "still" as const, ...action.patch } : action.patch;
-    return settle({ ...state, draft: { ...state.draft, ...patch }, edited: true }, ctx);
+    return settle({ ...state, draft: { ...state.draft, ...patch } }, ctx);
   }
   const kit = withoutStaleLocks(setAt(state.draft.kit, action.path, action.value));
-  return settle({ ...state, draft: { ...state.draft, source: "custom", kit }, edited: true }, ctx);
+  return settle({ ...state, draft: { ...state.draft, source: "custom", kit } }, ctx);
 }
 
 /** What the design is called and how it reads, in one sentence, for the look as it now stands. */
@@ -235,14 +271,16 @@ function describeLook(draft: Draft, ctx: FormContext): { name: string; sentence:
     return { name: recipe.label, sentence: changed ? `${recipe.sentence} Changed for this story.` : recipe.sentence };
   }
   const matched = ctx.worldDrafts.find((d) => sameKit(d.kit, draft.kit));
-  return matched
-    ? { name: matched.name, sentence: matched.rationale }
-    : { name: ctx.worldKit.name, sentence: "Changed from the world’s design, for this story only." };
+  if (matched) return { name: matched.name, sentence: matched.rationale };
+  const base = ctx.bases.find((b) => sameKit(b.kit, draft.kit));
+  if (base) return { name: base.name, sentence: BASE_SENTENCE };
+  return { name: ctx.worldKit.name, sentence: "Changed from the world’s design, for this story only." };
 }
 
 function targetLabel(target: Target, ctx: FormContext): string {
   if (target.kind === "world") return "the world’s design";
   if (target.kind === "recipe") return ctx.recipes.find(({ id }) => id === target.id)?.label ?? "a sample";
+  if (target.kind === "base") return ctx.bases[target.index]?.name ?? "a base";
   return ctx.worldDrafts[target.index]?.name ?? "a suggestion";
 }
 
@@ -420,14 +458,10 @@ function Summary({ draft, look }: { draft: Draft; look: { name: string; sentence
 }
 
 export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
-  const { storyTitle, saved, readOnly, pending, error, stale, onReload, onDraftChange, onSave, worldKit, recipes, worldDrafts } = props;
-  const savedKey = JSON.stringify(saved);
-  const [seenKey, setSeenKey] = useState(savedKey);
+  const { storyTitle, saved, readOnly, pending, error, stale, onReload, onDraftChange, onSave, worldKit, recipes, worldDrafts, bases } = props;
   const [state, setState] = useState(() => initialFormState(props));
-  if (seenKey !== savedKey) {
-    setSeenKey(savedKey);
-    setState(initialFormState(props));
-  }
+  const synced = reduceForm(state, { type: "sync" }, props);
+  if (synced !== state) setState(synced);
   const [fineOpen, setFineOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -437,6 +471,8 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const dirty = isDirty(state, props);
   const valid = state.errors.length === 0;
   const look = describeLook(draft, props);
+  const published = draftOf(baseline(props));
+  const baseIndex = bases.findIndex(({ kit }) => sameKit(kit, draft.kit));
   const messageFor = (path: string) => state.errors.find((e) => e.field === path || e.field === `kit.${path}`)?.message;
   const dispatch = (action: FormAction) => setState((current) => reduceForm(current, action, props));
 
@@ -452,6 +488,11 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   useEffect(() => {
     if (state.confirm) confirmRef.current?.focus();
   }, [state.confirm]);
+
+  function reload() {
+    dispatch({ type: "reset" });
+    onReload?.();
+  }
 
   function save() {
     if (!valid) {
@@ -513,7 +554,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
       </div>
 
       {readOnly ? (
-        <Summary draft={draft} look={look} />
+        <Summary draft={published} look={describeLook(published, props)} />
       ) : (
         <>
           <fieldset className={styles.group}>
@@ -623,6 +664,30 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               ) : null}
               <p className={styles.hint}>These settings never change the cover, which is chosen and drawn separately.</p>
 
+              <div className={styles.field}>
+                <label htmlFor="rx-base" className={styles.legend}>
+                  Base
+                </label>
+                <p className={styles.hint}>The five original kits, set into this world’s name, plate and pictures. Choosing one sets the look from it; your interlude, effect, picture mode and pronouns stay.</p>
+                <select
+                  id="rx-base"
+                  className={styles.select}
+                  value={baseIndex < 0 ? "" : baseIndex}
+                  onChange={(e) => dispatch({ type: "choose", target: { kind: "base", index: Number(e.target.value) } })}
+                >
+                  {baseIndex < 0 ? (
+                    <option value="" disabled>
+                      Choose a base
+                    </option>
+                  ) : null}
+                  {bases.map((base, index) => (
+                    <option key={base.name} value={index}>
+                      {base.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {Object.keys(KIT_CHOICES).filter((path) => path !== "pictures.frequency").map(kitChoice)}
               <Slider
                 id="rx-paper-vignette"
@@ -702,7 +767,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               <p role="alert" className={styles.problem}>
                 <strong>Not saved.</strong> {error}{" "}
                 {stale && onReload ? (
-                  <button type="button" className={styles.text} onClick={onReload}>
+                  <button type="button" className={styles.text} onClick={reload}>
                     Reload the saved version
                   </button>
                 ) : null}

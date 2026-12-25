@@ -89,21 +89,38 @@ export function buildCustomExperience(recipeId: RecipeId, worldKit: Kit): Readin
   const recipe = recipeCache().find(({ id }) => id === recipeId);
   if (!recipe) throw new Error(`Unknown reading recipe: ${String(recipeId)}.`);
 
-  const base = recipe.baseKit;
+  const kit = composeCustomKit(recipe.baseKit, worldKit);
+  if (!kit) throw new Error(`The ${recipe.label} experience does not pass the save checks.`);
+
+  return {
+    version: 1,
+    source: "custom",
+    recipe: recipe.id,
+    kit,
+    interlude: recipe.interlude,
+    effect: recipe.effect,
+    interior: recipe.defaultInterior,
+    chapters: [],
+    allowPronouns: false,
+  };
+}
+
+/** A house kit's look set into a world: its colours, type and every group but words come from the house; the world keeps its name, plate, picture style, cover and words, and the locks its restyled values still satisfy. Null when the result fails the save checks. */
+export function composeCustomKit(house: Kit, worldKit: Kit): Kit | null {
   const kit = structuredClone(worldKit);
   Object.assign(kit, {
-    colors: structuredClone(base.colors),
-    heading: structuredClone(base.heading),
-    body: structuredClone(base.body),
-    marks: structuredClone(base.marks),
-    ...Object.fromEntries(RECIPE_GROUPS.map((group) => [group, structuredClone(base[group])])),
+    colors: structuredClone(house.colors),
+    heading: structuredClone(house.heading),
+    body: structuredClone(house.body),
+    marks: structuredClone(house.marks),
+    ...Object.fromEntries(RECIPE_GROUPS.map((group) => [group, structuredClone(house[group])])),
   });
 
   kit.name = worldKit.name;
   kit.plate = structuredClone(worldKit.plate);
   kit.pictures.style = worldKit.pictures.style;
   kit.pictures.cover = worldKit.pictures.cover;
-  const night = base.night ?? worldKit.night;
+  const night = house.night ?? worldKit.night;
   if (night) kit.night = structuredClone(night);
   else delete kit.night;
   // Locks constrain the director, not the author; drop only entries their restyled value no longer satisfies.
@@ -111,22 +128,8 @@ export function buildCustomExperience(recipeId: RecipeId, worldKit: Kit): Readin
     if (lock !== "fixed" && !directorMay(worldKit, path, kitValueAt(kit, path))) delete kit.locks[path];
   }
 
-  const checkedKit = checkKitForSave(kit);
-  if (!checkedKit.kit || checkedKit.problems.length) {
-    throw new Error(`The ${recipe.label} experience does not pass the save checks.`);
-  }
-
-  return {
-    version: 1,
-    source: "custom",
-    recipe: recipe.id,
-    kit: structuredClone(checkedKit.kit),
-    interlude: recipe.interlude,
-    effect: recipe.effect,
-    interior: recipe.defaultInterior,
-    chapters: [],
-    allowPronouns: false,
-  };
+  const checked = checkKitForSave(kit);
+  return checked.kit && checked.problems.length === 0 ? structuredClone(checked.kit) : null;
 }
 
 function kitValueAt(kit: Kit, path: string): unknown {

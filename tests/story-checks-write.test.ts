@@ -537,6 +537,26 @@ describe("only a reader's retry clears a chapter's error, and retries are counte
 describe("a chapter that streams live to a waiting reader", () => {
   beforeEach(() => void vi.mocked(callStructured).mockClear());
 
+  it("does not expose a new opening before its mandatory output check passes", async () => {
+    const storyId = await planned({ outputCheck: true });
+    const atCheck: unknown[] = [];
+    vi.mocked(callStructured).mockImplementationOnce(async () => {
+      const current = await chapter(storyId);
+      atCheck.push({ complete: current.complete, paragraphs: current.paragraphs });
+      return { ok: true, output: flagged, callId: "c", costUsd: 0, attemptIds: ["c"] };
+    });
+
+    await write(storyId);
+
+    expect(atCheck).toEqual([{ complete: false, paragraphs: [] }]);
+    expect(await chapter(storyId)).toMatchObject({
+      complete: false,
+      paragraphs: [],
+      gate: "held",
+      error: expect.stringContaining("held back"),
+    });
+  });
+
   it("keeps every paragraph when the check finds something, and records the finding for the author instead of holding", async () => {
     answers.check = [flagged];
     const storyId = await planned({ outputCheck: true });

@@ -141,7 +141,7 @@ export function copiedRun(secrets: string[], paragraph: string): string | null {
 
 /** Where in the chapter a finding's words are: the paragraph the model named if the words are there, else the first that has them; null if nowhere. */
 function locate(paragraphs: string[], f: z.infer<typeof Finding>): number | null {
-  const quoted = withoutParagraphNumber(f.quote);
+  const quoted = withoutParagraphNumber(f.quote, paragraphs);
   const quote = squash(quoted);
   if (!quote) return null;
   const named = f.paragraph - 1;

@@ -123,6 +123,11 @@ describe("the output check", () => {
     expect(issuesOf(verdict({ secret: found("Nell went down the stair", 2) }), paragraphs, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
   });
 
+  it("keeps a quote whose prose begins with a bracketed number on the paragraph that has it", () => {
+    const listed = ["Nell went down the stair for the constable.", "[1] Nell went down the stair for the constable."];
+    expect(issuesOf(verdict({ rating: { found: true, paragraph: 0, quote: "[1] Nell went down the stair for the constable." } }), listed, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
+  });
+
   it("finds eight words copied from what the story keeps, whatever the model said; short texts are left to the model", () => {
     const secret = "the signed confession was sewn into the lining of the clerk's coat";
     expect(copiedRun([secret], "She saw that the signed confession was sewn into the lining of it.")).toBe("the signed confession was sewn into the lining");

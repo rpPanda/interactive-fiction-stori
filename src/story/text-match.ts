@@ -3,9 +3,11 @@ export function proseForExactMatch(text: string): string {
   return text.replace(/[*_]/g, "");
 }
 
-/** Remove the paragraph number a model may copy from a chapter's "[n]" listing: only one at the start, since anywhere else it is the prose. */
-export function withoutParagraphNumber(text: string): string {
-  return text.replace(/^\s*\[\d+\]\s*/, "");
+/** The quote as written when a text has its words word for word (emphasis marks aside); otherwise without a leading "[n]", the number a chapter's paragraphs are listed under. */
+export function withoutParagraphNumber(quote: string, texts: string[]): string {
+  const q = proseForExactMatch(quote).trim();
+  if (texts.some((text) => proseForExactMatch(text).includes(q))) return quote;
+  return quote.replace(/^\s*\[\d+\]\s*/, "");
 }
 
 /** A text's words. A chapter is typeset with curly marks and a plan is not, so both are read with straight ones; a mark inside a word is its apostrophe, and one around it is a quotation's. */

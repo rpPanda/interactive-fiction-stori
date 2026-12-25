@@ -366,17 +366,18 @@ export type Started = { storyId: string; fresh: boolean } | { none: "gone" | "bu
  * What a title keeps for opening at once: a template story, made by "shelf" (shelf.ts), whose settings hold the
  * title's default tone and whose first chapter and the offer after it are written. Never a reader's story.
  */
-export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; pronouns?: Settings["protagonist"]["pronouns"]; first: { title: string; brief: unknown; paragraphs: string[] } | null; offer: StoryOperationBody | null }> {
+export async function templateOf(db: Db, templateId: string | null, tone: string = DEFAULT_TONE): Promise<{ tone: string; canon?: Canon; pronouns?: Settings["protagonist"]["pronouns"]; first: { title: string; brief: unknown; paragraphs: string[]; gate: string | null } | null; offer: StoryOperationBody | null }> {
   if (!templateId) return { tone, first: null, offer: null };
   const ops = await loadStoryOperations(db, templateId);
   const start = ops.find((op) => op.body.kind === "story.start")?.body;
   const offer = ops.find((op) => op.body.kind === "choice.offer" && op.body.after === 1)?.body ?? null;
-  const row = await db.selectFrom("story_chapter").select(["title", "brief", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
+  // Offered only when whole and unfailed, and released by the output check or written before it (no gate): a held or failed opening is never copied.
+  const row = await db.selectFrom("story_chapter").select(["title", "brief", "paragraphs", "gate"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).where("error", "is", null).where(sql<boolean>`jsonb_array_length(paragraphs) > 0`).where((eb) => eb.or([eb("gate", "is", null), eb("gate", "=", "released")])).executeTakeFirst();
   return {
     tone: start?.kind === "story.start" ? start.settings.tone : tone,
     ...(start?.kind === "story.start" && start.settings.canon ? { canon: start.settings.canon } : {}),
     ...(start?.kind === "story.start" && start.settings.protagonist.pronouns ? { pronouns: start.settings.protagonist.pronouns } : {}),
-    first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[] } : null,
+    first: row ? { title: row.title, brief: row.brief, paragraphs: row.paragraphs as string[], gate: row.gate } : null,
     offer,
   };
 }
@@ -475,7 +476,7 @@ export async function startFromTitle(db: Db, planId: string, terms: Terms, begin
     const pronounsFor = (chosen: Terms["protagonistPronouns"]) => (chosen ? (chosen === "he" ? "he/him" : "she/her") : parsed.data.hero?.pronouns);
     const sameProtagonist = protagonistAbout === viewpoint.about && pronounsFor(terms.protagonistPronouns) === pronounsFor(template.pronouns);
     if (template.first && template.offer && tone === template.tone && canon === planned && !told.narration && told.person === (plan?.telling?.person ?? "third") && sameProtagonist) {
-      await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true }).execute();
+      await trx.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify(template.first.brief), title: template.first.title, paragraphs: JSON.stringify(template.first.paragraphs), complete: true, gate: template.first.gate }).execute();
       await appendIn(trx, storyId, [template.offer], "director");
     }
     await trx

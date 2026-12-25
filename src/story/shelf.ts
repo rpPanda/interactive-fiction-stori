@@ -43,8 +43,8 @@ export async function shelveStory(db: Db, storyId: string, signal?: AbortSignal)
     throw e;
   });
   if (!state?.plan || !state.settings) return { ok: false, reason: "the story was begun under the old rules" };
-  const first = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).executeTakeFirst();
-  if (!first) return { ok: false, reason: "its first chapter is not written" };
+  const first = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs", "gate"]).where("story_id", "=", storyId).where("number", "=", 1).where("branch", "=", "").where("complete", "=", true).where("error", "is", null).where(sql<boolean>`jsonb_array_length(paragraphs) > 0`).where((eb) => eb.or([eb("gate", "is", null), eb("gate", "=", "released")])).executeTakeFirst();
+  if (!first) return { ok: false, reason: "its first chapter is not written, or is held back" };
 
   const { settings } = state;
   const hero = settings.protagonist;
@@ -69,7 +69,7 @@ export async function shelveStory(db: Db, storyId: string, signal?: AbortSignal)
     const claimed = await trx.insertInto("story_plan_pool").values({ id: planId, world_id: story.world_id, plan: JSON.stringify(plan), begin_key: key, world_seq: story.world_seq }).onConflict((oc) => oc.column("begin_key").doNothing()).returning("id").executeTakeFirst();
     if (!claimed) return false;
     const templateId = await createStoryIn(trx, story.world_id, { kind: "story.start", plan, settings }, "shelf", story.world_seq);
-    await trx.insertInto("story_chapter").values({ story_id: templateId, number: 1, branch: "", brief: JSON.stringify(first.brief), title: first.title, paragraphs: JSON.stringify(first.paragraphs), complete: true }).execute();
+    await trx.insertInto("story_chapter").values({ story_id: templateId, number: 1, branch: "", brief: JSON.stringify(first.brief), title: first.title, paragraphs: JSON.stringify(first.paragraphs), complete: true, gate: first.gate }).execute();
     if (offer) await appendIn(trx, templateId, [offer], "director");
     await trx.updateTable("story_plan_pool").set({ story_id: templateId }).where("id", "=", planId).execute();
     return templateId;

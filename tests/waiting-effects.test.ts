@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { frameLoopRuns, motionNow, setMotion, watchFrameLoop } from "@/app/t/[slug]/read/FogEffect";
+import { frameLoopRuns, keepNewestWipes, MAX_WIPE_POINTS, motionNow, setMotion, watchFrameLoop } from "@/app/t/[slug]/read/FogEffect";
 
 type IntersectionCallback = (entries: { isIntersecting: boolean }[]) => void;
 const intersectionCallbacks: IntersectionCallback[] = [];
@@ -87,5 +87,15 @@ describe("the waiting effects' frame loop", () => {
     setMotion(clock, true);
     now.mockReturnValue(91000);
     expect(motionNow(clock)).toBe(4000);
+  });
+
+  it("keeps the newest wipes once the history is full and leaves a shorter history as it is", () => {
+    const history = Array.from({ length: MAX_WIPE_POINTS + 3 }, (_, at) => ({ x: 0, y: 0, at }));
+    const kept = keepNewestWipes(history);
+    expect(kept).toHaveLength(MAX_WIPE_POINTS);
+    expect(kept[0]!.at).toBe(3);
+    expect(kept[kept.length - 1]!.at).toBe(MAX_WIPE_POINTS + 2);
+    const short = history.slice(0, 5);
+    expect(keepNewestWipes(short)).toEqual(short);
   });
 });

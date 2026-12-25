@@ -6,6 +6,14 @@ import styles from "./waiting-type.module.css";
 
 type WipePoint = { x: number; y: number; at: number };
 
+// Wipes expire only while motion runs, so a frozen history must be capped. 1024 holds 8.5 s of one point per pointer
+// event at 120 Hz, so a stroke at that rate is never trimmed before it expires.
+export const MAX_WIPE_POINTS = 1024;
+
+export function keepNewestWipes(points: WipePoint[]) {
+  return points.length > MAX_WIPE_POINTS ? points.slice(-MAX_WIPE_POINTS) : points;
+}
+
 /** A frame loop runs only while the scene can be seen and the reader has not paused it or asked for less motion. */
 export function frameLoopRuns(state: { hidden: boolean; onScreen: boolean; obscured: boolean; paused: boolean; reducedMotion: boolean }) {
   return !state.hidden && state.onScreen && !state.obscured && !state.paused && !state.reducedMotion;
@@ -288,6 +296,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
         ? { x: previous.x + (point.x - previous.x) * progress, y: previous.y + (point.y - previous.y) * progress, at: point.at }
         : point);
     }
+    wipes.current = keepNewestWipes(wipes.current);
     lastWipe.current = drawingPointer.current !== null ? point : null;
     drawRef.current();
   }

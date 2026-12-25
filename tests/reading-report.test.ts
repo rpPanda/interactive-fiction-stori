@@ -398,6 +398,8 @@ describe("scripts/report-reading.ts and scripts/prune-milestones.ts", () => {
     expect(stdout).toMatch(/North star \(4 starters 14 days old, 1 pending\): 1\/4 \(25%\)/);
     expect(stdout).toMatch(/chapter 4\n\s+page seen\s+0\/4 \(0%\) of starters with it/);
     expect(stdout).toMatch(/not observed to reach the next chapter/);
+    expect(stdout).toMatch(/Reader wait to visible prose, opening page: n=0, missing 0, median —, p95 —/);
+    expect(stdout).toMatch(/Reader wait, later pages: n=0, missing 0, median —, p95 —/);
     expect(stdout).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   }, 60_000);
 

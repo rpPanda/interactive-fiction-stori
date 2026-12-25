@@ -39,7 +39,6 @@
   min-width: 0;
   max-height: 80svh;
   overflow: auto;
-  box-shadow: var(--shadow-cover);
 }
 
 .frame[data-width="narrow"] {

@@ -19,16 +19,18 @@ import { ChapterNumber, ChoiceMark, CloseMark, Headpiece } from "@/app/t/[slug]/
 import page from "@/app/t/[slug]/read/read.module.css";
 import styles from "./reading-preview.module.css";
 import {
+  DEFAULT_CHOICE_ID,
   previewMaterial,
   SAMPLE_LABEL,
   SAMPLE_READER,
   sampleChapter,
-  sampleChoiceLabels,
+  sampleChoices,
   sampleParagraphs,
   shownExperience,
   SURFACES,
   waitFor,
   WAIT_CHOICES,
+  type PreviewChoice,
   type Surface,
   type WaitChoice,
 } from "./reading-preview-state";
@@ -70,6 +72,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
   const [surface, setSurface] = useState<Surface>("opening");
   const [wait, setWait] = useState<WaitChoice>(0);
   const [told, setTold] = useState<string | null>(null);
+  const [choiceId, setChoiceId] = useState(DEFAULT_CHOICE_ID);
   const [wide, setWide] = useState(true);
   const [night, setNight] = useState(false);
   const [larger, setLarger] = useState(false);
@@ -95,8 +98,9 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
     setNote(null);
   }
 
-  function choose(label: string) {
-    setTold(label);
+  function choose(choice: PreviewChoice) {
+    setChoiceId(choice.id);
+    setTold(choice.told);
     showSurface("waiting");
   }
 
@@ -104,6 +108,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
     setSurface("opening");
     setWait(0);
     setTold(null);
+    setChoiceId(DEFAULT_CHOICE_ID);
     setWide(true);
     setNight(false);
     setLarger(false);
@@ -134,14 +139,14 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
           <fieldset className={page.choices}>
             <legend className={page.choicesLegend}>{fill("What does {first} do?", SAMPLE_READER)}</legend>
             <ol>
-              {sampleChoiceLabels(chapter).map((label, index) => (
-                <li key={label}>
-                  <button type="button" className={page.choice} onClick={() => choose(label)}>
+              {sampleChoices(chapter).map((choice, index) => (
+                <li key={choice.id}>
+                  <button type="button" className={page.choice} onClick={() => choose(choice)}>
                     <span className={page.marker} aria-hidden="true">
                       <ChoiceMark kind={groups.choices.mark} index={index} />
                     </span>
                     <span className={page.choiceText}>
-                      <span className={page.choiceLabel}>{label}</span>
+                      <span className={page.choiceLabel}>{choice.label}</span>
                     </span>
                   </button>
                 </li>
@@ -168,7 +173,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
               <div className={page.beats}>
                 {openingText.map((text, i) => (
                   <p key={i} className={page.prose}>
-                    {text}
+                    {fill(text, SAMPLE_READER)}
                   </p>
                 ))}
               </div>
@@ -203,10 +208,11 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
               mode={shown.interlude}
               effect={shown.effect}
               interior={shown.interior}
-              material={previewMaterial(picture)}
+              material={previewMaterial(picture, groups.pictures.frequency, choiceId)}
               reducedMotion={reduced}
               onOpenPerson={() => setNote("In the book, a name opens its entry in the journal.")}
               onRecap={() => setNote("In the book, this opens the story so far.")}
+              onBooks={() => setNote("In the book, this opens Your books.")}
               onReturn={() => showSurface("chapter")}
             />
           </>

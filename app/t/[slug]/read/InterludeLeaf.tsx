@@ -223,6 +223,8 @@ export type InterludeLeafProps = {
   onPause?: (paused: boolean) => void;
   onOpenPerson: (name: string, from: HTMLElement) => void;
   onRecap: (from: HTMLElement) => void;
+  /** Given in the preview, where "Your books" must not navigate or prefetch: it becomes a button that calls this. */
+  onBooks?: () => void;
   onReturn: () => void;
 };
 
@@ -245,6 +247,7 @@ export function InterludeLeaf({
   onPause,
   onOpenPerson,
   onRecap,
+  onBooks,
   onReturn,
 }: InterludeLeafProps) {
   const [skipped, setSkipped] = useState(false);
@@ -366,9 +369,15 @@ export function InterludeLeaf({
         <button ref={recapRef} type="button" className={styles.textControl} onClick={(event) => onRecap(event.currentTarget)}>
           Read the story so far
         </button>
-        <Link href="/books" className={styles.textControl}>
-          Your books
-        </Link>
+        {onBooks ? (
+          <button type="button" className={styles.textControl} onClick={onBooks}>
+            Your books
+          </button>
+        ) : (
+          <Link href="/books" className={styles.textControl}>
+            Your books
+          </Link>
+        )}
       </div>
     </section>
   );

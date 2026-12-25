@@ -110,6 +110,8 @@ describe("the output check", () => {
     const said = ["The lamp was low.", "“He took the paper from the desk,” said Nell, “and he burned it in the grate.”"];
     expect(issuesOf(verdict({ secret: found("He took the paper from the desk and he burned it in the grate.", 2) }), said, ["hidden"])).toEqual([expect.objectContaining({ kind: "secret", paragraph: 1 })]);
     expect(issuesOf(verdict({ secret: found("He burned it in the grate and he took the paper from the desk.", 2) }), said, ["hidden"])).toEqual([]);
+    // A quote copied with the number its paragraph is listed under is still that paragraph's.
+    expect(issuesOf(verdict({ rating: found("[2] Nell went down the stair", 2) }), paragraphs, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 1 })]);
     const short = ["“He did it,” said Nell, “for the debts.”", `He looked up. ${"The rain went on and on. ".repeat(4)}Nobody did it for the debts.`];
     expect(issuesOf(verdict({ rating: found("He did it for the debts") }), short, null)).toEqual([expect.objectContaining({ kind: "rating", paragraph: 0 })]);
     expect(issuesOf(verdict({ secret: found("He did it for the debts", 2) }), short.slice(1), ["hidden"])).toEqual([]);

@@ -1,52 +1,23 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
-import { PRINTED_FOR_DEFAULT } from "@/lib/edition";
-import { chapterRange, closeTo, lengthKind, lengthLine } from "@/lib/titles";
-import { CAST_DEFAULTS, PRESENCES, type CastDefault, type CastPicker, type CastSettings, type Presence } from "@/src/story/cast-policy";
-import { CANONS, DEFAULT_GENRE, LENGTHS, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type Tone } from "@/src/story/terms";
+import { type Edition, PRINTED_FOR_DEFAULT } from "@/lib/edition";
+import { closeTo, lengthLine } from "@/lib/titles";
+import { ageOf } from "@/src/story/age";
+import type { CastDefault, CastPicker, CastSettings, Presence } from "@/src/story/cast-policy";
+import { DEFAULT_GENRE, NARRATION_PERSONS, NARRATION_TENSES, TONE_LABEL, TONES, type Canon, type Length, type NarrationTerms, type ProtagonistPronounPreference, type Tone } from "@/src/story/terms";
+import type { TitleStartPolicy } from "@/src/story/titles";
 
-/** Temporary, browser-only handoff from Your edition to its world-page ask. */
+/** Browser-only handoff of a reader's age to the world's page ask (app/w/[world]/Another.tsx); Your edition no longer writes it. */
 export const leadAgeStorageKey = (world: string) => `ifstori:lead-age:${world}`;
-
-/** "Begins after they end" waits for S3: until the engine plans it, a reader is offered only these two. */
-export const OFFERED_CANONS = CANONS.filter((c) => c !== "after");
 
 /** Printed when the reader leaves "Printed for" blank. */
 export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
 
-/** What each length offers as its detail line on Your edition. */
-export const LENGTH_DETAIL: Record<Length, string> = {
-  short: chapterRange("short"),
-  medium: chapterRange("medium"),
-  novel: chapterRange("novel"),
-};
-
-export function isLength(value: string): value is Length {
-  return (LENGTHS as readonly string[]).includes(value);
-}
-
-/** A length other than the title's is planned for this reader, on the world's page: the note that says so. */
-export const planNote = (length: Length) => `${lengthKind(length)} is planned for you alone, and then waits on your shelf.`;
-
-/** The button that asks for it. */
-export const askLabel = (length: Length) => `Ask for ${lengthKind(length).toLowerCase()}`;
-
-/**
- * Where it is asked: the world's page starts the ask once on opening (app/w/[world]/Another.tsx), with the cast and way in the
- * reader set, the genre the title is in (the mystery is left out: it is the plain ask) and how they asked to have it told.
- */
+/** A length other than the title's is planned for this reader, on the world's page: the link that asks for it. */
 export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSettings; seat?: string } = {}, kind: { genre?: string; narration?: NarrationTerms } = {}) =>
   `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}${kind.genre && kind.genre !== DEFAULT_GENRE ? `&genre=${encodeURIComponent(kind.genre)}` : ""}${kind.narration && Object.keys(kind.narration).length ? `&narration=${encodeURIComponent(JSON.stringify(kind.narration))}` : ""}`;
 
 /** A cast or way in other than the title's own is planned for this reader alone, on the world's page: the note that says so. */
 export const castNote = () => "This cast and way in are set for you alone, and then wait on your shelf.";
-
-export function isPresence(value: string): value is Presence {
-  return (PRESENCES as readonly string[]).includes(value);
-}
-
-export function isCastDefault(value: string): value is CastDefault {
-  return (CAST_DEFAULTS as readonly string[]).includes(value);
-}
 
 export const toneLabel = (tone: Tone) => TONE_LABEL[tone];
 
@@ -54,8 +25,9 @@ export function isTone(value: string): value is Tone {
   return (TONES as readonly string[]).includes(value);
 }
 
-export function isCanon(value: string): value is Canon {
-  return (OFFERED_CANONS as readonly string[]).includes(value);
+/** Whether a closeness is one the title's policy offers (TitleStartPolicy.canons). */
+export function isCanon(value: string, offered: readonly Canon[]): value is Canon {
+  return (offered as readonly string[]).includes(value);
 }
 
 /** The option shown for each degree of closeness to the books; worded as the back cover's defaults line words it. */
@@ -167,4 +139,51 @@ export function narrationTerms(picked: { person: string; tense: string; teller: 
 export function narrationChoices(tellers: NarrationChoices["tellers"], authors: { id: string; label: string }[], asked?: NarrationTerms): NarrationChoices {
   const own = authors.filter((a) => a.id === "world-voice").map((a) => ({ id: a.id, label: "The book’s own voice" }));
   return { tellers, authors: [...own, ...authors.filter((a) => a.id !== "world-voice")], ...(asked && Object.keys(asked).length ? { asked } : {}) };
+}
+
+/** Whether the reader's own description of the protagonist makes them an adult, as the engine reads it (casting.ts leadAgeOf, server only). */
+export const leadIsAdult = (readerAbout: string, plannedAbout: string | null | undefined) => ageOf(readerAbout) === "adult" && ageOf(plannedAbout) !== "minor";
+
+/**
+ * The terms an edition records when its book is opened, from what the server allows for the title (`policy`). A published
+ * title keeps its approved tone and telling, so no closeness, telling or pronoun it does not allow is recorded, whatever an
+ * earlier copy held. A requested title keeps the closeness and telling the reader chose, but only a closeness the title
+ * offers (a title planned for one keeps its own). Pronouns and the age are recorded only where the title takes them.
+ */
+export function openingTerms(
+  policy: TitleStartPolicy,
+  picked: { tone: Tone; canon: Canon; narration: NarrationTerms | undefined; protagonistPronouns: ProtagonistPronounPreference | null; protagonistAbout: string },
+) {
+  return {
+    tone: policy.locked?.tone ?? picked.tone,
+    canon: policy.canons.includes(picked.canon) ? picked.canon : null,
+    narration: policy.requested ? (picked.narration ?? null) : null,
+    protagonistPronouns: policy.allowPronouns ? picked.protagonistPronouns : null,
+    protagonistAbout: policy.controls.protagonistAbout ? picked.protagonistAbout.trim() || null : null,
+  };
+}
+
+/** Whether a stored telling is one the page offers for this title: the person and tense it shows, and the tellers and authors its plan and world allow. */
+function offersNarration(narration: NarrationTerms, choices: NarrationChoices) {
+  const { person, tense, teller, author } = narration;
+  return (
+    (person === undefined || OFFERED_PERSONS.includes(person)) &&
+    (tense === undefined || OFFERED_TENSES.includes(tense)) &&
+    (teller === undefined || choices.tellers.some((t) => tellerValue(t) === tellerValue(teller))) &&
+    (author === undefined || choices.authors.some((a) => a.id === author))
+  );
+}
+
+/**
+ * The stored terms of an edition that this title still takes, as the form starts from them: a closeness only if the title
+ * offers it, a telling only on a requested title and only as the page offers it, and pronouns or an age only where the title
+ * takes them. The rest is left out, so the page starts from the title's own terms.
+ */
+export function storedTerms(policy: TitleStartPolicy, choices: NarrationChoices, stored: Edition | null | undefined) {
+  return {
+    canon: stored?.canon && policy.canons.includes(stored.canon) ? stored.canon : undefined,
+    narration: policy.requested && stored?.narration && offersNarration(stored.narration, choices) ? stored.narration : undefined,
+    protagonistPronouns: policy.allowPronouns ? stored?.protagonistPronouns : undefined,
+    protagonistAbout: policy.controls.protagonistAbout ? stored?.protagonistAbout : undefined,
+  };
 }

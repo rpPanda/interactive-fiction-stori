@@ -5,6 +5,7 @@
 // build was taken up elsewhere, finds nothing to do.
 import { after } from "next/server";
 import { z } from "zod";
+import { drawMemoryArt } from "@/src/art/memory-draw";
 import { buildIsIdle, resumeIfIdle, runJob } from "@/src/builder/job";
 import type { Db } from "@/src/db";
 import { cloudflareEnv } from "@/src/cloudflare/env";
@@ -24,6 +25,7 @@ export const Work = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("build"), jobId: z.uuid() }),
   z.object({ kind: z.literal("frontispiece"), storyId: z.uuid() }),
   z.object({ kind: z.literal("headpieces"), storyId: z.uuid() }),
+  z.object({ kind: z.literal("memory"), storyId: z.uuid(), chapter: z.number().int().positive() }),
   SpikeWork,
 ]);
 export type Work = z.infer<typeof Work>;
@@ -55,6 +57,8 @@ export async function runWork(work: Work): Promise<void> {
       return drawEditionFrontispiece(work.storyId);
     case "headpieces":
       return drawPartHeadpieces(work.storyId);
+    case "memory":
+      return drawMemoryArt(storyDb(), work.storyId, work.chapter);
     case "build":
       return runJob(storyDb(), work.jobId);
     case SPIKE_KIND:

@@ -17,9 +17,9 @@ import { clothOf, type Cloth } from "@/lib/cloth";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
 import { titleLeadProblem } from "./casting";
-import { inSlot, openable, personalise, protagonistOf, publicationCheck, titled } from "./pool";
+import { inSlot, openable, personalise, protagonistOf, publicationCheck, resolveTitleStartPolicy, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
-import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length } from "./terms";
+import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length, type Tone } from "./terms";
 import { StoryPlan, tellingLine, type Telling } from "./plan";
 import type { StoryTags } from "./tags";
 import { publicFields, publicTextProblems } from "./headless";
@@ -66,6 +66,40 @@ export interface Title {
   chapters: number;
   addedAt: Date;
 }
+
+/** The small server-resolved terms and control projection used by the edition form. */
+export type TitleStartPolicy = {
+  requested: boolean;
+  allowPronouns: boolean;
+  /** The closenesses to the book a reader may choose, in the order offered: none for a published title or one planned to begin after the books end, else those the world's firmness allows. */
+  canons: Canon[];
+  controls: {
+    tone: boolean;
+    narration: boolean;
+    /** Whether the closeness is the reader's to choose: more than one of `canons`. */
+    canon: boolean;
+    length: boolean;
+    cast: boolean;
+    seat: boolean;
+    protagonistPronouns: boolean;
+    protagonistAbout: boolean;
+    printedFor: boolean;
+  };
+  locked: null | {
+    tone: Tone;
+    narration: {
+      person: "second" | "third";
+      tense: "past" | "present";
+      teller: { kind: "protagonist" | "chronicler" | "third-party"; name: string | null };
+      voice: { id: string; version: number };
+    };
+    canon: Canon;
+    length: Length;
+    /** These terms stay on the title's own plan; their private IDs are not part of this projection. */
+    cast: true;
+    seat: true;
+  };
+};
 
 export interface ShelfWorld {
   id: string;
@@ -416,6 +450,12 @@ export async function findTitle(db: Db, slug: string, access: TitleAccess = { re
     if (!world && StoryPlan.safeParse(row.plan).success) notReady = true;
   }
   return { ok: false, reason: notReady ? "not-ready" : "no-title" };
+}
+
+/** Resolves the edition form's terms policy only for the same visible, current title lookup as the back cover. */
+export async function titleStartPolicy(db: Db, slug: string, access: TitleAccess = { readerId: null }): Promise<TitleStartPolicy | null> {
+  const found = await findTitle(db, slug, access);
+  return found.ok ? resolveTitleStartPolicy(db, found.title.planId, access) : null;
 }
 
 export async function titleBySlug(db: Db, slug: string, access?: TitleAccess): Promise<Title | null> {

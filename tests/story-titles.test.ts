@@ -19,6 +19,7 @@ import { assignAddresses, eligibleTitles, findTitle, worldBySlug, worldPage, wor
 import { applyEdits } from "@/src/world/edits";
 import { appendInTransaction } from "@/src/world/log";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
+import { pinFor } from "@/src/world/snapshot";
 import { shelvePlan, writeTemplate } from "./shelf-fixture";
 import { createTestDb } from "./test-db";
 
@@ -50,6 +51,14 @@ describe("titles", () => {
     return id;
   };
   const shelve = (worldId: string, plan: unknown, createdAt = new Date("2026-01-01")) => shelvePlan(db, worldId, plan, createdAt);
+  const requestTitle = async (worldId: string, plan: unknown) => {
+    const askKey = randomUUID();
+    expect(await askForTitle(db, worldId, askKey)).toMatchObject({ ok: true, fresh: true });
+    const row = await db.selectFrom("story_plan_pool").select("id").where("begin_key", "=", `ask/${askKey}`).executeTakeFirstOrThrow();
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify(plan), world_seq: await pinFor(db, worldId) }).where("id", "=", row.id).execute();
+    await writeTemplate(db, row.id);
+    return row.id;
+  };
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDb());
@@ -372,8 +381,18 @@ describe("titles", () => {
     const [one, same] = await Promise.all([begin(slug, {}, key), begin(slug, {}, key)]);
     expect(one).toMatchObject({ ok: true, worldId });
     expect(same).toEqual(one);
-    const other = await begin(slug, { tone: "wry" }, randomUUID());
+    const { prepare } = await import("@/src/story/play");
+    const storiesBeforeRefusal = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+    const preparesBeforeRefusal = vi.mocked(prepare).mock.calls.length;
+    expect(await begin(slug, { tone: "wry" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms", worldId });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toHaveLength(storiesBeforeRefusal.length);
+    expect(vi.mocked(prepare).mock.calls).toHaveLength(preparesBeforeRefusal);
+
+    const requestedId = await requestTitle(worldId, shelved("Wry Request"));
+    const requestedSlug = titleSlug("Wry Request", requestedId);
+    const other = await begin(requestedSlug, { tone: "wry" }, randomUUID());
     expect(other.ok && one.ok && other.storyId !== one.storyId).toBe(true);
+    expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
     expect(await begin(slug, {}, key)).toEqual(one);
 
     const state = await loadStory(db, (one as { storyId: string }).storyId);
@@ -383,24 +402,23 @@ describe("titles", () => {
     // A reader who changed nothing of how it is told has no narration recorded. New stories keep the release checks and default to one whole-chapter call.
     expect(state.settings).toEqual({ protagonist: viewpoint, tone: "tense", person: "third", canon: "keep", length: "short", director: DIRECTOR_VERSION, outputCheck: true });
     expect(JSON.stringify(state.plan)).not.toContain(PROTAGONIST);
-    expect((await loadStory(db, (other as { storyId: string }).storyId)).settings?.tone).toBe("wry");
     // Narration the reader changed is recorded, and so a story told so is written under the telling profile; a person alone is not narration.
-    const told = await begin(slug, { narration: { tense: "present", author: "gothic" } }, randomUUID());
+    const told = await begin(requestedSlug, { narration: { tense: "present", author: "gothic" } }, randomUUID());
     expect((await loadStory(db, (told as { storyId: string }).storyId)).settings?.narration).toEqual({ tense: "present", teller: { kind: "protagonist", name: null }, author: { id: "gothic", version: 1 } });
-    const second = await begin(slug, { narration: { person: "second" } }, randomUUID());
+    const second = await begin(requestedSlug, { narration: { person: "second" } }, randomUUID());
     expect((await loadStory(db, (second as { storyId: string }).storyId)).settings).toMatchObject({ person: "second" });
     expect((await loadStory(db, (second as { storyId: string }).storyId)).settings?.narration).toBeUndefined();
     // An author the plan does not allow is dropped to the default, as a teller is: the story begins, told the default way.
-    const unknown = await begin(slug, { narration: { author: "nobody-at-all" } }, randomUUID());
+    const unknown = await begin(requestedSlug, { narration: { author: "nobody-at-all" } }, randomUUID());
     expect(unknown.ok).toBe(true);
     expect((await loadStory(db, (unknown as { storyId: string }).storyId)).settings?.narration).toBeUndefined();
 
     expect(await freePlans(db, worldId)).toBe(1);
     expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([id]);
-    const copies = await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("begin_key", "is not", null).execute();
+    const copies = (await db.selectFrom("story_plan_pool").select(["story_id", "begin_key"]).where("world_id", "=", worldId).where("begin_key", "is not", null).execute()).filter((row) => !row.begin_key?.startsWith("ask/"));
     expect(copies).toHaveLength(5);
     // A copy is not counted again as a recent plan.
-    expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Open To All"]);
+    expect((await recentPlans(db, worldId)).map((r) => r.title)).toEqual(["Wry Request", "Open To All"]);
   });
 
   it("cleans a legacy protagonist placeholder from the story view without changing the copied plan", async () => {
@@ -465,10 +483,20 @@ describe("titles", () => {
     expect(await begin(slug, { canon: "after" }, randomUUID())).toMatchObject({ ok: false, reason: "bad-terms" });
     expect((await begin(slug, { length: "short", canon: "keep" }, randomUUID())).ok).toBe(true);
 
-    const begun = await begin(slug, { canon: "depart", printedFor: "  Ines Hart " }, randomUUID());
+    const { prepare } = await import("@/src/story/play");
+    const storiesBeforeRefusal = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+    const preparesBeforeRefusal = vi.mocked(prepare).mock.calls.length;
+    expect(await begin(slug, { canon: "depart" }, randomUUID())).toEqual({ ok: false, reason: "bad-terms", worldId });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toHaveLength(storiesBeforeRefusal.length);
+    expect(vi.mocked(prepare).mock.calls).toHaveLength(preparesBeforeRefusal);
+
+    const requestedId = await requestTitle(worldId, shelved("Canon Request"));
+    const requestedSlug = titleSlug("Canon Request", requestedId);
+    const begun = await begin(requestedSlug, { canon: "depart", printedFor: "  Ines Hart ", protagonistPronouns: "she" }, randomUUID());
     if (!begun.ok) throw new Error("begin failed");
     const state = await loadStory(db, begun.storyId);
     expect(state.settings).toMatchObject({ canon: "depart", printedFor: "Ines Hart", tone: "tense" });
+    expect(state.settings?.protagonist.pronouns).toBe("she");
     expect((await storyView(db, begun.storyId))?.printedFor).toBe("Ines Hart");
     // The page is told whose story it is with: from the plan's telling, else the protagonist's name.
     expect((await storyView(db, begun.storyId))?.viewpoint).toBe("Agnes Pell");
@@ -486,10 +514,82 @@ describe("titles", () => {
     if (!plain.ok) throw new Error("begin failed");
     expect((await storyView(db, plain.storyId))?.printedFor).toBeNull();
     expect((await loadStory(db, plain.storyId)).settings).toMatchObject({ canon: "keep" });
+  });
 
-    const preferred = await begin(slug, { protagonistPronouns: "she" }, randomUUID());
-    if (!preferred.ok) throw new Error("begin with pronoun preference failed");
-    expect((await loadStory(db, preferred.storyId)).settings?.protagonist.pronouns).toBe("she");
+  it("uses the canon the opening was written under, not an after default, for a non-after title", async () => {
+    const worldId = await worldWith("Canon default world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { canon: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("Canon default opening"), canon: undefined };
+    await db.insertInto("story_plan_pool").values({ id: planId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
+    const templateId = await writeTemplate(db, planId);
+    const templateOpening = await db.selectFrom("story_chapter").select(["title", "paragraphs"]).where("story_id", "=", templateId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
+    expect((await loadStory(db, templateId)).settings?.canon).toBeUndefined();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error(`title did not begin: ${started.none}`);
+    expect((await loadStory(db, started.storyId)).settings?.canon).toBe("keep");
+    expect(await db.selectFrom("story_chapter").select(["complete", "title", "paragraphs"]).where("story_id", "=", started.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow()).toMatchObject({
+      complete: true,
+      title: templateOpening.title,
+      paragraphs: templateOpening.paragraphs,
+    });
+  });
+
+  it("refuses a non-after shelf title in an after-firmness world without creating a story", async () => {
+    const worldId = await worldWith("After firmness world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { firmness: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("Non-after plan in after world"), canon: undefined };
+    await db.insertInto("story_plan_pool").values({ id: planId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
+    const templateId = await writeTemplate(db, planId);
+    expect((await loadStory(db, templateId)).settings?.canon).toBeUndefined();
+    const before = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+
+    expect(await startFromTitle(db, planId, {}, randomUUID())).toEqual({ none: "terms" });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toEqual(before);
+  });
+
+  it("does not copy an after opening when a non-after title starts at keep", async () => {
+    const worldId = await worldWith("After opening world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { canon: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("After opening, keep start"), canon: undefined };
+    const templatePlan = personalise(plan, viewpoint.name);
+    if (!templatePlan) throw new Error("title plan could not be personalised");
+    const templateId = await createStory(db, worldId, {
+      kind: "story.start",
+      plan: templatePlan,
+      settings: { protagonist: viewpoint, tone: "tense", person: "third", canon: "after" },
+    }, "shelf");
+    const paragraphs = ["The title opening was written after the books ended."];
+    await db.insertInto("story_chapter").values({
+      story_id: templateId,
+      number: 1,
+      branch: "",
+      brief: JSON.stringify({}),
+      title: "An after opening",
+      paragraphs: JSON.stringify(paragraphs),
+      complete: true,
+    }).execute();
+    const actions = templatePlan.actions.filter((action) => action.after === 1 && !action.requires.reveals.length && !action.requires.flags.length).slice(0, 2);
+    await appendStoryOperations(db, templateId, [{
+      kind: "choice.offer",
+      after: 1,
+      choices: actions.map((action) => ({ action: action.key, label: action.label, told: action.label, title: `After ${action.key}` })),
+    }], "director");
+    await db.insertInto("story_plan_pool").values({
+      id: planId,
+      world_id: worldId,
+      world_seq: await pinFor(db, worldId),
+      plan: JSON.stringify(plan),
+      story_id: templateId,
+    }).execute();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error(`title did not begin: ${started.none}`);
+    expect((await loadStory(db, started.storyId)).settings?.canon).toBe("keep");
+    expect(await db.selectFrom("story_chapter").select("number").where("story_id", "=", started.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst()).toBeUndefined();
   });
 
   it("makes no story, and accepts no ask, for a world taken off the shelf after the caller looked", async () => {

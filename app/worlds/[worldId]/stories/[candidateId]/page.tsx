@@ -4,16 +4,22 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireWorld } from "@/src/auth/access";
-import { authorStoryPreview } from "@/src/story/author-story";
+import { authorExperience, authorStoryPreview } from "@/src/story/author-story";
 import { TONE_LABEL } from "@/src/story/terms";
 import { plateForAuthorCandidate } from "@/src/plates";
 import { UUID, viewerDb } from "@/src/viewer/queries";
+import { looksFor } from "@/src/viewer/look";
 import { GENRES, knownGenre } from "@/lib/catalogue";
+import { kitOf } from "@/lib/kit";
+import { buildCustomExperience, composeCustomKit, readingRecipes } from "@/lib/reading-recipes";
+import { houseKits } from "@/lib/published-looks";
+import type { RecipeId, ReadingExperienceV1 } from "@/lib/reading-experience";
 import { Cover } from "@/components/Cover";
 import { Masthead } from "../../../room";
 import a from "../../../author.module.css";
-import { DrawStoryCover, PublishStory } from "../stories-forms";
+import { DrawStoryCover } from "../stories-forms";
 import s from "../stories.module.css";
+import { CandidateReadingExperience } from "./CandidateReadingExperience";
 
 export const metadata: Metadata = { title: "Story preview" };
 
@@ -40,9 +46,35 @@ async function Preview({ params }: Props) {
   const { worldId, candidateId } = await params;
   if (!UUID.test(worldId) || !UUID.test(candidateId)) notFound();
   const world = await requireWorld(worldId, "edit");
-  const story = await authorStoryPreview(viewerDb(), worldId, candidateId);
-  if (!story) notFound();
-  const cover = await plateForAuthorCandidate(viewerDb(), worldId, candidateId);
+  const db = viewerDb();
+  const [story, experience, cover, lookOptions] = await Promise.all([
+    authorStoryPreview(db, worldId, candidateId),
+    authorExperience(db, worldId, candidateId),
+    plateForAuthorCandidate(db, worldId, candidateId),
+    looksFor(db, worldId),
+  ]);
+  if (!story || !experience) notFound();
+
+  const worldDrafts = lookOptions.choices.flatMap((choice) => {
+    if (choice.source === "published") return [];
+    const kit = kitOf(choice.look);
+    return kit ? [{ name: kit.name, kit, rationale: choice.rationale }] : [];
+  });
+  const allRecipes = readingRecipes();
+  const customExperiences: Partial<Record<RecipeId, ReadingExperienceV1>> = {};
+  const recipes = allRecipes.filter((recipe) => {
+    try {
+      customExperiences[recipe.id] = buildCustomExperience(recipe.id, experience.worldKit);
+      return true;
+    } catch {
+      // A pinned world look can still be readable even when it no longer passes the stricter save checks.
+      return false;
+    }
+  });
+  const bases = houseKits().flatMap(({ kit }) => {
+    const composed = composeCustomKit(kit, experience.worldKit);
+    return composed ? [{ name: kit.name, kit: composed }] : [];
+  });
 
   return (
     <>
@@ -105,18 +137,23 @@ async function Preview({ params }: Props) {
           )}
         </section>
 
-        <section className={a.section} aria-labelledby="shelf">
-          <h2 className={a.heading} id="shelf">
-            Put it on the shelf
-          </h2>
-          {story.published ? (
-            <p className={s.empty}>This story is on the shelf. Readers can begin it, as they begin any title.</p>
-          ) : (
-            <div className={s.side}>
-              <PublishStory worldId={worldId} storyId={story.id} hasCover={Boolean(cover)} />
-            </div>
-          )}
-        </section>
+        <CandidateReadingExperience
+          worldId={worldId}
+          storyId={story.id}
+          storyTitle={story.title}
+          genre={experience.genre}
+          plannedChapters={experience.plannedChapters}
+          worldKit={experience.worldKit}
+          recipes={recipes}
+          customExperiences={customExperiences}
+          bases={bases}
+          worldDrafts={worldDrafts}
+          saved={experience.saved}
+          readOnlyReason={experience.readOnlyReason}
+          openingText={story.opening}
+          hasCover={Boolean(cover)}
+          published={story.published}
+        />
       </main>
     </>
   );

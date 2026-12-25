@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { WaitingEffectProps } from "./WaitingEffect";
+import { watchFrameLoop } from "./FogEffect";
 import styles from "./waiting-type.module.css";
 
 // Where the keyboard action carries the light, one press at a time, as fractions of the pane.
@@ -15,7 +16,7 @@ const PLACES = [
 const dark = (alpha: number) => `rgba(10, 13, 22, ${alpha})`;
 const warm = (alpha: number) => `rgba(255, 170, 72, ${alpha})`;
 
-export function LanternEffect({ imageRef, imageSrc, activateRef, paused, reducedMotion }: WaitingEffectProps) {
+export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef<() => void>(() => {});
   const lantern = useRef({ ...PLACES[0]!, lit: false, place: 0 });
@@ -24,7 +25,10 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, paused, reduced
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
+    if (!canvas || !context) {
+      onActivationAvailabilityChange?.(false);
+      return;
+    }
     const artCanvas = document.createElement("canvas");
     const artContext = artCanvas.getContext("2d");
     if (!artContext) return;
@@ -104,9 +108,16 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, paused, reduced
       }
       drawFrame();
     };
-    const animate = () => {
+    const tick = () => {
       drawFrame();
-      frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(tick);
+    };
+    const setRunning = (run: boolean) => {
+      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (!run && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
     };
     const activate = () => {
       const current = lantern.current;
@@ -116,20 +127,38 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, paused, reduced
     };
     const resizeObserver = new ResizeObserver(resize);
     const source = imageRef.current;
+    let mounted = true;
     source?.addEventListener("load", resize);
+    source?.decode().then(() => {
+      if (mounted) resize();
+    }, () => {});
     resizeObserver.observe(canvas);
     drawRef.current = drawFrame;
     activateRef.current = activate;
     resize();
-    if (!paused && !reducedMotion) frame = requestAnimationFrame(animate);
+    const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
     return () => {
+      mounted = false;
+      stopWatching();
       source?.removeEventListener("load", resize);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
       drawRef.current = () => {};
       if (activateRef.current === activate) activateRef.current = null;
+      onActivationAvailabilityChange?.(true);
     };
-  }, [activateRef, imageRef, imageSrc, paused, reducedMotion]);
+  }, [activateRef, imageRef, imageSrc, onActivationAvailabilityChange, paused, reducedMotion]);
+
+  useEffect(() => {
+    const release = () => {
+      draggingPointer.current = null;
+    };
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, []);
 
   function carryTo(event: ReactPointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -163,6 +192,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, paused, reduced
       }}
       onPointerUp={setDown}
       onPointerCancel={setDown}
+      onLostPointerCapture={setDown}
     />
   );
 }

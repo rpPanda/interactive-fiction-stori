@@ -19,6 +19,9 @@ const bucket: R2Bucket = {
     const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array((value as ArrayBufferView).buffer, (value as ArrayBufferView).byteOffset, (value as ArrayBufferView).byteLength);
     objects.set(key, { bytes: bytes.slice(), uploaded: new Date(1_700_000_000_000 + order.length), contentType: options?.httpMetadata?.contentType });
   },
+  async delete(key) {
+    objects.delete(key);
+  },
 };
 
 vi.mock("@/src/cloudflare/env", () => ({ cloudflareEnv: () => ({ PLATES: bucket }) }));

@@ -195,6 +195,8 @@ describe("pictures of the other kinds", () => {
     expect(parsePlateName(`${headpiece.placeKey}.plate-pieces.1.json`)).toEqual({ place: headpiece.placeKey, kind: "place", style: "plate-pieces@1", ext: "json" });
     expect(parsePlateName(`${headpiece.placeKey}.thumbnail.plate-pieces.1.webp`)).toBeNull();
     expect(parsePlateName(`${headpiece.placeKey}.headpiece.plate-landscape.1.webp`)?.kind).toBe("headpiece");
+    // A chapter's memory picture is private: this shared route never names it, so it is served only by its own route.
+    expect(parsePlateName(`${headpiece.placeKey}.memory.plate-pieces.1.webp`)).toBeNull();
 
     const get = (name: string) => GET(new Request("http://x/plates/w/p"), { params: Promise.resolve({ world: world.worldId, place: name }) } as never);
     const served = await get(`${headpiece.placeKey}.headpiece.plate-pieces.1.webp`);
@@ -262,7 +264,7 @@ describe("pictures of the other kinds", () => {
     const mapAgain = await want({ kind: "map", placeIds: [world.id.lantern, world.id.quell] });
     const mapSpent = await spend(db, "map");
     expect(await drawPieces(db, [{ ...mapAgain, placeKey: randomUUID() }], { dir, apiKey: "k", fetch: stub(), capUsd: mapSpent + 0.06 - 0.001 })).toMatchObject({ drawn: [], stoppedBy: "cap" });
-    expect(KIND_CAP_USD).toEqual({ place: 2, headpiece: 1, cameo: 1, map: 0.5, initial: 0.5, frontispiece: 2 });
+    expect(KIND_CAP_USD).toEqual({ place: 2, headpiece: 1, cameo: 1, map: 0.5, initial: 0.5, frontispiece: 2, memory: 1 });
   });
 
   it("keeps a lost request at its kind's ceiling and releases one the API refused", async () => {

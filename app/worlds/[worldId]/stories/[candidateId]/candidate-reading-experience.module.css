@@ -1,0 +1,23 @@
+.panel {
+  display: grid;
+  gap: 3rem;
+  min-width: 0;
+}
+
+.columns {
+  display: grid;
+  gap: 2.5rem;
+  min-width: 0;
+}
+
+.columns > * {
+  min-width: 0;
+}
+
+@media (min-width: 76rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    align-items: start;
+    gap: 2.5rem;
+  }
+}

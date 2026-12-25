@@ -89,12 +89,32 @@ export function DrawStoryCover({ worldId, storyId }: { worldId: string; storyId:
   );
 }
 
-export function PublishStory({ worldId, storyId, hasCover }: { worldId: string; storyId: string; hasCover: boolean }) {
+const STALE_EXPERIENCE = "This story changed. Reload the saved version before publishing.";
+
+export function PublishStory({
+  worldId,
+  storyId,
+  hasCover,
+  experienceRevision,
+  canPublish,
+  blockedReason,
+  onReload,
+}: {
+  worldId: string;
+  storyId: string;
+  hasCover: boolean;
+  experienceRevision: number;
+  canPublish: boolean;
+  blockedReason: string | null;
+  onReload?: () => void;
+}) {
   const [state, action, pending] = useActionState(publishAuthorStoryAction, null);
+  const stale = state?.ok === false && state.error === STALE_EXPERIENCE;
   return (
     <form action={action} aria-busy={pending} className={s.publish}>
       <input type="hidden" name="worldId" value={worldId} />
       <input type="hidden" name="storyId" value={storyId} />
+      <input type="hidden" name="experienceRevision" value={experienceRevision} />
       <fieldset className={s.coverChoice}>
         <legend>Cover for readers</legend>
         {hasCover ? (
@@ -115,11 +135,21 @@ export function PublishStory({ worldId, storyId, hasCover }: { worldId: string; 
           </label>
         )}
       </fieldset>
-      <button type="submit" className={a.button} disabled={pending}>
+      <button type="submit" className={a.button} disabled={pending || !canPublish}>
         {pending ? "Putting it on the shelf…" : "Publish to shelf"}
       </button>
+      {blockedReason ? (
+        <p className={a.hint} role="status">
+          {blockedReason}
+        </p>
+      ) : null}
       <p className={a.hint}>Once it is on the shelf, readers can begin it, as they begin any title.</p>
       <Problem error={state?.ok === false ? state.error : undefined} lead="Not on the shelf." />
+      {stale && onReload ? (
+        <button type="button" className={a.link} onClick={onReload}>
+          Reload the saved version
+        </button>
+      ) : null}
     </form>
   );
 }

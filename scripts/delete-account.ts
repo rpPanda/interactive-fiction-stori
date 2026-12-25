@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { parseArgs } from "node:util";
 import { createDb, DEFAULT_DATABASE_URL, type Db } from "@/src/db";
 import { assertLocalDatabase } from "@/src/db/local-only";
+import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
 
 export type DeleteTargetDecision =
   | { ok: true; target: string }
@@ -16,6 +17,8 @@ export interface AccountErasureReport {
   tableCounts?: Record<string, number>;
   guestEditionWorlds?: number;
   publishedEditions?: number;
+  memoryArtCleanupQueued?: number;
+  memoryArtCleanupFailures?: number;
 }
 
 const HOST_USAGE = "This database target requires --confirm-host with its exact host.";
@@ -94,14 +97,31 @@ function isLocal(url: string, env: Record<string, string | undefined>): boolean 
   }
 }
 
+/** Immediate file deletion is safe only for the unconfirmed default local target, never an explicitly selected URL. */
+export function mayPurgeMemoryArt(url: string, args: string[], env: Record<string, string | undefined> = process.env): boolean {
+  if (confirmedHost(args) !== null) return false;
+  if (url !== DEFAULT_DATABASE_URL || (env.DATABASE_URL !== undefined && env.DATABASE_URL !== DEFAULT_DATABASE_URL)) return false;
+  try {
+    assertLocalDatabase(url, env.CLOUD_DATABASE_URL ?? "", { env });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Erases one account transactionally. Dry runs execute the same writes and then roll them all back. */
-export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?: boolean } = {}): Promise<AccountErasureReport> {
+export async function eraseAccount(
+  db: Db,
+  rawEmail: string,
+  options: { dryRun?: boolean; purgeMemoryArt?: boolean } = {},
+): Promise<AccountErasureReport> {
   const email = rawEmail.trim().toLowerCase();
   if (!email) throw new Error("An account email is required.");
   const ledgerMarker = `erased-${randomUUID()}`;
+  const cleanupBatch = randomUUID();
 
   try {
-    return await db.transaction().execute(async (trx) => {
+    const report = await db.transaction().execute(async (trx): Promise<AccountErasureReport> => {
       await sql`set transaction isolation level repeatable read`.execute(trx);
       await sql`set local lock_timeout = '3s'`.execute(trx);
       const user = await trx
@@ -364,6 +384,7 @@ export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?:
       recordCount(counts, "auth_rate_limit", await trx.deleteFrom("auth_rate_limit").where("key", "=", `ifstori:email-verification:${user.id}`).execute());
       recordCount(counts, "auth_session", await trx.deleteFrom("auth_session").where("user_id", "=", user.id).execute());
       recordCount(counts, "auth_account", await trx.deleteFrom("auth_account").where("user_id", "=", user.id).execute());
+      await sql`select set_config('eoo.memory_art_cleanup_batch', ${cleanupBatch}, true)`.execute(trx);
       await trx.deleteFrom("story").where("reader_id", "=", user.id).execute();
       await trx.deleteFrom("reader_world").where("reader_id", "=", user.id).execute();
       recordCount(counts, "auth_user", await trx.deleteFrom("auth_user").where("id", "=", user.id).execute());
@@ -372,6 +393,22 @@ export async function eraseAccount(db: Db, rawEmail: string, options: { dryRun?:
       if (options.dryRun) throw new DryRunRollback(report);
       return report;
     });
+    if (report.status !== "deleted" || options.dryRun) return report;
+    let cleanupFailures = 0;
+    if (options.purgeMemoryArt) {
+      const cleanup = await purgeQueuedMemoryArtFiles(db, undefined, cleanupBatch);
+      cleanupFailures = cleanup.failed;
+    }
+    const queued = await sql<{ count: string }>`
+      select count(*)::text as count
+      from story_memory_art_cleanup
+      where cleanup_batch = ${cleanupBatch}::uuid
+    `.execute(db);
+    return {
+      ...report,
+      memoryArtCleanupQueued: Number(queued.rows[0].count),
+      ...(options.purgeMemoryArt ? { memoryArtCleanupFailures: cleanupFailures } : {}),
+    };
   } catch (error) {
     if (error instanceof DryRunRollback) return error.report;
     throw error;
@@ -413,7 +450,7 @@ async function main() {
   const db = createDb(url);
   try {
     const dryRun = values["dry-run"] ?? false;
-    const report = await eraseAccount(db, email, { dryRun });
+    const report = await eraseAccount(db, email, { dryRun, purgeMemoryArt: mayPurgeMemoryArt(url, args, process.env) });
     if (report.status === "deleted") {
       const consent = report.guestEditionWorlds ?? 0;
       const editions = report.publishedEditions ?? 0;
@@ -428,6 +465,12 @@ async function main() {
         }
       } else {
         console.log("Account deletion completed.");
+        if (report.memoryArtCleanupQueued) {
+          console.warn(`${report.memoryArtCleanupQueued} private memory art file pair(s) remain queued for Worker recovery.`);
+        }
+        if (report.memoryArtCleanupFailures) {
+          console.warn(`${report.memoryArtCleanupFailures} private memory art file pair(s) could not be deleted locally and remain queued for Worker recovery.`);
+        }
       }
     } else if (report.status === "missing") console.log("No matching account was found.");
     else {

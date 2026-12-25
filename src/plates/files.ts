@@ -97,6 +97,8 @@ interface Store {
   putSidecar(key: string, text: string): Promise<void>;
   /** Writes a picture and its record; returns where the picture is. */
   putPlate(key: string, bytes: Buffer, sidecar: string): Promise<string>;
+  /** Removes a picture and its record; nothing if there are none. */
+  remove(key: string): Promise<void>;
 }
 
 const diskStore = (dir: string): Store => ({
@@ -110,6 +112,9 @@ const diskStore = (dir: string): Store => ({
   },
   get: (key) => readFile(path.join(dir, key)).catch(() => null),
   putSidecar: (key, text) => writeFile(path.join(dir, key), text),
+  async remove(key) {
+    await Promise.all([rm(path.join(dir, key), { force: true }), rm(path.join(dir, sidecarKey(key)), { force: true })]);
+  },
   async putPlate(key, bytes, sidecar) {
     const file = path.join(dir, key);
     await mkdir(path.dirname(file), { recursive: true });
@@ -142,6 +147,10 @@ const r2Store = (bucket: R2Bucket): Store => ({
   },
   async putSidecar(key, text) {
     await bucket.put(key, text, { httpMetadata: { contentType: "application/json" } });
+  },
+  async remove(key) {
+    await bucket.delete(key);
+    await bucket.delete(sidecarKey(key));
   },
   async putPlate(key, bytes, sidecar) {
     await bucket.put(sidecarKey(key), sidecar, { httpMetadata: { contentType: "application/json" } });
@@ -243,4 +252,10 @@ export async function writePlate(worldId: string, placeKey: string, bytes: Buffe
   const key = keyOf(worldId, placeKey, style, kind);
   if (!key) throw new Error("not a place picture address");
   return storeFor(dir).putPlate(key, bytes, JSON.stringify({ rating, ...(style ? { style } : {}), ...(kind && kind !== "place" ? { kind } : {}), ...record }));
+}
+
+/** Removes a picture and its record, if there are any: a picture written for a draw whose claim was lost. */
+export async function removePlate(worldId: string, placeKey: string, dir?: string, style?: string, kind?: PictureKind): Promise<void> {
+  const key = keyOf(worldId, placeKey, style, kind);
+  if (key) await storeFor(dir).remove(key);
 }

@@ -18,7 +18,7 @@ import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { landingData } from "@/src/story/front";
 import { storyDb } from "@/src/story/service";
-import { nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
+import { listedTitles, nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
 import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
@@ -45,7 +45,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   if (siteSigninRequired() && !user) return <Landing {...await landingData(storyDb(), new Date())} />;
   const now = new Date();
   const db = storyDb();
-  const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now), readyWorldsWithTitles(db), searchParams]);
+  const listed = await listedTitles(db);
+  const [tonight, worlds, query] = await Promise.all([tonightsTitles(db, now, listed), readyWorldsWithTitles(db, listed), searchParams]);
   const filters = shelfFilterState(tonight, query);
   const matchingTonight = filterShelfTitles(tonight, filters);
   const emptyState = tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined;

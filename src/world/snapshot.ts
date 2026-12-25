@@ -1,4 +1,5 @@
 // A world as it stood at one seq of its log, replayed once and kept. Stories and agents read this, never the live projection.
+import { sql, type RawBuilder } from "kysely";
 import type { Db } from "@/src/db";
 import type { InteractionRow } from "@/src/viewer/relationships";
 import { loadColumns } from "@/src/viewer/map";
@@ -52,7 +53,7 @@ export async function publishedVersions(db: Db, worldId: string): Promise<Publis
 }
 
 /** A snapshot's active entities of one kind, the most named first (then by name and id): the order the projection's `entity` rows give. */
-export function topEntities(snapshot: Pick<WorldSnapshot, "state" | "mentions">, kind: string, limit: number): EntityState[] {
+export function topEntities(snapshot: { state: Pick<WorldState, "entities">; mentions: Record<string, number> }, kind: string, limit: number): EntityState[] {
   const { state, mentions } = snapshot;
   return Object.values(state.entities)
     .filter((e) => e.status === "active" && e.kind === kind)
@@ -117,6 +118,38 @@ export async function snapshotAt(db: Db, worldId: string, seq: number): Promise<
   }
   return pending;
 }
+
+/** Parts kept per isolate, the oldest going first. A stored snapshot never changes, so neither does a part of it. */
+const PARTS_MAX = 60;
+const parts = new Map<string, unknown>();
+
+/**
+ * One part of a world at a seq, cut out by the database: a snapshot is up to a few MB, and a page that prints one line of it must not
+ * fetch it whole. `cut` reads the stored row (its `state` column holds `state` and `mentions`), and `name` names the part. A snapshot
+ * never built is built first.
+ */
+export async function snapshotPart<T>(db: Db, worldId: string, seq: number, name: string, cut: RawBuilder<T>): Promise<T> {
+  const key = `${worldId}:${seq}:${name}`;
+  if (parts.has(key)) return parts.get(key) as T;
+  const read = () => db.selectFrom("world_snapshot").select(cut.as("part")).where("world_id", "=", worldId).where("seq", "=", String(seq)).executeTakeFirst();
+  let row = await read();
+  if (!row) {
+    await snapshotAt(db, worldId, seq);
+    row = await read();
+  }
+  const part = row!.part as T;
+  parts.set(key, part);
+  while (parts.size > PARTS_MAX) parts.delete(parts.keys().next().value!);
+  return part;
+}
+
+/** The world's profile at a seq: its summary, setting and period lines. */
+export const snapshotProfile = (db: Db, worldId: string, seq: number) =>
+  snapshotPart(db, worldId, seq, "profile", sql<WorldState["profile"]>`state->'state'->'profile'`);
+
+/** The world's recorded look, or kit, at a seq; undefined when it has none. */
+export const snapshotLook = async (db: Db, worldId: string, seq: number): Promise<unknown> =>
+  (await snapshotPart(db, worldId, seq, "look", sql<unknown>`state->'state'->'look'->'look'->'look'`)) ?? undefined;
 
 async function stored(db: Db, worldId: string, seq: number): Promise<WorldSnapshot | null> {
   const row = await db.selectFrom("world_snapshot").select("state").where("world_id", "=", worldId).where("seq", "=", String(seq)).executeTakeFirst();

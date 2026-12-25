@@ -4,10 +4,11 @@ Offline protocol for card F1, base `3a1ceeb`. It invites no one, adds no trackin
 
 ## 1. Status in the repo
 
-- **I found no recorded result.** Searching `docs/`, `plan/` and git history shows no handout date, report output or verdict. Commits that name the pilot change documentation only (`75926a9`, `2b4d362`, `bba6231`).
-- **The repo's own record says no handout has happened.** Four of seven pre-login boxes are open (`docs/BETA-PILOT.md:10`, `:12`, `:13`, `:14`). P2-01 stops the handout while its checks are unticked (`plan/roadmap-next/phase2-3.md:53`).
-- **Two loose ends are not results.** `docs/MANUAL-VERIFICATION.md:113` leaves the pilot to the owner. `plan/roadmap/B2-cost-model.md:26` and `:181` mention an owner's "$0.39 real" pilot figure that the repo cannot reconcile. It is spend, not reader outcomes.
-- **Action:** the owner confirms this status first. If logins were already handed out, read that cohort and invite no one.
+- **No five-invitee verdict is recorded.** Searching `docs/` and `plan/` found no handout date, no verdict and no `report:reading` output. The pilot-checklist commits (`75926a9`, `2b4d362`, `bba6231`) change documentation only.
+- **Partial evidence, not a verdict.** `plan/roadmap/B2-cost-model.md:12` and the table at `:37` record nine reader-observed short starts and zero finishes, from a `report:cost` run on 18 December. Limits: the window is 1 to 18 December at `:7` but 1 to 19 December at `:21`; the raw output is kept outside the repo (`:21`); the cohort is every call whose unit names a started story (`:84`) and may include copied rows (`:180`). The aggregate does not name the five invitees and reports neither a 168-hour window nor pending counts. It cannot decide the gate, and its zero finishes are not the gate's finish count.
+- **The pre-login checklist is not complete.** Four of seven boxes are open (`docs/BETA-PILOT.md:10`, `:12`, `:13`, `:14`), and P2-01 stops the handout while its checks are unticked (`plan/roadmap-next/phase2-3.md:53`). The repo does not say whether any login was handed out.
+- **Loose end, not a result.** `plan/roadmap/B2-cost-model.md:26` quotes an owner's "about $0.39 real" pilot figure, and `:181` says it does not reconcile with the $1.09 for nine starts. It is spend, not reader outcomes.
+- **Action:** the owner confirms whether any login was handed out, which accounts the nine starts belong to, and which window the 18 December extract covers. If logins were handed out, read that cohort under §3 and invite no one.
 
 ## 2. The gate
 

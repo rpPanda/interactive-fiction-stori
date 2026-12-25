@@ -5,7 +5,7 @@ import type { Brief } from "@/src/story/brief";
 import { protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
-import { currentFacts, offeredAfter, type StoryState } from "@/src/story/state";
+import { currentFacts, legalActions, offeredAfter, takeAction, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
 import { targetsFor } from "./cadence";
@@ -110,6 +110,29 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
   return tellingVoiceOf(brief, hero, protagonist, base, (teller) => knowledgeLines(state, teller, settings.protagonist.name), plan.documents ?? []);
 }
 
+/**
+ * The state the chapter is on: the reader's own, or, for a chapter written ahead, the state after the choice that leads to it.
+ * Where that choice is not a legal next step, the state is kept, and the chapter lists the plan's choices.
+ */
+function stateOfChapter(state: StoryState, chapter: number, branch?: string): StoryState {
+  if (branch === undefined || chapter !== state.chapter + 1) return state;
+  try {
+    return takeAction(state, branch);
+  } catch {
+    // Not a legal next step: the plan's choices stay listed, which only hides more.
+    return state;
+  }
+}
+
+/**
+ * The choices the writer is told the reader is offered after a chapter. On the reader's own chapter, before its offer is recorded,
+ * these are the legal ones; a recorded offer keeps the list it was written under, and other chapters keep the plan's list.
+ */
+function offeredLabels(state: StoryState, chapter: number): string[] {
+  const open = state.chapter === chapter && !state.offered[chapter] ? legalActions(state) : offeredAfter(state.plan!, chapter);
+  return open.map((a) => a.label);
+}
+
 export function chapterContext(
   state: StoryState,
   brief: Brief,
@@ -121,6 +144,8 @@ export function chapterContext(
   /** The paragraphs of the world's prose anchor, in order; empty before the world has one. */
   anchor: string[] = [],
   speechSamples: ReadonlyMap<string, string[]> = new Map(),
+  /** The action that leads to this chapter (its stored branch): a chapter written ahead is written from the state before that choice. */
+  branch?: string,
 ): ChapterContext {
   const plan = state.plan!;
   const settings = state.settings!;
@@ -189,7 +214,7 @@ export function chapterContext(
     anchor,
     ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
-    offered: offeredAfter(plan, brief.chapter.number).map((a) => a.label),
+    offered: offeredLabels(stateOfChapter(state, brief.chapter.number, branch), brief.chapter.number),
     storySoFar,
     brief,
   };

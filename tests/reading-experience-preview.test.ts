@@ -4,7 +4,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { WAIT_EXCLUSIONS } from "@/app/samples/[slug]/read/wait-fixture";
 import { InterludeLeaf } from "@/app/t/[slug]/read/InterludeLeaf";
 import { ReadingPreview } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingPreview";
 import {
@@ -25,6 +24,12 @@ import { buildCustomExperience } from "@/lib/reading-recipes";
 const worldKit = structuredClone(PUBLISHED_KITS.holmes);
 const frequency = groupsOf(worldKit).pictures.frequency;
 const OPENING = "The lamp was lit at dusk, and nobody on Brook Street asked why.";
+
+// The same exclusion controls as tests/wait-fixture.test.ts: text only in branches the journey never takes.
+const WAIT_EXCLUSIONS = {
+  siblingName: "Watson",
+  futureParagraph: "turned the Mount Street lamps back on at ten",
+};
 
 describe("the preview's wait lengths", () => {
   it("follow the reader's own thresholds, and ready is the content arriving at once", () => {

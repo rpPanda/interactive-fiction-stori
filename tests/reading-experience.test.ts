@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
+import { buildCustomExperience, readingRecipes } from "@/lib/reading-recipes";
+import { lookKeyOf } from "@/src/plates/kinds";
 import {
-  buildCustomExperience,
   effectForGenre,
-  READING_RECIPES,
+  READING_RECIPE_DEFINITIONS,
   resolveReadingExperience,
   validateReadingExperience,
   type ReadingExperienceV1,
@@ -25,6 +26,8 @@ const worldExperience = (kit: ReadingExperienceV1["kit"]): ReadingExperienceV1 =
 
 describe("reading experience recipes", () => {
   it("validates every recipe base and effective kit against day and night save floors", () => {
+    const recipes = readingRecipes();
+    expect(READING_RECIPE_DEFINITIONS.map(({ id }) => id)).toEqual(recipes.map(({ id }) => id));
     const frequencies = {
       "the-library": "chapter",
       gaslight: "place",
@@ -33,7 +36,7 @@ describe("reading experience recipes", () => {
       midnight: "part",
       "the-chronicle": "chapter",
     };
-    for (const recipe of READING_RECIPES) {
+    for (const recipe of recipes) {
       expect(recipe.defaultInterior, recipe.id).not.toBe("selected");
       if (recipe.id in frequencies) {
         expect(recipe.baseKit.pictures.frequency, recipe.id).toBe(frequencies[recipe.id as keyof typeof frequencies]);
@@ -52,20 +55,23 @@ describe("reading experience recipes", () => {
         const experience = buildCustomExperience(recipe.id, kit);
         const result = validateReadingExperience(experience, { plannedChapters: 8 });
         expect(result.success, `${recipe.id} on ${kit.name}`).toBe(true);
-        expect(experience.kit.night).toEqual(kit.night);
+        expect(experience.kit.night).toEqual(recipe.baseKit.night ?? kit.night);
         expect(experience.kit.pictures.style).toBe(kit.pictures.style);
+        expect(experience.kit.name).toBe(kit.name);
+        expect(experience.kit.plate).toEqual(kit.plate);
+        expect(lookKeyOf(experience.kit)).toBe(lookKeyOf(kit));
       }
     }
 
-    expect(READING_RECIPES.find(({ id }) => id === "the-library")?.baseKit.breaks.scene).toBe("blank");
-    expect(READING_RECIPES.find(({ id }) => id === "gaslight")?.baseKit.paper.texture).toBe("fog-grain");
-    expect(READING_RECIPES.find(({ id }) => id === "correspondence")?.baseKit.paper.texture).toBe("laid");
-    expect(READING_RECIPES.find(({ id }) => id === "midnight")?.baseKit.motion).toMatchObject({
+    expect(recipes.find(({ id }) => id === "the-library")?.baseKit.breaks.scene).toBe("blank");
+    expect(recipes.find(({ id }) => id === "gaslight")?.baseKit.paper.texture).toBe("fog-grain");
+    expect(recipes.find(({ id }) => id === "correspondence")?.baseKit.paper.texture).toBe("laid");
+    expect(recipes.find(({ id }) => id === "midnight")?.baseKit.motion).toMatchObject({
       arrival: "fade",
       reveal: "fade",
       tempo: "slow",
     });
-    expect(READING_RECIPES.find(({ id }) => id === "quiet-reading")?.defaultInterior).toBe("off");
+    expect(recipes.find(({ id }) => id === "quiet-reading")?.defaultInterior).toBe("off");
   });
 
   it("resolves a valid world inheritance snapshot without changing its kit", () => {
@@ -73,16 +79,16 @@ describe("reading experience recipes", () => {
     const stored = worldExperience(kit);
     const resolved = resolveReadingExperience(stored, { worldKit: kit, genre: "mystery" });
 
-    expect(resolved).toEqual({ experience: stored, legacy: false });
+    expect(resolved).toEqual({ experience: stored, legacy: false, damaged: false });
     expect(resolved.experience.kit).not.toBe(kit);
     expect(resolved.experience.kit).toEqual(kit);
   });
 
-  it("builds a custom story while preserving world locks, night, style and cover", () => {
+  it("restyles a custom story while preserving its presentation identity and world locks", () => {
     const publishedBefore = structuredClone(PUBLISHED_KITS.holmes);
     const kit = worldKit();
-    kit.locks["paper.texture"] = { open: ["none", "laid"] };
-    const recipe = READING_RECIPES.find(({ id }) => id === "gaslight")!;
+    kit.locks["paper.texture"] = "fixed";
+    const recipe = readingRecipes().find(({ id }) => id === "gaslight")!;
     const recipeBefore = structuredClone(recipe.baseKit);
     const experience = buildCustomExperience(recipe.id, kit);
     const resolved = resolveReadingExperience(experience, { worldKit: kit, genre: "romance" });
@@ -97,40 +103,66 @@ describe("reading experience recipes", () => {
       allowPronouns: false,
     });
     expect(experience.kit.locks).toEqual(kit.locks);
-    expect(experience.kit.paper.texture).toBe(kit.paper.texture);
-    expect(experience.kit.night).toEqual(kit.night);
+    expect(experience.kit.paper.texture).toBe("fog-grain");
+    expect(experience.kit.night).toEqual(recipe.baseKit.night ?? kit.night);
+    expect(experience.kit.name).toBe(kit.name);
+    expect(experience.kit.plate).toEqual(kit.plate);
     expect(experience.kit.pictures).toMatchObject({
       style: kit.pictures.style,
       cover: kit.pictures.cover,
     });
+    expect(lookKeyOf(experience.kit)).toBe(lookKeyOf(kit));
     expect(resolved.legacy).toBe(false);
+    expect(resolved.damaged).toBe(false);
     expect(resolved.experience).toEqual(experience);
     expect(PUBLISHED_KITS.holmes).toEqual(publishedBefore);
     expect(recipe.baseKit).toEqual(recipeBefore);
+
+    const secondCopy = readingRecipes().find(({ id }) => id === recipe.id)!;
+    recipe.baseKit.paper.texture = "none";
+    expect(secondCopy.baseKit.paper.texture).toBe("fog-grain");
+  });
+
+  it("keeps two recipe effects distinct for the same genre", () => {
+    const world = worldKit();
+    const gaslight = buildCustomExperience("gaslight", world);
+    const expedition = buildCustomExperience("the-expedition", world);
+    const gaslightResolved = resolveReadingExperience(gaslight, { worldKit: world, genre: "adventure" });
+    const expeditionResolved = resolveReadingExperience(expedition, { worldKit: world, genre: "adventure" });
+
+    expect(gaslightResolved.experience).toMatchObject({ interlude: "casebook", effect: "lantern" });
+    expect(expeditionResolved.experience).toMatchObject({ interlude: "journey", effect: "fog" });
+    expect(effectForGenre("adventure")).toBe("fog");
   });
 });
 
 describe("reading experience resolution and validation", () => {
   it("uses a safe legacy default for absent and damaged stored data", () => {
     const kit = worldKit();
-    for (const stored of [undefined, null, { version: 7 }, { ...worldExperience(kit), interior: "off", chapters: [1] }]) {
-      const resolved = resolveReadingExperience(stored, { worldKit: kit, genre: "mystery" });
-      expect(resolved.legacy).toBe(true);
-      expect(resolved.experience).toMatchObject({
-        source: "world",
-        recipe: null,
-        kit,
-        interlude: "memory",
-        effect: "lantern",
-        interior: "existing",
-        chapters: [],
-        allowPronouns: false,
+    for (const missing of [undefined, null]) {
+      const absent = resolveReadingExperience(missing, { worldKit: kit, genre: "mystery" });
+      expect(absent).toMatchObject({
+        legacy: true,
+        damaged: false,
+        experience: { source: "world", recipe: null, kit, interlude: "memory", effect: "lantern", interior: "existing", chapters: [], allowPronouns: false },
+      });
+    }
+
+    const badVersion = resolveReadingExperience({ version: 7 }, { worldKit: kit, genre: "mystery" });
+    const outOfRange = resolveReadingExperience(
+      { ...worldExperience(kit), interior: "selected", chapters: [4] },
+      { worldKit: kit, genre: "mystery", plannedChapters: 4 },
+    );
+    for (const damaged of [badVersion, outOfRange]) {
+      expect(damaged).toMatchObject({
+        legacy: true,
+        damaged: true,
+        experience: { source: "world", interior: "off", chapters: [], effect: "lantern" },
       });
     }
 
     expect(effectForGenre("romance")).toBe("candles");
     expect(effectForGenre("adventure")).toBe("fog");
-    expect(effectForGenre("other")).toBe("fog");
   });
 
   it("rejects unknown ids, duplicate or final chapters, chapters while off, and empty selection", () => {
@@ -164,6 +196,18 @@ describe("reading experience resolution and validation", () => {
     const unsupportedQuietEffect = validateReadingExperience({ ...base, interlude: "quiet", effect: "fog" });
     expect(unsupportedQuietEffect.success).toBe(false);
     if (!unsupportedQuietEffect.success) expect(unsupportedQuietEffect.errors.map(({ field }) => field)).toContain("effect");
+
+    const worldWithRecipe = validateReadingExperience({ ...base, source: "world", recipe: "gaslight" });
+    expect(worldWithRecipe.success).toBe(false);
+    if (!worldWithRecipe.success) expect(worldWithRecipe.errors.map(({ field }) => field)).toContain("recipe");
+
+    const tooManyChapters = validateReadingExperience({
+      ...base,
+      interior: "selected",
+      chapters: Array.from({ length: 31 }, (_, index) => index + 1),
+    });
+    expect(tooManyChapters.success).toBe(false);
+    if (!tooManyChapters.success) expect(tooManyChapters.errors.map(({ field }) => field)).toContain("chapters");
   });
 
   it("keeps reduced-motion comfort outside the stored experience", () => {
@@ -174,6 +218,6 @@ describe("reading experience resolution and validation", () => {
     if (!attemptedComfortField.success) {
       expect(attemptedComfortField.errors.map(({ field }) => field)).toContain("reducedMotion");
     }
-    expect(experience.kit.motion).toEqual(READING_RECIPES[0].baseKit.motion);
+    expect(experience.kit.motion).toEqual(readingRecipes()[0].baseKit.motion);
   });
 });

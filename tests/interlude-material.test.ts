@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  interludePlateAssignments,
   selectInterludeMaterial,
   shownInterludePlates,
   type InterludeChapter,
@@ -124,6 +125,20 @@ describe("interlude material", () => {
     });
   });
 
+  it("requires the whole trimmed journal name, without surname guessing", () => {
+    const peopleChapter = chapter({
+      paragraphs: [{ id: "names", text: "Mara Vane arrived; Vane looked back.", meets: ["Jon Bell"] }],
+    });
+    const people = selectInterludeMaterial({
+      ...input,
+      chapters: [peopleChapter],
+      journalNames: ["Mara Vane", "Lydia Vane", "Ada Byron ", "   ", "Jon Bell"],
+      shownPlates: [],
+    }).people;
+
+    expect(people).toEqual(["Mara Vane", "Jon Bell"]);
+  });
+
   it("preserves typed signed letters through the signature and fills reader placeholders", () => {
     const result = selectInterludeMaterial(input);
 
@@ -206,6 +221,102 @@ describe("interlude material", () => {
 
     const afterFailure = shownInterludePlates(chapters, places, "part", new Set(["/one.webp"]));
     expect(afterFailure.map((plate) => plate.placeId)).toEqual(["three"]);
+  });
+
+  it("assigns shared-place plates in document order across sectioned and plain chapters", () => {
+    const places: Record<string, Place> = {
+      archive: {
+        name: "The Archive",
+        subject: "Archive",
+        plate: { src: "/archive.webp", alt: "Archive.", width: 40, height: 30 },
+      },
+    };
+    const sectioned = chapter({
+      paragraphs: [{ id: "sectioned-arrival", text: "The archive.", place: "archive", section: 0 }],
+      sections: [{ form: "prose", teller: null }],
+    });
+    const plain = chapter({
+      number: 2,
+      paragraphs: [{ id: "plain-arrival", text: "The archive again.", place: "archive" }],
+    });
+    const assignments = interludePlateAssignments(
+      [sectioned, plain],
+      places,
+      "place",
+    );
+
+    expect(assignments.map(({ chapter, paragraphId }) => ({ chapter, paragraphId }))).toEqual([
+      { chapter: 1, paragraphId: "sectioned-arrival" },
+    ]);
+    expect(shownInterludePlates([sectioned, plain], places, "place").map(({ chapter, placeId }) => ({ chapter, placeId }))).toEqual([
+      { chapter: 1, placeId: "archive" },
+    ]);
+  });
+
+  it("does not let document-inside paragraphs take a plate before the signature", () => {
+    const places: Record<string, Place> = {
+      archive: {
+        name: "The Archive",
+        subject: "Archive",
+        plate: { src: "/archive.webp", alt: "Archive.", width: 40, height: 30 },
+      },
+    };
+    const block = {
+      number: 1,
+      sections: [{ form: "letter" as const, teller: "Mara Vane" }],
+      paragraphs: [
+        { id: "document-body", text: "Inside the letter.", kind: "prose" as const, section: 0, place: "archive" },
+        { id: "signature", text: "Mara", kind: "signature" as const, section: 0 },
+        { id: "narration", text: "Outside the letter.", kind: "prose" as const, section: 0, place: "archive" },
+      ],
+    };
+
+    expect(interludePlateAssignments([block], places, "place").map(({ paragraphId }) => paragraphId)).toEqual(["narration"]);
+  });
+
+  it("counts failed arrivals and includes supplied partial and epilogue blocks in order", () => {
+    const places: Record<string, Place> = {
+      failed: { name: "Failed", subject: "Failure", plate: { src: "/failed.webp", alt: "Failed.", width: 40, height: 30 } },
+      later: { name: "Later", subject: "Later", plate: { src: "/later.webp", alt: "Later.", width: 40, height: 30 } },
+      ending: { name: "Ending", subject: "Ending", plate: { src: "/ending.webp", alt: "Ending.", width: 40, height: 30 } },
+    };
+    const blocks = [
+      {
+        number: 1,
+        part: 1,
+        paragraphs: [
+          { id: "partial-first", text: "Shown so far.", place: "failed" },
+          { id: "partial-repeat", text: "Still shown.", place: "failed" },
+          { id: "partial-next", text: "Also shown.", place: "later" },
+        ],
+      },
+      { number: 1, part: 1, paragraphs: [{ id: "epilogue", text: "Epilogue.", place: "ending" }] },
+    ];
+    const assignments = interludePlateAssignments(blocks, places, "place", new Set(["/failed.webp"]));
+
+    expect(assignments.map(({ paragraphId, failed }) => ({ paragraphId, failed }))).toEqual([
+      { paragraphId: "partial-first", failed: true },
+      { paragraphId: "partial-next", failed: false },
+      { paragraphId: "epilogue", failed: false },
+    ]);
+  });
+
+  it("replays a read ending's epilogue through shownInterludePlates", () => {
+    const places: Record<string, Place> = {
+      ending: { name: "Ending", subject: "Ending", plate: { src: "/ending.webp", alt: "Ending.", width: 40, height: 30 } },
+    };
+    const ending = {
+      read: true as const,
+      number: 1,
+      title: "The End",
+      paragraphs: [],
+      line: "The end.",
+      epilogue: [{ id: "ending-place", text: "The house.", place: "ending" }],
+    };
+
+    expect(shownInterludePlates([], places, "place", new Set(), ending)).toMatchObject([
+      { chapter: 1, placeId: "ending", src: "/ending.webp" },
+    ]);
   });
 
   it("deduplicates marked stops and keeps only shown plates and the read ending", () => {

@@ -32,7 +32,7 @@ import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
 import { permittedTerms, TERMS_INCOMPLETE } from "../edition/terms";
 import type { OpenTerms } from "@/lib/edition";
 import type { ReadingExperienceV1 } from "@/lib/reading-experience";
-import { interiorOff, pinnedExperience } from "@/src/story/experience";
+import { pinnedExperience } from "@/src/story/experience";
 
 const StoryId = z.uuid();
 const Slug = z.string().max(100);
@@ -74,10 +74,23 @@ async function waitingExperience(storyId: string): Promise<LiveReaderStory["expe
   return pinned && pinned !== "damaged" ? { interlude: pinned.interlude, effect: pinned.effect, interior: pinned.interior } : null;
 }
 
+/** How long a read waits for the picture store before going on without pictures; a later read brings them. */
+const PICTURE_WAIT_MS = 1_000;
+
 async function readerMemoryArt(storyId: string, experience: LiveReaderStory["experience"]): Promise<ReaderMemoryPicture[]> {
   // Only a selected edition ever has pictures, so no other one pays for the read.
   if (experience?.interior !== "selected") return [];
-  return (await readMemoryArtForReader(storyDb(), storyId).catch(() => null)) ?? [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, PICTURE_WAIT_MS, null);
+  });
+  try {
+    return (await Promise.race([readMemoryArtForReader(storyDb(), storyId), late])) ?? [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
@@ -256,7 +269,10 @@ export async function chooseLive(
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
-    if (chapter !== undefined && memoryArtLive() && !(await interiorOff(storyDb(), storyId))) later({ kind: "memory", storyId, chapter });
+    if (chapter !== undefined && memoryArtLive()) {
+      const pinned = await pinnedExperience(storyDb(), storyId);
+      if (pinned && pinned !== "damaged" && pinned.interior === "selected" && pinned.chapters.includes(chapter)) later({ kind: "memory", storyId, chapter });
+    }
     return { story: await withPlacePlates(storyId, story) };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };

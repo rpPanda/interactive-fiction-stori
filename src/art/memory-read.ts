@@ -27,36 +27,35 @@ export async function readMemoryArtForReader(db: Db, address: string, dir?: stri
     .orderBy("created_at")
     .execute();
 
-  const pictures: ReaderMemoryPicture[] = [];
-  for (const row of rows) {
+  const pictures = await Promise.all(rows.map(async (row): Promise<ReaderMemoryPicture | null> => {
     const art = await readMemoryArt(db, authorized.story.world_id, row.piece_key);
-    if (!art) continue;
+    if (!art) return null;
     const record = await plateRecord(authorized.story.world_id, art.pieceKey, dir, art.style, "memory");
     const alt = record?.alt;
-    if (typeof alt !== "string" || !alt.trim()) continue;
+    if (typeof alt !== "string" || !alt.trim()) return null;
 
     const version = await plateVersion(authorized.story.world_id, art.pieceKey, art.rating, dir, art.style, "memory");
-    if (!version) continue;
+    if (!version) return null;
     let dimensions: { width: number; height: number };
     try {
       const size = shapeOf("memory", imagePackOf(art.style)).size;
       const match = /^([1-9]\d*)x([1-9]\d*)$/.exec(size);
-      if (!match) continue;
+      if (!match) return null;
       const width = Number(match[1]);
       const height = Number(match[2]);
-      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) continue;
+      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
       dimensions = { width, height };
     } catch {
-      continue;
+      return null;
     }
-    pictures.push({
+    return {
       chapter: row.chapter,
       src: `/memory-art/${encodeURIComponent(address)}/${row.chapter}`,
       alt: alt.trim().slice(0, 280),
       ...dimensions,
-    });
-  }
-  return pictures;
+    };
+  }));
+  return pictures.filter((picture) => picture !== null);
 }
 
 /** Rechecks current story access, ready state and rating before returning private bytes. */

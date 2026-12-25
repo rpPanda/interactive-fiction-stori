@@ -86,6 +86,16 @@ describe("reading a story's progress", () => {
     delete (view as { blocked?: string }).blocked;
   });
 
+  it("sends the text on without pictures when the picture store is slow", async () => {
+    vi.useFakeTimers();
+    art.readMemoryArtForReader.mockReturnValueOnce(new Promise(() => {}));
+    pinned.experience.mockResolvedValueOnce({ interlude: "memory", effect: "still", interior: "selected" });
+    const read = readLiveStory(id);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await read).toMatchObject({ memoryArt: [] });
+    vi.useRealTimers();
+  });
+
   it("gives the waiting page only the edition's pinned interlude, effect and interior, and nothing for an edition that pins none", async () => {
     needsWriting.mockResolvedValueOnce(false);
     pinned.experience.mockResolvedValueOnce({ version: 1, source: "custom", recipe: "the-expedition", kit: { name: "Kit" }, interlude: "letters", effect: "fog", interior: "off", chapters: [2], allowPronouns: true });

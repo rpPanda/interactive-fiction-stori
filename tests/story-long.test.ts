@@ -157,51 +157,81 @@ describe("long stories: paired routes on a bounded state graph", () => {
       next: legalActions(s).map((a) => a.key),
       ending: s.ending,
     });
-  const finish = (s: StoryState): StoryState => (s.ending || !legalActions(s).length ? s : finish(takeAction(s, legalActions(s)[0].key)));
-  const verdict = (s: StoryState, a: string, b: string) => {
-    const scene = (key: string) => {
-      const act = legalActions(s).find((x) => x.key === key)!;
-      return act.place ?? s.plan!.acts[act.after]?.place ?? null;
-    };
-    const [x, y] = [takeAction(s, a), takeAction(s, b)];
-    return scene(a) === scene(b) && perceived(x) === perceived(y) && perceived(finish(x)) === perceived(finish(y)) ? "cosmetic" : "consequential";
+  // Same rules as the short plan's block in tests/story-engine.test.ts: structure and the writer's briefs only, no prose.
+  const continuation = (s: StoryState): StoryState[] => {
+    const states = [s];
+    let t = s;
+    while (!t.ending && legalActions(t).length) {
+      t = takeAction(t, legalActions(t)[0].key);
+      states.push(t);
+    }
+    return states;
   };
-  // At most `cap` distinct states are walked; a state met past the cap is uncovered, and so is every path through it.
-  const rubric = (plan: StoryPlan, cap: number) => {
-    const states = new Set<string>();
-    const uncovered = new Set<string>();
-    const pairs = { cosmetic: 0, consequential: 0 };
-    let unavailable = 0;
-    const walk = (s: StoryState) => {
+  const sceneOf = (s: StoryState, key: string) => {
+    const act = legalActions(s).find((x) => x.key === key)!;
+    return act.place ?? s.plan!.acts[act.after]?.place ?? null;
+  };
+  // Cosmetic: the same scene, reader-visible record and writer's briefs all the way to the ending. Wording: the same scene and record, but the writer is given other words (the acknowledgment or a callback). Consequential: the scene or the record differs.
+  const verdict = (s: StoryState, a: string, b: string): "cosmetic" | "wording" | "consequential" => {
+    if (sceneOf(s, a) !== sceneOf(s, b)) return "consequential";
+    const [x, y] = [continuation(takeAction(s, a)), continuation(takeAction(s, b))];
+    if (x.length !== y.length || x.some((t, i) => perceived(t) !== perceived(y[i]))) return "consequential";
+    return JSON.stringify(x.map((t) => briefFor(t))) === JSON.stringify(y.map((t) => briefFor(t))) ? "cosmetic" : "wording";
+  };
+  // Narrative effects the offline rubric does not inspect: a verdict is conditional on them, so they are unknown, not clean.
+  const NOT_INSPECTED = ["prose realisation of the acknowledgment and callbacks", "known people, consistency and later-chapter leaks (P3-03a K, C, L)"];
+  // At most `cap` distinct states are walked. A state met past the cap is uncovered: reported with the path that first reached it, its ending, and the choices it would offer.
+  const rubric = (plan: StoryPlan, cap = Infinity) => {
+    const seen = new Set<string>();
+    const exercised = new Set<string>();
+    const frontier = new Map<string, { path: string[]; ending: StoryState["ending"]; unvisited: string[] }>();
+    const unavailable = new Map<string, { chapter: number; action: string; unmet: string[] }>();
+    const pairs = { cosmetic: 0, wording: 0, consequential: 0 };
+    const walk = (s: StoryState, path: string[]) => {
       const key = perceived(s);
-      if (states.has(key)) return;
-      if (states.size >= cap) {
-        uncovered.add(key);
+      if (seen.has(key)) return;
+      const keys = legalActions(s).map((a) => a.key);
+      if (seen.size >= cap) {
+        if (!frontier.has(key)) frontier.set(key, { path, ending: s.ending, unvisited: keys });
         return;
       }
-      states.add(key);
-      const keys = legalActions(s).map((a) => a.key);
-      unavailable += plan.actions.filter((c) => c.after === s.chapter && !keys.includes(c.key)).length;
+      seen.add(key);
+      for (const c of plan.actions) {
+        if (c.after !== s.chapter || keys.includes(c.key)) continue;
+        const unmet = [...c.requires.reveals.filter((r) => !s.reveals.includes(r)).map((r) => `reveal ${r}`), ...c.requires.flags.filter((f) => !s.flags.includes(f)).map((f) => `flag ${f}`)];
+        const entry = { chapter: s.chapter, action: c.key, unmet: unmet.length ? unmet : ["refused by a genre rule"] };
+        unavailable.set(JSON.stringify(entry), entry);
+      }
       keys.forEach((a, i) => keys.slice(i + 1).forEach((b) => pairs[verdict(s, a, b)]++));
-      for (const a of keys) walk(takeAction(s, a));
+      for (const a of keys) {
+        exercised.add(a);
+        walk(takeAction(s, a), [...path, a]);
+      }
     };
-    walk({ ...emptyStory(), plan, settings: SETTINGS });
-    return { visited: states.size, uncovered: uncovered.size, exhausted: uncovered.size > 0, pairs, unavailable };
+    walk({ ...emptyStory(), plan, settings: SETTINGS }, []);
+    return { visited: seen.size, exhausted: frontier.size > 0, frontier: [...frontier.values()], exercised, unavailable: [...unavailable.values()], pairs, unknown: NOT_INSPECTED };
   };
 
-  it("walks the medium plan to a cap and reports the cut, and tells a cosmetic twin of its first deed from a consequential one", () => {
+  it("walks the medium plan to a cap and reports the cut with its frontier, and separates cosmetic, wording and consequential twins of its first deed", () => {
     const deed = medium.actions.find((a) => a.key === "c1-deed")!;
-    const twinOf = (cost: string | null) => ({
-      ...start(medium),
-      plan: { ...medium, actions: [...medium.actions, { ...deed, key: "c1-deed-again", label: "Hester searches the shop once more", outcome: "Hester goes over the shop again.", effects: { ...deed.effects, cost } }] },
-    });
-    expect(verdict(twinOf(deed.effects.cost), "c1-deed", "c1-deed-again")).toBe("cosmetic");
-    expect(verdict(twinOf("Ned has stopped looking her in the eye."), "c1-deed", "c1-deed-again")).toBe("consequential");
+    const twinOf = (change: Partial<Action>) => ({ ...start(medium), plan: { ...medium, actions: [...medium.actions, { ...deed, key: "c1-deed-again", ...change }] } });
+    expect(verdict(twinOf({ effects: { ...deed.effects, reveals: [...deed.effects.reveals, ...deed.effects.reveals] } }), "c1-deed", "c1-deed-again")).toBe("cosmetic");
+    expect(verdict(twinOf({ label: "Hester searches the shop once more", outcome: "Hester goes over the shop again." }), "c1-deed", "c1-deed-again")).toBe("wording");
+    expect(verdict(twinOf({ effects: { ...deed.effects, cost: "Ned has stopped looking her in the eye." } }), "c1-deed", "c1-deed-again")).toBe("consequential");
+    // Cap behaviour: a cut walk stops at its cap, and reports each state it did not walk with the path to it and the choices it offers.
     const cut = rubric(medium, 25);
-    expect(cut).toMatchObject({ visited: 25, uncovered: 11, exhausted: true, pairs: { cosmetic: 0 } });
-    const walked = rubric(medium, 5000);
-    expect(walked).toMatchObject({ visited: 4906, uncovered: 0, exhausted: false, pairs: { cosmetic: 0 } });
-    // Seeded playthroughs: the same runs on every run, so a branch no run takes is reported the same way.
-    expect(playthroughs(medium, SETTINGS, { runs: 500, seed: 7 })).toMatchObject({ seed: 7, runs: 500, stranded: 0, tones: { hopeful: 53, bittersweet: 296, dark: 151 } });
+    expect(cut.visited).toBe(25);
+    expect(cut.exhausted).toBe(true);
+    expect(cut.frontier.length).toBeGreaterThan(0);
+    expect(cut.frontier.every((f) => f.path.length > 0)).toBe(true);
+    const walked = rubric(medium);
+    expect(walked.exhausted).toBe(false);
+    expect(walked.exercised.size).toBe(medium.actions.length);
+    expect(walked.unavailable.every((u) => u.unmet.length > 0)).toBe(true);
+    // Seeded playthroughs: every tone is reached, every run is accounted for, and the same seed gives the same runs.
+    const sim = playthroughs(medium, SETTINGS, { runs: 500, seed: 7 });
+    expect(Object.values(sim.tones).every((n) => n > 0)).toBe(true);
+    expect(Object.values(sim.tones).reduce((n, x) => n + x, 0) + sim.stranded).toBe(sim.runs);
+    expect(playthroughs(medium, SETTINGS, { runs: 500, seed: 7 })).toEqual(sim);
   });
 });

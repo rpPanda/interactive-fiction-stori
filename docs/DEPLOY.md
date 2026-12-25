@@ -584,7 +584,180 @@ A recovery tick runs every 10 minutes (`*/10 * * * *` in `wrangler.jsonc`; `sche
 - Failed builds: `select id, error, finished_at from build_job where status = 'failed';`
 - Failed requested titles and candidates: `select id, ask_failed_at from story_plan_pool where ask_failed_at is not null;` and `select id, state, problems from author_story where state = 'failed';`
 
-Before any redrive or manual retry, read the message's kind and id, then check its row above. A row already `done` or `failed` needs no redrive. Prefer the page's own retry for a reader or author over editing rows.
+Before any redrive or manual retry, read the message's kind and id, then check its row above. A row already `done` or `failed` needs no redrive. Prefer the page's own retry for a reader or author over editing rows. The identity queries above name one row for a redrive; the signals in the next section print no ids.
+
+## Operating signals (AR-E4)
+
+These show the work, cost and privacy paths from existing tables and logs. Nothing here alerts or changes an account. Run each query read-only against `$CLOUD_DATABASE_URL`, inside `begin read only;` and `rollback;`, as in "Checking the month's spend". Outputs are counts, ages in minutes or days, and fixed labels. No query selects a prompt, a response, a reader or key identifier, a world, story or job id, or error text. Keep it that way: group by a fixed label, never by an id. `n` counts rows; `null` means there is no row.
+
+Paused, idle and abandoned are different states:
+
+- **Paused**: a build with `status = 'paused'` (budget or access). It resumes when the hold clears; the next tick sends it, or a visit does. Budget holds on story, requested-title and candidate work leave no row. They show as owed work the tick did not send.
+- **Idle**: a candidate older than 24 hours, or in a private world. The tick skips it on purpose; a visit to its page sends it again.
+- **Abandoned**: a build `failed` or `stopped`; `ask_failed_at` set; an author candidate `failed`; a chapter with `error` set; a ready email `failed` or `attempting` (never resent). The tick never sends these again. A reader or author retries from the page.
+
+| Signal | Owner | Trigger | Allowed diagnostic | Response | Evidence of recovery |
+| --- | --- | --- | --- | --- | --- |
+| Oldest owed work | Operator | `oldest_min` over 30 for a kind, and no `work recovery` line sent that kind in the same 30 minutes | `owed-work`; the `work recovery {…}` counts | Wait if the budget or access holds it (see spend reconciliation). If no `work recovery` line appears for 20 minutes, check the cron in `wrangler.jsonc` and the deploy | `oldest_min` under 30 on a later tick, and the tick sends that kind |
+| Expired claims | Operator | `expired_min` over 30 (three ticks) | `expired-claims` | Nothing by hand. The tick sends build, author and chapter work again after expiry, and a budget hold clears on its own. If it stays with no sends, see oldest owed work | `n` back to 0, or the row has moved to a terminal state |
+| Retry exhaustion | Operator reports; reader or author acts | `last_24h` above 0 | `abandoned`; the `work recovery skipped a <kind>` and `story work <key> failed` lines, copying no ids | Do not redrive by hand. The reader or author retries from the page. A bug goes to the lead | A new request or build from the page; the terminal row stays as it is |
+| Mandatory checks unavailable | Operator; owner for any change to holds | `idle_held` above 0 for 30 minutes | `held-chapters`; `could not be made` log lines (a check that cannot run leaves no row) | The writer takes the chapter over at a later tick (three takeovers in 24 hours, then the chapter errors). Check provider status and the budget. Do not release by hand | The chapter's `gate` is `released` and `complete` is true, or it errors (then retry exhaustion) |
+| Privacy cleanup | Owner (cron); lead (code) | `overdue_rows` above 0 | `privacy-cleanup`; the `privacy retention {…}` line (success) or `privacy retention failed` | There is no manual trigger. Check that `0 7 * * mon` is in `wrangler.jsonc` and deployed, read the last `privacy retention failed` line, and give the cause to the lead. The next Monday run retries | `overdue_rows` 0 and a `privacy retention {…}` line after the next run |
+| Unpriced calls | Lead | `unpriced_24h` above 0 | `unpriced-calls`; the `report:cost` ledger line `N priced; U unpriced` | A new call with no cost is a recording regression: find the failing call in the logs. Do not infer a cost. Old failed calls that kept output stay NULL by design (migration 0044) | `unpriced_24h` 0 over the next 24 hours |
+| Spend reconciliation | Owner; lead for a mismatch | `site_counted_usd + site_held_usd` at or above `STORY_MONTHLY_USD` (20): site-paid work pauses by design. Or `all_known_usd` differs from `report:cost`'s known spend for the same month, or its `reconciliation difference` is not `$0.000000` | `spend-reconciliation`; `report:cost` | A pause is expected; the budget is the owner's decision. A mismatch goes to the lead | The next month's counter starts at zero; the report prints `$0.000000` |
+| Rejected world snapshots | Lead (E1 owns `src/world/snapshot.ts`) | `unsupported_format` or `invalid_shape` above 0, or a log line `invalid world snapshot` or `unsupported world snapshot format` | `snapshot-shape`; those two phrases in the logs, copying no ids | Do not rebuild from the live world and do not edit `world_snapshot` rows. Story work logs the error and drops it, so the reader sees no error. Hold the edition until E1's rule is in place | `snapshot-shape` 0 after E1, and no new log line |
+
+Log lines to search (copy the phrase, never the ids on the line): `work recovery {…}` (sends per kind per tick), `work recovery failed`, `work recovery skipped a <kind>`, `privacy retention {…}`, `privacy retention failed`, `story work <key> failed`, `could not be made`, `invalid world snapshot`, `unsupported world snapshot format`.
+
+Gaps, forwarded and not closed here:
+
+- Cleanup has no durable record. Its last success and failure exist only in Worker logs (E2). A record needs a migration: lead.
+- A check that cannot run leaves no row (D05). Only the logs show it: lead.
+- A rejected snapshot on replay leaves no record, because the reader drops the error. `snapshot-shape` checks shape only, not values (E1).
+- R2 inventory and restore readiness have no database signal. Check them in the cloud drill (E6). UNVERIFIED.
+- Chapter errors store no time, so their `last_24h` is blank.
+- The per-stage unpriced detail exists only in `scripts/report-cost.ts` (D3, G2). The ledger line `N priced; U unpriced` comes from `report:cost`.
+- A `missing` count on the wait lines means pages seen without a wait (D3). `report:reading` prints it.
+
+**Queries.** Each block is one statement and its first line is its label. `tests/operating-signals.test.ts` runs them on synthetic healthy and failed rows.
+
+```sql
+-- owed-work: the oldest candidate per kind before the tick's own checks (budget, access, claim). oldest_min is in minutes.
+select 'build' as kind, count(*) as n, round(extract(epoch from now() - min(created_at)) / 60) as oldest_min
+from build_job
+where status = 'queued' or (status = 'running' and lease_until < now())
+union all
+select 'ask', count(*), round(extract(epoch from now() - min(created_at)) / 60)
+from story_plan_pool
+where begin_key like 'ask/%' and ask_failed_at is null and created_at > now() - interval '24 hours'
+union all
+select 'author', count(*), round(extract(epoch from now() - min(a.created_at)) / 60)
+from author_story a
+join world w on w.id = a.world_id
+where a.state in ('planning', 'writing') and a.created_at > now() - interval '24 hours'
+  and w.visibility <> 'private' and w.removed_at is null
+  and (a.claimed_until is null or a.claimed_until < now())
+union all
+select 'chapter', count(*), round(extract(epoch from now() - min(c.created_at)) / 60)
+from story_chapter c
+where c.complete = false and c.error is null and (c.lease_until is null or c.lease_until < now())
+  and exists (select 1 from story_operation o where o.story_id = c.story_id and o.created_at > now() - interval '24 hours');
+```
+
+```sql
+-- expired-claims: claims whose holder stopped. expired_min is how long ago the oldest one expired; a live holder keeps extending its claim.
+select 'chapter' as kind, count(*) as n, round(extract(epoch from now() - min(lease_until)) / 60) as expired_min
+from story_chapter
+where complete = false and error is null and lease_until < now()
+union all
+select 'author', count(*), round(extract(epoch from now() - min(claimed_until)) / 60)
+from author_story
+where state in ('planning', 'writing') and claimed_until < now()
+union all
+select 'build', count(*), round(extract(epoch from now() - min(lease_until)) / 60)
+from build_job
+where status = 'running' and lease_until < now()
+union all
+select 'budget hold', count(*), round(extract(epoch from now() - min(expires_at)) / 60)
+from spend_reservation
+where expires_at < now();
+```
+
+```sql
+-- abandoned: terminal states the tick never resends. last_24h counts rows that became terminal in the last day. Chapter errors store no time.
+select 'build failed' as item, count(*) as n, count(*) filter (where finished_at > now() - interval '24 hours') as last_24h
+from build_job where status = 'failed'
+union all
+select 'build stopped by author', count(*), count(*) filter (where finished_at > now() - interval '24 hours')
+from build_job where status = 'stopped'
+union all
+select 'requested title, tries used', count(*), count(*) filter (where ask_failed_at > now() - interval '24 hours')
+from story_plan_pool where ask_failed_at is not null
+union all
+select 'author candidate failed', count(*), count(*) filter (where updated_at > now() - interval '24 hours')
+from author_story where state = 'failed'
+union all
+select 'chapter with error', count(*), null
+from story_chapter where error is not null
+union all
+select 'ready email failed or attempting', count(*), null
+from story_plan_pool where ready_notice in ('failed', 'attempting');
+```
+
+```sql
+-- paused-and-idle: paused resumes when its hold clears; idle waits for a visit because the tick skips it. oldest_min is the age of the oldest row.
+select 'paused: build (budget or access hold)' as item, count(*) as n, round(extract(epoch from now() - min(created_at)) / 60) as oldest_min
+from build_job where status = 'paused'
+union all
+select 'idle: candidate over 24 h old', count(*), round(extract(epoch from now() - min(created_at)) / 60)
+from author_story where state in ('planning', 'writing') and created_at <= now() - interval '24 hours'
+union all
+select 'idle: candidate in a private world', count(*), round(extract(epoch from now() - min(a.created_at)) / 60)
+from author_story a
+join world w on w.id = a.world_id
+where a.state in ('planning', 'writing') and w.visibility = 'private';
+```
+
+```sql
+-- held-chapters: chapters a check has held and not yet released or failed. idle_held has no live writer. oldest_min is the age of the chapter.
+select count(*) as n,
+       count(*) filter (where lease_until is null or lease_until < now()) as idle_held,
+       round(extract(epoch from now() - min(created_at)) / 60) as oldest_min
+from story_chapter
+where gate = 'held' and complete = false and error is null;
+```
+
+```sql
+-- privacy-cleanup: text and milestones past the 90-day retention. The weekly run leaves none older than 97 days, so overdue_rows above 0 means a missed or failed run.
+-- cost_rows_text_removed counts cost rows whose text was removed: the cost is kept, the text is not. oldest_days is the oldest row still holding text, of any age.
+select 'model_call text' as item,
+       count(*) filter (where created_at < now() - interval '90 days' and (request <> '{}'::jsonb or raw_output is not null or parsed is not null)) as due_rows,
+       count(*) filter (where created_at < now() - interval '97 days' and (request <> '{}'::jsonb or raw_output is not null or parsed is not null)) as overdue_rows,
+       round(extract(epoch from now() - min(created_at) filter (where request <> '{}'::jsonb or raw_output is not null or parsed is not null)) / 86400) as oldest_days,
+       count(*) filter (where created_at < now() - interval '90 days' and request = '{}'::jsonb and cost_usd is not null) as cost_rows_text_removed
+from model_call
+union all
+select 'reading milestone',
+       count(*) filter (where created_at < now() - interval '90 days'),
+       count(*) filter (where created_at < now() - interval '97 days'),
+       round(extract(epoch from now() - min(created_at)) / 86400),
+       null
+from reading_milestone;
+```
+
+```sql
+-- unpriced-calls: calls with no recorded cost. Every new call records one, so unpriced_24h above 0 is a regression. Old failed calls that kept output stay NULL on purpose (migration 0044).
+select count(*) filter (where cost_usd is null and created_at > now() - interval '24 hours') as unpriced_24h,
+       count(*) filter (where cost_usd is null and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc') as unpriced_this_month,
+       count(*) filter (where cost_usd is null) as unpriced_all_time
+from model_call;
+```
+
+```sql
+-- spend-reconciliation: this UTC month. site_counted_usd is what the cap counts: each unpriced site call counts $0.20. site_held_usd is the holds still counting.
+-- Compare site_counted_usd + site_held_usd with STORY_MONTHLY_USD, and all_known_usd with report:cost's known spend for the same month.
+select coalesce(sum(cost_usd), 0) as all_known_usd,
+       count(*) filter (where cost_usd is null) as all_unpriced,
+       coalesce(sum(cost_usd) filter (where key_owner is null and site = 'cloudflare'), 0)
+         + 0.20 * count(*) filter (where cost_usd is null and key_owner is null and site = 'cloudflare') as site_counted_usd,
+       (select coalesce(sum(usd), 0) from spend_reservation where site = 'cloudflare' and expires_at > now())
+         + (select coalesce(sum(usd), 0) from world_index_reservation where site = 'cloudflare') as site_held_usd
+from model_call
+where created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+```
+
+```sql
+-- snapshot-shape: stored world snapshots the reader would reject, judged on shape only. The reader also checks the state and mentions values, which SQL cannot.
+select count(*) as n,
+       count(*) filter (where case when jsonb_typeof(state) = 'object' and state ? 'format'
+                                   then not (jsonb_typeof(state -> 'format') = 'number' and state ->> 'format' = '1')
+                                   else false end) as unsupported_format,
+       count(*) filter (where case when jsonb_typeof(state) <> 'object' then true
+                                   else not (state ? 'state' and state ? 'mentions')
+                                        or jsonb_typeof(state -> 'mentions') <> 'object'
+                                        or state - 'format' - 'state' - 'mentions' <> '{}'::jsonb end) as invalid_shape
+from world_snapshot;
+```
 
 ## Known limits (from review, not fixed)
 

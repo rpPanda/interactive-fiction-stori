@@ -1,5 +1,5 @@
 // The words of an edition's terms, from the title's own data: the printed line and the printed option groups.
-import { type Edition, PRINTED_FOR_DEFAULT } from "@/lib/edition";
+import { type Edition, type OpenTerms, PRINTED_FOR_DEFAULT } from "@/lib/edition";
 import { closeTo, lengthLine } from "@/lib/titles";
 import { ageOf } from "@/src/story/age";
 import type { CastDefault, CastPicker, CastSettings, Presence } from "@/src/story/cast-policy";
@@ -185,5 +185,21 @@ export function storedTerms(policy: TitleStartPolicy, choices: NarrationChoices,
     narration: policy.requested && stored?.narration && offersNarration(stored.narration, choices) ? stored.narration : undefined,
     protagonistPronouns: policy.allowPronouns ? stored?.protagonistPronouns : undefined,
     protagonistAbout: policy.controls.protagonistAbout ? stored?.protagonistAbout : undefined,
+  };
+}
+
+/**
+ * The terms a stored edition keeps under this title when it is opened from the back cover, where no edition page has checked them:
+ * a closeness, telling, pronouns or age the title does not take is cleared (null) so the record never holds a value the start would
+ * refuse. A published title's tone is its locked tone.
+ */
+export function permittedTerms(policy: TitleStartPolicy, stored: Pick<Edition, "tone" | "canon" | "narration" | "protagonistPronouns" | "protagonistAbout">): OpenTerms {
+  const kept = <T>(value: T | undefined, takes: boolean) => (value === undefined ? undefined : takes ? value : null);
+  return {
+    tone: policy.locked ? policy.locked.tone : stored.tone,
+    canon: kept(stored.canon, policy.canons.some((canon) => canon === stored.canon)),
+    narration: kept(stored.narration, policy.requested),
+    protagonistPronouns: kept(stored.protagonistPronouns, policy.allowPronouns),
+    protagonistAbout: kept(stored.protagonistAbout, policy.controls.protagonistAbout),
   };
 }

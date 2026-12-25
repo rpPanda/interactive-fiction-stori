@@ -376,7 +376,7 @@ type Opening = {
 };
 
 /** The terms a reader sets on Your edition; left out, they are the title's own defaults, and null clears what an earlier copy held. */
-type OpenTerms = {
+export type OpenTerms = {
   name?: string;
   tone?: Tone;
   canon?: Canon | null;

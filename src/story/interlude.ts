@@ -10,6 +10,7 @@ import { fitsRating, plateRating, plateSrc, plateVersion } from "@/src/plates/fi
 import { drawnPiece, wantPiece } from "@/src/plates/pieces";
 import { matchPlace, worldPlaces } from "@/src/plates/resolve";
 import { styleAt, styleRef } from "@/src/plates/style";
+import { interiorOff } from "@/src/story/experience";
 
 /** What the picture is chosen from: the act just finished (the chapter before the break) and the people the story has named. */
 export interface InterludeFacts {
@@ -27,6 +28,7 @@ export interface InterludeFacts {
 const CAMEOS = 3;
 
 export async function interludeArt(db: Db, storyId: string, facts: InterludeFacts): Promise<string | null> {
+  if (await interiorOff(db, storyId)) return null;
   if (facts.headpiece) return facts.headpiece;
   try {
     const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();

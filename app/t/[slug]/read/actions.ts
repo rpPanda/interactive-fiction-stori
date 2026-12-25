@@ -10,7 +10,7 @@ import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
 import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
-import { worldOpenToOthers } from "@/src/publishing/visibility";
+import { worldAccess, worldOpenToOthers } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
@@ -27,6 +27,9 @@ import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
+import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
+import { permittedTerms } from "../edition/terms";
+import type { OpenTerms } from "@/lib/edition";
 
 const StoryId = z.uuid();
 const Slug = z.string().max(100);
@@ -50,6 +53,8 @@ const BeginInput = z.object({
   beginKey: z.uuid(),
   ...Terms.shape,
 });
+
+const StoredTerms = Terms.pick({ tone: true, canon: true, narration: true, protagonistPronouns: true, protagonistAbout: true }).partial();
 
 export type BeginResult = { storyId: string } | { busy: true } | { error: string };
 export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace> };
@@ -92,6 +97,20 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   if (measure) recordMilestoneAfter({ storyId: begun.storyId, kind: "started", chapter: 0 });
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
+}
+
+/**
+ * The stored terms of an edition that this title still takes, for opening the book from its back cover (permittedTerms). Null when the
+ * title is not open to this reader or the terms are malformed: the caller then keeps none.
+ */
+export async function permittedEditionTerms(slug: string, stored: unknown): Promise<OpenTerms | null> {
+  const parsed = StoredTerms.safeParse(stored);
+  if (!Slug.safeParse(slug).success || !parsed.success) return null;
+  const viewer = await currentViewer();
+  const title = await titleBySlug(storyDb(), slug, { readerId: viewer.readerId });
+  if (!title || !worldAccess(viewer, title.world.gate)) return null;
+  const policy = await titleStartPolicy(storyDb(), slug, { readerId: viewer.readerId });
+  return policy ? permittedTerms(policy, parsed.data) : null;
 }
 
 /** The story's mark (storyStamp), for the page to ask whether there is anything new before it reads the story again. Null for no such story or a closed world: the read says which. */

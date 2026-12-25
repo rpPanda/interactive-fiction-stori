@@ -56,6 +56,8 @@ describe("the first paint wears the story's own kit", () => {
   let worldId: string;
   let pinned: string;
   let newer: string;
+  let titleSlug: string;
+  let sibling: string;
   const edit = async (...bodies: Parameters<typeof applyEdits>[2]) => {
     const result = await applyEdits(db, worldId, bodies, actor);
     expect(result.rejected).toEqual([]);
@@ -76,10 +78,19 @@ describe("the first paint wears the story's own kit", () => {
     const first = await edit({ kind: "kit.set", kit: kitNamed("First kit", "laid"), source: "by hand" });
     await edit({ kind: "version.publish", label: "First" });
     pinned = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test", first);
+    // Another title's story in the same world, begun on the first kit: a cookie for this title must not paint it.
+    sibling = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test", first);
+    await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ copyOf: randomUUID() }), taken_at: new Date(), story_id: sibling, begin_key: randomUUID() }).execute();
     // The author sets another kit and publishes it, after this story began.
     await edit({ kind: "kit.set", kit: kitNamed("Newer kit", "wove"), source: "by hand" });
     await edit({ kind: "version.publish", label: "Second" });
     newer = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    // Both stories are copies of one title, as beginning a title makes them: the cookie is believed only for a copy of that title.
+    const planId = randomUUID();
+    titleSlug = `holmes-a-${planId.slice(0, 8)}`;
+    for (const story of [pinned, newer]) {
+      await db.insertInto("story_plan_pool").values({ id: randomUUID(), world_id: worldId, plan: JSON.stringify({ copyOf: planId }), taken_at: new Date(), story_id: story, begin_key: randomUUID() }).execute();
+    }
   });
   afterAll(async () => {
     delete (globalThis as { lookDb?: Db }).lookDb;
@@ -87,29 +98,33 @@ describe("the first paint wears the story's own kit", () => {
   });
 
   const jar = (cookies: Record<string, string>) => (name: string) => cookies[name];
-  const paint = async (cookies: Record<string, string>, slug = "holmes-a") => {
+  const paint = async (cookies: Record<string, string>, slug = titleSlug) => {
     const kit = await kitForFirstPaint(db, worldId, slug, jar(cookies));
     const { ReaderShell } = await import("@/app/t/[slug]/read/Reader");
     return { kit, html: renderToString(createElement(ReaderShell, { look: kit, first: comfortOf(jar(cookies)) })) };
   };
 
   it("is the kit the story pinned where the cookie names it, and the kit a new story would pin where it does not", async () => {
-    const own = await paint({ [STORY_COOKIE]: withStory(undefined, "holmes-a", pinned) });
+    const own = await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, pinned) });
     expect(own.kit.name).toBe("First kit");
     expect(own.html).toContain('data-texture="laid"');
     expect(own.html).not.toContain('data-texture="wove"');
     // A story begun after the newer kit wears it; a title the cookie says nothing of, the kit a new story would pin.
-    expect((await paint({ [STORY_COOKIE]: withStory(undefined, "holmes-a", newer) })).html).toContain('data-texture="wove"');
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, newer) })).html).toContain('data-texture="wove"');
     expect((await paint({ [STORY_COOKIE]: withStory(undefined, "holmes-a", pinned) }, "another-title")).kit.name).toBe("Newer kit");
     expect((await paint({})).kit.name).toBe("Newer kit");
   });
 
   it("never wears the kit of a story that is not in this title's world, or that does not exist", async () => {
-    expect((await paint({ [STORY_COOKIE]: withStory(undefined, "holmes-a", randomUUID()) })).kit.name).toBe("Newer kit");
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, randomUUID()) })).kit.name).toBe("Newer kit");
     const other = randomUUID();
     await db.insertInto("world").values({ id: other, name: "Another" }).execute();
     const elsewhere = await createStoryIn(db, other, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
-    expect((await paint({ [STORY_COOKIE]: withStory(undefined, "holmes-a", elsewhere) })).kit.name).toBe("Newer kit");
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, elsewhere) })).kit.name).toBe("Newer kit");
+  });
+
+  it("never wears the kit of a story begun from another title, even in this world", async () => {
+    expect((await paint({ [STORY_COOKIE]: withStory(undefined, titleSlug, sibling) })).kit.name).toBe("Newer kit");
   });
 
   it("is in the reader's own light: the shell the server sends carries the mode they chose, and follows the device only where none is", async () => {

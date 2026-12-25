@@ -1,4 +1,4 @@
-import type { Transaction } from "kysely";
+import type { Kysely, Transaction } from "kysely";
 import {
   validateReadingExperience,
   type ReadingExperienceIssue,
@@ -118,4 +118,17 @@ export async function readEditionExperience(trx: Transaction<DB>, storyId: strin
     .where("story_id", "=", storyId)
     .executeTakeFirst();
   return row?.experience ?? null;
+}
+
+/**
+ * Whether a begun edition's pinned experience turns interior art off: no decorative plates, headpieces, interlude pictures or
+ * frontispiece, and nothing drawn for them. An edition with no pinned experience keeps what its world gives it.
+ */
+export async function interiorOff(db: Kysely<DB>, storyId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom("story_reading_experience")
+    .select("experience")
+    .where("story_id", "=", storyId)
+    .executeTakeFirst();
+  return (row?.experience as { interior?: unknown } | undefined)?.interior === "off";
 }

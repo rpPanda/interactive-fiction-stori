@@ -523,8 +523,8 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     emit.current(state.lastValid, { dirty, valid, errors: allErrors });
   }, [state.lastValid, allErrors, dirty, valid]);
   useEffect(() => {
-    if (serverErrors.length) document.getElementById(focusIdFor(serverErrors))?.focus();
-  }, [serverErrors]);
+    if (!pending && serverErrors.length) document.getElementById(focusIdFor(serverErrors))?.focus();
+  }, [pending, serverErrors]);
   useEffect(() => {
     if (focus) document.getElementById(focus.id)?.focus();
   }, [focus]);

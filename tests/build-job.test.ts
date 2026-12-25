@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { sql } from "kysely";
+import { Kysely, sql } from "kysely";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APICallError } from "ai";
 import { z } from "zod";
@@ -939,18 +939,32 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
           : { notes: "", events: [{ summary: "Something happens.", participants: ["nobody"], place: "", told: "now", paragraphs: [1], quote: "Paragraph" }], facts: [] },
       count: async (worldId: string) => (await db.selectFrom("proposal").selectAll().where("world_id", "=", worldId).execute()).length,
     },
-  ])("the $stage stage, rerun after its commit with no report, adds nothing", async ({ stage: name, model, count }) => {
+  ])("the $stage stage, rerun after its report write failed, resolves and makes what one clean run makes", async ({ stage: name, model, count }) => {
     ENV();
     try {
-      const { ctx } = await stageCtx();
       vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: model(options) })) as unknown as typeof generateText);
-      await stage(name).run(ctx);
-      const once = await count(ctx.worldId);
+      const clean = await stageCtx();
+      await stage(name).run(clean.ctx);
+      const once = await count(clean.ctx.worldId);
       expect(once).toBeGreaterThan(0);
-      // The state a crash leaves between a stage's commit and the report written after it.
-      await db.updateTable("builder_run").set({ report: null }).where("world_id", "=", ctx.worldId).where("stage", "=", name).execute();
-      // A rerun may refuse (frame, whose rules are in place) or skip what is done (facts). Neither adds a record.
-      await stage(name).run(ctx).catch(() => undefined);
+
+      const { ctx } = await stageCtx();
+      // The stage's last write is its report. This one fails once, after the stage's rules or proposals are written.
+      const updateTable = Kysely.prototype.updateTable;
+      let failOnce = true;
+      const failing = vi.spyOn(Kysely.prototype, "updateTable").mockImplementation(function (this: unknown, table: string) {
+        if (failOnce && table === "builder_run") {
+          failOnce = false;
+          throw new Error("the report could not be written");
+        }
+        return updateTable.call(this, table);
+      } as never);
+      try {
+        await expect(stage(name).run(ctx)).rejects.toThrow("the report could not be written");
+      } finally {
+        failing.mockRestore();
+      }
+      await stage(name).run(ctx);
       expect(await count(ctx.worldId)).toBe(once);
     } finally {
       vi.unstubAllEnvs();

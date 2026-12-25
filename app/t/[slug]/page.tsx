@@ -22,6 +22,7 @@ import { storyDb } from "@/src/story/service";
 import { titleBySlug } from "@/src/story/titles";
 import { CopySampleLink } from "./CopySampleLink";
 import { OpenBook } from "./OpenBook";
+import { OpenFirst } from "./OpenFirst";
 import styles from "./back-cover.module.css";
 
 export const instant = false;
@@ -69,7 +70,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
       </Masthead>
       <main id="main" className={styles.page}>
         <div className={styles.spread}>
-          <div className={styles.front} id="front-cover">
+          <div className={styles.front} data-front="">
             <Cover title={cover} heading="p" priority sizes="(max-width: 760px) 64vw, 28vw" />
           </div>
           <article className={styles.back} style={bandStyle(cover)} aria-label={`${t.title}, back cover`}>
@@ -133,9 +134,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
           <div className={styles.actions}>
             {signedOut ? (
               <>
-                <Link href={`/t/${t.slug}/first`} className="button">
-                  Read the first chapter
-                </Link>
+                <OpenFirst href={`/t/${t.slug}/first`}>Read the first chapter</OpenFirst>
                 {signupOpen() ? (
                   <Link href={`/sign-up?next=${encodeURIComponent(`/t/${t.slug}`)}`} className="textlink">
                     Sign up to open the book
@@ -146,7 +145,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                 </Link>
               </>
             ) : (
-              <OpenBook title={t} cover="front-cover" />
+              <OpenBook title={t} />
             )}
             {shareUrl ? <CopySampleLink url={shareUrl} title={t.title} /> : null}
             <Link href="/" className="textlink">

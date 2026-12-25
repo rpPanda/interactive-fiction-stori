@@ -1,0 +1,146 @@
+/* The bound book, an object in the hand. --w is its width; the thickness is its spine's on the shelf, at this size. */
+.book {
+  --w: var(--book-w, 9.5rem);
+  --h: calc(var(--w) * var(--cover-ratio));
+  --d: calc(var(--h) * var(--thick) / 272);
+  display: grid;
+  justify-items: center;
+  font-family: var(--font-frame), system-ui, sans-serif;
+}
+
+.scene {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  perspective: 68rem;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.scene:active {
+  cursor: grabbing;
+}
+
+.scene:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 1.25rem;
+}
+
+.shade {
+  position: absolute;
+  inset: auto -8% -1.1rem;
+  height: 1.5rem;
+  background: radial-gradient(closest-side, rgb(17 17 17 / 0.42), transparent);
+}
+
+.box {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 700ms var(--ease-out);
+}
+
+.box[data-held] {
+  transition: none;
+}
+
+.box > * {
+  position: absolute;
+  backface-visibility: hidden;
+}
+
+.front,
+.back {
+  inset: 0;
+}
+
+.front {
+  transform: translateZ(calc(var(--d) / 2));
+}
+
+.front figure {
+  box-shadow: none;
+}
+
+.back {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1rem;
+  background: var(--band);
+  color: var(--band-ink);
+  transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+}
+
+.back p {
+  font-size: max(0.9375rem, 12cqw);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.back small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.spine,
+.edge {
+  top: 0;
+  left: calc(50% - var(--d) / 2);
+  width: var(--d);
+  height: var(--h);
+}
+
+.spine {
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+}
+
+/* The leaves, a little inside the boards. */
+.edge,
+.head,
+.foot {
+  background: repeating-linear-gradient(90deg, #f1ecdf 0 1px, #d5cebd 1px 2px);
+}
+
+.edge {
+  top: 3px;
+  left: calc(50% - var(--d) / 2 + 1px);
+  width: calc(var(--d) - 2px);
+  height: calc(var(--h) - 6px);
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 3px));
+}
+
+.head,
+.foot {
+  top: calc(50% - var(--d) / 2 + 1px);
+  left: 0;
+  width: calc(var(--w) - 3px);
+  height: calc(var(--d) - 2px);
+  background: repeating-linear-gradient(0deg, #f1ecdf 0 1px, #d5cebd 1px 2px);
+}
+
+.head {
+  transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 3px));
+}
+
+.foot {
+  transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - 3px));
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.5rem;
+  margin-top: 1.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box {
+    transition: none;
+  }
+}

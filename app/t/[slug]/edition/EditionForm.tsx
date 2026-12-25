@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Cover } from "@/components/Cover";
 import { Options } from "@/components/Options";
-import { ARRIVE_KEY, openBook as keepEdition, useEdition, type Edition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as keepEdition, ownName, useEdition, type Edition } from "@/lib/edition";
 import { openBook } from "@/lib/open-book";
 import { coverOf, type TitleCard } from "@/lib/titles";
 import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
@@ -142,8 +142,8 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
 
   return (
     <main id="main" className={styles.page} data-opened={number ? "" : undefined}>
-      <div className={styles.front} ref={coverRef}>
-        <Cover title={cover} number={number} heading="p" priority />
+      <div className={styles.front} ref={coverRef} data-front="">
+        <Cover title={cover} number={number} printedFor={ownName(printedName)} heading="p" priority />
       </div>
 
       <form className={styles.sheet} onSubmit={open} onChange={pick}>

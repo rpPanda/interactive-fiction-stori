@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
+import { CarriedBook } from "@/components/CarriedBook";
 import { LibrarySync } from "@/components/LibrarySync";
 import "./globals.css";
 import styles from "./layout.module.css";
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Skip to content
         </a>
         <LibrarySync />
+        <CarriedBook />
         {children}
       </body>
     </html>

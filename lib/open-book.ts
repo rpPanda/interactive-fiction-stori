@@ -8,7 +8,7 @@ const FLOOD_AT = 700;
 const FLOOD = 600;
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 
-export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () => void } {
+export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () => void; settle: () => void } {
   const band = getComputedStyle(cover).backgroundColor;
   const overlay = document.createElement("div");
   overlay.setAttribute("aria-hidden", "true");
@@ -29,6 +29,12 @@ export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () =>
     cover.style.visibility = "";
   };
 
+  /** Lets the page now under the overlay come through it. */
+  const settle = () => {
+    cover.style.visibility = "";
+    void overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced ? 300 : 900, easing: "ease", fill: "forwards" }).finished.then(undo, undo);
+  };
+
   if (reduced) {
     overlay.append(floodLayer);
     document.body.append(overlay);
@@ -37,7 +43,7 @@ export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () =>
       easing: "linear",
       fill: "forwards",
     });
-    return { done: fade.finished.then(() => undefined), undo };
+    return { done: fade.finished.then(() => undefined), undo, settle };
   }
 
   // A copy of the whole cover keeps the frame's container-relative sizes intact.
@@ -103,5 +109,5 @@ export function openBook(cover: HTMLElement): { done: Promise<void>; undo: () =>
     }),
   );
 
-  return { done: Promise.all(animations.map((a) => a.finished)).then(() => undefined), undo };
+  return { done: Promise.all(animations.map((a) => a.finished)).then(() => undefined), undo, settle };
 }

@@ -33,6 +33,8 @@ export type Binding = {
   /** The motif's repeat, in units of a spine's pixels. */
   repeat: number;
   spine: (typeof SPINES)[number];
+  /** How much shorter than the tallest it stands on the shelf, in rems. */
+  short: number;
 };
 
 type Lch = { l: number; c: number; h: number };
@@ -176,6 +178,7 @@ export function bindingOf(slug: string, cloth: Cloth | null | undefined): Bindin
     image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
     repeat: Math.round(width * [0.72, 0.95, 1.25][(seed >>> 10) % 3]),
     spine: SPINES[(seed >>> 13) % SPINES.length],
+    short: ((seed >>> 16) % 4) * 0.4,
   };
 }
 

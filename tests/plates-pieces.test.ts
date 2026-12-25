@@ -386,7 +386,7 @@ describe("pictures of the other kinds", () => {
       expect(shown.frontispiece!.src).not.toContain(id);
       expect(shown.frontispiece).toEqual({ src: expect.stringMatching(new RegExp(`^/plates/${world.worldId}/${token}\\.frontispiece\\.plate-pieces\\.1\\.webp\\?v=[0-9a-f]{8}-teens$`)), alt: expect.stringMatching(/^A silhouette of the story’s protagonist, standing/) });
 
-      // The bound page sets it above the title, with that alt text; a bound page with none has no figure.
+      // The bound page sets it above the title, with that alt text; a bound page with none has only the book itself.
       const { BoundEdition } = await import("@/app/t/[slug]/read/Reader");
       const page = (frontispiece: NonNullable<typeof shown.frontispiece> | null) =>
         renderToString(
@@ -404,12 +404,13 @@ describe("pictures of the other kinds", () => {
           }),
         ).replace(/<!-- -->/g, "");
       const html = page(shown.frontispiece ?? null);
-      expect(html).toContain(`<figure class="`);
+      const figure = /<figure class="[^"]*frontispiece/;
+      expect(html).toMatch(figure);
       expect(html).toContain(`alt="${shown.frontispiece!.alt}"`);
       expect(html).toContain(`src="${shown.frontispiece!.src.replace(/&/g, "&amp;")}"`);
-      expect(html.indexOf("<figure")).toBeLessThan(html.indexOf('id="bound-heading"'));
-      expect(html.indexOf("<figure")).toBeGreaterThan(html.indexOf("The end."));
-      expect(page(null)).not.toContain("<figure");
+      expect(html.search(figure)).toBeLessThan(html.indexOf('id="bound-heading"'));
+      expect(html.search(figure)).toBeGreaterThan(html.indexOf("The end."));
+      expect(page(null)).not.toMatch(figure);
     });
 
     it("is not drawn in a style that does not list it, is given up after two failures, and is drawn by the work the reading page asks for", async () => {

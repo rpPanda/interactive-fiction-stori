@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { bandStyle, Cover, type CoverTitle } from "@/components/Cover";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { BoundBook } from "@/components/BoundBook";
+import { Cover, type CoverTitle } from "@/components/Cover";
+import { Spine } from "@/components/Spine";
 import { formatNumber, knownGenre } from "@/lib/catalogue";
 import {
   finishedLine,
@@ -16,7 +18,7 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { askSlug, beginNewEdition, keepAskedTitle, readLocal, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, readLocal, ownName, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
 import { coverOf, lengthKind } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
@@ -254,8 +256,10 @@ export function Books({ tonight }: { tonight: ReactNode }) {
               <FinishedShelf
                 books={shelf.finished}
                 chapters={(b) => stories[b.storyId ?? ""]?.target ?? LENGTH_CHAPTERS[b.length ?? "short"].target}
-                row={(b) => (
+                row={(b, taken) => (
                   <FinishedRow
+                    chapters={stories[b.storyId ?? ""]?.target ?? LENGTH_CHAPTERS[b.length ?? "short"].target}
+                    taken={taken}
                     key={b.key}
                     book={b}
                     story={stories[b.storyId ?? ""] ?? null}
@@ -379,7 +383,7 @@ function CoverLink({ book }: { book: Book }) {
   // The title beside it is the link's name; the cover is the same link for a pointer.
   return (
     <Link href={book.href} className={styles.coverLink} aria-hidden="true" tabIndex={-1}>
-      <Cover title={coverOf(book)} number={book.number} heading="p" sizes="9.5rem" />
+      <Cover title={coverOf(book)} number={book.number} printedFor={ownName(book.edition.name)} heading="p" sizes="9.5rem" />
     </Link>
   );
 }
@@ -404,6 +408,8 @@ function ReadingRow({ book, story, closed, now, primary }: { book: Book; story: 
   );
 }
 
+const FINISHED_ON = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
 /** The stories whose books this browser has already stood on the shelf, so a book slides in once, the first time it is seen there. */
 const SHELVED_KEY = "eoo:shelved";
 
@@ -416,7 +422,7 @@ export function arrivingBook(books: readonly Book[], seen: string | null): strin
 }
 
 /** The finished books, spine out in the order they were finished, each in its own binding and a longer book thicker; the one taken down is shown whole beneath. */
-export function FinishedShelf({ books, chapters, row }: { books: Book[]; chapters: (book: Book) => number; row: (book: Book) => ReactNode }) {
+export function FinishedShelf({ books, chapters, row }: { books: Book[]; chapters: (book: Book) => number; row: (book: Book, taken: boolean) => ReactNode }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [arriving] = useState(() => arrivingBook(books, readLocal(SHELVED_KEY)));
   const taken = useRef<HTMLUListElement>(null);
@@ -433,26 +439,22 @@ export function FinishedShelf({ books, chapters, row }: { books: Book[]; chapter
     <>
       <ul className={styles.spines}>
         {books.toReversed().map((b) => (
-          <li key={b.key} style={{ width: spineWidth(chapters(b)) }} data-arriving={b.key === arriving || undefined}>
+          <li key={b.key} style={{ width: spineWidth(chapters(b)), "--short": bindingOf(b.slug, b.cloth)?.short } as CSSProperties} data-arriving={b.key === arriving || undefined}>
             <button
               type="button"
               className={styles.spine}
-              style={bandStyle(b)}
-              data-spine={bindingOf(b.slug, b.cloth)?.spine}
+              data-shelved={b.storyId ?? b.key}
               aria-pressed={b === shown}
               aria-label={b.number ? `${b.title}, ${formatNumber(b.number)}` : b.title}
               onClick={() => setPicked(b.key)}
             >
-              <span className={styles.spineTitle}>
-                <span>{b.title}</span>
-              </span>
-              {b.number ? <span className={styles.spineNumber}>{String(b.number).padStart(4, "0")}</span> : null}
+              <Spine title={b} number={b.number} />
             </button>
           </li>
         ))}
       </ul>
       <ul className={styles.books} ref={taken}>
-        {row(shown)}
+        {row(shown, picked !== null)}
       </ul>
     </>
   );
@@ -460,12 +462,17 @@ export function FinishedShelf({ books, chapters, row }: { books: Book[]; chapter
 
 function FinishedRow({
   book,
+  chapters,
+  taken,
   story,
   closed,
   now,
   onNewEdition,
 }: {
   book: Book;
+  chapters: number;
+  /** The reader has just taken it off the shelf. */
+  taken: boolean;
   story: StoryGlance | null;
   closed: boolean;
   now: number;
@@ -474,7 +481,7 @@ function FinishedRow({
   const line = finishedLine(book, story, now);
   return (
     <li className={`${styles.book} ${styles.done}`}>
-      <CoverLink book={book} />
+      <BoundBook key={book.key} title={coverOf(book)} number={book.number} printedFor={ownName(book.edition.name)} chapters={chapters} ending={story?.ending?.line} finishedOn={book.edition.endedOn ? FINISHED_ON.format(new Date(`${book.edition.endedOn}T00:00:00Z`)) : null} enter={taken} />
       <div>
         <h3 className={styles.t}>{book.title}</h3>
         <Edition book={book} />

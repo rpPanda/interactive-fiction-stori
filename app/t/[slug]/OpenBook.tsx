@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { frontCover } from "@/lib/carry";
 import { ARRIVE_KEY, openBook as openEdition, readEdition, saveEdition, unbegunCanon, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
@@ -40,7 +41,7 @@ export async function carryChoice(slug: string, action: string): Promise<void> {
 }
 
 /** Open the book on the defaults, or go on where this browser left it. */
-export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string }) {
+export function OpenBook({ title: t }: { title: TitleCard }) {
   const router = useRouter();
   const edition = useEdition(t.slug);
   const { data: session, isPending } = authClient.useSession();
@@ -60,7 +61,7 @@ export function OpenBook({ title: t, cover }: { title: TitleCard; cover: string 
   async function open(choice: string | null = null) {
     if (opening) return;
     setOpening(true);
-    const figure = document.getElementById(cover)?.querySelector("figure");
+    const figure = frontCover();
     openEdition(t);
     const carried = choice && !begun ? Promise.race([carryChoice(t.slug, choice).catch(() => {}), new Promise((done) => setTimeout(done, CARRY_MS))]) : null;
     if (begun || !figure) {

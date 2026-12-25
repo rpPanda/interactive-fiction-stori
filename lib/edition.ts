@@ -361,6 +361,9 @@ export function beginNewEdition(slug: string): number | null {
 /** Printed for, when the reader gives no name. */
 export const PRINTED_FOR_DEFAULT = "a reader";
 
+/** The name to print on a cover: none when the reader gave none. */
+export const ownName = (name: string | undefined): string | undefined => (name && name !== PRINTED_FOR_DEFAULT ? name : undefined);
+
 /** What a back cover knows of a title, to keep with the edition. */
 type Opening = {
   slug: string;

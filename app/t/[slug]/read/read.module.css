@@ -1390,6 +1390,11 @@
   }
 }
 
+.boundBook {
+  --book-w: min(13rem, 58vw);
+  margin-top: 3rem;
+}
+
 .boundPage {
   margin-top: 2rem;
   padding: 2.75rem 0 2.5rem;

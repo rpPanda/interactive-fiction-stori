@@ -34,7 +34,7 @@ export default async function BackCover({ params }: PageProps<"/samples/[slug]">
       </Masthead>
       <main id="main" className={styles.page}>
         <div className={styles.spread}>
-          <div className={styles.front}>
+          <div className={styles.front} data-front="">
             <Cover title={t} heading="p" priority sizes="(max-width: 760px) 64vw, 28vw" />
           </div>
           <article className={styles.back} style={bandStyle(t)} aria-label={`${t.title}, back cover`}>

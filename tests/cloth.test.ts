@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bindingOf, clothOf, MOTIFS, spineWidth } from "@/lib/cloth";
 import { kitFromLook, kitOf, lookOfKit } from "@/lib/kit";
 import { contrast } from "@/lib/look";
+import { checkEntry } from "@/src/library/schema";
 import { NEUTRAL_LOOK } from "@/src/looks/current";
 
 describe("a book's binding", () => {
@@ -51,4 +52,14 @@ describe("a world's cloth", () => {
 it("makes a longer book thicker without letting a very long one dwarf the shelf", () => {
   expect([4, 7, 12, 30, 100].map(spineWidth)).toEqual([45, 52, 60, 72, 88]);
   expect(spineWidth(5000)).toBe(96);
+});
+
+it("stays with a book saved to an account, and a cloth we no longer have never stops the book being saved", () => {
+  const saved = (cloth: unknown) => {
+    const kept = checkEntry({ key: "eoo:edition:the-ledger-1", value: JSON.stringify({ title: "The Ledger", readAt: 1, cloth }) }, 2);
+    if (!kept.ok) throw new Error(kept.error);
+    return JSON.parse(kept.entry.value);
+  };
+  expect(saved({ color: "#225588", motif: "fans" }).cloth).toEqual({ color: "#225588", motif: "fans" });
+  expect(saved({ color: "#225588", motif: "paisley" })).toEqual({ title: "The Ledger", readAt: 1 });
 });

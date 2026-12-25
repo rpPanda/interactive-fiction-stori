@@ -24,6 +24,8 @@ type Props = {
   /** Overrides the title's own picture; null shows the type-only cover. */
   picture?: CoverPictureProps | null;
   number?: number | null;
+  /** The name this copy was printed for, set under the title. */
+  printedFor?: string;
   stage?: CoverStage;
   live?: boolean; // this cover holds the page's one live signal
   heading?: "h1" | "h2" | "h3" | "p";
@@ -66,6 +68,7 @@ export function Cover({
   title: t,
   picture: given,
   number,
+  printedFor,
   stage = "ready",
   live = false,
   heading: Heading = "h2",
@@ -77,14 +80,12 @@ export function Cover({
   const picture = given === undefined ? own : given;
   const showPicture = stage === "developing" || stage === "ready";
 
-  const typeCover = (
-    <div className={styles.typeCover}>
-      <p>{typeCoverLine[t.slug] ?? t.question}</p>
-    </div>
-  );
+  const line = typeCoverLine[t.slug] ?? t.question;
+  const typeCover = <div className={styles.typeCover}>{line ? <p>{line}</p> : null}</div>;
 
   return (
     <figure
+      data-book={stage === "ready" || undefined}
       className={[styles.cover, className].filter(Boolean).join(" ")}
       style={bandStyle(t)}
       data-stage={stage}
@@ -117,6 +118,7 @@ export function Cover({
       <figcaption className={styles.bottom} data-part="bottom">
         <Heading className={styles.title}>{t.title}</Heading>
         {t.hook ? <p className={styles.hook}>{t.hook}</p> : null}
+        {printedFor ? <p className={styles.printed}>Printed for {printedFor}</p> : null}
       </figcaption>
     </figure>
   );

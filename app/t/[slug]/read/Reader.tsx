@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bandStyle, Cover } from "@/components/Cover";
+import { BoundBook } from "@/components/BoundBook";
 import { Mark } from "@/components/Mark";
 import { allTitles, formatNumber, WORLDS } from "@/lib/catalogue";
 import { canDrawEditionCard } from "@/lib/drawable";
@@ -14,6 +15,7 @@ import {
   unbegunCanon,
   copyKey,
   markOpened,
+  ownName,
   readEdition,
   readProgress,
   saveEdition,
@@ -32,6 +34,7 @@ import {
 } from "@/lib/edition";
 import { NIGHT_COOKIE, TEXT_COOKIE, writeComfortCookie, writeStoryCookie } from "@/lib/comfort-cookie";
 import { bookCount, sortBooks } from "@/lib/books";
+import { coverOf } from "@/lib/titles";
 import { keptReadTitle, type After, type ReadTitle } from "@/lib/read-title";
 import type { Kit } from "@/lib/kit";
 import { applyMood } from "@/lib/kit-mood";
@@ -41,6 +44,7 @@ import { lookData, lookStyle, lookWords, type Look } from "@/lib/look";
 import { useCheckedDraft } from "@/lib/looks";
 import { nightOf, nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { SamplePaths } from "@/lib/reading";
+import { setLine } from "@/lib/set-line";
 import { fill, namedViewpoint, numberWord, type Place } from "@/lib/reading-text";
 import { compile, landingOf, opensPart, passageEnds, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SampleStory, type SectionView, type StoryView } from "@/lib/story";
 import type { Frontispiece } from "@/src/art/frontispiece";
@@ -1517,7 +1521,9 @@ function Book({
     }
   }
 
-  function choose(id: string, at: number) {
+  function choose(id: string, at: number, pressedLine: HTMLElement) {
+    const words = pressedLine.querySelector<HTMLElement>("[data-words]");
+    if (words) setLine(words, () => (toldRef.current?.isConnected ? toldRef.current : null));
     if (isLive) {
       void chooseLiveStory(id, at);
       return;
@@ -1976,13 +1982,13 @@ function Book({
             <ol>
               {ch.choices.map((c, k) => (
                 <li key={c.id}>
-                  <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp))}
+                  <button type="button" className={styles.choice} onClick={(e) => choose(c.id, Math.round(performance.timeOrigin + e.timeStamp), e.currentTarget)}
                   >
                     <span className={styles.marker} aria-hidden="true">
                       <ChoiceMark kind={choiceMark} index={k} />
                     </span>
                     <span className={styles.choiceText}>
-                      <span className={styles.choiceLabel}>{fill(c.label, name)}</span>
+                      <span className={styles.choiceLabel} data-words="">{fill(c.label, name)}</span>
                     </span>
                   </button>
                 </li>
@@ -2190,6 +2196,8 @@ function Book({
             onAnswerStatusChange={announceAnswerStatus}
             headingRef={boundRef}
             endLineRef={boundEndLineRef}
+            question={edition?.question}
+            shelve={persist && isLive && storyId ? { id: storyId, go: () => router.push("/books") } : undefined}
           />
         ) : null}
 
@@ -2484,6 +2492,8 @@ export function BoundEdition({
   onAnswerStatusChange,
   headingRef,
   endLineRef,
+  question = "",
+  shelve,
 }: {
   title: ReadTitle;
   samples: boolean;
@@ -2504,6 +2514,10 @@ export function BoundEdition({
   onAnswerStatusChange?: (storyId: string, status: AnswerStatus) => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   endLineRef?: React.RefObject<HTMLParagraphElement | null>;
+  /** The title's question, for a cover with no picture. */
+  question?: string;
+  /** The way to the shelf its owner's finished book stands on. */
+  shelve?: { id: string; go: () => void };
 }) {
   const root = samples ? "/samples" : "/t";
   const chapters = view.chapters.length;
@@ -2522,6 +2536,18 @@ export function BoundEdition({
       <p className={styles.endLine} style={step()} ref={endLineRef}>
         {end}
       </p>
+
+      <div className={styles.boundBook} style={step()}>
+        <BoundBook
+          title={coverOf({ ...t, hook: "", question })}
+          number={number}
+          printedFor={ownName(name)}
+          chapters={chapters}
+          ending={fill(ending.line, name)}
+          finishedOn={finishedOn}
+          shelve={shelve}
+        />
+      </div>
 
       <div className={styles.boundPage}>
         <span className={styles.boundMark} style={step()}>

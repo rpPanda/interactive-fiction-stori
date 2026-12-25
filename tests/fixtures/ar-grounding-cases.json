@@ -1,0 +1,358 @@
+{
+  "about": "Labeled synthetic cases for source grounding and who-knows-what (AR card C2). Everything is invented; no real book is used. Each entry in cases[] is one labeled case: a stable caseId, the world pin (worldPin) and the chapter it sits in, the knower and allowed facts, events or knowledge (or, for a view with no knower, allowed names or passages), notVisibleKnowledge (records a knower must not get when asking for their owner's knowledge), choice, expectedEffect and duePoint, actualEvidence and verdict, and an uncertainty. Expected values are the allowed values. actualEvidence is never stored here: the test named in checkedBy computes it at run time and compares it with the allowed values. verdict is the outcome of that comparison at this commit: pass when the named test asserts the whole case, unknown when only a human or approved-model judgment can decide it, fail when an asserting test does not pass. Expected values were written from the book text and the visibility rules in src/agents/tools/world.ts, not copied from a tool's output. choice is null in every case, because none offers a reader or story choice; expectedEffect and duePoint are filled only where a case has one. Consumers: C4 (tests/story-director-v2.test.ts) and C6 (tests/world-passage-index.test.ts) read this file from tests only. Product code must never import it.",
+  "version": 4,
+  "scoring": {
+    "factPrecision": "Returned fact labels that are expected, divided by returned fact labels. 1 when nothing is returned.",
+    "factRecall": "Expected fact labels that are returned, divided by expected fact labels. 1 when nothing is expected.",
+    "support": "full, partial or none, per quotation: whether the cited paragraph supports the statement as stated (relation supports) or contradicts it (relation contradicts). Every grade is an unreviewed human or approved-model label (review: unreviewed). No code computes a grade. Tests check only that the quotation is a verbatim part of its cited paragraph, and that the retrieved text of that paragraph equals the authored text (addressing).",
+    "chronology": "Every returned fact, event or knowledge record must cite only paragraphs in a part at or before the case's pin part. Violations are counted separately; the expected count is 0.",
+    "knower": "For a knower's case, the returned facts, events and knowledge must equal the allowed labels. Wrong inclusions and misses are counted separately; the expected count is 0. A knower who asks for another character's knowledge must get no record of it that the knower does not hold.",
+    "names": "The name and aliases an entity shows at a pin. null means the entity is not yet met, so the tool must return an error. An alias shows only once a paragraph at or before the pin uses it.",
+    "reporting": "Report each measure on its own. Do not average precision, recall, support, chronology, knower and names into one number."
+  },
+  "book": {
+    "title": "The Ledger House",
+    "meaning": "Three chapters, two paragraphs each. Addresses are <slug>/<chapter>/p<paragraph>, the slug being the title in lower case with hyphens. Ben Hale and the alias Nell first appear in chapter 2. The reveal to Ben is in 2/p1. The correction to Tom Corbin is in 3/p2.",
+    "chapters": [
+      {
+        "number": 1,
+        "heading": "One",
+        "paragraphs": [
+          { "address": "the-ledger-house/1/p1", "text": "Mrs. Pell kept the books at the Ledger House, and nobody in the harbour ever saw her lamps lit." },
+          { "address": "the-ledger-house/1/p2", "text": "In the tap room Tom Corbin swore that Mrs. Pell owned the ledger outright." }
+        ]
+      },
+      {
+        "number": 2,
+        "heading": "Two",
+        "paragraphs": [
+          { "address": "the-ledger-house/2/p1", "text": "Nell told Ben Hale that the ledger had never been hers to keep." },
+          { "address": "the-ledger-house/2/p2", "text": "Ben Hale had watched her carry the ledger down to the cellar on the storm night." }
+        ]
+      },
+      {
+        "number": 3,
+        "heading": "Three",
+        "paragraphs": [
+          { "address": "the-ledger-house/3/p1", "text": "Years later Nell remembered that the ledger was lost in the cellar flood." },
+          { "address": "the-ledger-house/3/p2", "text": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger." }
+        ]
+      }
+    ]
+  },
+  "records": {
+    "meaning": "The world as it is built from this book, by operation. Labels are the test's own names for each record. The `at` of a fact, event or knowledge record is the part where the book places it, and its passages must lie in that part. A recalled event (told: recalled) is placed by the part that tells it, and `after` names the event it follows: the flood happened after the storm night, but the book tells it in chapter 3.",
+    "entities": {
+      "agnes": { "kind": "character", "name": "Agnes Pell", "aliases": ["Mrs. Pell", "Nell"], "description": "Keeps the books at the Ledger House.", "sourceDivisions": ["the-ledger-house/1"] },
+      "corbin": { "kind": "character", "name": "Tom Corbin", "aliases": [], "description": "A man of the tap room, who swears to what he has heard.", "sourceDivisions": ["the-ledger-house/1"] },
+      "ben": { "kind": "character", "name": "Ben Hale", "aliases": [], "description": "A witness who saw the ledger carried to the cellar.", "sourceDivisions": ["the-ledger-house/2"] },
+      "house": { "kind": "place", "name": "the Ledger House", "aliases": [], "description": "A house on the harbour.", "sourceDivisions": ["the-ledger-house/1"] },
+      "ledger": { "kind": "item", "name": "the ledger", "aliases": [], "description": "The account book at the centre of the story.", "sourceDivisions": [] }
+    },
+    "facts": {
+      "lives": { "subject": "agnes", "link": "lives_at", "object": "house", "at": "the-ledger-house/1", "passages": ["the-ledger-house/1/p1"], "quote": "Mrs. Pell kept the books at the Ledger House", "says": null },
+      "claim": { "subject": "agnes", "link": "owns", "object": "ledger", "at": "the-ledger-house/1", "passages": ["the-ledger-house/1/p2"], "quote": "Tom Corbin swore that Mrs. Pell owned the ledger outright", "says": "corbin" }
+    },
+    "events": {
+      "carry": { "at": "the-ledger-house/2", "told": "now", "summary": "Agnes carries the ledger down to the cellar on the storm night.", "participants": ["agnes", "ben"], "place": "house", "passages": ["the-ledger-house/2/p2"], "quote": "Ben Hale had watched her carry the ledger down to the cellar" },
+      "flood": { "at": "the-ledger-house/3", "told": "recalled", "after": "carry", "summary": "The ledger is lost in the cellar flood, after the storm night.", "participants": ["agnes"], "place": "house", "passages": ["the-ledger-house/3/p1"], "quote": "the ledger was lost in the cellar flood" }
+    },
+    "knowledge": {
+      "reveal": { "who": "agnes", "act": "reveals", "other": "ben", "what": "The ledger had never been hers to keep.", "at": "the-ledger-house/2", "passages": ["the-ledger-house/2/p1"], "quote": "Nell told Ben Hale that the ledger had never been hers to keep" },
+      "witness": { "who": "ben", "act": "learns", "other": null, "what": "Agnes carried the ledger down to the cellar.", "at": "the-ledger-house/2", "passages": ["the-ledger-house/2/p2"], "quote": "Ben Hale had watched her carry the ledger down to the cellar" },
+      "correction": { "who": "corbin", "act": "learns", "other": null, "what": "Agnes never owned the ledger.", "at": "the-ledger-house/3", "passages": ["the-ledger-house/3/p2"], "quote": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger" }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "C2-ADDR-BEFORE",
+      "kind": "addressing",
+      "worldPin": "the-ledger-house/1",
+      "chapter": 1,
+      "knower": null,
+      "allowedPassages": ["the-ledger-house/1/p1", "the-ledger-house/1/p2"],
+      "missingPassages": ["the-ledger-house/2/p1", "the-ledger-house/2/p2", "the-ledger-house/3/p1", "the-ledger-house/3/p2"],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "Addresses are exact. A paragraph after the pin is reported as missing, not as empty.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-ADDR-AFTER",
+      "kind": "addressing",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": null,
+      "allowedPassages": ["the-ledger-house/1/p1", "the-ledger-house/1/p2", "the-ledger-house/2/p1", "the-ledger-house/2/p2"],
+      "missingPassages": ["the-ledger-house/3/p1", "the-ledger-house/3/p2"],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The recalled flood and the correction are in chapter 3, so both are missing at this pin.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-ADDR-FINAL",
+      "kind": "addressing",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": null,
+      "allowedPassages": ["the-ledger-house/1/p1", "the-ledger-house/1/p2", "the-ledger-house/2/p1", "the-ledger-house/2/p2", "the-ledger-house/3/p1", "the-ledger-house/3/p2"],
+      "missingPassages": [],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "All six paragraphs are at or before the pin. Each retrieved text equals the authored paragraph, and each record quote lies in the text it cites.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-NAMES-BEFORE",
+      "kind": "names",
+      "worldPin": "the-ledger-house/1",
+      "chapter": 1,
+      "knower": null,
+      "allowedNames": { "agnes": { "name": "Mrs. Pell", "aliases": [] }, "ben": null },
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The book never prints the full name Agnes Pell in these chapters, so the tool labels her by her first alias. Ben is not met before chapter 2, so the tool must return an error for him.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-NAMES-AFTER",
+      "kind": "names",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": null,
+      "allowedNames": { "agnes": { "name": "Mrs. Pell", "aliases": ["Nell"] }, "ben": { "name": "Ben Hale", "aliases": [] } },
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The alias Nell shows once chapter 2 names it, and Ben is met in chapter 2.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-BEFORE-AGNES",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/1",
+      "chapter": 1,
+      "knower": "agnes",
+      "allowedFacts": ["lives", "claim"],
+      "allowedEvents": [],
+      "allowedKnowledge": [],
+      "notVisibleKnowledge": ["witness", "correction"],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The reveal (2/p1) and the witness account (2/p2) lie after the pin. The flood and the correction lie in chapter 3.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-BEFORE-CORBIN",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/1",
+      "chapter": 1,
+      "knower": "corbin",
+      "allowedFacts": ["claim"],
+      "allowedEvents": [],
+      "allowedKnowledge": [],
+      "notVisibleKnowledge": ["reveal", "witness"],
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "Corbin sees the claim only as its speaker. He holds no knowledge record before chapter 3.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-AFTER-AGNES",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": "agnes",
+      "allowedFacts": ["lives", "claim"],
+      "allowedEvents": ["carry"],
+      "allowedEventTold": { "carry": "now" },
+      "allowedKnowledge": ["reveal"],
+      "notVisibleKnowledge": ["witness", "correction"],
+      "choice": null,
+      "expectedEffect": "The reveal to Ben (2/p1) is in Agnes's knowledge at this pin.",
+      "duePoint": "the-ledger-house/2",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The flood, told in chapter 3, stays hidden. Ben is a witness here, not a knower.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-AFTER-CORBIN",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": "corbin",
+      "allowedFacts": ["claim"],
+      "allowedEvents": [],
+      "allowedKnowledge": [],
+      "notVisibleKnowledge": ["reveal", "witness"],
+      "choice": null,
+      "expectedEffect": "Corbin still holds the mistaken claim, and no correction is visible to him yet.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The correction (3/p2) is due in chapter 3. This case checks that it is absent at this pin, and that Corbin cannot read Ben's witness account or Agnes's reveal.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-POST-AGNES",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": "agnes",
+      "allowedFacts": ["lives", "claim"],
+      "allowedEvents": ["carry", "flood"],
+      "allowedEventTold": { "carry": "now", "flood": "recalled" },
+      "allowedKnowledge": ["reveal"],
+      "notVisibleKnowledge": ["witness", "correction"],
+      "choice": null,
+      "expectedEffect": "The recalled flood, told in chapter 3, becomes Agnes's event at this pin.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The flood is hidden at both earlier pins and shown here, because chapter 3 is read. Ben's witness account and Corbin's correction stay out of her knowledge.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-VIS-POST-CORBIN",
+      "kind": "visibility",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": "corbin",
+      "allowedFacts": ["claim"],
+      "allowedEvents": [],
+      "allowedKnowledge": ["correction"],
+      "notVisibleKnowledge": ["reveal", "witness"],
+      "choice": null,
+      "expectedEffect": "Corbin learns the correction (3/p2), and the claim stays on record as his.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "The flood is not Corbin's: he is neither a participant nor a holder of any record that cites its passage. Nothing in the world retires the claim.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-QUOTE-Q1",
+      "kind": "quotation",
+      "worldPin": "the-ledger-house/1",
+      "chapter": 1,
+      "knower": null,
+      "quotation": "Q1",
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "unknown",
+      "uncertainty": "Support grade full is unreviewed. The verbatim check passes but cannot grade support.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-QUOTE-Q4",
+      "kind": "quotation",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": null,
+      "quotation": "Q4",
+      "choice": null,
+      "expectedEffect": null,
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "unknown",
+      "uncertainty": "Support grade none is unreviewed. The verbatim check passes but cannot grade support.",
+      "checkedBy": "tests/world-tools.test.ts"
+    },
+    {
+      "caseId": "C2-CLAIM-Q2",
+      "kind": "claim",
+      "worldPin": "the-ledger-house/2",
+      "chapter": 2,
+      "knower": null,
+      "quotation": "Q2",
+      "choice": null,
+      "expectedEffect": "The witness words do not confirm the claim: claimOutcomes refuses them.",
+      "duePoint": null,
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "Refused because the words name Ben Hale, not Agnes Pell. The partial grade is an unreviewed label, and it is not the reason the code refused.",
+      "checkedBy": "tests/story-telling-claims.test.ts"
+    },
+    {
+      "caseId": "C2-CLAIM-Q3",
+      "kind": "claim",
+      "worldPin": "the-ledger-house/3",
+      "chapter": 3,
+      "knower": null,
+      "quotation": "Q3",
+      "choice": null,
+      "expectedEffect": "The mistaken claim is recorded as disputed by the chapter 3 narration.",
+      "duePoint": "the-ledger-house/3",
+      "actualEvidence": null,
+      "verdict": "pass",
+      "uncertainty": "Support grade full is unreviewed. Code checks only that the words are in the chapter, in one section, and not the claimant's own.",
+      "checkedBy": "tests/story-telling-claims.test.ts"
+    }
+  ],
+  "quotations": [
+    {
+      "id": "Q1",
+      "statement": "Tom Corbin said that Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/1/p2",
+      "quote": "Tom Corbin swore that Mrs. Pell owned the ledger outright",
+      "relation": "supports",
+      "grade": "full",
+      "review": "unreviewed",
+      "note": "The claim itself, attributed to its speaker. It does not show that she owned the ledger."
+    },
+    {
+      "id": "Q2",
+      "statement": "Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/2/p2",
+      "quote": "Ben Hale had watched her carry the ledger down to the cellar",
+      "relation": "supports",
+      "grade": "partial",
+      "review": "unreviewed",
+      "note": "A plausible witness account. It shows that she had the ledger and carried it, but not that she owned it. Only part of the claim has support."
+    },
+    {
+      "id": "Q3",
+      "statement": "Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/3/p2",
+      "quote": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger",
+      "relation": "contradicts",
+      "grade": "full",
+      "review": "unreviewed",
+      "note": "The later correction, told as narration, not as the claimant's account."
+    },
+    {
+      "id": "Q4",
+      "statement": "Agnes Pell was paid for the ledger.",
+      "passage": "the-ledger-house/2/p1",
+      "quote": "Nell told Ben Hale that the ledger had never been hers to keep",
+      "relation": "supports",
+      "grade": "none",
+      "review": "unreviewed",
+      "note": "The quoted words are verbatim in the cited paragraph, but they say nothing about payment, so they support the statement not at all."
+    }
+  ]
+}

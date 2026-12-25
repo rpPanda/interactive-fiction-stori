@@ -2,11 +2,12 @@
 // who never states a claim as settled, and states a confirmed one only once its reader has finished the chapter that
 // confirms it, on the words that confirm it.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Db } from "@/src/db";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
-import { remember } from "@/src/story/memory/record";
+import { claimOutcomes, remember } from "@/src/story/memory/record";
 import type { Fact } from "@/src/story/state";
 import type { ChapterTold } from "@/src/story/telling/accounts";
 import { fallbackPick } from "@/src/story/telling/choices";
@@ -185,5 +186,27 @@ describe("the who's who and claims", () => {
       const second = ["The sky was low.", `${said} I saw it too.`];
       expect((await judged(second, "left by the side door at nine", sections([null, "Mr. Farrant"]))).confirmed?.by).toBe("Mr. Farrant");
     });
+  });
+});
+
+const grounding = JSON.parse(readFileSync("tests/fixtures/ar-grounding-cases.json", "utf8")) as {
+  book: { chapters: { paragraphs: { text: string }[] }[] };
+  quotations: { id: string; quote: string }[];
+};
+
+describe("labeled grounding cases: a claim, a partial quotation and a correction", () => {
+  it("refuses a partial quotation as a confirmation, and records a later correction as a dispute", () => {
+    const quote = (id: string) => grounding.quotations.find((q) => q.id === id)!.quote;
+    const chapter = (n: number) => grounding.book.chapters[n - 1].paragraphs.map((p) => p.text).join("\n\n");
+    const ledger = { f1: { text: "Agnes Pell owned the ledger outright.", subject: "Agnes Pell", holder: null, says: "Tom Corbin", retiredIn: null } };
+    const people = ["Agnes Pell", "Tom Corbin", "Ben Hale"];
+    const verdict = (kind: "confirms" | "contradicts", evidenceQuote: string, number: number) =>
+      claimOutcomes({ verdicts: [{ reasoning: "labeled case", claimId: "f1", verdict: kind, evidenceQuote }], ledger, shown: new Set(["f1"]), chapter: chapter(number), told: null, people, number });
+    expect(verdict("confirms", quote("Q2"), 2)).toEqual({
+      confirms: [],
+      disputes: [],
+      refused: [{ claimId: "f1", verdict: "confirms", why: "the words name Ben Hale, not Agnes Pell" }],
+    });
+    expect(verdict("contradicts", quote("Q3"), 3)).toEqual({ confirms: [], disputes: [{ kind: "fact.dispute", chapter: 3, id: "f1", by: null, evidence: `${quote("Q3")}.` }], refused: [] });
   });
 });

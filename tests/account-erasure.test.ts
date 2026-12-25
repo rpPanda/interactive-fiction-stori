@@ -1,9 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLAN } from "@/fixtures/stories/settlement";
+import { PUBLISHED } from "@/lib/published-looks";
 import { DEFAULT_DATABASE_URL } from "@/src/db";
 import { eraseAccount, deleteTarget } from "@/scripts/delete-account";
+import { startFromTitle } from "@/src/story/pool";
+import { titlesInWorld } from "@/src/story/titles";
+import { applyEdits } from "@/src/world/edits";
+import { markReady } from "@/src/world/ready";
+import { pinFor } from "@/src/world/snapshot";
 import { createTestDb } from "./test-db";
+import { shelvePlan } from "./shelf-fixture";
+import { buildWorld } from "./world-fixture";
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
 
@@ -521,6 +530,56 @@ describe("account deletion", () => {
     expect(await db().selectFrom("reader_world").select("id").where("id", "=", readerWorldId).execute()).toHaveLength(1);
   });
 
+  it("erases a reader who began a published title and keeps the title and another reader's copy", async () => {
+    const targetId = `reader-${randomUUID()}`;
+    const targetEmail = `reader-${randomUUID()}@example.test`;
+    const otherId = `other-reader-${randomUUID()}`;
+    const titleWorld = await buildWorld(db());
+    await addUser(targetId, targetEmail);
+    await addUser(otherId, `other-${randomUUID()}@example.test`);
+
+    const look = PUBLISHED[Object.keys(PUBLISHED)[0] as keyof typeof PUBLISHED];
+    expect((await applyEdits(db(), titleWorld.worldId, [{ kind: "look.set", look, source: "published" }], titleWorld.actor)).rejected).toEqual([]);
+    await markReady(db(), titleWorld.worldId, titleWorld.actor);
+    await db().updateTable("world").set({ visibility: "public" }).where("id", "=", titleWorld.worldId).execute();
+
+    const titleId = await shelvePlan(db(), titleWorld.worldId, PLAN);
+    await db().updateTable("story_plan_pool").set({ world_seq: await pinFor(db(), titleWorld.worldId) }).where("id", "=", titleId).execute();
+    expect(await titlesInWorld(db(), titleWorld.worldId)).toEqual(expect.arrayContaining([expect.objectContaining({ planId: titleId })]));
+
+    const targetStart = await startFromTitle(db(), titleId, { tone: "tense" }, randomUUID(), Infinity, { readerId: targetId, keyOwner: null });
+    const otherStart = await startFromTitle(db(), titleId, { tone: "tense" }, randomUUID(), Infinity, { readerId: otherId, keyOwner: null });
+    expect(targetStart).toMatchObject({ fresh: true });
+    expect(otherStart).toMatchObject({ fresh: true });
+    if (!("storyId" in targetStart) || !("storyId" in otherStart)) throw new Error("The published title did not start.");
+
+    const targetCopy = await db().selectFrom("story_plan_pool").select(["id", "reader_id", "plan"]).where("story_id", "=", targetStart.storyId).executeTakeFirstOrThrow();
+    const otherCopy = await db().selectFrom("story_plan_pool").select(["id", "reader_id", "plan"]).where("story_id", "=", otherStart.storyId).executeTakeFirstOrThrow();
+    expect(targetCopy).toMatchObject({ reader_id: null, plan: { copyOf: titleId } });
+    expect(otherCopy).toMatchObject({ reader_id: null, plan: { copyOf: titleId } });
+
+    const dryRun = await eraseAccount(db(), targetEmail, { dryRun: true });
+    expect(dryRun).toMatchObject({ status: "deleted", tableCounts: { story: 1, reader_world: 1, story_plan_pool: 1 } });
+    expect(await db().selectFrom("story").select("id").where("id", "=", targetStart.storyId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", targetCopy.id).execute()).toHaveLength(1);
+
+    expect(await eraseAccount(db(), targetEmail)).toMatchObject({ status: "deleted" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", targetId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("story").select("id").where("reader_id", "=", targetId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("story").select("id").where("id", "=", targetStart.storyId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("reader_world").select("id").where("reader_id", "=", targetId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", targetCopy.id).execute()).toHaveLength(0);
+    expect(await db().selectFrom("story_operation").select("story_id").where("story_id", "=", targetStart.storyId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("story_chapter").select("story_id").where("story_id", "=", targetStart.storyId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("reader_world_operation").select("story_id").where("story_id", "=", targetStart.storyId).execute()).toHaveLength(0);
+    expect(await db().selectFrom("reading_milestone").select("story_id").where("story_id", "=", targetStart.storyId).execute()).toHaveLength(0);
+
+    expect(await db().selectFrom("world").select("id").where("id", "=", titleWorld.worldId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", titleId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story").select("id").where("id", "=", otherStart.storyId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", otherCopy.id).execute()).toHaveLength(1);
+  });
+
   it("stops before deleting a story referenced by another reader's operation", async () => {
     const id = `reader-${randomUUID()}`;
     const email = `reader-${randomUUID()}@example.test`;
@@ -588,6 +647,72 @@ describe("account deletion", () => {
 
     expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
     expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", poolId).execute()).toHaveLength(1);
+  });
+
+  it("refuses a foreign pool row that points to a reader story but is not its copy marker", async () => {
+    const id = `reader-${randomUUID()}`;
+    const email = `reader-${randomUUID()}@example.test`;
+    const otherId = `other-reader-${randomUUID()}`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    const poolId = randomUUID();
+    await addUser(id, email);
+    await addUser(otherId, `other-${randomUUID()}@example.test`);
+    await addWorld(worldId, "Shared pool world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db().insertInto("story_plan_pool").values({
+      id: poolId,
+      world_id: worldId,
+      plan: JSON.stringify({ title: "Not a copy marker" }),
+      taken_at: new Date(),
+      begin_key: randomUUID(),
+      story_id: storyId,
+      reader_id: otherId,
+    }).execute();
+
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story").select("id").where("id", "=", storyId).execute()).toHaveLength(1);
+    expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", poolId).execute()).toHaveLength(1);
+  });
+
+  it("refuses to cascade another author's story record through a reader copy marker", async () => {
+    const id = `reader-${randomUUID()}`;
+    const email = `reader-${randomUUID()}@example.test`;
+    const otherId = `other-author-${randomUUID()}`;
+    const worldId = randomUUID();
+    const storyId = randomUUID();
+    const poolId = randomUUID();
+    const authorStoryId = randomUUID();
+    await addUser(id, email);
+    await addUser(otherId, `other-${randomUUID()}@example.test`);
+    await addWorld(worldId, "Shared copy-marker world");
+    await db().insertInto("story").values({ id: storyId, world_id: worldId, reader_id: id }).execute();
+    await db().insertInto("story_plan_pool").values({
+      id: poolId,
+      world_id: worldId,
+      plan: JSON.stringify({ copyOf: randomUUID() }),
+      taken_at: new Date(),
+      begin_key: randomUUID(),
+      story_id: storyId,
+    }).execute();
+    await db().insertInto("author_story").values({
+      id: authorStoryId,
+      world_id: worldId,
+      author_id: otherId,
+      request_key: randomUUID(),
+      premise: "Another author's published plan",
+      genre: "fantasy",
+      state: "ready",
+      world_seq: 0,
+      published_at: new Date("2026-12-01T00:00:00.000Z"),
+      pool_id: poolId,
+    }).execute();
+
+    expect(await eraseAccount(db(), email)).toMatchObject({ status: "shared-reader-data" });
+    expect(await db().selectFrom("auth_user").select("id").where("id", "=", id).execute()).toHaveLength(1);
+    expect(await db().selectFrom("author_story").select("id").where("id", "=", authorStoryId).execute()).toHaveLength(1);
     expect(await db().selectFrom("story_plan_pool").select("id").where("id", "=", poolId).execute()).toHaveLength(1);
   });
 

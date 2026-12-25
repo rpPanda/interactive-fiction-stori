@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import { chroniclerPrompt, chronicleStory } from "@/src/story/chronicler/chronicle";
 import { loadStory } from "@/src/story/store";
 import { describeChange, ensureReaderWorld, loadReaderOperations, partiesOf, readerSnapshot } from "@/src/world/reader-world";
@@ -104,6 +105,7 @@ export const chroniclerTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
+      if (e instanceof BuildHalt) throw e;
       return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costOf(db, env.unit) };
     }
   },

@@ -3,6 +3,10 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
+import { runAgent } from "@/src/agents";
+import { castingTarget } from "@/eval/golden/agent.casting/target";
+import { chroniclerTarget } from "@/eval/golden/agent.chronicler/target";
+import { lookDraftTarget } from "@/eval/golden/look.draft/target";
 import { runChecks } from "@/eval/runner/checks";
 import { GoldenSet, loadGoldenSet, selectCases, setProblems, type GoldenCase } from "@/eval/runner/golden";
 import { pairingProblems, renderComparison, renderReport, type GoldenResult } from "@/eval/runner/report";
@@ -10,15 +14,22 @@ import { makeJudge } from "@/eval/runner/judge";
 import { capBudget, checkJudge, parseModel, requireCap, runGolden, type Judge, type Target, type TargetRun } from "@/eval/runner/run";
 import { bernoulliVariance, compare, signTestP } from "@/eval/runner/stats";
 import { TARGET_INPUTS, choicesState, makeTargets } from "@/eval/runner/targets";
-import { currentBudget } from "@/src/llm/budget";
+import { currentBudget, withBudget } from "@/src/llm/budget";
 import { callStructured } from "@/src/llm/call";
 import { presetModels } from "@/src/llm/catalog";
 import { currentKeyScope } from "@/src/llm/scope";
 import { admitCall } from "@/src/llm/meter";
+import { roleChoice } from "@/src/llm/providers";
 import { getPack } from "@/src/packs";
 import { legalActions } from "@/src/story/state";
+import { createTestDb } from "./test-db";
 
 vi.mock("@/src/llm/call", async (original) => ({ ...(await original<typeof import("@/src/llm/call")>()), callStructured: vi.fn() }));
+vi.mock("@/src/agents", async (original) => ({ ...(await original<typeof import("@/src/agents")>()), runAgent: vi.fn() }));
+vi.mock("@/src/llm/providers", async (original) => {
+  const providers = await original<typeof import("@/src/llm/providers")>();
+  return { ...providers, roleChoice: vi.fn(providers.roleChoice) };
+});
 
 const run = promisify(execFile);
 
@@ -252,6 +263,51 @@ describe("the dollar cap", () => {
     expect(spent).toBeCloseTo(0.04, 10);
     expect(spent).toBeLessThanOrEqual(0.035 + 0.01 + 1e-9);
     expect(renderReport({ format: 1, set: "t", setVersion: 1, label: "x", startedAt: "", model: "m", judge: null, prompts: [], runsPerCase: 4, capUsd: 0.035, spentUsd: spent, halted: out.halted, cases: out.cases, records: out.records })).toMatch(/STOPPED \(cap\)/);
+  });
+});
+
+describe("evaluation targets propagate spending-cap halts", () => {
+  it("reports casting, chronicler and look draft cap stops as halted runs", async () => {
+    const { db, drop } = await createTestDb();
+    const targets = [
+      { id: "agent.casting", build: castingTarget },
+      { id: "agent.chronicler", build: chroniclerTarget },
+      { id: "look.draft", build: lookDraftTarget },
+    ] as const;
+    try {
+      for (const { id, build } of targets) {
+        const set = await loadGoldenSet("eval/golden", id);
+        const target = build(db);
+        const stopAtCap = async () => {
+          await currentBudget()!.admit(1);
+          throw new Error("the exhausted cap did not stop the model call");
+        };
+        if (id === "agent.casting") {
+          vi.mocked(runAgent).mockImplementationOnce(stopAtCap as never);
+        } else {
+          if (id === "agent.chronicler") {
+            vi.mocked(roleChoice).mockImplementationOnce(
+              (() => ({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "low", transport: "openai-compatible", keyOwner: null, languageModel: null })) as never,
+            );
+          }
+          vi.mocked(callStructured).mockImplementationOnce(stopAtCap as unknown as typeof callStructured);
+        }
+        const out = await withBudget(capBudget(0.01, async () => 0.01), () =>
+          runGolden({
+            set,
+            cases: [set.cases[0]],
+            runs: 2,
+            targets: { [id]: target },
+            unitPrefix: `eval/test/cap-halt/${id}`,
+            concurrency: 1,
+          }),
+        );
+        expect(out.records, id).toEqual([]);
+        expect(out.halted, id).toMatchObject({ reason: "cap" });
+      }
+    } finally {
+      await drop();
+    }
   });
 });
 

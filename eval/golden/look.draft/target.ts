@@ -8,6 +8,7 @@ import { checkKit } from "@/lib/kit";
 import { forbiddenWord } from "@/lib/kit-vocab";
 import { VibeBrief } from "@/lib/vibe";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import { draftKits } from "@/src/looks/draft";
 import { differences, kitProxies } from "@/src/looks/proxies";
 import { draftPrompt, repairPrompt } from "@/src/looks/prompt";
@@ -68,6 +69,7 @@ export const lookDraftTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
+      if (e instanceof BuildHalt) throw e;
       return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costOf(db, env.unit) };
     }
   },

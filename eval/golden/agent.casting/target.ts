@@ -6,6 +6,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import type { Db } from "@/src/db";
+import { BuildHalt } from "@/src/llm/budget";
 import { getPack } from "@/src/packs";
 import { CAST_DEFAULTS, PRESENCES, type CastSettings } from "@/src/story/cast-policy";
 import { CASTING_VERSION, castWithAgent, type ToolTrace } from "@/src/story/casting-agent";
@@ -95,6 +96,7 @@ export const castingTarget = (db: Db): Target => ({
         },
       };
     } catch (e) {
+      if (e instanceof BuildHalt) throw e;
       return { ok: false, error: e instanceof Error ? e.message : String(e), costUsd: await costOf(db, env.unit) };
     }
   },

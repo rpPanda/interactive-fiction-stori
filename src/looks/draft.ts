@@ -7,6 +7,7 @@ import { sql } from "kysely";
 import { WORLDS, type WorldId } from "@/lib/catalogue";
 import { checkKitForSave } from "@/lib/kit";
 import { VibeBrief } from "@/lib/vibe";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callOrReuse } from "@/src/builder/extract/common";
 import { BuildHalt, currentBudget, reserveFor, RunBudget, withBudget, type BuildBudget } from "@/src/llm/budget";
@@ -356,6 +357,7 @@ export async function draftWorldLooks(
     admission?: DraftAdmission;
     onAdmitted?: () => Promise<void>;
     log?: (message: string) => void;
+    fence?: Fence;
   } = {},
 ) {
   const world = await db.selectFrom("world").select(["id", "name"]).where("id", "=", worldId).executeTakeFirst();
@@ -416,6 +418,7 @@ async function draftLooksFrom(
     admission?: DraftAdmission;
     onAdmitted?: () => Promise<void>;
     log?: (message: string) => void;
+    fence?: Fence;
   },
 ): Promise<{ drafts: LookDrafts; calls: CallLine[] }> {
   const log = options.log ?? (() => {});
@@ -435,6 +438,12 @@ async function draftLooksFrom(
     }
 
     const runId = randomUUID();
+    // A job's drafts are written only while it still holds the job; the kit editor reads them from this report.
+    const reportRun = (report: object) =>
+      db.transaction().execute(async (trx) => {
+        await options.fence?.(trx);
+        await trx.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
+      });
     const limits = { deadlineMs: options.deadlineMs ?? DRAFT_BACKGROUND_MS, budgetUsd: DRAFT_BUDGET_USD, maxOutputTokens: { draft: DRAFT_MAX_OUTPUT_TOKENS, repair: REPAIR_MAX_OUTPUT_TOKENS } };
     await insertRun(
       db,
@@ -478,11 +487,7 @@ async function draftLooksFrom(
       if (!by) throw e;
       const calls = await callsOf();
       const elapsedMs = Math.round(performance.now() - started);
-      await db
-        .updateTable("builder_run")
-        .set({ report: JSON.stringify({ kept: 0, dropped: [], repaired: 0, costUsd: spentOf(calls), elapsedMs, stoppedBy: by, limits }) })
-        .where("id", "=", runId)
-        .execute();
+      await reportRun({ kept: 0, dropped: [], repaired: 0, costUsd: spentOf(calls), elapsedMs, stoppedBy: by, limits });
       log(`  stopped by the ${by} after ${elapsedMs} ms and $${spentOf(calls).toFixed(4)}`);
       throw new DraftStopped(by, by === "deadline" ? `Drafting took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped; nothing was kept.` : `Drafting reached its spending limit of $${limits.budgetUsd.toFixed(2)} and was stopped; nothing was kept.`);
     }
@@ -507,11 +512,7 @@ async function draftLooksFrom(
       dropped,
     };
     // The run keeps the drafts themselves, so the world's latest kits can be read back by the kit editor without a file.
-    await db
-      .updateTable("builder_run")
-      .set({ report: JSON.stringify({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, elapsedMs, stoppedBy, limits, drafts }) })
-      .where("id", "=", runId)
-      .execute();
+    await reportRun({ kept: kept.length, dropped, repaired: kept.filter((k) => k.repaired).length, costUsd, elapsedMs, stoppedBy, limits, drafts });
     return { drafts, calls };
   } finally {
     await releaseSite?.();

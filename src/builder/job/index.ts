@@ -13,7 +13,7 @@ import { safeMessage } from "@/src/llm/redact";
 import { rightsBasisOf, type RightsAnswer } from "@/src/corpus/upload";
 import { DEFAULT_CAP_USD, estimateBuild, MAX_CAP_USD, type BuildEstimate } from "./estimate";
 import { toSummary } from "./progress";
-import { runJob } from "./runner";
+import { refusalFor, runJob, spendLimit } from "./runner";
 import type { BuildJobSummary, JobRecord } from "./types";
 
 export { describeWork, ingestUpload, isRightsAnswer, MAX_UPLOAD_BYTES, readUpload, RIGHTS_ANSWERS, suggestFromUpload } from "@/src/corpus/upload";
@@ -67,6 +67,7 @@ export async function startBuild(db: Db, request: StartRequest): Promise<BuildJo
           status: "queued",
           error: null,
           finished_at: null,
+          report: sql`report - 'consecutiveErrors'`,
         }))
         .where("id", "=", existing.id)
         .returningAll()
@@ -93,16 +94,26 @@ export async function jobForWorld(db: Db, worldId: string): Promise<BuildJobSumm
   return row ? toSummary(row) : null;
 }
 
-/** Waiting or running, with no runner holding its lease: a build that wants a runner. */
+/** Waiting or running, with no runner holding its lease (by the database's clock): a build that wants a runner. */
 export async function buildIsIdle(db: Db, jobId: string): Promise<boolean> {
   const row = await db
     .selectFrom("build_job")
     .select("status")
     .where("id", "=", jobId)
     .where("status", "in", ["queued", "running"])
-    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", new Date())]))
+    .where((eb) => eb.or([eb("lease_until", "is", null), eb("lease_until", "<", sql<Date>`clock_timestamp()`)]))
     .executeTakeFirst();
   return Boolean(row);
+}
+
+/** Idle (see buildIsIdle), for an owner who still has access, and with money left under its cap: what recovery may run. */
+export async function buildIsRunnable(db: Db, jobId: string): Promise<boolean> {
+  if (!(await buildIsIdle(db, jobId))) return false;
+  const job = await db.selectFrom("build_job").select(["cap_usd", "world_id", "key_owner", "reader_id"]).where("id", "=", jobId).executeTakeFirstOrThrow();
+  const { payer, refusal } = await refusalFor(db, job);
+  if (refusal) return false;
+  const limit = await spendLimit(db, job.world_id, Number(job.cap_usd), payer.readerPaid);
+  return limit.spentUsd < limit.capUsd;
 }
 
 const running = () => ((globalThis as unknown as { buildJobsRunning?: Set<string> }).buildJobsRunning ??= new Set());
@@ -185,7 +196,7 @@ export async function tryAgain(db: Db, jobId: string, actingReaderId?: string | 
   if (!job) return null;
   const row = await db
     .updateTable("build_job")
-    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null, ...(await ownKeyFor(db, actingReaderId)) })
+    .set({ progress: JSON.stringify(giveUpsAnotherGo(job.progress as JobRecord)), status: "queued", error: null, finished_at: null, report: sql`report - 'consecutiveErrors'`, ...(await ownKeyFor(db, actingReaderId)) })
     .where("id", "=", jobId)
     .where("status", "=", "failed")
     .returningAll()

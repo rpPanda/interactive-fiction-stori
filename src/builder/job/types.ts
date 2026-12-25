@@ -1,6 +1,9 @@
-// What the pages and the CLI see of a build job. Types only.
+// What the pages and the CLI see of a build job, and the error a stage raises once its runner has lost the job.
 import type { RightsAnswer } from "@/src/corpus/upload";
 import type { StageName } from "./names";
+
+/** The runner's lease was taken over: nothing more of this runner may be written. */
+export class LeaseLost extends Error {}
 
 export type JobStatus = "queued" | "running" | "paused" | "failed" | "done" | "stopped";
 

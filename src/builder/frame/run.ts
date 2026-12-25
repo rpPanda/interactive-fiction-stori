@@ -1,6 +1,7 @@
 // The rest of the survey: the world's own link types and its rules, from notes taken window by window and one combining
 // call. Runs before facts are extracted, so extraction can use the links it declares.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callOrReuse, pool } from "@/src/builder/extract/common";
 import { DEFAULT_BUDGET_TOKENS, paragraphWindows } from "@/src/builder/profile/run";
@@ -18,6 +19,7 @@ export interface FrameOptions {
   reuseRunIds?: string[];
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 export async function draftFrame(db: Db, options: FrameOptions) {
@@ -109,27 +111,29 @@ export async function draftFrame(db: Db, options: FrameOptions) {
       .map((r) => ({ kind: "world.rule.set" as const, ruleId: randomUUID(), text: r.text.trim().slice(0, TEXT_MAX), binding: r.binding, passages: resolve(r.evidence) })),
   ];
   const ops: NewOperation[] = bodies.map((body) => ({ body, layer: "extracted", actor: STAGE }));
-  // Checked again under the world lock: a frame drafted meanwhile, or rules added by hand, are not doubled.
-  const appended = await db.transaction().execute(async (trx) => {
+  // Checked again under the world lock: a frame drafted meanwhile, or rules added by hand, are not doubled. The report is
+  // written in the same transaction as the rules, so a rerun never finds rules without the report that marks them done.
+  const report = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", options.worldId).forUpdate().executeTakeFirstOrThrow();
     const now = replay(await loadOperations(trx, options.worldId));
     if (Object.keys(now.rules).length || Object.keys(now.links).length) throw new Error("this world gained rules or declared links while the frame was drafted; nothing was added");
-    const result = await appendInTransaction(trx, options.worldId, ops);
-    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+    const appended = await appendInTransaction(trx, options.worldId, ops);
+    const summary = {
+      windows: windows.length,
+      observations: notes.length,
+      failures,
+      links: declared.map((l) => l.name),
+      rules: combined.output.rules.length,
+      applied: appended.applied.length,
+      rejected: appended.rejected.map((r) => ({ kind: ops[r.index].body.kind, reason: r.reason })),
+      droppedEvidence: dropped,
+      costUsd: Number(cost.toFixed(4)),
+      wallSeconds: Math.round((performance.now() - started) / 1000),
+      stateHash: (await projectInTransaction(trx, options.worldId)).hash,
+    };
+    await trx.updateTable("builder_run").set({ report: JSON.stringify(summary) }).where("id", "=", runId).execute();
+    return summary;
   });
-  const report = {
-    windows: windows.length,
-    observations: notes.length,
-    failures,
-    links: declared.map((l) => l.name),
-    rules: combined.output.rules.length,
-    applied: appended.applied.length,
-    rejected: appended.rejected.map((r) => ({ kind: ops[r.index].body.kind, reason: r.reason })),
-    droppedEvidence: dropped,
-    costUsd: Number(cost.toFixed(4)),
-    wallSeconds: Math.round((performance.now() - started) / 1000),
-    stateHash: appended.hash,
-  };
-  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, ...report };
 }

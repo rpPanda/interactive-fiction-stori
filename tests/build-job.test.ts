@@ -1,18 +1,22 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { sql } from "kysely";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Kysely, sql } from "kysely";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APICallError } from "ai";
 import { z } from "zod";
 import { PUBLISHED } from "@/lib/published-looks";
-import { carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
+import { setAnchor } from "@/src/builder/anchor/run";
+import { buildIsRunnable, carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
+import { LeaseLost } from "@/src/builder/job/types";
 import type { Db } from "@/src/db";
 import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
 import { saveReaderKey } from "@/src/keys/store";
+import { loadOperations } from "@/src/world/log";
+import { replay } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
 import { candidateOf, holmesKit } from "./kit-author-fixture";
 
@@ -191,6 +195,236 @@ describe("one runner at a time", () => {
       }),
     });
     expect(vi.mocked(generateText)).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stage's commit from a runner that was replaced", () => {
+  it("is refused once the replacement holds the job, the replacement's profile stands once, and the stale call's cost is kept", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    try {
+      const { job } = await newJob(5);
+      const profile = STAGE_DEFS.find((d) => d.name === "profile")!;
+      const stages = stubs([]).map((d) => (d.name === "profile" ? profile : d));
+      const reply = (output: unknown) => ({ ...answer(), text: JSON.stringify(output), output });
+      const observed = reply({ observations: [{ topic: "setting", device: "", note: "A harbour town.", paragraphs: [1] }] });
+      const profiled = (text: string) => reply({ profile: [{ key: "setting", text, evidence: ["w1.1"] }], voice: [], devices: [] });
+      let reached: () => void = () => {};
+      const inCombine = new Promise<void>((resolve) => (reached = resolve));
+      let open: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let combines = 0;
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => {
+        if (!options.system.includes("write a world's profile")) return observed;
+        combines += 1;
+        if (combines > 1) return profiled("A fresh town.");
+        reached();
+        await gate;
+        return profiled("A stale town.");
+      }) as unknown as typeof generateText);
+
+      const stale = runJob(db, job.id, { stages });
+      await inCombine;
+      await db.updateTable("build_job").set({ lease_until: sql<Date>`now() - interval '1 minute'` }).where("id", "=", job.id).execute();
+      await runJob(db, job.id, { stages });
+      open();
+      await stale;
+
+      const { world_id } = await row(job.id);
+      expect(await row(job.id)).toMatchObject({ status: "done" });
+      const { profile: kept } = await db.selectFrom("world_profile").select("profile").where("world_id", "=", world_id!).executeTakeFirstOrThrow();
+      expect(kept).toMatchObject({ setting: { text: "A fresh town." } });
+      const committed = await db.selectFrom("operation").select("payload").where("world_id", "=", world_id!).where("kind", "=", "world.profile.set").execute();
+      expect(committed.map((o) => (o.payload as { text: string }).text)).toEqual(["A fresh town."]);
+      const calls = await db.selectFrom("model_call").innerJoin("builder_run", "builder_run.id", "model_call.run_id").select("model_call.id").where("builder_run.world_id", "=", world_id!).where("model_call.unit", "=", "combine").execute();
+      expect(calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("a stage that fails right after its commit", () => {
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const reply = (output: unknown) => ({ ...answer(), text: JSON.stringify(output), output });
+
+  it("is not made again by its rerun, so each device of the profile is written once", async () => {
+    const { job } = await newJob(5);
+    const profile = STAGE_DEFS.find((d) => d.name === "profile")!;
+    const stages = stubs([]).map((d) => (d.name === "profile" ? profile : d));
+    const observed = reply({ observations: [{ topic: "setting", device: "", note: "A harbour town.", paragraphs: [1] }] });
+    const combined = reply({ profile: [], voice: [], devices: [{ name: "The ledger", text: "A ledger of debts, kept by hand.", evidence: ["w1.1"] }] });
+    vi.mocked(generateText).mockImplementation((async (options: { system: string }) => (options.system.includes("write a world's profile") ? combined : observed)) as unknown as typeof generateText);
+    let died = false;
+    // Fails the stage once, right after its commit: the anchor line is logged after the profile's writes.
+    const log = (message: string) => {
+      if (!died && message.includes("anchor")) {
+        died = true;
+        throw new Error("the process died");
+      }
+    };
+    await runJob(db, job.id, { stages, log });
+
+    const { world_id, status } = await row(job.id);
+    expect(status).toBe("done");
+    const devices = await db.selectFrom("operation").select("id").where("world_id", "=", world_id!).where("kind", "=", "world.device.set").execute();
+    expect(devices).toHaveLength(1);
+  });
+
+  it("is not made again by its rerun, so its proposal is written once", async () => {
+    const upload = await ingestUpload(db, { file: { name: "ferry.md", content: `# Ferry\n\n## One\n\nMara Quell kept the ferry. ${para(1)}\n\n${para(2)}\n` }, title: "Ferry", author: null, rights: "wrote_it" });
+    if (!upload.ok) throw new Error(upload.message);
+    const job = await startBuild(db, { workId: upload.work.id, capUsd: 5, rights: "wrote_it" });
+    const survey = STAGE_DEFS.find((d) => d.name === "survey")!;
+    const stages = stubs([]).map((d) => (d.name === "survey" ? survey : d));
+    const registry = reply({ notes: "", entities: [{ kind: "character", name: "Mara Quell", aliases: [], description: "Keeps the ferry.", importance: "major" }] });
+    vi.mocked(generateText).mockImplementation((async (options: { system: string }) => (options.system.includes("You build the entity registry") ? registry : answer())) as unknown as typeof generateText);
+    let died = false;
+    // Fails the stage once, right after its commit: the survey logs what it appended.
+    const log = (message: string) => {
+      if (!died && message.startsWith("appended")) {
+        died = true;
+        throw new Error("the process died");
+      }
+    };
+    await runJob(db, job.id, { stages, log });
+
+    const { world_id, status } = await row(job.id);
+    expect(status).toBe("done");
+    const proposals = await db.selectFrom("proposal").select("id").where("world_id", "=", world_id!).where("stage", "=", "survey").execute();
+    expect(proposals).toHaveLength(1);
+  });
+});
+
+/** A book with speech and narration enough for a cadence and a prose anchor: one chapter of a hundred paragraphs. */
+async function longBook(): Promise<string> {
+  books += 1;
+  const narration = "The lamps burned low over the desk while the rain ran down the glass and the ink dried on the page. ";
+  const paragraphs = Array.from({ length: 100 }, (_, i) => `“Item ${i + 1} is on the list, Mr. Hurd,” said the clerk, “and the ledger says so twice.” ${narration.repeat(2)}`);
+  const upload = await ingestUpload(db, { file: { name: "long.md", content: `# Book ${books}\n\n## One\n\n${paragraphs.join("\n\n")}\n` }, title: `Book ${books}`, author: null, rights: "wrote_it" });
+  if (!upload.ok) throw new Error(upload.message);
+  return upload.work.id;
+}
+
+const anchorOps = (worldId: string) =>
+  db.selectFrom("operation").select("id").where("world_id", "=", worldId).where("kind", "=", "world.voice.set").where(sql`payload->>'aspect'`, "=", "anchor").execute();
+
+describe("the prose anchor", () => {
+  it("is not written by a runner that lost the job, and is written once however often it is set", async () => {
+    const worldId = await createWorldFor(db, await longBook());
+    await expect(setAnchor(db, worldId, async () => {
+      throw new LeaseLost();
+    })).rejects.toBeInstanceOf(LeaseLost);
+    expect(await anchorOps(worldId)).toHaveLength(0);
+    expect(await setAnchor(db, worldId)).toMatchObject({ set: true, changed: true });
+    expect(await setAnchor(db, worldId)).toMatchObject({ set: true, changed: false });
+    expect(await anchorOps(worldId)).toHaveLength(1);
+  });
+});
+
+describe("a build that reaches its time allowance", () => {
+  it("yields before the next stage, and the next run goes on under the same cap", async () => {
+    const { job } = await newJob(0.09);
+    let ms = 0;
+    const now = () => ms;
+    const first: string[] = [];
+    await runJob(db, job.id, {
+      now,
+      yieldAfterSeconds: 600,
+      stages: stubs(first, {
+        survey: async (ctx) => {
+          await ask(ctx.db, 1);
+          ms = 601_000;
+        },
+      }),
+    });
+    expect(first).toEqual(["survey"]);
+    const queued = await row(job.id);
+    expect(queued).toMatchObject({ status: "queued", lease_until: null, error: null });
+    expect((queued.progress as Record<string, { state: string; attempts: number }>).survey).toMatchObject({ state: "done", attempts: 1 });
+
+    // The next run has a clock of its own, but the spend it starts from is the book's: the cap admits the calls an unbroken run would.
+    ms = 0;
+    const second: string[] = [];
+    await runJob(db, job.id, {
+      now,
+      stages: stubs(second, {
+        profile: async (ctx) => {
+          for (let n = 2; n < 7; n++) await ask(ctx.db, n);
+        },
+      }),
+    });
+    expect(second).toEqual(["profile"]);
+    expect(await row(job.id)).toMatchObject({ status: "paused", cap_usd: "0.09" });
+    expect(vi.mocked(generateText)).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("an unexpected error", () => {
+  const broken = {
+    log: (message: string) => {
+      if (message.includes(" failed")) throw new Error("the log is down");
+    },
+  };
+  const failing = () => stubs([], { frame: async () => {
+    throw new Error("boom");
+  } });
+  const counted = async (id: string) => ((await row(id)).report as { consecutiveErrors?: number }).consecutiveErrors;
+
+  it("leaves the job queued and counted and rethrows; the third in a row fails it; a run that returns starts the count again", async () => {
+    const { job } = await newJob();
+    await expect(runJob(db, job.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    expect(await row(job.id)).toMatchObject({ status: "queued", lease_until: null });
+    expect(await counted(job.id)).toBe(1);
+    await expect(runJob(db, job.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    await runJob(db, job.id, { stages: failing(), ...broken });
+    expect(await row(job.id)).toMatchObject({ status: "failed", lease_until: null });
+    expect(await counted(job.id)).toBe(3);
+
+    const other = (await newJob()).job;
+    await expect(runJob(db, other.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    await runJob(db, other.id, { stages: stubs([]) });
+    expect(await row(other.id)).toMatchObject({ status: "done" });
+    expect(await counted(other.id)).toBeUndefined();
+  });
+});
+
+describe("recovery's view of a build", () => {
+  it("runs a build only while it is idle and has money left under its cap", async () => {
+    const { job } = await newJob(0.09);
+    expect(await buildIsRunnable(db, job.id)).toBe(true);
+    await db.updateTable("build_job").set({ status: "running", lease_until: sql<Date>`clock_timestamp() + interval '1 minute'` }).where("id", "=", job.id).execute();
+    expect(await buildIsRunnable(db, job.id)).toBe(false);
+
+    await db.updateTable("build_job").set({ status: "queued", lease_until: null }).where("id", "=", job.id).execute();
+    await runJob(db, job.id, {
+      stages: stubs([], {
+        survey: async (ctx) => {
+          for (let n = 0; n < 6; n++) await ask(ctx.db, n);
+        },
+      }),
+    });
+    expect(await row(job.id)).toMatchObject({ status: "paused" });
+    expect(await buildIsRunnable(db, job.id)).toBe(false);
+
+    await db.updateTable("build_job").set({ status: "queued", cap_usd: "0.50" }).where("id", "=", job.id).execute();
+    expect(await buildIsRunnable(db, job.id)).toBe(true);
+  });
+});
+
+describe("a world is kept only while its job's lease is held", () => {
+  it("makes no world when the lease is refused in the transaction that makes it", async () => {
+    const { workId } = await newJob();
+    await expect(createWorldFor(db, workId, async () => {
+      throw new Error("the job was taken over");
+    })).rejects.toThrow("taken over");
+    expect(await db.selectFrom("world_source").select("world_id").where("work_id", "=", workId).execute()).toEqual([]);
   });
 });
 
@@ -683,6 +917,55 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
       const { ctx } = await stageCtx();
       vi.mocked(generateText).mockImplementation((async () => ({ ...answer(), text: "{}", output: { interactions: [] } })) as unknown as typeof generateText);
       expect(await stage("relationships").run(ctx)).toEqual({ unread: [], changed: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    {
+      stage: "frame" as StageName,
+      model: (options: { system: string }) =>
+        options.system.includes("You read one window of a book at a time")
+          ? { observations: [{ topic: "rule", note: "Magic costs blood.", paragraphs: [1] }] }
+          : { links: [], rules: [{ text: "Magic costs blood.", binding: "lore", evidence: ["w1.1"] }] },
+      count: async (worldId: string) => Object.keys(replay(await loadOperations(db, worldId)).rules).length,
+    },
+    {
+      stage: "facts" as StageName,
+      model: (options: { system: string }) =>
+        options.system.includes("who learns, reveals or conceals")
+          ? { notes: "", knowledge: [] }
+          : { notes: "", events: [{ summary: "Something happens.", participants: ["nobody"], place: "", told: "now", paragraphs: [1], quote: "Paragraph" }], facts: [] },
+      count: async (worldId: string) => (await db.selectFrom("proposal").selectAll().where("world_id", "=", worldId).execute()).length,
+    },
+  ])("the $stage stage, rerun after its report write failed, resolves and makes what one clean run makes", async ({ stage: name, model, count }) => {
+    ENV();
+    try {
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: model(options) })) as unknown as typeof generateText);
+      const clean = await stageCtx();
+      await stage(name).run(clean.ctx);
+      const once = await count(clean.ctx.worldId);
+      expect(once).toBeGreaterThan(0);
+
+      const { ctx } = await stageCtx();
+      // The stage's last write is its report. This one fails once, after the stage's rules or proposals are written.
+      const updateTable = Kysely.prototype.updateTable;
+      let failOnce = true;
+      const failing = vi.spyOn(Kysely.prototype, "updateTable").mockImplementation(function (this: unknown, table: string) {
+        if (failOnce && table === "builder_run") {
+          failOnce = false;
+          throw new Error("the report could not be written");
+        }
+        return updateTable.call(this, table);
+      } as never);
+      try {
+        await expect(stage(name).run(ctx)).rejects.toThrow("the report could not be written");
+      } finally {
+        failing.mockRestore();
+      }
+      await stage(name).run(ctx);
+      expect(await count(ctx.worldId)).toBe(once);
     } finally {
       vi.unstubAllEnvs();
     }

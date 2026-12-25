@@ -2,6 +2,7 @@
 // tensions, what major events depend on, and invariants for the author to confirm. Everything lands as operations,
 // editable and undoable like the rest.
 import { randomUUID } from "node:crypto";
+import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callOrReuse, pool } from "@/src/builder/extract/common";
 import { linkLabel, PROFILE_LABEL } from "@/src/world/describe";
@@ -85,6 +86,7 @@ export interface DeriveOptions {
   reuseRunIds?: string[];
   concurrency?: number;
   log?: (message: string) => void;
+  fence?: Fence;
 }
 
 /** What the world records about one entity, in lines a model can read. */
@@ -373,6 +375,7 @@ export async function derive(db: Db, options: DeriveOptions) {
   // Written under the world lock, against the world as it is then: a field a person edited meanwhile is left alone, and
   // material that appeared meanwhile is not doubled.
   const appended = await db.transaction().execute(async (trx) => {
+    await options.fence?.(trx);
     await trx.selectFrom("world").select("id").where("id", "=", worldId).forUpdate().executeTakeFirstOrThrow();
     const now = replay(await loadOperations(trx, worldId));
     const unchanged = (o: OperationBody) => o.kind !== "sheet.set" || snapshotToken(now.sheets[o.entityId]?.[o.field] ?? null) === snapshotToken(state.sheets[o.entityId]?.[o.field] ?? null);

@@ -1,20 +1,10 @@
 .wait {
-  --wait-ink: #18212e;
-  --wait-paper: #dde1d6;
+  --wait-dark: var(--ink);
+  --wait-light: var(--leaf, var(--greyboard));
   margin: 1.25rem 0 0;
   padding: 1.1rem 0 1.25rem;
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--hair, var(--greyboard-deep));
   color: var(--ink);
-}
-
-.wait[data-genre="romance"] {
-  --wait-ink: #1c1316;
-  --wait-paper: #e9d3cc;
-}
-
-.wait[data-genre="adventure"] {
-  --wait-ink: #2337c6;
-  --wait-paper: #d3d5d0;
 }
 
 .heading {
@@ -31,7 +21,7 @@
 .place,
 .hint {
   margin: 0;
-  color: var(--ink-2);
+  color: var(--ink-2, var(--ink));
   font-size: 0.9375rem;
 }
 
@@ -50,8 +40,8 @@
   isolation: isolate;
   height: clamp(22rem, 64svh, 36rem);
   overflow: hidden;
-  background: var(--wait-paper);
-  border-block: 1px solid var(--wait-ink);
+  background: var(--leaf, var(--greyboard));
+  border-block: 1px solid var(--ink);
 }
 
 .picture {
@@ -75,7 +65,7 @@
 .sceneRule {
   position: absolute;
   inset: 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--wait-paper) 68%, transparent);
+  border: 1px solid var(--hair, var(--greyboard-deep));
   pointer-events: none;
 }
 
@@ -84,8 +74,8 @@
   right: 1rem;
   bottom: 1rem;
   padding: 0.25rem 0.5rem;
-  background: color-mix(in srgb, var(--wait-paper) 84%, transparent);
-  color: var(--wait-ink);
+  background: var(--leaf, var(--greyboard));
+  color: var(--ink);
   font-size: 0.75rem;
   font-weight: 600;
   pointer-events: none;
@@ -134,7 +124,7 @@
 }
 
 .wait .candleRegion:focus-visible > svg {
-  outline: 3px solid var(--wait-ink);
+  outline: 3px solid var(--ink);
   outline-offset: 0.2rem;
   border-radius: 0.25rem;
 }

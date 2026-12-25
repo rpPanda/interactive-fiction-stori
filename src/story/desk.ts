@@ -13,7 +13,8 @@ import { dismissFlag, flagStory } from "./checks/flags";
 import { takeDownStory } from "@/src/publishing/stories";
 import { StoryPlan } from "./plan";
 import { personalise, protagonistOf, titled } from "./pool";
-import { shelveStory } from "./shelf";
+import { sql } from "kysely";
+import { shelvableFirst, shelveStory } from "./shelf";
 
 export type DeskResult = { ok: true } | { ok: false; error: string };
 
@@ -96,14 +97,15 @@ export async function shelvable(db: Db, worldId: string, readerId: string): Prom
     .execute();
   if (!stories.length) return [];
   const ids = stories.map((s) => s.id);
-  const done = await db.selectFrom("story_chapter").select(["story_id", "number"]).where("story_id", "in", ids).where("complete", "=", true).where("branch", "=", "").execute();
-  const first = new Set(done.filter((c) => c.number === 1).map((c) => c.story_id));
+  const done = await db.selectFrom("story_chapter").select(["story_id", "number", "complete", "error", "gate", sql<boolean>`jsonb_array_length(paragraphs) > 0`.as("written")]).where("story_id", "in", ids).where("branch", "=", "").execute();
   const keys = ids.map((id) => `shelve/${id}`);
   const shelved = new Set((await db.selectFrom("story_plan_pool").select("begin_key").where("begin_key", "in", keys).execute()).map((r) => r.begin_key));
   return stories.flatMap((s) => {
     const plan = StoryPlan.safeParse((s.payload as { plan?: unknown }).plan);
-    if (!first.has(s.id) || shelved.has(`shelve/${s.id}`) || !plan.success) return [];
-    return [{ storyId: s.id, title: plan.data.title, chapters: done.filter((c) => c.story_id === s.id).length }];
+    const first = done.find((c) => c.story_id === s.id && c.number === 1);
+    const { outputCheck } = (s.payload as { settings?: { outputCheck?: boolean } }).settings ?? {};
+    if (!first || !shelvableFirst(first, outputCheck) || shelved.has(`shelve/${s.id}`) || !plan.success) return [];
+    return [{ storyId: s.id, title: plan.data.title, chapters: done.filter((c) => c.story_id === s.id && c.complete).length }];
   });
 }
 

@@ -21,7 +21,7 @@ import { limitProblems } from "@/src/story/limits";
 import { narrationFor, planAhead, planAsked, planFromPremise, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
-import { loadStory } from "@/src/story/store";
+import { createStory, loadStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { briefFor } from "@/src/story/director";
 import { emptyStory } from "@/src/story/state";
@@ -350,6 +350,22 @@ describe("the title desk", () => {
     return (await import("@/app/worlds/desk-actions")).changeTags(null, submitted);
   };
   const restoreTags = async () => (await import("@/app/worlds/desk-actions")).changeTags(null, form({ worldId, planId, restore: "1" }));
+
+  it("lists in a reader's shelf only the stories the shelf would take, by their first chapter's gate", async () => {
+    const { shelvable } = await import("@/src/story/desk");
+    const story = async (settings: object, chapter: { gate: string | null; error?: string; paragraphs?: string[] }) => {
+      const storyId = await createStory(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, ...settings } }, "reader");
+      await db.updateTable("story").set({ reader_id: ids.reader }).where("id", "=", storyId).execute();
+      await db.insertInto("story_chapter").values({ story_id: storyId, number: 1, branch: "", brief: JSON.stringify({}), title: "One", paragraphs: JSON.stringify(chapter.paragraphs ?? ["Written."]), complete: true, error: chapter.error ?? null, gate: chapter.gate }).execute();
+      return storyId;
+    };
+    const released = await story({ outputCheck: true }, { gate: "released" });
+    const older = await story({}, { gate: null });
+    await story({ outputCheck: true }, { gate: null });
+    await story({}, { gate: null, error: "could not be checked" });
+    await story({ outputCheck: true }, { gate: "released", paragraphs: [] });
+    expect((await shelvable(db, worldId, ids.reader)).map((s) => s.storyId).sort()).toEqual([released, older].sort());
+  });
 
   it("is for the world's owner and an admin: anyone else is told they cannot find it", async () => {
     for (const who of [null, "other", "reader"] as const) {

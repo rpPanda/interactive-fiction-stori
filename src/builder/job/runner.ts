@@ -13,7 +13,7 @@ import { currentKeyScope } from "@/src/llm/scope";
 import { limitFromEnv, reservedSpend, siteSpend } from "@/src/llm/spend";
 import { STAGE_WORDS, type StageName } from "./names";
 import { createWorldFor, type Fence, STAGE_DEFS, type StageContext, type StageDef } from "./stages";
-import type { JobRecord, StageRecord } from "./types";
+import { LeaseLost, type JobRecord, type StageRecord } from "./types";
 
 /** A runner works a job under a lease this long, extended every beat; a runner that stops beating has died. */
 export const LEASE_SECONDS = 60;
@@ -99,9 +99,6 @@ const KEY_GONE = "Your own key was removed or can no longer be read. Add it agai
 const SITE_NOT_OPEN = "Building on the site's keys is not open to this account. Add your own key in Settings to carry on.";
 const NOT_AUTHOR = "Building a world is for authors, and this account is no longer one.";
 const money = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
-
-/** The runner's lease was taken over: nothing more of this runner may be written. */
-export class LeaseLost extends Error {}
 
 /**
  * Works the job until it is done, paused at the cap, failed, stopped, or queued again at its time allowance. Returns at once

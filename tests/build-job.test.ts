@@ -8,13 +8,15 @@ import { setAnchor } from "@/src/builder/anchor/run";
 import { buildIsRunnable, carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
-import { LeaseLost } from "@/src/builder/job/runner";
+import { LeaseLost } from "@/src/builder/job/types";
 import type { Db } from "@/src/db";
 import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
 import type { ModelChoice } from "@/src/llm/providers";
 import { looksFor } from "@/src/viewer/look";
 import { saveReaderKey } from "@/src/keys/store";
+import { loadOperations } from "@/src/world/log";
+import { replay } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
 import { candidateOf, holmesKit } from "./kit-author-fixture";
 
@@ -915,6 +917,41 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
       const { ctx } = await stageCtx();
       vi.mocked(generateText).mockImplementation((async () => ({ ...answer(), text: "{}", output: { interactions: [] } })) as unknown as typeof generateText);
       expect(await stage("relationships").run(ctx)).toEqual({ unread: [], changed: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    {
+      stage: "frame" as StageName,
+      model: (options: { system: string }) =>
+        options.system.includes("You read one window of a book at a time")
+          ? { observations: [{ topic: "rule", note: "Magic costs blood.", paragraphs: [1] }] }
+          : { links: [], rules: [{ text: "Magic costs blood.", binding: "lore", evidence: ["w1.1"] }] },
+      count: async (worldId: string) => Object.keys(replay(await loadOperations(db, worldId)).rules).length,
+    },
+    {
+      stage: "facts" as StageName,
+      model: (options: { system: string }) =>
+        options.system.includes("who learns, reveals or conceals")
+          ? { notes: "", knowledge: [] }
+          : { notes: "", events: [{ summary: "Something happens.", participants: ["nobody"], place: "", told: "now", paragraphs: [1], quote: "Paragraph" }], facts: [] },
+      count: async (worldId: string) => (await db.selectFrom("proposal").selectAll().where("world_id", "=", worldId).execute()).length,
+    },
+  ])("the $stage stage, rerun after its commit with no report, adds nothing", async ({ stage: name, model, count }) => {
+    ENV();
+    try {
+      const { ctx } = await stageCtx();
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: model(options) })) as unknown as typeof generateText);
+      await stage(name).run(ctx);
+      const once = await count(ctx.worldId);
+      expect(once).toBeGreaterThan(0);
+      // The state a crash leaves between a stage's commit and the report written after it.
+      await db.updateTable("builder_run").set({ report: null }).where("world_id", "=", ctx.worldId).where("stage", "=", name).execute();
+      // A rerun may refuse (frame, whose rules are in place) or skip what is done (facts). Neither adds a record.
+      await stage(name).run(ctx).catch(() => undefined);
+      expect(await count(ctx.worldId)).toBe(once);
     } finally {
       vi.unstubAllEnvs();
     }

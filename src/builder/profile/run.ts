@@ -1,6 +1,6 @@
 // Drafts a world's profile, voice and devices from its books: one call per window, then one call that combines the notes.
 import { randomUUID } from "node:crypto";
-import { LeaseLost } from "@/src/builder/job/runner";
+import { LeaseLost } from "@/src/builder/job/types";
 import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";

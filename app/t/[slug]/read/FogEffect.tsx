@@ -14,6 +14,10 @@ export function keepNewestWipes(points: WipePoint[]) {
   return points.length > MAX_WIPE_POINTS ? points.slice(-MAX_WIPE_POINTS) : points;
 }
 
+export function hasCanvasArea(width: number, height: number) {
+  return width > 0 && height > 0;
+}
+
 /** A frame loop runs only while the scene can be seen and the reader has not paused it or asked for less motion. */
 export function frameLoopRuns(state: { hidden: boolean; onScreen: boolean; obscured: boolean; paused: boolean; reducedMotion: boolean }) {
   return !state.hidden && state.onScreen && !state.obscured && !state.paused && !state.reducedMotion;
@@ -139,6 +143,11 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
+      if (!hasCanvasArea(width, height)) {
+        onActivationAvailabilityChange?.(false);
+        setRunning(false);
+        return;
+      }
       for (const surface of [canvas, artCanvas, fogCanvas, maskCanvas, revealCanvas]) {
         surface.width = Math.round(width * pixelRatio);
         surface.height = Math.round(height * pixelRatio);
@@ -232,13 +241,14 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     };
     const setRunning = (run: boolean) => {
       setMotion(motion.current, run);
-      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (run && hasCanvasArea(width, height) && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
     };
     const activate = () => {
+      if (!hasCanvasArea(width, height)) return;
       const bounds = canvas.getBoundingClientRect();
       wipeAt(bounds.left + bounds.width * 0.5, bounds.top + bounds.height * 0.53);
     };
@@ -282,6 +292,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     const canvas = canvasRef.current;
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
+    if (!hasCanvasArea(bounds.width, bounds.height)) return;
     const point = {
       x: Math.max(0, Math.min(bounds.width, clientX - bounds.left)),
       y: Math.max(0, Math.min(bounds.height, clientY - bounds.top)),

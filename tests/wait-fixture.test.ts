@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { passageEnds } from "@/lib/story";
-import { stepAt, waitJourney, WAIT_EXCLUSIONS, type WaitStep } from "@/app/samples/[slug]/read/wait-fixture";
+import { getStory } from "@/lib/reading";
+import { compile, passageEnds } from "@/lib/story";
+import { stepAt, waitJourney, WAIT_EXCLUSIONS, WAIT_ROUTE, type WaitStep } from "@/app/samples/[slug]/read/wait-fixture";
 
 const root = path.join(import.meta.dirname, "..");
 const fixture = readFileSync(path.join(root, "app", "samples", "[slug]", "read", "wait-fixture.ts"), "utf8");
-const sample = readFileSync(path.join(root, "lib", "reading.ts"), "utf8");
 
 describe("the synthetic wait journey", () => {
   afterEach(() => {
@@ -61,10 +61,26 @@ describe("the synthetic wait journey", () => {
     expect(letter.paragraphs.map((p) => p.kind)).toEqual(["date", "salutation", "prose", "prose", "signature"]);
   });
 
-  it("never shows the sibling-only name or the future paragraph, though the sample holds both", () => {
+  it("gives each step what the reader knows of the people met on its route, and no one not yet named", () => {
+    const steps = waitJourney();
+    const named = (name: string) => steps.find((s) => s.name === name)!.input;
+    expect(named("fast-ready").peopleKnown).toEqual({});
+    expect(named("partial-chapter").people).toEqual({});
+    expect(named("completed-chapter").people).toHaveProperty("Silas Corder");
+    expect(named("completed-chapter").peopleKnown).not.toHaveProperty("Silas Corder");
+    expect(Object.values(named("completed-chapter").peopleKnownIn?.["Abel Pryor"] ?? {})).toEqual([1]);
+    expect(Object.values(named("part-break").peopleKnownIn?.["Abel Pryor"] ?? {})).toEqual([1, 2, 2]);
+    expect(Object.values(named("part-break").peopleKnownIn?.["Silas Corder"] ?? {})).toEqual([2, 2]);
+  });
+
+  it("never shows the sibling-only name or the future paragraph, which only other routes hold", () => {
     const { siblingName, futureParagraph } = WAIT_EXCLUSIONS;
-    expect(sample).toContain(siblingName);
-    expect(sample).toContain(futureParagraph);
+    const sample = getStory("lamplighters-ledger")!;
+    expect(JSON.stringify(compile(sample, ["holmes"]))).toContain(siblingName);
+    expect(JSON.stringify(compile(sample, ["follow", "trap"]))).toContain(futureParagraph);
+    const chosen = JSON.stringify(compile(sample, WAIT_ROUTE));
+    expect(chosen).not.toContain(siblingName);
+    expect(chosen).not.toContain(futureParagraph);
     const shown = JSON.stringify(waitJourney());
     expect(shown).not.toContain(siblingName);
     expect(shown).not.toContain(futureParagraph);

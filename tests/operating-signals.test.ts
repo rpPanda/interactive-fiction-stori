@@ -30,14 +30,17 @@ insert into story_chapter (story_id, number, branch, brief, title, complete, gat
   ('${u(11)}', 1, '', '{}', 'One', true, 'released', null, null, now() - interval '3 hours'),
   ('${u(11)}', 2, 'left', '{}', 'Two', false, null, null, now() - interval '20 minutes', now() - interval '2 hours'),
   ('${u(11)}', 2, 'right', '{}', 'Two', false, 'held', null, null, now() - interval '5 hours'),
-  ('${u(12)}', 1, '', '{}', 'One', false, null, 'The writer stopped before the chapter was finished.', null, now() - interval '1 hour');
+  ('${u(12)}', 1, '', '{}', 'One', false, null, 'The writer stopped before the chapter was finished.', null, now() - interval '1 hour'),
+  ('${u(13)}', 1, '', '{}', 'One', false, 'held', 'This chapter could not be checked, so it was held back.', null, now() - interval '2 hours'),
+  ('${u(13)}', 2, '', '{}', 'Two', false, 'held', 'This chapter was held back because it put someone who may be a minor in a romance.', null, now() - interval '2 hours');
 insert into build_job (id, work_id, status, rights_answer, created_at, lease_until, finished_at, error) values
   ('${u(21)}', '${u(3)}', 'done', 'public_domain_us', now() - interval '2 days', null, now() - interval '1 day', null),
   ('${u(22)}', '${u(3)}', 'queued', 'public_domain_us', now() - interval '2 hours', null, null, null),
   ('${u(23)}', '${u(3)}', 'running', 'public_domain_us', now() - interval '1 hour', now() - interval '10 minutes', null, null),
   ('${u(24)}', '${u(3)}', 'failed', 'public_domain_us', now() - interval '4 hours', null, now() - interval '3 hours', 'Reading stopped.'),
   ('${u(25)}', '${u(3)}', 'stopped', 'public_domain_us', now() - interval '3 days', null, now() - interval '2 days', null),
-  ('${u(26)}', '${u(3)}', 'paused', 'public_domain_us', now() - interval '5 hours', null, null, 'Budget spent.');
+  ('${u(26)}', '${u(3)}', 'paused', 'public_domain_us', now() - interval '5 hours', null, null, 'Budget spent.'),
+  ('${u(27)}', '${u(3)}', 'running', 'public_domain_us', now() - interval '3 hours', null, null, null);
 insert into story_plan_pool (id, world_id, plan, begin_key, created_at, ask_attempts, ask_failed_at, ready_notice) values
   ('${u(31)}', '${u(1)}', '{}', 'shelf-1', now() - interval '1 day', 0, null, 'none'),
   ('${u(32)}', '${u(1)}', '{}', 'ask/a1', now() - interval '3 hours', 1, null, 'none'),
@@ -56,7 +59,9 @@ insert into model_call (id, stage, prompt_id, prompt_version, provider, model, s
   ('${u(72)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{"x":1}', null, null, 1, 1, false, null, 'cloudflare', null, now()),
   ('${u(73)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{"x":1}', null, null, 1, 1, false, null, 'cloudflare', 'synthetic-reader', now()),
   ('${u(74)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{"p":"text"}', 'raw text', '{"a":1}', 1, 1, false, 0.01, 'cloudflare', null, now() - interval '100 days'),
-  ('${u(75)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{}', null, null, 1, 1, false, 0.02, 'cloudflare', null, now() - interval '95 days');
+  ('${u(75)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{}', null, null, 1, 1, false, 0.02, 'cloudflare', null, now() - interval '95 days'),
+  ('${u(76)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{}', 'raw text', null, 1, 1, false, 0.03, 'cloudflare', null, now() - interval '100 days'),
+  ('${u(77)}', 'story', 'synthetic', 1, 'openai', 'synthetic', '{}', 'synthetic', '{}', null, '{"b":2}', 1, 1, false, 0.04, 'cloudflare', null, now() - interval '100 days');
 insert into spend_reservation (id, site, usd, expires_at) values
   ('${u(81)}', 'cloudflare', 0.30, now() + interval '30 minutes'),
   ('${u(82)}', 'cloudflare', 0.40, now() - interval '5 minutes');
@@ -66,7 +71,9 @@ insert into reading_milestone (story_id, kind, chapter, created_at) values
 insert into world_snapshot (world_id, seq, state) values
   ('${u(1)}', 0, '{"state":{},"mentions":{}}'),
   ('${u(1)}', 1, '{"format":2,"state":{},"mentions":{}}'),
-  ('${u(1)}', 2, '[1,2]');
+  ('${u(1)}', 2, '[1,2]'),
+  ('${u(1)}', 3, '{"state":[],"mentions":{}}'),
+  ('${u(1)}', 4, '{"format":1,"state":{},"mentions":{}}');
 `;
 
 const numeric = (value: unknown) => (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value);
@@ -91,13 +98,13 @@ describe("operating signals in docs/DEPLOY.md", () => {
     return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, numeric(value)])));
   }
 
-  it("names the nine signal queries", () => {
-    expect([...queries.keys()].sort()).toEqual(["abandoned", "expired-claims", "held-chapters", "owed-work", "paused-and-idle", "privacy-cleanup", "snapshot-shape", "spend-reconciliation", "unpriced-calls"]);
+  it("names the ten signal queries", () => {
+    expect([...queries.keys()].sort()).toEqual(["abandoned", "check-unavailable", "expired-claims", "held-chapters", "owed-work", "paused-and-idle", "privacy-cleanup", "snapshot-shape", "spend-reconciliation", "unpriced-calls"]);
   });
 
   it("counts owed, expired, abandoned, paused and idle work and leaves the healthy rows out", async () => {
     expect(await run("owed-work")).toEqual([
-      { kind: "build", n: 2, oldest_min: 120 },
+      { kind: "build", n: 3, oldest_min: 180 },
       { kind: "ask", n: 1, oldest_min: 180 },
       { kind: "author", n: 2, oldest_min: 120 },
       { kind: "chapter", n: 2, oldest_min: 300 },
@@ -113,7 +120,7 @@ describe("operating signals in docs/DEPLOY.md", () => {
       { item: "build stopped by author", n: 1, last_24h: 0 },
       { item: "requested title, tries used", n: 1, last_24h: 1 },
       { item: "author candidate failed", n: 1, last_24h: 1 },
-      { item: "chapter with error", n: 1, last_24h: null },
+      { item: "chapter with error", n: 3, last_24h: null },
       { item: "ready email failed or attempting", n: 2, last_24h: null },
     ]);
     expect(await run("paused-and-idle")).toEqual([
@@ -122,16 +129,17 @@ describe("operating signals in docs/DEPLOY.md", () => {
       { item: "idle: candidate in a private world", n: 1, oldest_min: 30 },
     ]);
     expect(await run("held-chapters")).toEqual([{ n: 1, idle_held: 1, oldest_min: 300 }]);
+    expect(await run("check-unavailable")).toEqual([{ n: 1 }]);
   });
 
   it("counts overdue text, unpriced calls, reconciled spend and rejected snapshot shapes", async () => {
     expect(await run("privacy-cleanup")).toEqual([
-      { item: "model_call text", due_rows: 1, overdue_rows: 1, oldest_days: 100, cost_rows_text_removed: 1 },
+      { item: "model_call text", due_rows: 3, overdue_rows: 3, oldest_days: 100, cost_rows_text_removed: 1 },
       { item: "reading milestone", due_rows: 1, overdue_rows: 1, oldest_days: 100, cost_rows_text_removed: null },
     ]);
     expect(await run("unpriced-calls")).toEqual([{ unpriced_24h: 2, unpriced_this_month: 2, unpriced_all_time: 2 }]);
     expect(await run("spend-reconciliation")).toEqual([{ all_known_usd: 0.05, all_unpriced: 2, site_counted_usd: 0.25, site_held_usd: 0.3 }]);
-    expect(await run("snapshot-shape")).toEqual([{ n: 3, unsupported_format: 1, invalid_shape: 1 }]);
+    expect(await run("snapshot-shape")).toEqual([{ n: 5, unsupported_format: 1, invalid_shape: 2 }]);
   });
 
   it("prints counts and fixed labels only, never an identifier", async () => {

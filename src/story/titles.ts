@@ -70,6 +70,8 @@ export type TitleStartPolicy = {
   allowPronouns: boolean;
   /** The closenesses to the book a reader may choose, in the order offered: none for a published title or one planned to begin after the books end, else those the world's firmness allows. */
   canons: Canon[];
+  /** The closeness a title begins at when it offers no choice: the one a plan made to begin after the books end begins at, where the firmness allows it; else null. */
+  closeness: Canon | null;
   controls: {
     tone: boolean;
     narration: boolean;

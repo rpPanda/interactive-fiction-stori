@@ -12,6 +12,9 @@ export const leadAgeStorageKey = (world: string) => `ifstori:lead-age:${world}`;
 /** Printed when the reader leaves "Printed for" blank. */
 export const DEFAULT_PRINTED_FOR = PRINTED_FOR_DEFAULT;
 
+/** Shown where no closeness is one the start would take: the same words a begin refused on bad terms gives. */
+export const TERMS_INCOMPLETE = "The edition’s terms are incomplete.";
+
 /** A length other than the title's is planned for this reader, on the world's page: the link that asks for it. */
 export const askHref = (worldSlug: string, length: Length, own: { cast?: CastSettings; seat?: string } = {}, kind: { genre?: string; narration?: NarrationTerms } = {}) =>
   `/w/${worldSlug}?ask=${length}${own.cast ? `&cast=${encodeURIComponent(JSON.stringify(own.cast))}` : ""}${own.seat ? `&seat=${encodeURIComponent(own.seat)}` : ""}${kind.genre && kind.genre !== DEFAULT_GENRE ? `&genre=${encodeURIComponent(kind.genre)}` : ""}${kind.narration && Object.keys(kind.narration).length ? `&narration=${encodeURIComponent(JSON.stringify(kind.narration))}` : ""}`;

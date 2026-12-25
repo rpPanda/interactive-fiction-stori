@@ -338,20 +338,37 @@ export function splitKey(key: string): { slug: string; copy: number | null } {
  * their terms, takes the next number, and starts again from chapter one. The edition it
  * replaces is kept beside it, as it was, under its own key (copyKey), so it stays in Your
  * books and can still be read. The record is replaced only once that copy is kept: if the browser will not keep it,
- * nothing changes and this returns null, so the story id of the finished edition is never lost.
+ * nothing changes and this returns null, so the story id of the finished edition is never lost. The new edition keeps only the terms
+ * the title takes, as the server gives them (`permitted`, from permittedEditionTerms): none where it is not open to the reader.
  */
-export function beginNewEdition(slug: string): number | null {
+export function beginNewEdition(slug: string, permitted: OpenTerms | null = null): number | null {
   const earlier = readEdition(slug);
   if (earlier?.storyId) {
     const key = PREFIX + copyKey(slug, earlier.number ?? earlier.begunAt ?? Date.now());
     const copy = JSON.stringify(earlier);
     if (!write(key, copy) || read(key) !== copy) return null;
   }
-  const { name, background, want, flaw, tone, length, canon, protagonistPronouns, narration, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
+  const { name, background, want, flaw, length, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), protagonistPronouns, narration, title, hook, question, world, telling, genre };
+  const kept = {
+    name,
+    background,
+    want,
+    flaw,
+    length,
+    title,
+    hook,
+    question,
+    world,
+    telling,
+    genre,
+    tone: permitted?.tone,
+    canon: unbegunCanon(permitted?.canon ?? undefined),
+    protagonistPronouns: permitted?.protagonistPronouns ?? undefined,
+    narration: permitted?.narration ?? undefined,
+  };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }

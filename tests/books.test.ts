@@ -186,7 +186,7 @@ describe("beginning a new edition of a finished book", () => {
     const finished = opened("Done", { ended: "hopeful", endedOn: "2026-12-06", number: 412, made: ["follow", "tell"], beat: 9, readAt: at(6) });
     store.set("eoo:edition:done", JSON.stringify(finished));
 
-    const number = beginNewEdition("done");
+    const number = beginNewEdition("done", {});
     expect(number).toBeGreaterThan(412);
     expect(JSON.parse(store.get("eoo:edition:done#412")!)).toEqual(finished);
     expect(JSON.parse(store.get("eoo:edition:done")!)).toMatchObject({ number, set: true, title: "Done" });
@@ -205,14 +205,14 @@ describe("beginning a new edition of a finished book", () => {
     store.set("eoo:edition:done", JSON.stringify(finished));
     refuse = (key) => key.includes("#"); // the copy's write is refused; a plain replacement would be accepted
 
-    expect(beginNewEdition("done")).toBeNull();
+    expect(beginNewEdition("done", null)).toBeNull();
     expect(JSON.parse(store.get("eoo:edition:done")!)).toEqual(finished);
     expect([...store.keys()].filter((k) => k.includes("#"))).toEqual([]);
   });
 
   it("holds a copy not yet begun to the closeness options on offer, and leaves a begun book's as it began", () => {
     store.set("eoo:edition:done", JSON.stringify(opened("Done", { ended: "hopeful", number: 412, canon: "after" })));
-    beginNewEdition("done");
+    beginNewEdition("done", { canon: "after" });
     expect(JSON.parse(store.get("eoo:edition:done")!).canon).toBe("keep");
     expect(JSON.parse(store.get("eoo:edition:done#412")!).canon).toBe("after");
 
@@ -241,7 +241,19 @@ describe("beginning a new edition of a finished book", () => {
 
     const chosen = openBook(title, { protagonistPronouns: "he" });
     store.set("eoo:edition:pronouns", JSON.stringify({ ...chosen, storyId: "story-pronouns", ended: "hopeful" }));
-    beginNewEdition("pronouns");
+    beginNewEdition("pronouns", { protagonistPronouns: "he" });
     expect(JSON.parse(store.get("eoo:edition:pronouns")!).protagonistPronouns).toBe("he");
+  });
+
+  it("carries into a new edition only the terms the title takes, and none where it is not open to the reader", () => {
+    store.set("eoo:edition:told", JSON.stringify(opened("Told", { ended: "hopeful", number: 412, tone: "wry", canon: "after", narration: { person: "second" }, protagonistPronouns: "she" })));
+    beginNewEdition("told", { tone: "wry", canon: null, narration: { person: "second" }, protagonistPronouns: null });
+    const next = JSON.parse(store.get("eoo:edition:told")!);
+    expect(next).toMatchObject({ tone: "wry", narration: { person: "second" } });
+    expect(next).not.toHaveProperty("canon");
+    expect(next).not.toHaveProperty("protagonistPronouns");
+
+    beginNewEdition("told", null);
+    expect(JSON.parse(store.get("eoo:edition:told")!)).not.toHaveProperty("tone");
   });
 });

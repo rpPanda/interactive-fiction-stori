@@ -83,8 +83,8 @@ export async function freezeTitleExperience(
 }
 
 /** Reads only the presentation frozen for this exact pool row. */
-export async function readTitleExperience(trx: Transaction<DB>, poolId: string): Promise<unknown | null> {
-  const row = await trx
+export async function readTitleExperience(db: Kysely<DB>, poolId: string): Promise<unknown | null> {
+  const row = await db
     .selectFrom("story_plan_pool_experience")
     .select("experience")
     .where("pool_id", "=", poolId)

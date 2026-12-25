@@ -12,6 +12,7 @@ import { PUBLISHED } from "@/lib/published-looks";
 import type { Db } from "@/src/db";
 import type { ImagePack } from "@/src/packs/image";
 import { plateFor, platesFor, openingPlace, planOpenings, readingPlaces } from "@/src/plates";
+import { drawFrontispiece } from "@/src/art/frontispiece";
 import { drawPlates, redrawPlace } from "@/src/plates/draw";
 import { isDrawn, readPlate, writePlate } from "@/src/plates/files";
 import { PROTAGONIST } from "@/src/story/pool";
@@ -203,6 +204,21 @@ describe("pictures drawn in the style a plan's world asked for", () => {
     } finally {
       await setRating(db, world.worldId, "teens", world.actor);
       await Promise.all([rm(file, { force: true }), rm(file.replace(/\.webp$/, ".json"), { force: true })]);
+    }
+  });
+
+  it("shows no places and draws no picture for an edition whose pinned experience turns interior art off", async () => {
+    const pin = (await planOpenings(db, [lanternTitle.planId])).get(lanternTitle.planId)?.seq;
+    const storyId = await createStory(db, world.worldId, { kind: "story.start", plan: PLAN, settings: SETTINGS }, "test");
+    await db.updateTable("story").set({ world_seq: pin! }).where("id", "=", storyId).execute();
+    await db.insertInto("story_reading_experience").values({ story_id: storyId, experience: JSON.stringify({ interior: "off" }) }).execute();
+    const file = await writePlate(world.worldId, lantern, marked("place plate"), "teens", dir, "plate-landscape@1");
+    try {
+      expect(await readingPlaces(db, storyId, ["They waited in the Blue Lantern."], dir)).toEqual({ placeIds: [null], places: {} });
+      expect(await drawFrontispiece(db, storyId, { dir, apiKey: "k", fetch: () => Promise.reject(new Error("drawn")) })).toBeNull();
+    } finally {
+      await rm(file, { force: true });
+      await rm(file.replace(/\.webp$/, ".json"), { force: true });
     }
   });
 

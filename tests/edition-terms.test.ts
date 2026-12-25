@@ -18,6 +18,7 @@ const published: TitleStartPolicy = {
   requested: false,
   allowPronouns: false,
   canons: [],
+  closeness: null,
   controls,
   locked: { tone: "dark", narration: { person: "third", tense: "past", teller: { kind: "protagonist", name: null }, voice: { id: "world-voice", version: 1 } }, canon: "keep", length: "short", cast: true, seat: true },
 };
@@ -25,6 +26,7 @@ const requested: TitleStartPolicy = {
   requested: true,
   allowPronouns: true,
   canons: ["keep", "depart"],
+  closeness: null,
   controls: { ...controls, tone: true, narration: true, canon: true, protagonistPronouns: true, protagonistAbout: true },
   locked: null,
 };

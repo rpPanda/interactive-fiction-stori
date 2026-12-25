@@ -288,7 +288,7 @@ describe("a title's pages", () => {
 
   const read = async (slug: string) => {
     const page = (await import("@/app/t/[slug]/read/page")).default as (props: unknown) => ReactElement<{ children: ReactElement<{ params: unknown }> }>;
-    const edition = page({ params: Promise.resolve({ slug }) }).props.children;
+    const edition = page({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({}) }).props.children;
     const inner = (await (edition.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<{ title: unknown }> }>>)(edition.props)).props.children;
     return inner.props.title as { slug: string } | null;
   };

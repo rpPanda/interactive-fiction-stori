@@ -28,7 +28,7 @@ import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
 import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
-import { permittedTerms } from "../edition/terms";
+import { permittedTerms, TERMS_INCOMPLETE } from "../edition/terms";
 import type { OpenTerms } from "@/lib/edition";
 
 const StoryId = z.uuid();
@@ -77,7 +77,7 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
-  if (!parsed.success) return { error: "The edition’s terms are incomplete." };
+  if (!parsed.success) return { error: TERMS_INCOMPLETE };
   const begun = await begin(parsed.data.slug, {
     tone: parsed.data.tone,
     canon: parsed.data.canon,
@@ -88,7 +88,7 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
-    if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
+    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE };
     if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }

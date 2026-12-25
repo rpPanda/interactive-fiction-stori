@@ -20,7 +20,7 @@ import "@/lib/font-faces.css";
 
 export const metadata: Metadata = { title: "Reading" };
 
-export default function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
+export default function ReadPage({ params, searchParams }: PageProps<"/t/[slug]/read">) {
   const look = Object.values(PUBLISHED)[0];
   return (
     <Suspense
@@ -31,27 +31,29 @@ export default function ReadPage({ params }: PageProps<"/t/[slug]/read">) {
         </>
       }
     >
-      <Edition params={params} />
+      <Edition params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 /**
  * The reader's own light and text size come from their cookies, so the first paint is already theirs (lib/comfort-cookie.ts),
- * and so is the kit: the one the story they have open pinned, where a cookie names it (first-kit.ts), else the kit a new story
- * would pin. The page asks again once it is in the browser (readStoryKit), and wears what that says. A title that has left the
+ * and so is the kit: the one the story they have open pinned, where a cookie names a story begun from this title (first-kit.ts),
+ * else the title's own look. The page asks again once it is in the browser (readStoryKit), and wears what that says. A title that has left the
  * shelf gives the page no title: it goes on from what the reader's own edition kept, in the published look.
  */
-async function Edition({ params }: Pick<PageProps<"/t/[slug]/read">, "params">) {
+async function Edition({ params, searchParams }: Pick<PageProps<"/t/[slug]/read">, "params" | "searchParams">) {
   await connection();
   const { slug } = await params;
+  const { copy } = await searchParams;
   const db = storyDb();
   const title = await titleBySlug(db, slug, { readerId: (await currentViewer()).readerId });
   // A title in a world this viewer may not open is as good as gone from the shelf: nothing of its world is read.
   const found = title && worldAccess(await currentViewer(), title.world.gate) ? title : null;
   const jar = await cookies();
   const read = (name: string) => jar.get(name)?.value;
-  const kit = found ? await kitForFirstPaint(db, found.world.id, slug, read) : kitWorn(Object.values(PUBLISHED)[0]);
+  // A copy read (?copy=N) is another edition than the one the cookie names, so the cookie is not believed for it.
+  const kit = found ? await kitForFirstPaint(db, found, copy === undefined ? read : () => undefined) : kitWorn(Object.values(PUBLISHED)[0]);
   for (const href of lookFontFiles(kit)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   const card = found ? cardOf(found, await plateFor(db, found)) : null;
   const next = found ? await nextEndingTitle(db, found.world.id, slug, new Date()) : null;

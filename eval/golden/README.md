@@ -62,3 +62,7 @@ Rails:
 Not pinned: temperature and seed (the call layer sets neither), and the reasoning effort, which each production call sets for itself. The pass rate of a case is over its runs and its variance is the sample variance of pass or fail, so read a case with two or three runs as a hint.
 
 Cost (estimates, not measured): every role runs on the one model passed, so give `story.choices` and `story.plan.leaks` the small model (`gpt-6-luna`), a cent or two per case-run. `injection` runs the planner, about $0.15 a run on `gpt-6.1-terra`, so three runs of the set is about $3 to $5; a `--max-usd` too low stops it part way and says so.
+
+Every check has a small golden set. Rerun it when its prompt or model changes.
+After a release, inspect `npm run checks` for story-call failures and findings.
+Remove a check that finds nothing real; do not keep an unused gate.

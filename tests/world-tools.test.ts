@@ -1,7 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_CHARS, worldEntity, worldFacts, worldKnowledge, worldMaterial, worldPassages, worldSearch, worldStanding, worldTimeline, worldTools, type WorldView } from "@/src/agents/tools/world";
+import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
 import { applyEdits } from "@/src/world/edits";
+import type { OperationBody } from "@/src/world/operations";
+import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
 import { buildSaltRoad, buildWorld, para, part } from "./world-fixture";
 
@@ -378,5 +383,94 @@ describe("a view inside one viewer column", () => {
     expect(await texts(view(s.parts.two))).toEqual(["The ferry runs at noon"]);
     expect(await texts({ ...view(s.parts.two), knower: s.id.ana })).toEqual(["The ferry runs at noon"]);
     expect(await texts(view(s.parts.morning))).toEqual([]);
+  });
+});
+
+type Grounding = {
+  book: { title: string; chapters: { heading: string; paragraphs: { address: string; text: string }[] }[] };
+  records: {
+    entities: Record<string, { kind: "character" | "place" | "item"; name: string; description: string; aliases: string[]; sourceDivisions: string[] }>;
+    facts: Record<string, { subject: string; link: string; object: string; at: string; passages: string[]; quote: string; says: string | null }>;
+    events: Record<string, { at: string; told: "now" | "recalled"; after?: string; summary: string; participants: string[]; place: string; passages: string[]; quote: string }>;
+    knowledge: Record<string, { who: string; act: "learns" | "reveals" | "conceals"; other: string | null; what: string; at: string; passages: string[]; quote: string }>;
+  };
+  pins: Record<string, { asOf: string; visibleNames: Record<string, { name: string; aliases: string[] } | null>; knowers: Record<string, { facts: string[]; events: string[]; knowledge: string[] }> }>;
+  quotations: { id: string; passage: string; quote: string }[];
+};
+const grounding = JSON.parse(readFileSync("tests/fixtures/ar-grounding-cases.json", "utf8")) as Grounding;
+
+/** Builds the labeled book and its records (tests/fixtures/ar-grounding-cases.json), with each label's record ID. */
+async function buildGrounding(db: Db) {
+  const { workId } = await ingestBook(db, {
+    raw: [`# ${grounding.book.title}`, ...grounding.book.chapters.flatMap((c) => [`## ${c.heading}`, ...c.paragraphs.map((p) => p.text)])].join("\n\n"),
+    format: "markdown",
+    rightsBasis: "public_domain_us",
+    title: grounding.book.title,
+  });
+  const worldId = randomUUID();
+  await db.insertInto("world").values({ id: worldId, name: grounding.book.title }).execute();
+  await db.insertInto("world_source").values({ world_id: worldId, work_id: workId, publication_order: 1, in_world_order: 1 }).execute();
+  await confirmFixtureBook(db, workId);
+  const { records } = grounding;
+  const ref: Record<string, string> = Object.fromEntries(
+    [...Object.keys(records.entities), ...Object.keys(records.facts), ...Object.keys(records.events), ...Object.keys(records.knowledge)].map((k) => [k, randomUUID()]),
+  );
+  const ops: OperationBody[] = [
+    ...Object.entries(records.entities).map(([k, e]): OperationBody => ({ kind: "entity.add", entityId: ref[k], entityKind: e.kind, name: e.name, description: e.description, aliases: e.aliases, sourceDivisions: e.sourceDivisions })),
+    ...Object.entries(records.facts).map(([k, f]): OperationBody => ({ kind: "fact.state", factId: ref[k], subjectId: ref[f.subject], link: f.link, objectId: ref[f.object], at: f.at, until: null, says: f.says ? ref[f.says] : null, certainty: "stated", status: "accepted", note: "", passages: f.passages, quote: f.quote })),
+    ...Object.entries(records.events).map(([k, e]): OperationBody => ({ kind: "event.add", eventId: ref[k], at: e.at, summary: e.summary, participants: e.participants.map((p) => ref[p]), placeId: ref[e.place], told: e.told, after: e.after ? ref[e.after] : null, placed: false, passages: e.passages, quote: e.quote })),
+    ...Object.entries(records.knowledge).map(([k, r]): OperationBody => ({ kind: "knowledge.record", knowledgeId: ref[k], whoId: ref[r.who], act: r.act, what: r.what, otherId: r.other ? ref[r.other] : null, at: r.at, passages: r.passages, quote: r.quote, certainty: "stated" })),
+  ];
+  const made = await applyEdits(db, worldId, ops, "author:test");
+  expect(made.rejected).toEqual([]);
+  return { worldId, ref, seq: made.applied[made.applied.length - 1].seq };
+}
+
+const partOf = (address: string) => Number(address.split("/")[1]);
+/** Precision and recall of returned labels against expected ones; each is 1 when there is nothing on its side to find. */
+const measure = (got: string[], want: string[]) => {
+  const hits = got.filter((x) => want.includes(x)).length;
+  return { precision: got.length ? hits / got.length : 1, recall: want.length ? hits / want.length : 1 };
+};
+
+describe("labeled grounding cases (tests/fixtures/ar-grounding-cases.json)", () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let g: Awaited<ReturnType<typeof buildGrounding>>;
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDb());
+    g = await buildGrounding(db);
+  });
+  afterAll(async () => drop());
+
+  it("shows each knower, at each pin, what the labeled book supports, citing only paragraphs at or before the pin", async () => {
+    const label = new Map(Object.entries(g.ref).map(([k, v]) => [v, k]));
+    const every = grounding.book.chapters.flatMap((c) => c.paragraphs.map((p) => p.address));
+    const text = new Map(grounding.book.chapters.flatMap((c) => c.paragraphs.map((p) => [p.address, p.text])));
+    for (const q of grounding.quotations) expect(text.get(q.passage), q.id).toContain(q.quote);
+    for (const [pinName, pin] of Object.entries(grounding.pins)) {
+      const view: WorldView = { worldId: g.worldId, seq: g.seq, asOf: pin.asOf };
+      const before = every.filter((a) => partOf(a) <= partOf(pin.asOf));
+      expect(await worldPassages(db, view, every), pinName).toMatchObject({ passages: before.map((address) => ({ address })), missing: every.filter((a) => !before.includes(a)) });
+      for (const [who, want] of Object.entries(pin.visibleNames)) {
+        const found = await worldEntity(db, view, g.ref[who]);
+        if (want) expect(found, `${pinName} ${who}`).toMatchObject({ name: want.name, aliases: want.aliases });
+        else expect(found, `${pinName} ${who}`).toMatchObject({ error: expect.any(String) });
+      }
+      for (const [who, want] of Object.entries(pin.knowers)) {
+        const v: WorldView = { ...view, knower: g.ref[who] };
+        const facts = ((await worldFacts(db, v, {})) as { items: { id: string; passages: string[] }[] }).items;
+        const events = ((await worldTimeline(db, v)) as { items: { id: string; passages: string[] }[] }).items;
+        const knowledge = ((await worldKnowledge(db, v, g.ref[who])) as { items: { id: string; passages: string[] }[] }).items;
+        const got = facts.map((f) => label.get(f.id)!);
+        expect(measure(got, want.facts), `${pinName} ${who} facts`).toEqual({ precision: 1, recall: 1 });
+        expect([...got].sort(), `${pinName} ${who} facts`).toEqual([...want.facts].sort());
+        expect(events.map((e) => label.get(e.id)!).sort(), `${pinName} ${who} events`).toEqual([...want.events].sort());
+        expect(knowledge.map((k) => label.get(k.id)!).sort(), `${pinName} ${who} knowledge`).toEqual([...want.knowledge].sort());
+        for (const f of facts) expect(f.passages).toEqual(grounding.records.facts[label.get(f.id)!].passages);
+        const cited = [...facts, ...events, ...knowledge].flatMap((r) => r.passages);
+        expect(cited.every((a) => partOf(a) <= partOf(pin.asOf)), `${pinName} ${who} chronology`).toBe(true);
+      }
+    }
   });
 });

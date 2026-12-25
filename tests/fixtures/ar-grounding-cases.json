@@ -1,0 +1,115 @@
+{
+  "about": "Labeled synthetic cases for source grounding and who-knows-what (AR card C2). Everything here is invented; no real book is used. Each block says what it means. Deterministic tests (tests/world-tools.test.ts, tests/story-telling-claims.test.ts) check visibility, source addressing, chronology, knower sets, fact precision and recall, and names, by exact ID and paragraph address. They never grade support or meaning by word matching. Support grades (quotations[].grade) are human or approved-model labels; no code computes them. Expected values were written from the book text and the visibility rules in src/agents/tools/world.ts, not copied from a tool's output. Consumers: C4 (tests/story-director-v2.test.ts) and C6 (tests/world-passage-index.test.ts) read this file from tests only. Product code must never import it.",
+  "version": 1,
+  "scoring": {
+    "factPrecision": "Returned fact labels that are expected, divided by returned fact labels. 1 when nothing is returned.",
+    "factRecall": "Expected fact labels that are returned, divided by expected fact labels. 1 when nothing is expected.",
+    "support": "full, partial or none, per quotation: whether the cited paragraph supports the statement as stated (relation supports) or contradicts it (relation contradicts). A human or approved-model label only. Tests check that the quotation is a verbatim part of the cited paragraph (addressing), never that it supports the statement.",
+    "chronology": "Every returned fact, event or knowledge record must cite only paragraphs in a part at or before the pin's part. Violations are counted separately; the expected count is 0.",
+    "knower": "For a knower's view, the returned facts, events and knowledge must equal the expected labels. Wrong inclusions and misses are counted separately; the expected count is 0.",
+    "names": "The name and aliases an entity shows at a pin. null means the entity is not yet met, so the tool must return an error. An alias shows only once a paragraph at or before the pin uses it.",
+    "reporting": "Report each measure on its own. Do not average precision, recall, support, chronology, knower and names into one number."
+  },
+  "book": {
+    "title": "The Ledger House",
+    "meaning": "Three chapters, two paragraphs each. Addresses are <slug>/<chapter>/p<paragraph>, the slug being the title in lower case with hyphens. Ben Hale and the alias Nell first appear in chapter 2. The reveal to Ben is in 2/p1. The correction to Tom Corbin is in 3/p2.",
+    "chapters": [
+      {
+        "number": 1,
+        "heading": "One",
+        "paragraphs": [
+          { "address": "the-ledger-house/1/p1", "text": "Mrs. Pell kept the books at the Ledger House, and nobody in the harbour ever saw her lamps lit." },
+          { "address": "the-ledger-house/1/p2", "text": "In the tap room Tom Corbin swore that Mrs. Pell owned the ledger outright." }
+        ]
+      },
+      {
+        "number": 2,
+        "heading": "Two",
+        "paragraphs": [
+          { "address": "the-ledger-house/2/p1", "text": "Nell told Ben Hale that the ledger had never been hers to keep." },
+          { "address": "the-ledger-house/2/p2", "text": "Ben Hale had watched her carry the ledger down to the cellar on the storm night." }
+        ]
+      },
+      {
+        "number": 3,
+        "heading": "Three",
+        "paragraphs": [
+          { "address": "the-ledger-house/3/p1", "text": "Years later Nell remembered that the ledger was lost in the cellar flood." },
+          { "address": "the-ledger-house/3/p2", "text": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger." }
+        ]
+      }
+    ]
+  },
+  "records": {
+    "meaning": "The world as it is built from this book, by operation. Labels are the test's own names for each record. The `at` of a fact, event or knowledge record is the part where the book places it, and its passages must lie in that part. A recalled event (told: recalled) is placed by the part that tells it, and `after` names the event it follows: the flood happened after the storm night, but the book tells it in chapter 3.",
+    "entities": {
+      "agnes": { "kind": "character", "name": "Agnes Pell", "aliases": ["Mrs. Pell", "Nell"], "description": "Keeps the books at the Ledger House.", "sourceDivisions": ["the-ledger-house/1"] },
+      "corbin": { "kind": "character", "name": "Tom Corbin", "aliases": [], "description": "A man of the tap room, who swears to what he has heard.", "sourceDivisions": ["the-ledger-house/1"] },
+      "ben": { "kind": "character", "name": "Ben Hale", "aliases": [], "description": "A witness who saw the ledger carried to the cellar.", "sourceDivisions": ["the-ledger-house/2"] },
+      "house": { "kind": "place", "name": "the Ledger House", "aliases": [], "description": "A house on the harbour.", "sourceDivisions": ["the-ledger-house/1"] },
+      "ledger": { "kind": "item", "name": "the ledger", "aliases": [], "description": "The account book at the centre of the story.", "sourceDivisions": [] }
+    },
+    "facts": {
+      "lives": { "subject": "agnes", "link": "lives_at", "object": "house", "at": "the-ledger-house/1", "passages": ["the-ledger-house/1/p1"], "quote": "Mrs. Pell kept the books at the Ledger House", "says": null },
+      "claim": { "subject": "agnes", "link": "owns", "object": "ledger", "at": "the-ledger-house/1", "passages": ["the-ledger-house/1/p2"], "quote": "Tom Corbin swore that Mrs. Pell owned the ledger outright", "says": "corbin" }
+    },
+    "events": {
+      "carry": { "at": "the-ledger-house/2", "told": "now", "summary": "Agnes carries the ledger down to the cellar on the storm night.", "participants": ["agnes", "ben"], "place": "house", "passages": ["the-ledger-house/2/p2"], "quote": "Ben Hale had watched her carry the ledger down to the cellar" },
+      "flood": { "at": "the-ledger-house/3", "told": "recalled", "after": "carry", "summary": "The ledger is lost in the cellar flood, after the storm night.", "participants": ["agnes"], "place": "house", "passages": ["the-ledger-house/3/p1"], "quote": "the ledger was lost in the cellar flood" }
+    },
+    "knowledge": {
+      "reveal": { "who": "agnes", "act": "reveals", "other": "ben", "what": "The ledger had never been hers to keep.", "at": "the-ledger-house/2", "passages": ["the-ledger-house/2/p1"], "quote": "Nell told Ben Hale that the ledger had never been hers to keep" },
+      "witness": { "who": "ben", "act": "learns", "other": null, "what": "Agnes carried the ledger down to the cellar.", "at": "the-ledger-house/2", "passages": ["the-ledger-house/2/p2"], "quote": "Ben Hale had watched her carry the ledger down to the cellar" },
+      "correction": { "who": "corbin", "act": "learns", "other": null, "what": "Agnes never owned the ledger.", "at": "the-ledger-house/3", "passages": ["the-ledger-house/3/p2"], "quote": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger" }
+    }
+  },
+  "pins": {
+    "beforeDisclosure": {
+      "asOf": "the-ledger-house/1",
+      "meaning": "The reader has finished chapter 1. The reveal to Ben and his witness are still ahead. The mistaken claim is already told.",
+      "visibleNames": { "agnes": { "name": "Mrs. Pell", "aliases": [] }, "ben": null },
+      "knowers": {
+        "agnes": { "facts": ["lives", "claim"], "events": [], "knowledge": [] },
+        "corbin": { "facts": ["claim"], "events": [], "knowledge": [] }
+      }
+    },
+    "afterDisclosure": {
+      "asOf": "the-ledger-house/2",
+      "meaning": "The reader has finished chapter 2. The reveal to Ben is told, and so is the witness's account. The recalled flood and the correction are still ahead.",
+      "visibleNames": { "agnes": { "name": "Mrs. Pell", "aliases": ["Nell"] }, "ben": { "name": "Ben Hale", "aliases": [] } },
+      "knowers": {
+        "agnes": { "facts": ["lives", "claim"], "events": ["carry"], "knowledge": ["reveal"] },
+        "corbin": { "facts": ["claim"], "events": [], "knowledge": [] }
+      }
+    }
+  },
+  "quotations": [
+    {
+      "id": "Q1",
+      "statement": "Tom Corbin said that Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/1/p2",
+      "quote": "Tom Corbin swore that Mrs. Pell owned the ledger outright",
+      "relation": "supports",
+      "grade": "full",
+      "note": "The claim itself, attributed to its speaker. It does not show that she owned the ledger."
+    },
+    {
+      "id": "Q2",
+      "statement": "Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/2/p2",
+      "quote": "Ben Hale had watched her carry the ledger down to the cellar",
+      "relation": "supports",
+      "grade": "partial",
+      "note": "A plausible witness account. It shows that she had the ledger and carried it, but not that she owned it. Only part of the claim has support."
+    },
+    {
+      "id": "Q3",
+      "statement": "Agnes Pell owned the ledger outright.",
+      "passage": "the-ledger-house/3/p2",
+      "quote": "Tom Corbin learned at last that Mrs. Pell had never owned the ledger",
+      "relation": "contradicts",
+      "grade": "full",
+      "note": "The later correction, told as narration, not as the claimant's account."
+    }
+  ]
+}

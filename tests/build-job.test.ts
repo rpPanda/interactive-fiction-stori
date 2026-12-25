@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { APICallError } from "ai";
 import { z } from "zod";
 import { PUBLISHED } from "@/lib/published-looks";
-import { carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
+import { buildIsRunnable, carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
 import type { Db } from "@/src/db";
@@ -191,6 +191,106 @@ describe("one runner at a time", () => {
       }),
     });
     expect(vi.mocked(generateText)).not.toHaveBeenCalled();
+  });
+});
+
+describe("a build that reaches its time allowance", () => {
+  it("yields before the next stage, and the next run goes on under the same cap", async () => {
+    const { job } = await newJob(0.09);
+    let ms = 0;
+    const now = () => ms;
+    const first: string[] = [];
+    await runJob(db, job.id, {
+      now,
+      yieldAfterSeconds: 600,
+      stages: stubs(first, {
+        survey: async (ctx) => {
+          await ask(ctx.db, 1);
+          ms = 601_000;
+        },
+      }),
+    });
+    expect(first).toEqual(["survey"]);
+    const queued = await row(job.id);
+    expect(queued).toMatchObject({ status: "queued", lease_until: null, error: null });
+    expect((queued.progress as Record<string, { state: string; attempts: number }>).survey).toMatchObject({ state: "done", attempts: 1 });
+
+    // The next run has a clock of its own, but the spend it starts from is the book's: the cap admits the calls an unbroken run would.
+    ms = 0;
+    const second: string[] = [];
+    await runJob(db, job.id, {
+      now,
+      stages: stubs(second, {
+        profile: async (ctx) => {
+          for (let n = 2; n < 7; n++) await ask(ctx.db, n);
+        },
+      }),
+    });
+    expect(second).toEqual(["profile"]);
+    expect(await row(job.id)).toMatchObject({ status: "paused", cap_usd: "0.09" });
+    expect(vi.mocked(generateText)).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("an unexpected error", () => {
+  const broken = {
+    log: (message: string) => {
+      if (message.includes(" failed")) throw new Error("the log is down");
+    },
+  };
+  const failing = () => stubs([], { frame: async () => {
+    throw new Error("boom");
+  } });
+  const counted = async (id: string) => ((await row(id)).report as { consecutiveErrors?: number }).consecutiveErrors;
+
+  it("leaves the job queued and counted and rethrows; the third in a row fails it; a run that returns starts the count again", async () => {
+    const { job } = await newJob();
+    await expect(runJob(db, job.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    expect(await row(job.id)).toMatchObject({ status: "queued", lease_until: null });
+    expect(await counted(job.id)).toBe(1);
+    await expect(runJob(db, job.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    await runJob(db, job.id, { stages: failing(), ...broken });
+    expect(await row(job.id)).toMatchObject({ status: "failed", lease_until: null });
+    expect(await counted(job.id)).toBe(3);
+
+    const other = (await newJob()).job;
+    await expect(runJob(db, other.id, { stages: failing(), ...broken })).rejects.toThrow("the log is down");
+    await runJob(db, other.id, { stages: stubs([]) });
+    expect(await row(other.id)).toMatchObject({ status: "done" });
+    expect(await counted(other.id)).toBeUndefined();
+  });
+});
+
+describe("recovery's view of a build", () => {
+  it("runs a build only while it is idle and has money left under its cap", async () => {
+    const { job } = await newJob(0.09);
+    expect(await buildIsRunnable(db, job.id)).toBe(true);
+    await db.updateTable("build_job").set({ status: "running", lease_until: sql<Date>`clock_timestamp() + interval '1 minute'` }).where("id", "=", job.id).execute();
+    expect(await buildIsRunnable(db, job.id)).toBe(false);
+
+    await db.updateTable("build_job").set({ status: "queued", lease_until: null }).where("id", "=", job.id).execute();
+    await runJob(db, job.id, {
+      stages: stubs([], {
+        survey: async (ctx) => {
+          for (let n = 0; n < 6; n++) await ask(ctx.db, n);
+        },
+      }),
+    });
+    expect(await row(job.id)).toMatchObject({ status: "paused" });
+    expect(await buildIsRunnable(db, job.id)).toBe(false);
+
+    await db.updateTable("build_job").set({ status: "queued", cap_usd: "0.50" }).where("id", "=", job.id).execute();
+    expect(await buildIsRunnable(db, job.id)).toBe(true);
+  });
+});
+
+describe("a world is kept only while its job's lease is held", () => {
+  it("makes no world when the lease is refused in the transaction that makes it", async () => {
+    const { workId } = await newJob();
+    await expect(createWorldFor(db, workId, async () => {
+      throw new Error("the job was taken over");
+    })).rejects.toThrow("taken over");
+    expect(await db.selectFrom("world_source").select("world_id").where("work_id", "=", workId).execute()).toEqual([]);
   });
 });
 

@@ -1,8 +1,9 @@
 // The builder's stages, in the order a world is built, as the runner chains them. Each stage here only calls the stage's
 // own code with the world's id: no stage knows which book it reads.
 import { randomUUID } from "node:crypto";
-import { sql } from "kysely";
+import { sql, type Transaction } from "kysely";
 import type { Db } from "@/src/db";
+import type { DB } from "@/src/db/types";
 import { extractFacts } from "@/src/builder/facts/run";
 import { placeRecalled } from "@/src/builder/facts/order";
 import { draftFrame } from "@/src/builder/frame/run";
@@ -210,14 +211,18 @@ export const STAGE_DEFS: StageDef[] = [
   },
 ];
 
-/** A world and its source, as scripts/survey.ts makes them, owned by whoever owns the book (nobody, for a book with no owner). */
-export async function createWorldFor(db: Db, workId: string): Promise<string> {
+/**
+ * A world and its source, as scripts/survey.ts makes them, owned by whoever owns the book (nobody, for a book with no owner).
+ * `commit` runs last in the same transaction: when it throws, no world is kept.
+ */
+export async function createWorldFor(db: Db, workId: string, commit?: (trx: Transaction<DB>, worldId: string) => Promise<void>): Promise<string> {
   const worldId = randomUUID();
   await db.transaction().execute(async (trx) => {
     // Read inside the transaction that makes the world, so the owner copied is the book's owner at that moment.
     const work = await trx.selectFrom("work").select(["id", "title", "owner_id"]).where("id", "=", workId).executeTakeFirstOrThrow();
     await trx.insertInto("world").values({ id: worldId, name: work.title, owner_id: work.owner_id }).execute();
     await trx.insertInto("world_source").values({ world_id: worldId, work_id: work.id, publication_order: 1, in_world_order: 1 }).execute();
+    await commit?.(trx, worldId);
   });
   return worldId;
 }

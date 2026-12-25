@@ -148,6 +148,17 @@ describe("pinned world snapshots", () => {
     expect(currentMaterial.characters.find((c) => c.name === "Captain Harrow")?.description).toBe("After the legacy pin.");
   });
 
+  it("accepts additive reducer state fields in the current snapshot format", async () => {
+    const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.abe, description: "Additive state pin." }], world.actor);
+    const seq = edited.applied[0].seq;
+    const state = replay((await loadOperations(db, world.worldId)).filter((op) => op.seq <= seq));
+    const reducerExtension = { futureReducerField: { retained: true } };
+    await db.insertInto("world_snapshot").values({ world_id: world.worldId, seq, state: JSON.stringify({ format: 1, state: { ...state, ...reducerExtension }, mentions: {} }) }).execute();
+
+    const snapshot = await snapshotAt(db, world.worldId, seq);
+    expect((snapshot.state as unknown as Record<string, unknown>).futureReducerField).toEqual(reducerExtension.futureReducerField);
+  });
+
   it("rejects an unknown stored snapshot format without rewriting the row", async () => {
     const edited = await applyEdits(db, world.worldId, [{ kind: "entity.describe", entityId: world.id.abe, description: "Before the future format." }], world.actor);
     const seq = edited.applied[0].seq;

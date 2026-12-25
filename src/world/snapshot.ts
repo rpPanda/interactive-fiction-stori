@@ -39,7 +39,6 @@ const REQUIRED_RECORDS = [
   "look",
 ] as const;
 const OPTIONAL_RECORDS = ["brief", "checked", "situations", "seeds", "standings", "names", "controls", "desk"] as const;
-const STATE_KEYS = new Set(["seq", "versions", "dependencies", "personas", "rating", "ready", ...REQUIRED_RECORDS, ...OPTIONAL_RECORDS]);
 
 /** The seq of the world's latest published version, or null if it never was published. A rollback (`of`) names the earlier version's seq. */
 export async function publishedPin(db: Db, worldId: string): Promise<number | null> {
@@ -175,7 +174,6 @@ function hasOnlyKeys(value: Record<string, unknown>, expected: string[]): boolea
 
 function validState(value: unknown, seq: number): value is WorldState {
   if (!isObject(value) || typeof value.seq !== "number" || !Number.isSafeInteger(value.seq) || value.seq !== seq || value.seq < 0) return false;
-  if (Object.keys(value).some((key) => !STATE_KEYS.has(key))) return false;
   if (!REQUIRED_RECORDS.every((key) => isObjectMap(value[key]))) return false;
   if (!isObject(value.dependencies) || !Object.values(value.dependencies).every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"))) return false;
   if (!isObject(value.personas) || !Object.values(value.personas).every((id) => typeof id === "string")) return false;

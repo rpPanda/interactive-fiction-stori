@@ -509,6 +509,8 @@ export interface AuthorStory {
 }
 
 export interface StoryPlanPool {
+  ask_attempts: Generated<number>;
+  ask_failed_at: Timestamp | null;
   begin_key: string | null;
   created_at: Generated<Timestamp>;
   id: string;

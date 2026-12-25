@@ -5,8 +5,10 @@ import { handleImageRequest } from "../.open-next/cloudflare/images.js";
 import { runWithCloudflareRequestContext } from "../.open-next/cloudflare/init.js";
 import { createDb } from "@/src/db";
 import { applyPrivacyRetention } from "@/src/privacy/retention";
+import type { CloudflareBindings } from "@/src/cloudflare/env";
+import { reconcileWork } from "@/src/work/reconcile";
 
-type Env = OpenNextEnv;
+type Env = OpenNextEnv & CloudflareBindings;
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
 }
@@ -64,6 +66,47 @@ async function optimizePlate(request: Request, env: Env, ctx: Context): Promise<
   return response;
 }
 
+// The crons in wrangler.jsonc: the weekly retention keeps its own schedule, and the recovery tick runs more often. Any other cron does nothing.
+const RETENTION_CRON = "0 7 * * mon";
+const RECOVERY_CRON = "*/10 * * * *";
+
+/** The weekly privacy retention, in one transaction. A failure is rethrown so the run is reported; only aggregate counts and a generic failure line are logged. */
+async function retention(env: Env): Promise<void> {
+  pointAtHyperdrive(env);
+  const db = createDb();
+  try {
+    console.log("privacy retention", await applyPrivacyRetention(db));
+  } catch (error) {
+    console.error("privacy retention failed");
+    throw error;
+  } finally {
+    await db.destroy();
+  }
+}
+
+/**
+ * Sends the work that a lost queue message or a closed browser left owed (src/work/reconcile.ts). It runs inside OpenNext's
+ * request context, which copies the Worker's vars and secrets into process.env: the budget and the saved keys read them there,
+ * and a tick may be the first thing this isolate runs.
+ */
+async function recover(env: Env, ctx: Context): Promise<void> {
+  pointAtHyperdrive(env);
+  const queue = env.WORK;
+  if (!queue) throw new Error("the work queue is not bound");
+  await runWithCloudflareRequestContext(new Request("https://ifstori.internal/internal/reconcile"), env, ctx, async () => {
+    const db = createDb();
+    try {
+      console.log("work recovery", await reconcileWork(db, queue));
+    } catch (error) {
+      console.error("work recovery failed");
+      throw error;
+    } finally {
+      await db.destroy();
+    }
+    return new Response(null, { status: 204 });
+  });
+}
+
 const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     pointAtHyperdrive(env);
@@ -109,19 +152,10 @@ const worker = {
     }
   },
 
-  // The weekly cron (wrangler.jsonc "triggers") runs the privacy retention in one transaction. A failure is rethrown so the run is
-  // reported; only aggregate counts and a generic failure line are logged, with no error text, identifier or content.
-  async scheduled(_controller: unknown, env: Env): Promise<void> {
-    pointAtHyperdrive(env);
-    const db = createDb();
-    try {
-      console.log("privacy retention", await applyPrivacyRetention(db));
-    } catch (error) {
-      console.error("privacy retention failed");
-      throw error;
-    } finally {
-      await db.destroy();
-    }
+  // Each cron runs only its own work (wrangler.jsonc "triggers"), so the retention never runs on the recovery tick.
+  async scheduled(controller: { cron: string }, env: Env, ctx: Context): Promise<void> {
+    if (controller.cron === RETENTION_CRON) return retention(env);
+    if (controller.cron === RECOVERY_CRON) return recover(env, ctx);
   },
 };
 

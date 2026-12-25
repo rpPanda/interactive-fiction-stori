@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentRun } from "@/src/agents";
+import { ingestUpload, runJob, startBuild } from "@/src/builder/job";
+import { STAGE_DEFS } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import type { ModelChoice } from "@/src/llm/providers";
 import { runAgentChunked, type ChunkedResult, type ChunkLimits } from "@/src/work/chunk";
+import { reconcileWork } from "@/src/work/reconcile";
 import { createTestDb } from "./test-db";
 
 let db: Db;
@@ -249,5 +253,73 @@ describe("a long agent run passed from message to message (A7 fallback)", () => 
       [false, "out_of_budget"],
     ]);
     expect(model.doGenerateCalls).toHaveLength(3);
+  });
+});
+
+let books = 0;
+/** A book brought in and a build queued for it, made as build-job.test.ts makes one. */
+async function newBuild() {
+  books += 1;
+  const para = (n: number) => `Paragraph ${n} of the story has enough words in it to count as a paragraph, with a comma, and an end.`;
+  const md = `# Book ${books}\n\n## One\n\n${para(1)}\n\n${para(2)}\n\n## Two\n\n${para(3)}\n\n## Three\n\n${para(4)}\n`;
+  const upload = await ingestUpload(db, { file: { name: "b.md", content: md }, title: `Book ${books}`, author: null, rights: "wrote_it" });
+  if (!upload.ok) throw new Error(upload.message);
+  return startBuild(db, { workId: upload.work.id, rights: "wrote_it" });
+}
+
+/** The queue as the scheduled tick sees it: each send is kept, in order. */
+const queueDouble = () => {
+  const sent: unknown[] = [];
+  return { sent, send: async (work: unknown) => void sent.push(work) };
+};
+
+describe("work the queue lost, found by the scheduled tick", () => {
+  const stateOf = (id: string) => db.selectFrom("build_job").select(["status", "error"]).where("id", "=", id).executeTakeFirstOrThrow();
+
+  it("sends a queued build that nothing sent; a run of it with no browser finishes it, and a later tick does not send it again", async () => {
+    const job = await newBuild();
+    const first = queueDouble();
+    await reconcileWork(db, first);
+    expect(first.sent).toContainEqual({ kind: "build", jobId: job.id });
+
+    await runJob(db, job.id, { stages: STAGE_DEFS.map((d) => ({ ...d, run: async () => ({ unread: [] }) })) });
+    expect((await stateOf(job.id)).status).toBe("done");
+    const later = queueDouble();
+    await reconcileWork(db, later);
+    expect(later.sent).not.toContainEqual({ kind: "build", jobId: job.id });
+  });
+
+  it("two ticks send the build twice, and its two deliveries run its stages once", async () => {
+    const job = await newBuild();
+    const q = queueDouble();
+    await reconcileWork(db, q);
+    await reconcileWork(db, q);
+    expect(q.sent.filter((w) => JSON.stringify(w) === JSON.stringify({ kind: "build", jobId: job.id }))).toHaveLength(2);
+
+    let runs = 0;
+    const counted = STAGE_DEFS.map((d) => ({
+      ...d,
+      run: async () => {
+        runs += 1;
+        return { unread: [] };
+      },
+    }));
+    await runJob(db, job.id, { stages: counted });
+    await runJob(db, job.id, { stages: counted });
+    expect(runs).toBe(STAGE_DEFS.length);
+    expect((await stateOf(job.id)).status).toBe("done");
+  });
+
+  it("a run that dies with its lease lapsed is counted, and the third count fails the build for good: the tick sends nothing more", async () => {
+    const job = await newBuild();
+    await db
+      .updateTable("build_job")
+      .set({ status: "running", lease_until: sql`now() - interval '1 minute'`, report: sql`'{"consecutiveErrors": 2}'::jsonb` })
+      .where("id", "=", job.id)
+      .execute();
+    const q = queueDouble();
+    await reconcileWork(db, q);
+    expect(q.sent).not.toContainEqual({ kind: "build", jobId: job.id });
+    expect(await stateOf(job.id)).toMatchObject({ status: "failed", error: expect.stringContaining("problem on our side") });
   });
 });

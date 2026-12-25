@@ -439,3 +439,26 @@ export async function authorStoryPreview(db: Db, worldId: string, id: string): P
     published: row.published_at !== null,
   };
 }
+
+/**
+ * Whether recovery should queue a candidate's paid work now, with no browser: it is stalled (no run holds it, see stalledCandidates),
+ * its world still fits the pin it was asked at, and `mayPay` (the author's access and budget, checked by the caller) allows it. A
+ * planning candidate that has spent its tries is failed here: that is its terminal record, and nothing is queued for it.
+ */
+export async function authorRecoveryEligible(db: Db, id: string, mayPay: (authorId: string, planning: boolean) => Promise<boolean>): Promise<boolean> {
+  const row = await candidateRow(db, id);
+  if (!row?.author_id || (row.state !== "planning" && row.state !== "writing")) return false;
+  if (await candidateProblem(db, row)) return false;
+  if (row.state === "planning" && row.attempts >= AUTHOR_ATTEMPTS) {
+    const claim = await claimCandidate(db, id);
+    if (claim) {
+      try {
+        await failCandidate(db, claim, ["the story could not be made; ask again"]);
+      } finally {
+        await releaseCandidate(db, claim);
+      }
+    }
+    return false;
+  }
+  return mayPay(row.author_id, row.state === "planning");
+}

@@ -21,7 +21,7 @@ import { limitProblems } from "@/src/story/limits";
 import { narrationFor, planAhead, planAsked, planFromPremise, PROTAGONIST, startFromTitle } from "@/src/story/pool";
 import { planStory } from "@/src/story/planner";
 import { titleBySlug, deskTitles, findTitle, titlesInWorld } from "@/src/story/titles";
-import { createStory, loadStory } from "@/src/story/store";
+import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
 import { loadWorldMaterial } from "@/src/story/world";
 import { briefFor } from "@/src/story/director";
 import { emptyStory } from "@/src/story/state";
@@ -242,13 +242,33 @@ describe("defaults flow into planning and beginning", () => {
       plan: oldTemplate.plan,
       settings: { ...oldTemplate.settings, canon: "depart" },
     }, "shelf");
+    const opening = await db.selectFrom("story_chapter").select(["brief", "title", "paragraphs", "complete", "gate"]).where("story_id", "=", oldTemplateId).where("number", "=", 1).where("branch", "=", "").executeTakeFirstOrThrow();
+    await db.insertInto("story_chapter").values({
+      story_id: templateId,
+      number: 1,
+      branch: "",
+      brief: JSON.stringify(opening.brief),
+      title: opening.title,
+      paragraphs: JSON.stringify(opening.paragraphs),
+      complete: opening.complete,
+      gate: opening.gate,
+    }).execute();
+    const offer = oldTemplate.offered[1];
+    if (!offer) throw new Error("shelf template has no first-chapter offer");
+    await appendStoryOperations(db, templateId, [{ kind: "choice.offer", after: 1, choices: offer }], "director");
     await db.updateTable("story_plan_pool").set({ story_id: templateId }).where("id", "=", planTwo).execute();
     const begun = await startFromTitle(db, planTwo, {}, randomUUID());
-    expect((await loadStory(db, (begun as { storyId: string }).storyId)).settings).toMatchObject({ canon: "depart" });
+    const begunId = (begun as { storyId: string }).storyId;
+    expect((await loadStory(db, begunId)).settings).toMatchObject({ canon: "depart" });
+    expect(await db.selectFrom("story_chapter").select(["complete", "paragraphs"]).where("story_id", "=", begunId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst()).toMatchObject({
+      complete: true,
+      paragraphs: opening.paragraphs,
+    });
     await setControls(id, { firmness: "fixed", canon: undefined });
     const fallback = await startFromTitle(db, planTwo, {}, randomUUID());
     if (!("storyId" in fallback)) throw new Error(`title did not use the allowed default: ${fallback.none}`);
     expect((await loadStory(db, fallback.storyId)).settings).toMatchObject({ canon: "keep" });
+    expect(await db.selectFrom("story_chapter").select("number").where("story_id", "=", fallback.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst()).toBeUndefined();
     expect(await startFromTitle(db, planTwo, { canon: "depart" }, randomUUID())).toEqual({ none: "terms" });
   });
 

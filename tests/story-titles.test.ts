@@ -536,6 +536,62 @@ describe("titles", () => {
     });
   });
 
+  it("refuses a non-after shelf title in an after-firmness world without creating a story", async () => {
+    const worldId = await worldWith("After firmness world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { firmness: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("Non-after plan in after world"), canon: undefined };
+    await db.insertInto("story_plan_pool").values({ id: planId, world_id: worldId, world_seq: await pinFor(db, worldId), plan: JSON.stringify(plan) }).execute();
+    const templateId = await writeTemplate(db, planId);
+    expect((await loadStory(db, templateId)).settings?.canon).toBeUndefined();
+    const before = await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute();
+
+    expect(await startFromTitle(db, planId, {}, randomUUID())).toEqual({ none: "terms" });
+    expect(await db.selectFrom("story").select("id").where("world_id", "=", worldId).execute()).toEqual(before);
+  });
+
+  it("does not copy an after opening when a non-after title starts at keep", async () => {
+    const worldId = await worldWith("After opening world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { canon: "after" } }], actor)).rejected).toEqual([]);
+    const planId = randomUUID();
+    const plan = { ...shelved("After opening, keep start"), canon: undefined };
+    const templatePlan = personalise(plan, viewpoint.name);
+    if (!templatePlan) throw new Error("title plan could not be personalised");
+    const templateId = await createStory(db, worldId, {
+      kind: "story.start",
+      plan: templatePlan,
+      settings: { protagonist: viewpoint, tone: "tense", person: "third", canon: "after" },
+    }, "shelf");
+    const paragraphs = ["The title opening was written after the books ended."];
+    await db.insertInto("story_chapter").values({
+      story_id: templateId,
+      number: 1,
+      branch: "",
+      brief: JSON.stringify({}),
+      title: "An after opening",
+      paragraphs: JSON.stringify(paragraphs),
+      complete: true,
+    }).execute();
+    const actions = templatePlan.actions.filter((action) => action.after === 1 && !action.requires.reveals.length && !action.requires.flags.length).slice(0, 2);
+    await appendStoryOperations(db, templateId, [{
+      kind: "choice.offer",
+      after: 1,
+      choices: actions.map((action) => ({ action: action.key, label: action.label, told: action.label, title: `After ${action.key}` })),
+    }], "director");
+    await db.insertInto("story_plan_pool").values({
+      id: planId,
+      world_id: worldId,
+      world_seq: await pinFor(db, worldId),
+      plan: JSON.stringify(plan),
+      story_id: templateId,
+    }).execute();
+
+    const started = await startFromTitle(db, planId, {}, randomUUID());
+    if (!("storyId" in started)) throw new Error(`title did not begin: ${started.none}`);
+    expect((await loadStory(db, started.storyId)).settings?.canon).toBe("keep");
+    expect(await db.selectFrom("story_chapter").select("number").where("story_id", "=", started.storyId).where("number", "=", 1).where("branch", "=", "").executeTakeFirst()).toBeUndefined();
+  });
+
   it("makes no story, and accepts no ask, for a world taken off the shelf after the caller looked", async () => {
     const worldId = await worldWith("Racing world", true);
     const planId = await shelve(worldId, shelved("Raced"));

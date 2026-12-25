@@ -1,5 +1,6 @@
 // Drafts a world's profile, voice and devices from its books: one call per window, then one call that combines the notes.
 import { randomUUID } from "node:crypto";
+import { LeaseLost } from "@/src/builder/job/runner";
 import type { Fence } from "@/src/builder/job/stages";
 import type { Db } from "@/src/db";
 import { callStructured } from "@/src/llm/call";
@@ -152,26 +153,30 @@ export async function draftProfile(db: Db, options: ProfileOptions) {
       }),
     ),
   ];
-  const appended = await db.transaction().execute(async (trx) => {
+  // The anchor is the book's own cadence and a passage that shows it: code only, so it cannot fail the profile. It is set
+  // first and on its own; the operations and their report then commit together.
+  const anchor = await setAnchor(db, options.worldId, options.fence).catch((e: unknown) => {
+    if (e instanceof LeaseLost) throw e;
+    return { set: false as const, reason: e instanceof Error ? e.message : String(e) };
+  });
+  const report = await db.transaction().execute(async (trx) => {
     await options.fence?.(trx);
     const result = await appendInTransaction(trx, options.worldId, ops);
-    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+    const { hash } = await projectInTransaction(trx, options.worldId);
+    const summary = {
+      windows: windows.length,
+      observations: notes.length,
+      failures,
+      applied: result.applied.length,
+      rejected: result.rejected.map((r) => ({ kind: ops[r.index].body.kind, reason: r.reason })),
+      droppedEvidence: dropped,
+      costUsd: Number(cost.toFixed(4)),
+      wallSeconds: Math.round((performance.now() - started) / 1000),
+      stateHash: hash,
+    };
+    await trx.updateTable("builder_run").set({ report: JSON.stringify(summary) }).where("id", "=", runId).execute();
+    return summary;
   });
-  // The anchor is the book's own cadence and a passage that shows it: code only, so it cannot fail the profile.
-  const anchor = await setAnchor(db, options.worldId).catch((e: unknown) => ({ set: false as const, reason: e instanceof Error ? e.message : String(e) }));
   log(anchor.set ? `anchor: ${anchor.paragraphs} paragraphs, ${anchor.words} words` : `no anchor: ${anchor.reason}`);
-  const hash = anchor.set ? anchor.stateHash : appended.hash;
-  const report = {
-    windows: windows.length,
-    observations: notes.length,
-    failures,
-    applied: appended.applied.length,
-    rejected: appended.rejected.map((r) => ({ kind: ops[r.index].body.kind, reason: r.reason })),
-    droppedEvidence: dropped,
-    costUsd: Number(cost.toFixed(4)),
-    wallSeconds: Math.round((performance.now() - started) / 1000),
-    stateHash: hash,
-  };
-  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
   return { runId, ...report };
 }

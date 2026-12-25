@@ -143,7 +143,7 @@ export const STAGE_DEFS: StageDef[] = [
     needs: [],
     retryUnread: false,
     run: async (ctx) => {
-      // A survey that finished (its report is written after its work is in) is not made twice.
+      // A survey that finished (its report was written with its work) is not made twice.
       const report = (await finishedReport<{ calls: { windowsWithoutOutput: { window: number }[] } }>(ctx, "survey")) ?? (await runSurvey(ctx.db, { worldId: ctx.worldId, log: ctx.log, fence: ctx.fence }));
       return { unread: report.calls.windowsWithoutOutput.map((w) => `part ${w.window + 1} of the book`) };
     },

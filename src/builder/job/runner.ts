@@ -101,7 +101,7 @@ const NOT_AUTHOR = "Building a world is for authors, and this account is no long
 const money = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
 
 /** The runner's lease was taken over: nothing more of this runner may be written. */
-class LeaseLost extends Error {}
+export class LeaseLost extends Error {}
 
 /**
  * Works the job until it is done, paused at the cap, failed, stopped, or queued again at its time allowance. Returns at once

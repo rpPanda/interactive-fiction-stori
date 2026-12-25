@@ -166,8 +166,8 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
     actor: STAGE,
     proposalId: proposalIds.get(e.candidateKeys[0]) ?? null,
   }));
-  // The proposals and the entities they lead to commit together, and only while this runner still holds the job.
-  const appended = await db.transaction().execute(async (trx) => {
+  // The proposals, the entities they lead to and the report commit together, and only while this runner still holds the job.
+  const report = await db.transaction().execute(async (trx) => {
     await options.fence?.(trx);
     for (let i = 0; i < proposalRows.length; i += 500) {
       await trx
@@ -191,24 +191,23 @@ export async function runSurvey(db: Db, options: SurveyOptions) {
       const keys = assembly.entities[r.index].candidateKeys.map((k) => proposalIds.get(k)!).filter(Boolean);
       if (keys.length) await trx.updateTable("proposal").set({ status: "flagged", reason: r.reason }).where("id", "in", keys).execute();
     }
-    return { ...result, hash: (await projectInTransaction(trx, options.worldId)).hash };
+    const { hash } = await projectInTransaction(trx, options.worldId);
+    const built = await buildReport(trx, {
+      runId,
+      usageRunId: options.reuseRunId ?? runId,
+      worldId: options.worldId,
+      windows: prepared.map((p) => p.window),
+      assembly,
+      failures,
+      rejectedOps: result.rejected.map((r) => ({ name: assembly.entities[r.index].name, reason: r.reason })),
+      appliedOps: result.applied.length,
+      stateHash: hash,
+      wallSeconds: Math.round((performance.now() - started) / 1000),
+    });
+    await trx.updateTable("builder_run").set({ report: JSON.stringify(built) }).where("id", "=", runId).execute();
+    return built;
   });
-  const { hash } = appended;
-  log(`appended ${appended.applied.length} operations, ${appended.rejected.length} rejected`);
-
-  const report = await buildReport(db, {
-    runId,
-    usageRunId: options.reuseRunId ?? runId,
-    worldId: options.worldId,
-    windows: prepared.map((p) => p.window),
-    assembly,
-    failures,
-    rejectedOps: appended.rejected.map((r) => ({ name: assembly.entities[r.index].name, reason: r.reason })),
-    appliedOps: appended.applied.length,
-    stateHash: hash,
-    wallSeconds: Math.round((performance.now() - started) / 1000),
-  });
-  await db.updateTable("builder_run").set({ report: JSON.stringify(report) }).where("id", "=", runId).execute();
+  log(`appended ${report.operations.applied} operations, ${report.operations.rejected.length} rejected`);
   return report;
 }
 

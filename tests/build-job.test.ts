@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "kysely";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APICallError } from "ai";
 import { z } from "zod";
 import { PUBLISHED } from "@/lib/published-looks";
+import { setAnchor } from "@/src/builder/anchor/run";
 import { buildIsRunnable, carryOn, estimateBuild, estimateForWork, ingestUpload, jobProgress, resumeIfIdle, runJob, spentOnWorld, startBuild, stopHere, tryAgain } from "@/src/builder/job";
 import { createWorldFor, STAGE_DEFS, type StageContext, type StageDef, type StageResult } from "@/src/builder/job/stages";
 import type { StageName } from "@/src/builder/job/names";
+import { LeaseLost } from "@/src/builder/job/runner";
 import type { Db } from "@/src/db";
 import { BuildBudget, BuildHalt, BUILD_MAX_OUTPUT_TOKENS, withBudget } from "@/src/llm/budget";
 import { callStructured, type PromptModule } from "@/src/llm/call";
@@ -237,6 +239,90 @@ describe("a stage's commit from a runner that was replaced", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("a stage that fails right after its commit", () => {
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "key-for-a-model-that-is-never-called");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const reply = (output: unknown) => ({ ...answer(), text: JSON.stringify(output), output });
+
+  it("is not made again by its rerun, so each device of the profile is written once", async () => {
+    const { job } = await newJob(5);
+    const profile = STAGE_DEFS.find((d) => d.name === "profile")!;
+    const stages = stubs([]).map((d) => (d.name === "profile" ? profile : d));
+    const observed = reply({ observations: [{ topic: "setting", device: "", note: "A harbour town.", paragraphs: [1] }] });
+    const combined = reply({ profile: [], voice: [], devices: [{ name: "The ledger", text: "A ledger of debts, kept by hand.", evidence: ["w1.1"] }] });
+    vi.mocked(generateText).mockImplementation((async (options: { system: string }) => (options.system.includes("write a world's profile") ? combined : observed)) as unknown as typeof generateText);
+    let died = false;
+    // Fails the stage once, right after its commit: the anchor line is logged after the profile's writes.
+    const log = (message: string) => {
+      if (!died && message.includes("anchor")) {
+        died = true;
+        throw new Error("the process died");
+      }
+    };
+    await runJob(db, job.id, { stages, log });
+
+    const { world_id, status } = await row(job.id);
+    expect(status).toBe("done");
+    const devices = await db.selectFrom("operation").select("id").where("world_id", "=", world_id!).where("kind", "=", "world.device.set").execute();
+    expect(devices).toHaveLength(1);
+  });
+
+  it("is not made again by its rerun, so its proposal is written once", async () => {
+    const upload = await ingestUpload(db, { file: { name: "ferry.md", content: `# Ferry\n\n## One\n\nMara Quell kept the ferry. ${para(1)}\n\n${para(2)}\n` }, title: "Ferry", author: null, rights: "wrote_it" });
+    if (!upload.ok) throw new Error(upload.message);
+    const job = await startBuild(db, { workId: upload.work.id, capUsd: 5, rights: "wrote_it" });
+    const survey = STAGE_DEFS.find((d) => d.name === "survey")!;
+    const stages = stubs([]).map((d) => (d.name === "survey" ? survey : d));
+    const registry = reply({ notes: "", entities: [{ kind: "character", name: "Mara Quell", aliases: [], description: "Keeps the ferry.", importance: "major" }] });
+    vi.mocked(generateText).mockImplementation((async (options: { system: string }) => (options.system.includes("You build the entity registry") ? registry : answer())) as unknown as typeof generateText);
+    let died = false;
+    // Fails the stage once, right after its commit: the survey logs what it appended.
+    const log = (message: string) => {
+      if (!died && message.startsWith("appended")) {
+        died = true;
+        throw new Error("the process died");
+      }
+    };
+    await runJob(db, job.id, { stages, log });
+
+    const { world_id, status } = await row(job.id);
+    expect(status).toBe("done");
+    const proposals = await db.selectFrom("proposal").select("id").where("world_id", "=", world_id!).where("stage", "=", "survey").execute();
+    expect(proposals).toHaveLength(1);
+  });
+});
+
+/** A book with speech and narration enough for a cadence and a prose anchor: one chapter of a hundred paragraphs. */
+async function longBook(): Promise<string> {
+  books += 1;
+  const narration = "The lamps burned low over the desk while the rain ran down the glass and the ink dried on the page. ";
+  const paragraphs = Array.from({ length: 100 }, (_, i) => `“Item ${i + 1} is on the list, Mr. Hurd,” said the clerk, “and the ledger says so twice.” ${narration.repeat(2)}`);
+  const upload = await ingestUpload(db, { file: { name: "long.md", content: `# Book ${books}\n\n## One\n\n${paragraphs.join("\n\n")}\n` }, title: `Book ${books}`, author: null, rights: "wrote_it" });
+  if (!upload.ok) throw new Error(upload.message);
+  return upload.work.id;
+}
+
+const anchorOps = (worldId: string) =>
+  db.selectFrom("operation").select("id").where("world_id", "=", worldId).where("kind", "=", "world.voice.set").where(sql`payload->>'aspect'`, "=", "anchor").execute();
+
+describe("the prose anchor", () => {
+  it("is not written by a runner that lost the job, and is written once however often it is set", async () => {
+    const worldId = await createWorldFor(db, await longBook());
+    await expect(setAnchor(db, worldId, async () => {
+      throw new LeaseLost();
+    })).rejects.toBeInstanceOf(LeaseLost);
+    expect(await anchorOps(worldId)).toHaveLength(0);
+    expect(await setAnchor(db, worldId)).toMatchObject({ set: true, changed: true });
+    expect(await setAnchor(db, worldId)).toMatchObject({ set: true, changed: false });
+    expect(await anchorOps(worldId)).toHaveLength(1);
   });
 });
 

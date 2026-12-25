@@ -6,6 +6,7 @@ import { syntheticPlan } from "@/fixtures/stories/long";
 import { PLAN, PLAN_V2, SETTINGS } from "@/fixtures/stories/settlement";
 import type { Finding, LedgerFact } from "@/src/story/state";
 import type { Db } from "@/src/db";
+import { Brief } from "@/src/story/brief";
 import { chapterContext } from "@/src/story/telling/context";
 import { evidenceLine, inChapterOrder, prioritizeRecall, RECALL_LIMIT, recallCandidates, requiredFactIds } from "@/src/story/memory/recall";
 import { writerPrompt } from "@/src/story/telling/prompt";
@@ -197,6 +198,15 @@ describe("C4 writer context, AR-C1-S1 (offline, no prose)", () => {
     const offer = legalActions(afterChoice).map((a) => ({ action: a.key, label: a.label, told: a.label, title: "Chapter 2" }));
     const recorded = { ...afterChoice, offered: { 2: offer } };
     expect(chapterContext(recorded, brief, WORLD, [], "", false).offered).toEqual(offeredAfter(PLAN, 2).map((a) => a.label));
+  });
+
+  it("lists the choices open on the branch a written-ahead chapter was planned for", () => {
+    const before = { ...start(PLAN, CURRENT), facts };
+    for (const key of branches) {
+      // As write.ts gets it: the reader's state before the choice, and the brief planChapter stored, read back from the row.
+      const stored = Brief.parse(JSON.parse(JSON.stringify(briefFor(takeAction(before, key)))));
+      expect(chapterContext(before, stored, WORLD, [], "", false).offered).toEqual(legalActions(takeAction(before, key)).map((a) => a.label));
+    }
   });
 });
 

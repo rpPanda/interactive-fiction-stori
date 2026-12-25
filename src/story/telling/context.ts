@@ -1,11 +1,11 @@
 // What the writer gets for one chapter: the voice sheet, the sheets of those on stage, the world's places and
 // voice passages, the story so far and the brief (plan/story-creator.md, "Voice", "Context and memory").
 import { getPack } from "@/src/packs";
-import type { Brief } from "@/src/story/brief";
-import { protagonistOf } from "@/src/story/director";
+import { Brief } from "@/src/story/brief";
+import { briefFor, protagonistOf } from "@/src/story/director";
 import { repeatsSecret } from "@/src/story/headless";
 import { actorOf, genreOf, markLine, profileOf, tellerOf, type PlanDocument, type TellingProfile } from "@/src/story/plan";
-import { currentFacts, legalActions, offeredAfter, type StoryState } from "@/src/story/state";
+import { currentFacts, legalActions, offeredAfter, takeAction, type StoryState } from "@/src/story/state";
 import { CANON_LINE, DEFAULT_CANON } from "@/src/story/terms";
 import { AUDIENCE, cadenceOfWorld, type WorldMaterial } from "@/src/story/world";
 import { targetsFor } from "./cadence";
@@ -111,6 +111,26 @@ function tellingVoice(state: StoryState, brief: Brief, hero: string): TellingVoi
 }
 
 /**
+ * The state at the chapter a brief is for. A chapter written ahead is written from the reader's state before its choice, so the
+ * chapter is one choice on: the branch whose brief is this one, as planChapter made it. Where no single branch gives this brief,
+ * the state is kept and the chapter lists the plan's choices as before.
+ */
+function stateAt(state: StoryState, brief: Brief): StoryState {
+  if (state.chapter !== brief.chapter.number - 1) return state;
+  const planned = JSON.stringify(brief);
+  const fits = legalActions(state).flatMap((a) => {
+    try {
+      const next = takeAction(state, a.key);
+      return JSON.stringify(Brief.parse(briefFor(next))) === planned ? [next] : [];
+    } catch {
+      // Not a state this brief could be for: it is left out, which keeps the plan's list.
+      return [];
+    }
+  });
+  return fits.length === 1 ? fits[0] : state;
+}
+
+/**
  * The choices the writer is told the reader is offered after a chapter. On the reader's own chapter, before its offer is recorded,
  * these are the legal ones; a recorded offer keeps the list it was written under, and other chapters keep the plan's list.
  */
@@ -198,7 +218,7 @@ export function chapterContext(
     anchor,
     ...(settings.scenes !== undefined ? { sceneFormVersion: settings.scenes } : {}),
     knowledge: whoKnowsWhat(state, brief.present, hero),
-    offered: offeredLabels(state, brief.chapter.number),
+    offered: offeredLabels(stateAt(state, brief), brief.chapter.number),
     storySoFar,
     brief,
   };

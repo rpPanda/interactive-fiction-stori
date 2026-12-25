@@ -21,6 +21,7 @@ export type CandidateReadingExperienceProps = {
   storyTitle: string;
   genre: Genre;
   plannedChapters: number;
+  selectedIllustrationChapters: number[];
   worldKit: AuthorExperienceView["worldKit"];
   recipes: ReadingExperienceRecipe[];
   customExperiences: Partial<Record<RecipeId, ReadingExperienceV1>>;
@@ -53,6 +54,7 @@ export function CandidateReadingExperience({
   storyTitle,
   genre,
   plannedChapters,
+  selectedIllustrationChapters,
   worldKit,
   recipes,
   customExperiences,
@@ -127,6 +129,7 @@ export function CandidateReadingExperience({
           storyTitle={storyTitle}
           genre={genre}
           plannedChapters={plannedChapters}
+          selectedIllustrationChapters={selectedIllustrationChapters}
           worldKit={worldKit}
           recipes={recipes}
           customExperiences={customExperiences}

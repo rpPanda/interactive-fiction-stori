@@ -21,6 +21,7 @@ const base: ReadingExperienceFormProps = {
   storyTitle: "The Lamp",
   genre: "mystery",
   plannedChapters: 4,
+  selectedIllustrationChapters: [],
   worldKit,
   recipes,
   customExperiences,
@@ -49,6 +50,30 @@ describe("the candidate's reading experience", () => {
     expect(html).not.toContain('id="rx-sample"');
     expect(html).not.toContain("No suggestions have been drafted");
     expect(html).toContain("Suggestions are made and chosen on the world’s design page.");
+    expect(html).not.toContain("Selected chapters");
+  });
+
+  it("shows spoiler-safe nonfinal chapter choices only when the server offers them", () => {
+    const enabled = { ...base, selectedIllustrationChapters: [1, 2, 3] };
+    const selectedExperience = { ...customExperiences["the-library"], interior: "selected" as const, chapters: [2] };
+    const html = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, { ...enabled, saved: { experience: selectedExperience, revision: 1 } }),
+    );
+    expect(html).toContain("Selected chapters");
+    expect(html).toContain("Chapter 1");
+    expect(html).toContain("Chapter 3");
+    expect(html).toContain("Cost and permission:");
+    expect(html).not.toContain("Chapter 4</span>");
+
+    const selected = reduceForm(initialFormState(enabled), { type: "change", patch: { interior: "selected" } }, enabled);
+    expect(selected.errors).toContainEqual(expect.objectContaining({ field: "chapters" }));
+    const oneSelected = reduceForm(selected, { type: "toggle-chapter", chapter: 2, checked: true }, enabled);
+    expect(oneSelected.lastValid).toMatchObject({ interior: "selected", chapters: [2] });
+    expect(reduceForm(oneSelected, { type: "toggle-chapter", chapter: 4, checked: true }, enabled)).toBe(oneSelected);
+
+    const existing = reduceForm(oneSelected, { type: "change", patch: { interior: "existing" } }, enabled);
+    expect(existing.draft.chapters).toEqual([]);
+    expect(existing.lastValid).toMatchObject({ interior: "existing", chapters: [] });
   });
 
   it("choosing a recipe emits a valid custom experience", () => {

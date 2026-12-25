@@ -26,6 +26,7 @@ const props: CandidateReadingExperienceProps = {
   storyTitle: "The Lamp on Brook Street",
   genre: "mystery",
   plannedChapters: 4,
+  selectedIllustrationChapters: [],
   worldKit,
   recipes,
   customExperiences,

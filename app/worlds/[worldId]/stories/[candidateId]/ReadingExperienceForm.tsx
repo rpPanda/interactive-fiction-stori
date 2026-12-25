@@ -42,6 +42,7 @@ export type ReadingExperienceFormProps = {
   storyTitle: string;
   genre: Genre;
   plannedChapters: number;
+  selectedIllustrationChapters: number[];
   worldKit: Kit;
   recipes: ReadingExperienceRecipe[];
   /** Each recipe built on this world's kit by the server (buildCustomExperience). */
@@ -70,7 +71,17 @@ export type ReadingExperienceFormProps = {
 
 type FormContext = Pick<
   ReadingExperienceFormProps,
-  "genre" | "plannedChapters" | "worldKit" | "recipes" | "customExperiences" | "bases" | "worldDrafts" | "saved" | "published" | "readOnlyReason"
+  | "genre"
+  | "plannedChapters"
+  | "selectedIllustrationChapters"
+  | "worldKit"
+  | "recipes"
+  | "customExperiences"
+  | "bases"
+  | "worldDrafts"
+  | "saved"
+  | "published"
+  | "readOnlyReason"
 >;
 
 type Setting = Pick<ReadingExperienceV1, "interlude" | "effect" | "interior" | "allowPronouns">;
@@ -101,6 +112,7 @@ type FormAction =
   | { type: "choose"; target: Target }
   | { type: "answer"; replace: boolean }
   | { type: "change"; patch: Partial<Setting> }
+  | { type: "toggle-chapter"; chapter: number; checked: boolean }
   | { type: "design"; path: string; value: unknown }
   | { type: "reset" } // a deliberate reload: take the saved experience again
   | { type: "sync" }; // start again only if the saved experience or the published state has changed
@@ -138,6 +150,11 @@ const INTERIORS: Option<InteriorMode>[] = [
   { value: "off", label: "Off", hint: "No pictures inside the book; the text stands alone." },
   { value: "existing", label: "As the design sets them", hint: "The pictures the world’s design already sets, within the spending caps." },
 ];
+const SELECTED_INTERIOR: Option<InteriorMode> = {
+  value: "selected",
+  label: "Selected chapters",
+  hint: "An illustration may follow a chapter the reader has finished and chosen to continue from.",
+};
 
 /** The kit's closed lists the fine-tuning offers, by path; each label and hint comes from the variable's own entry. */
 const KIT_CHOICES: Record<string, readonly string[]> = {
@@ -265,9 +282,18 @@ export function reduceForm(state: FormState, action: FormAction, ctx: FormContex
     const next = action.replace ? chooseDesign(state, state.confirm, ctx) : state;
     return settle({ ...next, confirm: null }, ctx);
   }
+  if (action.type === "toggle-chapter") {
+    if (!ctx.selectedIllustrationChapters.includes(action.chapter)) return state;
+    const chapters = action.checked
+      ? [...new Set([...state.draft.chapters, action.chapter])].sort((a, b) => a - b)
+      : state.draft.chapters.filter((chapter) => chapter !== action.chapter);
+    return settle({ ...state, draft: { ...state.draft, chapters } }, ctx);
+  }
   if (action.type === "change") {
     const patch = action.patch.interlude === "quiet" ? { effect: "still" as const, ...action.patch } : action.patch;
-    return settle({ ...state, draft: { ...state.draft, ...patch } }, ctx);
+    const draft = { ...state.draft, ...patch };
+    if (patch.interior && patch.interior !== "selected") draft.chapters = [];
+    return settle({ ...state, draft }, ctx);
   }
   const kit = withoutStaleLocks(setAt(state.draft.kit, action.path, action.value));
   return settle({ ...state, draft: { ...state.draft, source: "custom", kit } }, ctx);
@@ -301,7 +327,12 @@ function targetLabel(target: Target, ctx: FormContext): string {
 
 function focusIdFor(errors: ReadingExperienceIssue[]): string {
   for (const { field } of errors) {
-    const id = field === "source" || field === "recipe" ? "rx-mode" : idOf(field.replace(/^kit\./, ""));
+    const id =
+      field === "source" || field === "recipe"
+        ? "rx-mode"
+        : field === "chapters" || field.startsWith("chapters.")
+          ? "rx-chapters"
+          : idOf(field.replace(/^kit\./, ""));
     if (document.getElementById(id)) return id;
   }
   return "rx-errors";
@@ -475,7 +506,7 @@ function Summary({
         <dt>Effect</dt>
         <dd>{draft.interlude === "quiet" ? "None, for a quiet interlude" : labelOf(EFFECTS, draft.effect)}</dd>
         <dt>Pictures inside the book</dt>
-        <dd>{draft.interior === "selected" ? "Chosen pictures" : labelOf(INTERIORS, draft.interior)}</dd>
+        <dd>{draft.interior === "selected" ? "Illustrations after selected chapters" : labelOf(INTERIORS, draft.interior)}</dd>
         <dt>Readers may choose pronouns</dt>
         <dd>{draft.allowPronouns ? "Yes" : "No"}</dd>
       </dl>
@@ -509,8 +540,10 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const valid = allErrors.length === 0;
   const look = describeLook(draft, props);
   const summaryDraft = draftOf(baseline(props));
+  const interiorOptions = props.selectedIllustrationChapters.length ? [...INTERIORS, SELECTED_INTERIOR] : INTERIORS;
   const baseIndex = bases.findIndex(({ kit }) => sameKit(kit, draft.kit));
-  const messageFor = (path: string) => allErrors.find((e) => e.field === path || e.field === `kit.${path}`)?.message;
+  const messageFor = (path: string) =>
+    allErrors.find((e) => e.field === path || e.field === `kit.${path}` || (path === "chapters" && e.field.startsWith("chapters.")))?.message;
   const dispatch = (action: FormAction) => {
     onDraftEdit?.();
     setState((current) => reduceForm(current, action, props));
@@ -687,12 +720,41 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               <Choice
                 id="rx-interior"
                 legend="Pictures inside the book"
-                hint={draft.interior === "selected" ? "Chosen pictures are set in a later step; this story keeps them until then." : undefined}
-                options={INTERIORS}
+                options={interiorOptions}
                 value={draft.interior}
                 error={messageFor("interior")}
                 onChange={(interior) => dispatch({ type: "change", patch: { interior } })}
               />
+              {draft.interior === "selected" ? (
+                <fieldset className={styles.group} aria-describedby={messageFor("chapters") ? "rx-chapters-error" : undefined}>
+                  <legend className={styles.legend}>Eligible chapters</legend>
+                  <p className={styles.hint}>
+                    Chapter numbers only; no story details. An illustration is considered after a reader finishes one of these chapters and chooses to continue. The final chapter is not eligible.
+                  </p>
+                  {props.selectedIllustrationChapters.map((chapter, index) => (
+                    <label key={chapter} className={styles.option}>
+                      <input
+                        id={index === 0 ? "rx-chapters" : `rx-chapter-${chapter}`}
+                        type="checkbox"
+                        checked={draft.chapters.includes(chapter)}
+                        onChange={(event) => dispatch({ type: "toggle-chapter", chapter, checked: event.target.checked })}
+                      />
+                      <span>
+                        <span className={styles.optionName}>Chapter {chapter}</span>
+                        <span className={styles.optionHint}>A picture after this chapter, if its scene is safe and eligible.</span>
+                      </span>
+                    </label>
+                  ))}
+                  {messageFor("chapters") ? (
+                    <p id="rx-chapters-error" className={styles.error}>
+                      {messageFor("chapters")}
+                    </p>
+                  ) : null}
+                  <p className={styles.hint}>
+                    <strong>Cost and permission:</strong> pictures use the site’s image budget, never a reader’s key. Each one is checked against safe material, the current budget and the world’s permissions; a missing picture will not hold up the story.
+                  </p>
+                </fieldset>
+              ) : null}
               {draft.interior === "existing" ? kitChoice("pictures.frequency") : null}
               <label className={styles.option}>
                 <input

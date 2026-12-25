@@ -3,6 +3,7 @@
 // cap and reservation. Live drawing is off unless MEMORY_ART_LIVE is 1: then nothing is queued, admitted or paid. An outcome the
 // provider may have billed and not reported is held, never drawn again. Server code only.
 import type { Paragraph } from "@/lib/story";
+import { selectedIllustrationChapterNumbers } from "@/lib/experience-art";
 import { validateReadingExperience } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
@@ -59,6 +60,8 @@ export async function drawMemoryArt(db: Db, storyId: string, chapter: number, op
     .where("branch", "=", branchOf(state, chapter))
     .executeTakeFirst();
   const plannedChapters = state.plan.acts.length;
+  const eligibleChapters = selectedIllustrationChapterNumbers(plannedChapters, style.kinds, memoryArtLive());
+  if (!eligibleChapters.includes(chapter)) return;
   const valid = validateReadingExperience(experience, { plannedChapters });
   const selection = selectMemoryArt({
     experience,
@@ -72,7 +75,7 @@ export async function drawMemoryArt(db: Db, storyId: string, chapter: number, op
     },
     preChapterPrefix: { committed: true, actions: state.chosen.filter((c) => c.after < chapter).map((c) => c.action) },
     edition: { id: storyId, snapshot: seq ?? 0 },
-    style: { id: style.id, version: style.version, allowed: style.kinds.includes("memory") },
+    style: { id: style.id, version: style.version, allowed: eligibleChapters.includes(chapter) },
     currentRating: rating,
     briefRating: rating,
     interiorArtEnabled: valid.success && valid.value.interior !== "off",

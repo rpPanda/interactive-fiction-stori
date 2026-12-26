@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { BoundBook } from "@/components/BoundBook";
 import { Cover, type CoverTitle } from "@/components/Cover";
 import { Spine } from "@/components/Spine";
@@ -33,7 +33,8 @@ import { bindingOf, spineWidth, type Cloth } from "@/lib/cloth";
 import { LENGTH_CHAPTERS } from "@/src/story/terms";
 import styles from "./books.module.css";
 
-const REFRESH = 15_000; // how often a book whose next chapter is being set is read again
+const REFRESH = 15_000; // how long before a book whose next chapter is being set is read again; doubled each time, up to REFRESH_CAP
+const REFRESH_CAP = 300_000;
 const POLL_CAP = 30_000; // the longest wait between checks of a request still being planned
 
 const noop = () => () => {};
@@ -101,36 +102,61 @@ export function Books({ tonight }: { tonight: ReactNode }) {
     for (const planId of begunSavedPlanIds(saved, records)) unsaveTitle(planId);
   }, [records, saved]);
 
-  // The engine knows how far each story has come. Books whose next chapter is not written are read again until it is.
+  // The engine knows how far each story has come. Every book is read once; after that, only books whose next chapter is not written
+  // yet are read again, while the tab is in view, backing off until which books those are changes.
   const ids = shelf ? [...shelf.reading, ...shelf.finished].flatMap((b) => (b.storyId ? [b.storyId] : [])) : [];
   const key = ids.join(",");
-  const setting = shelf?.reading.some((b) => {
+  const setting = shelf?.reading.flatMap((b) => {
     const s = stories[b.storyId ?? ""];
-    return s && !s.chapters.at(-1)?.complete;
-  });
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!setting) return;
-    const every = window.setInterval(() => setTick((n) => n + 1), REFRESH);
-    return () => window.clearInterval(every);
-  }, [setting]);
-  useEffect(() => {
-    let stop = false;
-    for (const id of key.split(",").filter(Boolean)) {
+    return b.storyId && s && !s.chapters.at(-1)?.complete ? [b.storyId] : [];
+  }) ?? [];
+  const settingKey = setting.join(",");
+  const readStories = useCallback((list: string[], live: () => boolean) => {
+    for (const id of list) {
       readLiveProgress(id)
         .catch(() => null)
         .then((story) => {
-          if (stop) return;
+          if (!live()) return;
           // Only a story has chapters; the other answer says its world is closed.
           if (story && !("chapters" in story)) return setClosed((c) => ({ ...c, [id]: true }));
           setClosed((c) => ({ ...c, [id]: false }));
           setStories((s) => ({ ...s, [id]: story ?? s[id] ?? null }));
         });
     }
+  }, []);
+  useEffect(() => {
+    let stop = false;
+    readStories(key.split(",").filter(Boolean), () => !stop);
     return () => {
       stop = true;
     };
-  }, [key, tick]);
+  }, [key, readStories]);
+  useEffect(() => {
+    if (!settingKey) return;
+    let stop = false;
+    let wait = REFRESH;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      timer = setTimeout(() => {
+        readStories(settingKey.split(","), () => !stop);
+        wait = Math.min(wait * 2, REFRESH_CAP);
+        again();
+      }, wait);
+    };
+    const visibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "visible") return;
+      readStories(settingKey.split(","), () => !stop);
+      again();
+    };
+    if (document.visibilityState === "visible") again();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [settingKey, readStories]);
 
   // A title asked for turns into its own edition as soon as it is planned, whichever page the reader is on.
   const [failed, setFailed] = useState<Record<string, string>>({});

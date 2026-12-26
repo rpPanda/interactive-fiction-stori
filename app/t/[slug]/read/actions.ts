@@ -5,6 +5,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { authorizeStoryOwner, currentViewer } from "@/src/auth/access";
+import type { StoryGlance } from "@/lib/books";
 import type { Kit } from "@/lib/kit";
 import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
@@ -16,7 +17,7 @@ import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
 import { begin, choose, needsWriting, pausedBy, read, retryFailed, storyDb } from "@/src/story/service";
 import type { StoryPosition } from "@/src/story/play";
-import { storyView, type ReaderStory } from "@/src/story/view";
+import { storyGlance, storyView, type ReaderStory } from "@/src/story/view";
 import { readingPlaces, type ReadingPlace } from "@/src/plates";
 import { publicOrigin, sharedSample } from "@/src/story/share";
 import type { ReadingMilestoneInput } from "@/src/story/milestones";
@@ -235,11 +236,11 @@ export async function readSampleLink(slug: string): Promise<string | null> {
   return origin && sample ? `${origin}/t/${sample.slug}` : null;
 }
 
-/** The story as far as the reader has come, read only: nothing is written or scheduled. Your books uses this; only the reading page keeps a story being written. */
-export async function readLiveProgress(storyId: string): Promise<ReaderStory | null | Closed> {
+/** The story's progress as Your books shows it (storyGlance), read only: nothing is written or scheduled. Only the reading page keeps a story being written. */
+export async function readLiveProgress(storyId: string): Promise<StoryGlance | null | Closed> {
   if (!StoryId.safeParse(storyId).success) return null;
   if (await closed(storyId)) return { closed: true };
-  return read(storyId);
+  return storyGlance(storyDb(), storyId);
 }
 
 export type ChooseResult = { story: LiveReaderStory } | { error: string };

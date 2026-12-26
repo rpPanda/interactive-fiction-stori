@@ -5,8 +5,10 @@ import { Suspense } from "react";
 import { Cover } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { yourWorlds } from "@/app/w/[world]/yours/data";
+import { getSessionUser } from "@/src/auth/session";
 import { currentReader } from "@/src/identity/reader";
 import { coverOf } from "@/lib/titles";
+import { openedBooks } from "@/src/library/store";
 import { platesFor } from "@/src/plates";
 import { cardOf } from "@/src/story/card";
 import { storyDb } from "@/src/story/service";
@@ -72,6 +74,9 @@ const SHOWN = 30;
 async function Tonight() {
   await connection();
   const db = storyDb();
+  const user = await getSessionUser();
+  // A signed-in reader with a book begun is not offered tonight's titles here, so they are not read.
+  if (user && (await openedBooks(db, user.id)).slugs.size > 0) return null;
   const titles = await tonightsTitles(db, new Date());
   if (!titles.length) {
     return (

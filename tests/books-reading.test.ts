@@ -39,6 +39,8 @@ vi.mock("@/src/story/experience", () => ({ pinnedExperience: pinned.experience, 
 
 const art = vi.hoisted(() => ({ readMemoryArtForReader: vi.fn(async (): Promise<unknown> => null) }));
 vi.mock("@/src/art/memory-read", () => art);
+const glance = vi.hoisted(() => ({ storyGlance: vi.fn(async () => ({ target: 3, chapters: [], ending: null })) }));
+vi.mock("@/src/story/view", async (original) => ({ ...(await original<typeof import("@/src/story/view")>()), storyGlance: glance.storyGlance }));
 
 const { readLiveProgress, readLiveStory } = await import("@/app/t/[slug]/read/actions");
 const id = "9661dd93-716d-4684-aaf4-d60d6d5f9561";
@@ -68,7 +70,8 @@ describe("reading a story's progress", () => {
   });
 
   it("never schedules writing for Your books, which only reads", async () => {
-    expect(await readLiveProgress(id)).toBe(view);
+    expect(await readLiveProgress(id)).toEqual({ target: 3, chapters: [], ending: null });
+    expect(glance.storyGlance).toHaveBeenCalledWith(undefined, id);
     expect(needsWriting).not.toHaveBeenCalled();
     expect(writeOn).not.toHaveBeenCalled();
   });

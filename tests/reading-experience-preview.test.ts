@@ -5,16 +5,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { InterludeLeaf } from "@/app/t/[slug]/read/InterludeLeaf";
+import { PartEnd } from "@/app/t/[slug]/read/KitParts";
 import { ReadingPreview } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingPreview";
 import {
   DEFAULT_CHOICE_ID,
   previewMaterial,
   SAMPLE_LABEL,
+  samplePartEnd,
   sampleChapter,
   sampleChoices,
   sampleParagraphs,
   sampleTold,
   shownExperience,
+  SURFACES,
   waitFor,
 } from "@/app/worlds/[worldId]/stories/[candidateId]/reading-preview-state";
 import { groupsOf } from "@/lib/kit-style";
@@ -85,6 +88,16 @@ describe("the preview page", () => {
   it("says so when the draft is invalid, and says when the opening is not written", () => {
     expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [OPENING], stale: true }))).toContain("your last valid settings");
     expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [] }))).toContain("The opening is not written yet.");
+  });
+
+  it("offers a labeled part transition from the synthetic route using the reader's part-end markup", () => {
+    expect(SURFACES).toContain("part-end");
+    expect(SAMPLE_LABEL).toBe("Sample scene — not part of this story");
+    const partEnd = samplePartEnd();
+    const html = renderToStaticMarkup(createElement(PartEnd, { ...partEnd, onWho: () => {}, blankRef: () => {} }));
+    expect(partEnd.stage).toBe("writing");
+    expect(html).toContain("The story so far");
+    expect(html).toContain("The next part is being written.");
   });
 });
 

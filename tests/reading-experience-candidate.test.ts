@@ -70,6 +70,7 @@ describe("candidate reading experience and publication", () => {
     expect(readingExperiencePublishBlockReason(status({ valid: false }), props.saved)).toBeNull();
     expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: true, unavailable: false })).toContain("replacement");
     expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: false, unavailable: true })).toContain("unavailable");
+    expect(readingExperiencePublishBlockReason(status({ dirty: true }), props.saved, true)).toBe("This story changed. Reload the saved version before publishing.");
   });
 
   it("blocks publishing with the real unavailable reason and reserves the fixed summary for published stories", () => {

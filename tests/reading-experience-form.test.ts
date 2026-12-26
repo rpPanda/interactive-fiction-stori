@@ -46,8 +46,11 @@ describe("the candidate's reading experience", () => {
     const html = renderToStaticMarkup(createElement(ReadingExperienceForm, base));
     expect(html).toMatch(/<input id="rx-mode"[^>]*checked=""/);
     expect(html).toContain("Using the world’s design. Nothing is saved for this story yet.");
-    expect(html).not.toContain("A sample of the look");
-    expect(html).not.toContain('id="rx-sample"');
+    expect(html).toContain("The look of this story");
+    expect(html.match(/name="rx-sample"/g)).toHaveLength(8);
+    expect(html.indexOf("Use the world’s design")).toBeLessThan(html.indexOf("The Library"));
+    for (const recipe of recipes) expect(html).toContain(recipe.label);
+    expect(html).not.toContain("Customize this story");
     expect(html).not.toContain("No suggestions have been drafted");
     expect(html).toContain("Suggestions are made and chosen on the world’s design page.");
     expect(html).not.toContain("Selected chapters");
@@ -83,8 +86,8 @@ describe("the candidate's reading experience", () => {
     expect(validateReadingExperience(next.lastValid, { plannedChapters: 4 }).success).toBe(true);
 
     const html = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, saved: { experience: next.lastValid, revision: 1 } }));
-    expect(html).toContain("A sample of the look");
-    expect(html).toContain('id="rx-sample"');
+    expect(html).toContain("The look of this story");
+    expect(html).toContain('name="rx-sample"');
     expect(html).not.toContain("the paper, type and marks the world already uses");
   });
 
@@ -120,6 +123,28 @@ describe("the candidate's reading experience", () => {
     const html = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, saved: { experience: quiet.lastValid, revision: 1 } }));
     expect(html).toContain('id="rx-interlude"');
     expect(html).not.toContain('id="rx-effect"');
+  });
+
+  it("fine-tunes the full type vocabulary through the validated draft and honors its locks", () => {
+    for (const [path, value] of [
+      ["type.headingCase", "small-caps"],
+      ["type.headingAlign", "centre"],
+      ["type.figures", "lining"],
+    ] as const) {
+      const tuned = reduceForm(initialFormState(base), { type: "design", path, value }, base);
+      expect(tuned.errors).toEqual([]);
+      expect(tuned.lastValid?.kit.type[path.split(".")[1] as "headingCase" | "headingAlign" | "figures"]).toBe(value);
+    }
+
+    const lockedWorld = structuredClone(worldKit);
+    lockedWorld.locks = { ...lockedWorld.locks, "type.headingCase": { open: ["as-set", "small-caps"] } };
+    const lockedContext = { ...base, worldKit: lockedWorld };
+    const allowed = reduceForm(initialFormState(lockedContext), { type: "design", path: "type.headingCase", value: "small-caps" }, lockedContext);
+    expect(allowed.draft.kit.locks["type.headingCase"]).toEqual({ open: ["as-set", "small-caps"] });
+    const outsideLock = reduceForm(initialFormState(lockedContext), { type: "design", path: "type.headingCase", value: "capitals" }, lockedContext);
+    expect(outsideLock.draft.kit.locks).not.toHaveProperty("type.headingCase");
+    expect(outsideLock.lastValid?.kit.type.headingCase).toBe("capitals");
+    expect(outsideLock.errors).toEqual([]);
   });
 
   it("keeps the last valid experience when a look cannot be saved, and names the field", () => {
@@ -211,6 +236,32 @@ describe("the candidate's reading experience", () => {
     expect(reduceForm(edited, { type: "reset" }, props).lastValid).toEqual(start.lastValid);
   });
 
+  it("keeps dirty values when another revision arrives, then offers the deliberate reload", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const edited = reduceForm(start, { type: "change", patch: { allowPronouns: true } }, props);
+    const changed = { ...props, saved: { experience: customExperiences["the-library"], revision: 4 } };
+
+    const synced = reduceForm(edited, { type: "sync" }, changed);
+    expect(synced.draft.allowPronouns).toBe(true);
+    expect(synced.lastValid?.allowPronouns).toBe(true);
+    expect(reduceForm(edited, { type: "reset" }, changed).draft.allowPronouns).toBe(false);
+
+    const html = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, { ...changed, stale: true, onReload: () => {}, onDraftChange: () => {}, onSave: () => {} }),
+    );
+    expect(html).toContain("This story changed. Reload the saved version before publishing.");
+    expect(html).toContain("Reload the saved version");
+  });
+
+  it("starts a clean form from a newer saved revision without mistaking the old baseline for a dirty draft", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const changed = { ...props, saved: { experience: customExperiences["the-library"], revision: 4 } };
+
+    expect(reduceForm(start, { type: "sync" }, changed).lastValid).toEqual(customExperiences["the-library"]);
+  });
+
   it("locks the draft while a save is pending, and leaves it editable after a failed save", () => {
     const saving = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, pending: true }));
     expect(saving).toMatch(/<fieldset[^>]*disabled=""/);
@@ -236,11 +287,11 @@ describe("the candidate's reading experience", () => {
 
   it("keeps the inherited design available when no recipe can be composed", () => {
     const withoutRecipes = { ...base, recipes: [], customExperiences: {} };
-    const state = initialFormState(withoutRecipes);
-    expect(state.lastRecipe).toBeNull();
-    expect(renderToStaticMarkup(createElement(ReadingExperienceForm, withoutRecipes))).toContain("Customize this story");
+    const html = renderToStaticMarkup(createElement(ReadingExperienceForm, withoutRecipes));
+    expect(html).toContain("Use the world’s design");
+    expect(html.match(/name="rx-sample"/g)).toHaveLength(1);
 
-    const custom = reduceForm(state, { type: "choose", target: { kind: "custom" } }, withoutRecipes);
+    const custom = reduceForm(initialFormState(withoutRecipes), { type: "design", path: "paper.texture", value: "laid" }, withoutRecipes);
     expect(custom.draft.source).toBe("custom");
     expect(custom.errors).toEqual([]);
   });

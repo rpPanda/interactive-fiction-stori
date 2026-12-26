@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import type { Genre } from "@/lib/catalogue";
 import type { ReadingExperienceIssue, ReadingExperienceV1, RecipeId } from "@/lib/reading-experience";
 import { saveAuthorExperienceAction, type ExperienceResult } from "@/app/worlds/author-story-actions";
@@ -37,9 +36,12 @@ export type CandidateReadingExperienceProps = {
 const NO_ISSUES: ReadingExperienceIssue[] = [];
 const STALE_EXPERIENCE = "This story changed. Reload the saved version before publishing.";
 const CLEAN_DRAFT_STATUS: ReadingExperienceDraftStatus = { dirty: false, valid: true, errors: NO_ISSUES };
+type DraftSnapshot = { revision: number; experience: ReadingExperienceV1 | null; status: ReadingExperienceDraftStatus; policy: string; stale: boolean };
+const draftPolicy = (published: boolean, readOnlyReason: string | null) => JSON.stringify([published, readOnlyReason]);
 
 /** A never-saved inherited design may fail today's save floor; publication still follows the existing fallback. */
-export function readingExperiencePublishBlockReason(status: ReadingExperienceDraftStatus, saved: SavedExperience): string | null {
+export function readingExperiencePublishBlockReason(status: ReadingExperienceDraftStatus, saved: SavedExperience, stale = false): string | null {
+  if (stale) return STALE_EXPERIENCE;
   if (saved.damaged) return "Save a replacement reading experience before publishing.";
   if (saved.unavailable && !status.dirty) return "Selected chapter illustrations are unavailable. Choose another picture mode and save it before publishing.";
   if (status.dirty) return "Save this story’s reading experience before publishing.";
@@ -67,25 +69,27 @@ export function CandidateReadingExperience({
   hasCover,
   published,
 }: CandidateReadingExperienceProps) {
-  const router = useRouter();
   const [storedOverride, setStoredOverride] = useState<SavedExperience | null>(null);
   const stored = storedOverride && storedOverride.revision > initialSaved.revision ? storedOverride : initialSaved;
-  const [draftSnapshot, setDraftSnapshot] = useState(() => ({
+  const [draftSnapshot, setDraftSnapshot] = useState<DraftSnapshot>(() => ({
     revision: initialSaved.revision,
     experience: initialSaved.experience,
     status: CLEAN_DRAFT_STATUS,
+    policy: draftPolicy(published, readOnlyReason),
+    stale: false,
   }));
-  const isDraftCurrent = draftSnapshot.revision === stored.revision;
+  const samePolicy = draftSnapshot.policy === draftPolicy(published, readOnlyReason);
+  const staleDraft = samePolicy && (draftSnapshot.stale || (draftSnapshot.revision !== stored.revision && draftSnapshot.status.dirty));
+  const isDraftCurrent = draftSnapshot.revision === stored.revision || staleDraft;
   const experience = isDraftCurrent ? draftSnapshot.experience : stored.experience;
   const draftStatus = isDraftCurrent ? draftSnapshot.status : CLEAN_DRAFT_STATUS;
   const [saveResult, setSaveResult] = useState<ExperienceResult>(null);
-  const [publishResetKey, setPublishResetKey] = useState(0);
   const [pending, startTransition] = useTransition();
 
   const serverErrors = saveResult?.ok === false ? (saveResult.errors ?? NO_ISSUES) : NO_ISSUES;
   const saveError = saveResult?.ok === false ? saveResult.error : null;
   const saveWasStale = saveError === STALE_EXPERIENCE;
-  const blockReason = readOnlyReason ?? readingExperiencePublishBlockReason(draftStatus, stored);
+  const blockReason = readOnlyReason ?? readingExperiencePublishBlockReason(draftStatus, stored, staleDraft);
   const canPublish = !pending && !published && blockReason === null;
   const inheritedFallback =
     !draftStatus.valid &&
@@ -95,7 +99,11 @@ export function CandidateReadingExperience({
     !stored.damaged;
 
   function onDraftChange(next: ReadingExperienceV1 | null, status: ReadingExperienceDraftStatus) {
-    setDraftSnapshot({ revision: stored.revision, experience: next, status });
+    setDraftSnapshot((current) => {
+      const policy = draftPolicy(published, readOnlyReason);
+      const stale = current.policy === policy && (current.stale || (current.revision !== stored.revision && current.status.dirty));
+      return { revision: stale ? current.revision : stored.revision, experience: next, status, policy, stale };
+    });
   }
 
   function saveExperience(next: ReadingExperienceV1, expectedRevision: number) {
@@ -109,7 +117,16 @@ export function CandidateReadingExperience({
       try {
         const result = await saveAuthorExperienceAction(null, form);
         setSaveResult(result);
-        if (result?.ok) setStoredOverride({ experience: next, revision: result.revision, damaged: false, unavailable: false });
+        if (result?.ok) {
+          setStoredOverride({ experience: next, revision: result.revision, damaged: false, unavailable: false });
+          setDraftSnapshot({
+            revision: result.revision,
+            experience: next,
+            status: CLEAN_DRAFT_STATUS,
+            policy: draftPolicy(published, readOnlyReason),
+            stale: false,
+          });
+        }
       } catch {
         setSaveResult({ ok: false, error: "The reading experience did not save. Your changes are still here; try again." });
       }
@@ -117,10 +134,7 @@ export function CandidateReadingExperience({
   }
 
   function reloadSavedVersion() {
-    setDraftSnapshot({ revision: stored.revision, experience: stored.experience, status: CLEAN_DRAFT_STATUS });
-    setSaveResult(null);
-    setPublishResetKey((key) => key + 1);
-    router.refresh();
+    window.location.reload();
   }
 
   return (
@@ -141,7 +155,7 @@ export function CandidateReadingExperience({
           readOnlyReason={readOnlyReason}
           pending={pending}
           error={saveError}
-          stale={saveWasStale}
+          stale={saveWasStale || staleDraft}
           serverErrors={serverErrors}
           onDraftEdit={() =>
             setSaveResult((current) =>
@@ -178,7 +192,6 @@ export function CandidateReadingExperience({
             ) : null}
             <div className={a.side}>
               <PublishStory
-                key={publishResetKey}
                 worldId={worldId}
                 storyId={storyId}
                 hasCover={hasCover}

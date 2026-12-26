@@ -259,6 +259,16 @@ describe("titles", () => {
     expect((await titlesInWorld(db, worldId)).map((t) => t.planId)).toEqual([written, unwritten]);
   });
 
+  it("lists a title as its plan now reads once the plan changes, and drops it once the plan is no longer a title", async () => {
+    const worldId = await worldWith("Changing plan world", true);
+    const id = await shelve(worldId, shelved("Before the edit"));
+    expect(await titlesInWorld(db, worldId)).toMatchObject([{ planId: id, title: "Before the edit" }]);
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify({ ...shelved("After the edit"), hook: "A new hook for the same story." }) }).where("id", "=", id).execute();
+    expect(await titlesInWorld(db, worldId)).toMatchObject([{ planId: id, title: "After the edit", hook: "A new hook for the same story." }]);
+    await db.updateTable("story_plan_pool").set({ plan: JSON.stringify({ ...shelved("After the edit"), title: "" }) }).where("id", "=", id).execute();
+    expect(await titlesInWorld(db, worldId)).toEqual([]);
+  });
+
   it("finds a title by its slug, and not once renamed or not ready", async () => {
     const worldId = await worldWith("Slug world", true);
     const id = await shelve(worldId, shelved("Caf\u00e9 Noir, Nine O’Clock!"));

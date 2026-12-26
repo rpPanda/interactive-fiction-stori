@@ -320,6 +320,35 @@ async function deskContexts(db: Db, worldIds: string[], pins?: Map<string, numbe
   return new Map(worldIds.map((id) => [id, { controls: controls.get(id)!, desk: desks.get(id)! }] as const));
 }
 
+const REVISION = sql<string>`md5(plan::text)`;
+/** Plans held per isolate, by plan id, with the revision each was read at: a plan is read again only once it has changed. */
+const PLAN_CACHE_MAX = 1000;
+const planCache = new Map<string, { revision: string; plan: unknown }>();
+
+/**
+ * The plan of each row: from the cache where it holds the row's revision, else read in one query. A row that has gone by
+ * the time its plan is read is left out.
+ */
+async function withPlans<T extends { id: string; revision: string }>(db: Db, rows: T[]): Promise<(T & { plan: unknown })[]> {
+  const found = new Map<string, unknown>();
+  const missing: string[] = [];
+  for (const r of rows) {
+    const held = planCache.get(r.id);
+    if (held?.revision === r.revision) found.set(r.id, held.plan);
+    else missing.push(r.id);
+  }
+  if (missing.length) {
+    const read = await db.selectFrom("story_plan_pool").select(["id", "plan", REVISION.as("revision")]).where("id", "in", missing).execute();
+    for (const r of read) {
+      found.set(r.id, r.plan);
+      planCache.delete(r.id);
+      planCache.set(r.id, { revision: r.revision, plan: r.plan });
+      while (planCache.size > PLAN_CACHE_MAX) planCache.delete(planCache.keys().next().value!);
+    }
+  }
+  return rows.flatMap((r) => (found.has(r.id) ? [{ ...r, plan: found.get(r.id) }] : []));
+}
+
 /**
  * Free, listed titles in the given ready worlds (in one slot, when given), oldest first. Readers see only those the author
  * has not taken off the list, and, where the world asks for it, approved (`asReaders`); the count that keeps the shelf stocked sees them all.
@@ -329,7 +358,7 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders =
   const pins = await publishedPins(db, worlds.map((w) => w.id));
   const all = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
+    .select(["id", "world_id", "world_seq", REVISION.as("revision"), "created_at", "story_id"])
     .where("world_id", "in", worlds.map((w) => w.id))
     .where("taken_at", "is", null)
     .where("reader_world_id", "is", null)
@@ -340,7 +369,8 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders =
     .execute();
   // A title planned against another version than the one new stories read is not on the shelf, even before it is retired.
   const fits = publicationCheck(db, pins);
-  const rows = (await Promise.all(all.map(async (r) => ((await fits(r.world_id, r.world_seq)) ? [r] : [])))).flat();
+  const fitting = (await Promise.all(all.map(async (r) => ((await fits(r.world_id, r.world_seq)) ? [r] : [])))).flat();
+  const rows = await withPlans(db, fitting);
   const byId = new Map(worlds.map((w) => [w.id, w]));
   const from = await sources(db, worlds.map((w) => w.id));
   const opening = await openings(db, rows);

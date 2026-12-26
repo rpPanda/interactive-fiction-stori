@@ -145,7 +145,7 @@ function EditionCard({ title, world, number, finishedOn, band, ink }: { title: s
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, height: 512 }}>
-        <div style={{ display: "flex", fontSize: 26, color: INK_2 }}>{`Edition of One · No. ${String(number).padStart(4, "0")}`}</div>
+        <div style={{ display: "flex", fontSize: 26, color: INK_2 }}>{`ifstori · No. ${String(number).padStart(4, "0")}`}</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: titleSize, fontWeight: 800, lineHeight: 1.02 }}>{title}</div>
           <div style={{ display: "flex", marginTop: 28, fontSize: 36 }}>{`Set in ${world}`}</div>

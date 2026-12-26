@@ -4,7 +4,7 @@ Product roadmap · 16 December 2026 · baseline `511a367` · proposed work, not 
 
 **Bet:** a reader will come back if they can sample a good book immediately, see a decision change the story, and reach an ending worth telling a friend about. Win that experience for one short book before increasing catalogue size or traffic. The first audience is a fiction reader with a spare evening, on phone or laptop. The first distribution channel is a reader sending one other reader a book.
 
-**What to protect:** a novel with choices, a real ending, and an edition that belongs to its reader. Never put a score, choice popularity, a risk label, a streak, a referral counter or an upgrade wall between a paragraph and its consequence. Keep “Edition of One” on the cover. No new brand system.
+**What to protect:** a novel with choices, a real ending, and an edition that belongs to its reader. Never put a score, choice popularity, a risk label, a streak, a referral counter or an upgrade wall between a paragraph and its consequence. Keep “ifstori” and the edition number on the cover (owner, 25 December 2026; it replaces “Edition of One”). No new brand system.
 
 ## What is already here
 

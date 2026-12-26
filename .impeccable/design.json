@@ -1,56 +1,77 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T20:19:01Z",
+  "generatedAt": "2026-12-25T15:59:05Z",
   "title": "Design System: ifstori",
   "extensions": {
     "colorMeta": {
-      "greyboard": { "role": "neutral", "displayName": "Greyboard", "canonical": "#c6c8c3", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
-      "greyboard-lift": { "role": "neutral", "displayName": "Greyboard Lift", "canonical": "#d3d5d0", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
-      "greyboard-deep": { "role": "neutral", "displayName": "Greyboard Deep", "canonical": "#b3b5af", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
-      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#111111", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"] },
-      "ink-2": { "role": "neutral", "displayName": "Ink 2", "canonical": "#363833", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"] },
-      "ink-hover": { "role": "neutral", "displayName": "Ink Hover", "canonical": "#2a2a2a", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"] },
-      "mystery-yellow": { "role": "secondary", "displayName": "Mystery Yellow (provisional genre band)", "canonical": "#f2b705", "tonalRamp": ["#260000", "#4c1600", "#6f3900", "#945c00", "#ba8100", "#e1a600", "#ffc72e", "#ffe557"] },
-      "romance-crimson": { "role": "secondary", "displayName": "Romance Crimson (provisional genre band)", "canonical": "#b3123a", "tonalRamp": ["#3c0000", "#690002", "#920021", "#bd2141", "#e74e63", "#ff7687", "#ff97a6", "#ffb5c2"] },
-      "adventure-ultramarine": { "role": "secondary", "displayName": "Adventure Ultramarine (provisional genre band)", "canonical": "#2337c6", "tonalRamp": ["#160067", "#120092", "#1d2aba", "#3655e4", "#557dff", "#76a4ff", "#94c6ff", "#b0e4ff"] },
-      "band-ink-light": { "role": "neutral", "displayName": "Band Ink (white)", "canonical": "#ffffff", "tonalRamp": ["#111111", "#333333", "#555555", "#777777", "#999999", "#bbbbbb", "#dddddd", "#ffffff"] }
+      "greyboard": {"role": "neutral", "displayName": "Greyboard", "canonical": "#c6c8c3", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "greyboard-lift": {"role": "neutral", "displayName": "Greyboard Lift", "canonical": "#d3d5d0", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "greyboard-deep": {"role": "neutral", "displayName": "Greyboard Deep", "canonical": "#b3b5af", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "ink": {"role": "primary", "displayName": "Ink", "canonical": "#111111", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"]},
+      "ink-2": {"role": "neutral", "displayName": "Ink 2", "canonical": "#363833", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "ink-hover": {"role": "neutral", "displayName": "Ink Hover", "canonical": "#2a2a2a", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"]},
+      "mystery-yellow": {"role": "secondary", "displayName": "Mystery Yellow (provisional genre band)", "canonical": "#f2b705", "tonalRamp": ["#260000", "#4c1600", "#6f3900", "#945c00", "#ba8100", "#e1a600", "#ffc72e", "#ffe557"]},
+      "romance-crimson": {"role": "secondary", "displayName": "Romance Crimson (provisional genre band)", "canonical": "#b3123a", "tonalRamp": ["#3c0000", "#690002", "#920021", "#bd2141", "#e74e63", "#ff7687", "#ff97a6", "#ffb5c2"]},
+      "adventure-ultramarine": {"role": "secondary", "displayName": "Adventure Ultramarine (provisional genre band)", "canonical": "#2337c6", "tonalRamp": ["#160067", "#120092", "#1d2aba", "#3655e4", "#557dff", "#76a4ff", "#94c6ff", "#b0e4ff"]},
+      "band-ink-light": {"role": "neutral", "displayName": "Band Ink (white)", "canonical": "#ffffff", "tonalRamp": ["#111111", "#333333", "#555555", "#777777", "#999999", "#bbbbbb", "#dddddd", "#ffffff"]},
+      "ink-muted": {"role": "neutral", "displayName": "Ink Muted", "canonical": "#4b4d48", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "ink-faint": {"role": "neutral", "displayName": "Ink Faint", "canonical": "#6f716c", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "ink-pressed": {"role": "neutral", "displayName": "Ink Pressed", "canonical": "#000000", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d1d1d1", "#eeeeee"]},
+      "greyboard-hover": {"role": "neutral", "displayName": "Greyboard Hover", "canonical": "#e2e4df", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]},
+      "picture-ground": {"role": "neutral", "displayName": "Picture Ground", "canonical": "#e2e3df", "tonalRamp": ["#0a0c08", "#282926", "#474844", "#686a65", "#8b8d88", "#b0b2ad", "#d0d2cd", "#edefea"]}
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Page-level heading of a front-matter step." },
-      "headline": { "displayName": "Headline", "purpose": "Commission summary heading." },
-      "title": { "displayName": "Title", "purpose": "Option-group legends, section names, spine titles." },
-      "body": { "displayName": "Body", "purpose": "Running text and controls." },
-      "label": { "displayName": "Label", "purpose": "Captions, option details, sample-title line." },
-      "cover-title": { "displayName": "Cover Title", "purpose": "Title on the cover's bottom band, sized in cqw." },
-      "cover-hook": { "displayName": "Cover Hook", "purpose": "One-line hook under the cover title." },
-      "cover-series": { "displayName": "Cover Series Line", "purpose": "ifstori and edition number on the top band." }
+      "display": {"displayName": "Display", "purpose": "Page-level heading of a front-matter step."},
+      "headline": {"displayName": "Headline", "purpose": "The reader's name on Your books, and the commission sample's summary heading."},
+      "title": {"displayName": "Title", "purpose": "Option-group legends, section names, spine titles."},
+      "body": {"displayName": "Body", "purpose": "Running text and controls."},
+      "label": {"displayName": "Label", "purpose": "Captions, option details, sample-title line."},
+      "cover-title": {"displayName": "Cover Title", "purpose": "Title on the cover's bottom band, sized in cqw."},
+      "cover-hook": {"displayName": "Cover Hook", "purpose": "One-line hook under the cover title."},
+      "cover-series": {"displayName": "Cover Series Line", "purpose": "ifstori and edition number on the top band."},
+      "page-heading": {"displayName": "Page Heading", "purpose": "Page headings at product density."},
+      "lede": {"displayName": "Lede", "purpose": "The opening sentence of a page or section."},
+      "sub-heading": {"displayName": "Sub-heading", "purpose": "Sub-headings and option labels."},
+      "secondary": {"displayName": "Secondary", "purpose": "Secondary text."},
+      "small": {"displayName": "Small", "purpose": "Small running text and hints."},
+      "caption": {"displayName": "Caption", "purpose": "Captions and meta text."},
+      "floor": {"displayName": "Floor", "purpose": "The smallest size; nothing is set smaller."}
     },
     "shadows": [
-      { "name": "book-lift", "value": "0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55)", "purpose": "The only shadow: under covers, spines and the back-cover panel." }
+      {"name": "book-lift", "value": "0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55)", "purpose": "The only shadow: under covers, spines and the back-cover panel."}
     ],
     "motion": [
-      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Default easing: control state, cover lift (420ms), title and hook arrival, develop." },
-      { "name": "ease-in-out", "value": "cubic-bezier(0.65, 0, 0.35, 1)", "purpose": "The slow darkening of a pending picture panel (5.5s alternate), the one live signal." },
-      { "name": "control-state", "value": "160ms ease-out", "purpose": "Background and colour change on buttons and options." },
-      { "name": "develop", "value": "2600ms ease-out", "purpose": "A cover picture coming up in place from flat tone." },
-      { "name": "open-book", "value": "950ms grow, band colour flood from 700ms over 600ms, ease-out", "purpose": "Signature opening of a book; reduced motion is a 450ms cross-fade." },
-      { "name": "reading-settle", "value": "ground 1500ms ease-out after 400ms, ink switch at 1150ms, running head and Continue fade in over 900ms from 1300ms", "purpose": "Reading page: the opening's flood settles into the kit's ground; reduced motion settles in 450ms." },
-      { "name": "reading-passage", "value": "700ms ease-out, rise 0.5rem", "purpose": "Reading page: a new passage, the choices or a new chapter arriving; reduced motion is a 300ms linear fade." },
-      { "name": "reading-blank", "value": "5.5s ease-in-out alternate, hair to ink 2", "purpose": "Reading page: the ruled blank darkening while a paragraph is set, the one live signal; still at ink 2 under reduced motion." },
-      { "name": "reading-press", "value": "800ms ease-out, rise 0.35rem from a 2px blur, 150ms per line", "purpose": "Reading page: the bound edition printing line by line; reduced motion fades lines 60ms apart." },
-      { "name": "reading-journal", "value": "420ms ease-out", "purpose": "Reading page: the journal leaf sliding in from the right or the sheet from the bottom." }
+      {"name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Default easing: control state, cover lift (420ms), title and hook arrival, develop."},
+      {"name": "ease-in-out", "value": "cubic-bezier(0.65, 0, 0.35, 1)", "purpose": "The slow darkening of a pending picture panel (5.5s alternate), the one live signal."},
+      {"name": "control-state", "value": "160ms ease-out", "purpose": "Background and colour change on buttons and options."},
+      {"name": "develop", "value": "2600ms ease-out", "purpose": "A cover picture coming up in place from flat tone."},
+      {"name": "open-book", "value": "950ms grow, band colour flood from 700ms over 600ms, ease-out", "purpose": "Signature opening of a book; reduced motion is a 450ms cross-fade."},
+      {"name": "reading-settle", "value": "ground 1500ms ease-out after 400ms, ink switch at 1150ms, running head and Continue fade in over 900ms from 1300ms", "purpose": "Reading page: the opening's flood settles into the kit's ground; reduced motion settles in 450ms."},
+      {"name": "reading-passage", "value": "700ms ease-out, rise 0.5rem", "purpose": "Reading page: a new passage, the choices or a new chapter arriving; reduced motion is a 300ms linear fade."},
+      {"name": "reading-blank", "value": "5.5s ease-in-out alternate, hair to ink 2", "purpose": "Reading page: the ruled blank darkening while a paragraph is set, the one live signal; still at ink 2 under reduced motion or when the waiting scene stands below it."},
+      {"name": "reading-press", "value": "800ms ease-out, rise 0.35rem from a 2px blur, 150ms per line", "purpose": "Reading page: the bound edition printing line by line; reduced motion fades lines 60ms apart."},
+      {"name": "reading-journal", "value": "420ms ease-out", "purpose": "Reading page: the journal leaf sliding in from the right or the sheet from the bottom."},
+      {"name": "cover-lift", "value": "translateY(-0.375rem) over 420ms ease-out", "purpose": "A cover or spine rising on hover; none on a phone's shelf or under reduced motion."},
+      {"name": "menu-unfold", "value": "180ms ease-out, clipped from the top", "purpose": "The account menu opening; none under reduced motion."},
+      {"name": "waiting-candle", "value": "700ms ease fade as a candle lights; flame 1.5s ease-in-out, looping", "purpose": "Waiting scene, romance: stopped by Pause motion; under reduced motion the light changes at once and the flame is still."},
+      {"name": "waiting-window", "value": "cleared glass fogs over again in 8.5s", "purpose": "Waiting scene, adventure: a wiped patch closing; under reduced motion or Pause it holds, then goes."}
     ],
     "breakpoints": [
-      { "name": "form-stack", "value": "640px" },
-      { "name": "shelf-snap", "value": "700px" },
-      { "name": "spread-stack", "value": "760px" },
-      { "name": "reading-running-head-stack", "value": "640px" },
-      { "name": "reading-journal-leaf", "value": "1100px" },
-      { "name": "reading-proof-margin", "value": "1180px" }
+      {"name": "form-stack", "value": "640px"},
+      {"name": "shelf-snap", "value": "700px"},
+      {"name": "spread-stack", "value": "760px"},
+      {"name": "reading-running-head-stack", "value": "640px"},
+      {"name": "reading-journal-leaf", "value": "1100px"},
+      {"name": "reading-proof-margin", "value": "1180px"},
+      {"name": "shelf-filters-single", "value": "440px"},
+      {"name": "world-facts-stack", "value": "560px"},
+      {"name": "world-hero-stack", "value": "860px"},
+      {"name": "landing-stack", "value": "960px"},
+      {"name": "builder-side-column", "value": "1000px"}
     ],
     "spacing": [
-      { "name": "pad", "value": "clamp(1rem, 4vw, 3rem)" },
-      { "name": "cover-ratio", "value": "1 / 1.55" }
+      {"name": "pad", "value": "clamp(1rem, 4vw, 3rem)"},
+      {"name": "cover-ratio", "value": "1 / 1.55"}
     ]
   },
   "components": [
@@ -60,7 +81,7 @@
       "refersTo": "button-primary",
       "description": "The imprint's one primary control: an ink-filled square rectangle.",
       "html": "<button class=\"ds-button\">Open the book</button> <button class=\"ds-button\" disabled>Not yet</button>",
-      "css": ".ds-button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0; background: #111111; color: #d3d5d0; font: 700 1.0625rem/1.5 inherit; letter-spacing: -0.005em; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-button:hover { background: #2a2a2a; } .ds-button:focus-visible { outline: 3px solid #111111; outline-offset: 3px; } .ds-button:disabled { background: #b3b5af; color: #363833; cursor: default; }"
+      "css": ".ds-button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.75rem 1.5rem; border: 0; border-radius: 0; background: #111111; color: #d3d5d0; font-family: inherit; font-size: 1.0625rem; font-weight: 700; line-height: 1.5; letter-spacing: -0.005em; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-button:hover { background: #2a2a2a; } .ds-button:focus-visible { outline: 3px solid #111111; outline-offset: 3px; } .ds-button:disabled { background: #b3b5af; color: #363833; cursor: default; }"
     },
     {
       "name": "Text Link",
@@ -84,14 +105,14 @@
       "refersTo": "option",
       "description": "A ruled line to write on: no box, 2px ink bottom rule, thicker underline on focus.",
       "html": "<label class=\"ds-blank\"><span class=\"ds-caption\">Your name</span><input class=\"ds-input\" placeholder=\"Written here\" /></label>",
-      "css": ".ds-blank { display: flex; flex-direction: column; gap: 0.35rem; width: 18rem; } .ds-caption { font-size: 0.875rem; color: #363833; } .ds-input { width: 100%; min-height: 2.75rem; padding: 0.25rem 0 0.35rem; border: 0; border-bottom: 2px solid #111111; border-radius: 0; background: transparent; font: 600 1.1875rem/1.35 inherit; color: #111111; caret-color: #111111; } .ds-input::placeholder { color: #6a6c67; font-weight: 500; } .ds-input:focus, .ds-input:focus-visible { outline: none; box-shadow: 0 3px 0 0 #111111; }"
+      "css": ".ds-blank { display: flex; flex-direction: column; gap: 0.35rem; width: 18rem; } .ds-caption { font-size: 0.875rem; color: #363833; } .ds-input { width: 100%; min-height: 2.75rem; padding: 0.25rem 0 0.35rem; border: 0; border-bottom: 2px solid #111111; border-radius: 0; background: transparent; font-family: inherit; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; color: #111111; caret-color: #111111; } .ds-input::placeholder { color: #6a6c67; font-weight: 500; } .ds-input:focus, .ds-input:focus-visible { outline: none; box-shadow: 0 3px 0 0 #111111; }"
     },
     {
       "name": "Masthead",
       "kind": "nav",
-      "description": "One thin row: wordmark, page name and date, one underlined link.",
-      "html": "<header class=\"ds-masthead\"><span class=\"ds-logo\">ifstori</span><span class=\"ds-middle\"><strong>Tonight's titles</strong><span>Tuesday 8 December</span></span><a class=\"ds-aside\" href=\"#\">Your books</a></header>",
-      "css": ".ds-masthead { display: flex; align-items: center; column-gap: 2rem; min-height: 4.5rem; padding: 0.75rem 2rem; background: #c6c8c3; color: #111111; } .ds-logo { font-weight: 800; letter-spacing: -0.01em; } .ds-middle { display: flex; align-items: baseline; gap: 0.75rem; font-weight: 600; } .ds-middle span { color: #363833; font-weight: 500; } .ds-aside { margin-left: auto; font-weight: 600; color: #111111; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; }"
+      "description": "One thin row: wordmark, page name and date, one underlined link and the account.",
+      "html": "<header class=\"ds-masthead\"><span class=\"ds-logo\">ifstori</span><span class=\"ds-middle\"><strong>Tonight's titles</strong><span>Tuesday 8 December</span></span><span class=\"ds-aside\"><a href=\"#\">Your books</a><a href=\"#\">Sign in</a></span></header>",
+      "css": ".ds-masthead { display: flex; align-items: center; column-gap: 2rem; min-height: 4.5rem; padding: 0.75rem 2rem; background: #c6c8c3; color: #111111; } .ds-logo { font-weight: 800; letter-spacing: -0.01em; } .ds-middle { display: flex; align-items: baseline; gap: 0.75rem; font-weight: 600; } .ds-middle span { color: #363833; font-weight: 500; } .ds-aside { display: flex; gap: 1.5rem; margin-left: auto; } .ds-aside a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: #111111; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.3em; } .ds-aside a:hover { text-decoration-thickness: 3px; } .ds-aside a:focus-visible { outline: 3px solid #111111; outline-offset: 3px; }"
     },
     {
       "name": "Cover (Mystery, blended with a romance thread)",
@@ -99,7 +120,7 @@
       "refersTo": "cover-mystery",
       "description": "The fixed cover frame: top band with mark, series line and blank edition number; optional thread band; picture panel; bottom band with title and hook.",
       "html": "<figure class=\"ds-cover\"><div class=\"ds-top\"><svg class=\"ds-mark\" viewBox=\"0 0 82 100\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M6,4h14v14h-14z M6,24h14v76h-14z M62,4h14v14h-14z M62,24h14v76h-14z M26,53.50h30v11h-30z M26,70.50h30v29.50h-30z\"/></svg><span class=\"ds-series\">ifstori</span><span class=\"ds-number\">No.<span class=\"ds-rule\"></span></span></div><div class=\"ds-thread\"></div><div class=\"ds-picture\"></div><figcaption class=\"ds-bottom\"><div class=\"ds-title\">The Lamplighter's Ledger</div><div class=\"ds-hook\">Every lamp on Brook Street went out at once, except the one outside a dead man's door.</div></figcaption></figure>",
-      "css": ".ds-cover { --band: #f2b705; --band-ink: #111111; --thread: #b3123a; container-type: inline-size; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-mark { height: 9.5cqw; width: auto; flex: none; } .ds-series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; white-space: nowrap; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-thread { height: 3.4cqw; background: var(--thread); } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; }"
+      "css": ".ds-cover { --band: #f2b705; --band-ink: #111111; --thread: #b3123a; container-type: inline-size; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-mark { height: 9.5cqw; width: auto; flex: none; } .ds-series { font-size: max(0.75rem, 3.7cqw); font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: max(0.75rem, 3.7cqw); font-weight: 800; white-space: nowrap; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-thread { height: 3.4cqw; background: var(--thread); } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: max(0.75rem, 8.8cqw); font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: max(0.75rem, 4.15cqw); font-weight: 450; line-height: 1.3; }"
     },
     {
       "name": "Cover (Romance)",
@@ -107,7 +128,14 @@
       "refersTo": "cover-romance",
       "description": "The same frame in the romance band with white ink and no thread.",
       "html": "<figure class=\"ds-cover\"><div class=\"ds-top\"><svg class=\"ds-mark\" viewBox=\"0 0 82 100\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M6,4h14v14h-14z M6,24h14v76h-14z M62,4h14v14h-14z M62,24h14v76h-14z M26,53.50h30v11h-30z M26,70.50h30v29.50h-30z\"/></svg><span class=\"ds-series\">ifstori</span><span class=\"ds-number\">No.<span class=\"ds-rule\"></span></span></div><div class=\"ds-picture\"></div><figcaption class=\"ds-bottom\"><div class=\"ds-title\">A Winter Engagement</div><div class=\"ds-hook\">Three proposals before Lady Day, and your mother has already chosen which one you will accept.</div></figcaption></figure>",
-      "css": ".ds-cover { --band: #b3123a; --band-ink: #ffffff; container-type: inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-mark { height: 9.5cqw; width: auto; flex: none; } .ds-series { font-size: 3.7cqw; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: 3.7cqw; font-weight: 800; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: 8.8cqw; font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: 4.15cqw; font-weight: 450; line-height: 1.3; }"
+      "css": ".ds-cover { --band: #b3123a; --band-ink: #ffffff; container-type: inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; aspect-ratio: 1 / 1.55; width: 16rem; margin: 0; overflow: hidden; background: var(--band); color: var(--band-ink); box-shadow: 0 1px 1px rgb(17 17 17 / 0.16), 0 24px 40px -22px rgb(17 17 17 / 0.55); } .ds-top { display: flex; align-items: center; gap: 3.2cqw; height: 18.5cqw; padding: 0 6cqw; } .ds-mark { height: 9.5cqw; width: auto; flex: none; } .ds-series { font-size: max(0.75rem, 3.7cqw); font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; } .ds-number { margin-left: auto; display: inline-flex; align-items: baseline; gap: 1.2cqw; font-size: max(0.75rem, 3.7cqw); font-weight: 800; } .ds-rule { display: inline-block; width: 11cqw; border-bottom: max(1px, 0.45cqw) solid currentColor; } .ds-picture { min-height: 0; background: color-mix(in oklab, var(--band) 16%, #e2e3df); } .ds-bottom { padding: 5cqw 6cqw 6cqw; } .ds-title { font-size: max(0.75rem, 8.8cqw); font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; } .ds-hook { margin-top: 2.6cqw; font-size: max(0.75rem, 4.15cqw); font-weight: 450; line-height: 1.3; }"
+    },
+    {
+      "name": "Tag Choice (shelf filter)",
+      "kind": "chip",
+      "description": "A filter choice: a native checkbox in ink with its count, on a hairline.",
+      "html": "<div class=\"ds-tags\"><label class=\"ds-tag\"><input type=\"checkbox\" checked /><span>Tense (4)</span></label><label class=\"ds-tag\"><input type=\"checkbox\" /><span>Wistful (2)</span></label></div>",
+      "css": ".ds-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.5rem; width: 20rem; color: #111111; } .ds-tag { display: flex; min-height: 2.75rem; align-items: center; gap: 0.5rem; padding: 0.25rem 0.125rem; border-bottom: 1px solid #b3b5af; cursor: pointer; line-height: 1.3; } .ds-tag input { width: 1.125rem; height: 1.125rem; flex: none; margin: 0; accent-color: #111111; } .ds-tag:focus-within { outline: 3px solid #111111; outline-offset: 2px; }"
     }
   ],
   "narrative": {
@@ -123,31 +151,31 @@
       "Motion is slow, exponential ease-out, one live signal at a time; reduced motion becomes cross-fades."
     ],
     "rules": [
-      { "name": "The Bands Own The Colour Rule", "body": "Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only.", "section": "colors" },
-      { "name": "The Pair Rule", "body": "A band colour is always used with its own ink (`--{genre}-ink`). Never put ink text on a band that has a white pair, or the reverse.", "section": "colors" },
-      { "name": "The One Ink Rule", "body": "There is one interface colour. Emphasis is weight, size, an underline, or inverting to ink-filled, never a second hue.", "section": "colors" },
-      { "name": "The One Face Rule", "body": "One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.", "section": "typography" },
-      { "name": "The Cover Scales Together Rule", "body": "Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size.", "section": "typography" },
-      { "name": "The Rules Not Boxes Rule", "body": "Group content with a ruled line (2px ink for strong, 1px greyboard-deep for hairline) and space. Do not wrap content in bordered or tinted containers.", "section": "layout" },
-      { "name": "The One Lift Rule", "body": "The book lift is the only shadow, and it is only on things that are books.", "section": "elevation" },
-      { "name": "The Series Page Rule", "body": "The world page is the imprint's, in greyboard and ink, whatever the world's look; only the page proof wears the world's faces and inks.", "section": "world-page" },
-      { "name": "The Told By Plan Rule", "body": "Anything on the page that says whose story a title is, or how it is told, comes from the plan through the one function (`tellingLine`), and no copy assumes a single protagonist.", "section": "world-page" },
-      { "name": "The Develops In Place Rule", "body": "A title being planned is a cover that develops in its slot. No spinner, no progress bar, no countdown; a long wait is one plain sentence.", "section": "world-page" },
-      { "name": "The Spread Is Real Text Rule", "body": "The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it). Nothing on this page is a testimonial, a count or a price.", "section": "landing-page" },
-      { "name": "The Authors Join By Invitation Rule", "body": "The author section never offers a request form or says that signing up makes someone an author; it says authors join by invitation and points invited people to their link and everyone else to sign in.", "section": "landing-page" },
-      { "name": "The Ink Density Rule", "body": "Amount is shown only as ink density in four fixed steps, always with a legend naming the steps. A cell never carries a number in the chart; the number is in its label and title.", "section": "builder-room" },
-      { "name": "The Book's Own Words Rule", "body": "The builder names a book's parts the way the book does (\"chapter\" when its headings say CHAPTER, otherwise \"part\") and never by internal addresses.", "section": "builder-room" },
-      { "name": "The Exceptions Only Rule", "body": "Marks and emphasis appear only where something needs a decision; a normal entity carries none.", "section": "builder-room" },
-      { "name": "The Visible Undo Rule", "body": "Every edit leaves a line that names what changed and offers Undo where the edit was made; History keeps every edit after that.", "section": "builder-room" },
-      { "name": "The Readability Floor Rule", "body": "Code checks every look before readers see it: ink and ink 2 each at 4.5:1 or more on both ground and leaf; heading and body faces from the curated self-hosted list, the heading in a weight the face has; body size 1 to 1.375rem, leading 1.4 to 1.85, measure 24 to 36em. The night inks pass the same ink floor, and so does every text size below. A look that fails is never published, and a published look that fails throws when loaded.", "section": "reading-page" },
-      { "name": "The One Accent Rule", "body": "Inside a book the band colour is the only hue beside the kit's inks, and it marks rather than fills.", "section": "reading-page" },
-      { "name": "The Kit's Two Faces Rule", "body": "Inside a book, type is the kit's two faces. The imprint's face appears only on the onward covers, which are the imprint's own objects.", "section": "reading-page" },
-      { "name": "The Skeleton Holds Rule", "body": "A kit may change faces, inks, ground and its night inks, paper (texture, edge shading, margin), type (justification, paragraph style, first line, heading case and alignment, figures), a chapter's number, initial, epigraph and headpiece, scene-break and chapter-close marks, the choice mark, the legend's wording and the told line's style, the templates of documents, the arrival, reveal and tempo within their bounds, the page's own words, footnotes and who's who in the margin, plate frame and art direction; never layout, control order or the floor, and no kit adds a risk, cost or outcome to a choice.", "section": "reading-page" },
-      { "name": "The Reader's Comfort Wins Rule", "body": "Night and text size are the reader's, never the kit's or a director's, and the page keeps the floor at every one of them. A reader who asks for reduced motion gets fades, whatever the kit's motion.", "section": "reading-page" },
-      { "name": "The Set As You Read Rule", "body": "The machinery shows only as print at the edges: the ruled blank, the \"Being set\" slug, the bound edition. No spinner, progress bar or the word \"generating\".", "section": "reading-page" },
-      { "name": "The Told Not Tracked Rule", "body": "A choice leaves one italic line of story, and the journal keeps it. What it changed or cost is felt in later chapters, never shown: no note, persistent marker, banner, tally or stat bar in the text.", "section": "reading-page" },
-      { "name": "The Every Ending Is An Ending Rule", "body": "A book is never lost and never stops short: every way through reads to its last chapter, the truth comes out, and the bound edition follows. Endings differ in tone (hopeful, bittersweet, dark), but nothing on the page names one good or bad, won or lost.", "section": "reading-page" },
-      { "name": "The Imprint At The End Rule", "body": "The imprint's mark, name and face appear inside a book only in the bound edition and its onward covers.", "section": "reading-page" }
+      {"name": "The Bands Own The Colour Rule", "body": "Colour belongs to a book. Outside a cover, a spine, a back cover, or the opened book that a cover floods, the interface is greyboard and ink only. The account pages (sign-in, sign-up, account, verification, privacy) carry no band or lift either; only the invitation card keeps its band.", "section": "colors"},
+      {"name": "The Pair Rule", "body": "A band colour is always used with its own ink (`--{genre}-ink`). Never put ink text on a band that has a white pair, or the reverse.", "section": "colors"},
+      {"name": "The One Ink Rule", "body": "There is one interface colour. Emphasis is weight, size, an underline, or inverting to ink-filled, never a second hue.", "section": "colors"},
+      {"name": "The One Face Rule", "body": "One typeface. Hierarchy is size, weight and line breaks only; do not introduce a second family for display or for prose.", "section": "typography"},
+      {"name": "The Cover Scales Together Rule", "body": "Type inside a cover is sized in cqw of the cover, never in rem, so a cover is identical at any size. The one exception is the floor: cover type never sets below 0.75rem (12px), so the series line, number, title and hook stay legible on the smallest shelf covers.", "section": "typography"},
+      {"name": "The Rules Not Boxes Rule", "body": "Group content with a ruled line (2px ink for strong, 1px greyboard-deep for hairline) and space. Do not wrap content in bordered or tinted containers.", "section": "layout"},
+      {"name": "The One Lift Rule", "body": "The book lift is the only shadow, and it is only on things that are books.", "section": "elevation"},
+      {"name": "The Series Page Rule", "body": "The world page is the imprint's, in greyboard and ink, whatever the world's look; only the page proof wears the world's faces and inks.", "section": "world-page"},
+      {"name": "The Told By Plan Rule", "body": "Anything on the page that says whose story a title is, or how it is told, comes from the plan through the one function (`tellingLine`), and no copy assumes a single protagonist.", "section": "world-page"},
+      {"name": "The Develops In Place Rule", "body": "A title being planned is a cover that develops in its slot, with the waiting scene beneath it. No spinner, no progress bar, no countdown; a long wait is one plain sentence.", "section": "world-page"},
+      {"name": "The Spread Is Real Text Rule", "body": "The two passages are real: a book's own words, and a story the engine wrote (a test run, said beside it; the sample endings carry their own caption). Nothing on this page is a testimonial, a count or a price.", "section": "landing-page"},
+      {"name": "The Authors Join By Invitation Rule", "body": "The author section never offers a request form or says that signing up makes someone an author; it says authors join by invitation and points invited people to their link and everyone else to sign in.", "section": "landing-page"},
+      {"name": "The Ink Density Rule", "body": "Amount is shown only as ink density in four fixed steps, always with a legend naming the steps. A cell never carries a number in the chart; the number is in its label and title.", "section": "builder-room"},
+      {"name": "The Book's Own Words Rule", "body": "The builder names a book's parts the way the book does (\"chapter\" when its headings say CHAPTER, otherwise \"part\") and never by internal addresses.", "section": "builder-room"},
+      {"name": "The Exceptions Only Rule", "body": "Marks and emphasis appear only where something needs a decision; a normal entity carries none.", "section": "builder-room"},
+      {"name": "The Visible Undo Rule", "body": "Every edit leaves a line that names what changed and offers Undo where the edit was made; History keeps every edit after that.", "section": "builder-room"},
+      {"name": "The Readability Floor Rule", "body": "Code checks every look before readers see it: ink and ink 2 each at 4.5:1 or more on both ground and leaf; heading and body faces from the curated self-hosted list, the heading in a weight the face has; body size 1 to 1.375rem, leading 1.4 to 1.85, measure 24 to 36em. The night inks pass the same ink floor, and so does every text size below. A look that fails is never published, and a published look that fails throws when loaded.", "section": "reading-page"},
+      {"name": "The One Accent Rule", "body": "Inside a book the band colour is the only hue beside the kit's inks, and it marks rather than fills. The waiting scene is to follow the kit too, but for the warm light of its flames; it does not yet (see Not canonized).", "section": "reading-page"},
+      {"name": "The Kit's Two Faces Rule", "body": "Inside a book, type is the kit's two faces. The imprint's face appears only on the onward covers, which are the imprint's own objects.", "section": "reading-page"},
+      {"name": "The Skeleton Holds Rule", "body": "A kit may change faces, inks, ground and its night inks, paper (texture, edge shading, margin), type (justification, paragraph style, first line, heading case and alignment, figures), a chapter's number, initial, epigraph and headpiece, scene-break and chapter-close marks, the choice mark, the legend's wording and the told line's style, the templates of documents, the arrival, reveal and tempo within their bounds, the page's own words, footnotes and who's who in the margin, plate frame and art direction; never layout, control order or the floor, and no kit adds a risk, cost or outcome to a choice.", "section": "reading-page"},
+      {"name": "The Reader's Comfort Wins Rule", "body": "Night and text size are the reader's, never the kit's or a director's, and the page keeps the floor at every one of them. A reader who asks for reduced motion gets fades, whatever the kit's motion.", "section": "reading-page"},
+      {"name": "The Set As You Read Rule", "body": "The machinery shows only as print at the edges: the ruled blank, the \"Being set\" slug, the bound edition. The waiting scene is something to look at, never a report of progress. After a live choice the told line settles at once, with one calm sentence and two quiet underlined links beside it. No spinner, progress bar, countdown or the word \"generating\".", "section": "reading-page"},
+      {"name": "The Told Not Tracked Rule", "body": "A choice leaves one italic line of story, and the journal keeps it. What it changed or cost is felt in later chapters, never shown: no note, persistent marker, banner, tally or stat bar in the text.", "section": "reading-page"},
+      {"name": "The Every Ending Is An Ending Rule", "body": "A book is never lost and never stops short: every way through reads to its last chapter, the truth comes out, and the bound edition follows. Endings differ in tone (hopeful, bittersweet, dark), but nothing on the page names one good or bad, won or lost.", "section": "reading-page"},
+      {"name": "The Imprint At The End Rule", "body": "The imprint's mark, name and face appear inside a book only in the bound edition and its onward covers.", "section": "reading-page"}
     ],
     "dos": [
       "Do keep greyboard (#c6c8c3) as the ground and ink (#111111) as the only interface colour.",

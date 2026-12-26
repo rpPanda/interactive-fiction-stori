@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Demo scope
+
+This is a demo. Prefer the simplest solution that meets the current need; avoid overengineering, speculative features, and unnecessary abstractions. Keep essential privacy, security, and correctness safeguards.

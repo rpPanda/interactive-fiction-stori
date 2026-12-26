@@ -18,7 +18,8 @@ import { worldOpenToOthers } from "@/src/publishing/visibility";
 import { askRecoveryEligible } from "@/src/story/ask";
 import { authorRecoveryEligible, stalledCandidates } from "@/src/story/author-story";
 import { ASK_PREFIX } from "@/src/story/pool";
-import { askBudgetBlock, budgetBlockFor, COST, needsWriting, pausedBy, planReserve, read } from "@/src/story/service";
+import { askBudgetBlock, budgetBlockFor, COST, needsWriting, pausedBy, planReserve } from "@/src/story/service";
+import { storyView } from "@/src/story/view";
 import type { Work } from "./index";
 
 /** The most pieces of one kind a tick sends. */
@@ -107,8 +108,10 @@ export async function reconcileWork(db: Db, queue: WorkQueue): Promise<Recovered
     write: await sendEach("write", storiesPage, queue, async ({ story_id: storyId }) => {
       const gate = await storyWorldGate(db, storyId);
       if (!gate || !worldOpenToOthers(gate)) return [];
-      const view = await read(storyId);
-      if (!view || (await pausedBy(storyId, view)) || !(await needsWriting(storyId))) return [];
+      if (!(await needsWriting(storyId))) return [];
+      // Passive: the tick only asks whether the story is paused, so it does not mend acts or mark an opening as read.
+      const view = await storyView(db, storyId, { passive: true });
+      if (!view || (await pausedBy(storyId, view))) return [];
       return [{ kind: "write", storyId }];
     }),
     ask: await sendEach("ask", asksPage, queue, async ({ begin_key: key }) => {

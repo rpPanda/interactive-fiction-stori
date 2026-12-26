@@ -37,8 +37,8 @@
     "consumers": [{ "queue": "ifstori-work", "max_batch_size": 1, "max_concurrency": 6, "max_retries": 1 }],
   },
   // Mondays 07:00 UTC: cloudflare/worker.ts scheduled() applies the privacy retention (src/privacy/retention.ts).
-  // Every 10 minutes: scheduled() sends the owed story, ask, author and build work (src/work/reconcile.ts); the cadence is the backoff.
-  "triggers": { "crons": ["0 7 * * mon", "*/10 * * * *"] },
+  // Every 30 minutes: scheduled() sends the owed story, ask, author and build work (src/work/reconcile.ts); the cadence is the backoff.
+  "triggers": { "crons": ["0 7 * * mon", "*/30 * * * *"] },
   // Secrets (OPENAI_API_KEY, ANTHROPIC_API_KEY, BETTER_AUTH_SECRET, WORK_SECRET, KEY_ENCRYPTION_KEY) are set by scripts/cloud/secrets.sh.
   "vars": {
     "WORLD_EDITING": "on",

@@ -111,7 +111,7 @@ describe("the Worker's recovery tick", () => {
     mocks.reconcileWork.mockResolvedValueOnce(counts);
     mocks.purgeQueuedMemoryArtFiles.mockResolvedValueOnce({ removed: 0, failed: 0 });
 
-    await worker.scheduled({ cron: "*/10 * * * *" }, env, ctx);
+    await worker.scheduled({ cron: "*/30 * * * *" }, env, ctx);
 
     expect(mocks.runWithCloudflareRequestContext).toHaveBeenCalledOnce();
     expect(mocks.reconcileWork).toHaveBeenCalledWith(mocks.db, env.WORK);
@@ -129,7 +129,7 @@ describe("the Worker's recovery tick", () => {
     mocks.reconcileWork.mockRejectedValueOnce(reconcileError);
     mocks.purgeQueuedMemoryArtFiles.mockResolvedValueOnce({ removed: 2, failed: 1 });
 
-    await expect(worker.scheduled({ cron: "*/10 * * * *" }, env, ctx)).rejects.toBe(reconcileError);
+    await expect(worker.scheduled({ cron: "*/30 * * * *" }, env, ctx)).rejects.toBe(reconcileError);
 
     expect(errorLog).toHaveBeenCalledWith("work recovery failed");
     expect(mocks.purgeQueuedMemoryArtFiles).toHaveBeenCalledWith(mocks.db);

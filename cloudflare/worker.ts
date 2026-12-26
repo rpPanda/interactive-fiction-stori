@@ -69,7 +69,7 @@ async function optimizePlate(request: Request, env: Env, ctx: Context): Promise<
 
 // The crons in wrangler.jsonc: the weekly retention keeps its own schedule, and the recovery tick runs more often. Any other cron does nothing.
 const RETENTION_CRON = "0 7 * * mon";
-const RECOVERY_CRON = "*/10 * * * *";
+const RECOVERY_CRON = "*/30 * * * *";
 
 /** The weekly privacy retention, in one transaction. A failure is rethrown so the run is reported; only aggregate counts and a generic failure line are logged. */
 async function retention(env: Env): Promise<void> {

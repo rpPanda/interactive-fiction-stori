@@ -102,7 +102,7 @@ Do these in order. Stop at the first failed step and report it. Every step uses 
       bash -c 'source scripts/cloud/env.sh && DATABASE_URL="$CLOUD_DATABASE_URL" npx tsx scripts/delete-account.ts --email <test address> --confirm-host <host in CLOUD_DATABASE_URL> --dry-run'
       ```
 
-      The dry run writes nothing. Run the same command without `--dry-run`. A refusal (`authored-content`, `shared-reader-data` or `active-build`) stops the canary; do not work around it. The real run must print `1 private memory art file pair(s) remain queued for Worker recovery.` Before the next 10-minute tick, note the queued key, because the purge deletes its row:
+      The dry run writes nothing. Run the same command without `--dry-run`. A refusal (`authored-content`, `shared-reader-data` or `active-build`) stops the canary; do not work around it. The real run must print `1 private memory art file pair(s) remain queued for Worker recovery.` Before the next 30-minute tick, note the queued key, because the purge deletes its row:
 
       ```sql
       select piece_key, style_id, style_version from story_memory_art_cleanup where world_id = '<test world id>';

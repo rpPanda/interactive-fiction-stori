@@ -74,17 +74,16 @@ const SHOWN = 30;
 async function Tonight() {
   await connection();
   const db = storyDb();
+  const link = (
+    <Link href="/" className="textlink">
+      Tonight’s titles
+    </Link>
+  );
+  // A signed-in reader with a book begun sees their books here, so the shelf is not read. The link stands while a new device syncs.
   const user = await getSessionUser();
-  // A signed-in reader with a book begun is not offered tonight's titles here, so they are not read.
-  if (user && (await openedBooks(db, user.id)).slugs.size > 0) return null;
+  if (user && (await openedBooks(db, user.id)).slugs.size > 0) return link;
   const titles = await tonightsTitles(db, new Date());
-  if (!titles.length) {
-    return (
-      <Link href="/" className="textlink">
-        Tonight’s titles
-      </Link>
-    );
-  }
+  if (!titles.length) return link;
   const shown = titles.slice(0, SHOWN);
   const plates = await platesFor(db, shown);
   return (

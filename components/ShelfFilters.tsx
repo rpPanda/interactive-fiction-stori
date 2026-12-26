@@ -7,6 +7,7 @@ import {
   type ShelfFilterState,
   type TagGroup,
 } from "@/lib/shelf-filter";
+import { FilterForm } from "./FilterForm";
 import styles from "./Shelf.module.css";
 
 type Option<T extends string = string> = { value: T; label: string };
@@ -33,7 +34,7 @@ function optionLabel({ value, count }: TagOption) {
 
 function FilterChip({ label, href }: { label: string; href: string }) {
   return (
-    <Link className={styles.filterChip} href={href} aria-label={`Remove ${label} filter`}>
+    <Link className={styles.filterChip} href={href} scroll={false} aria-label={`Remove ${label} filter`}>
       <span>{label}</span>
       <span className={styles.removeChip}>Remove</span>
     </Link>
@@ -72,7 +73,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
 
   return (
     <div className={styles.filters}>
-      <form key={JSON.stringify(filters)} className={styles.filterForm} action="/" method="get" aria-label="Filter tonight’s titles">
+      <FilterForm applied={shelfFilterHref(filters)} label="Filter tonight’s titles">
         <input type="hidden" name="find" value="1" />
         <label className={styles.filterField}>
           <span className={styles.filterLabel}>Search titles and worlds</span>
@@ -169,16 +170,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
             </div>
           </details>
         ) : null}
-
-        <div className={styles.filterActions}>
-          <button className="button" type="submit">
-            Apply
-          </button>
-          <Link className="textlink" href="/?find=1">
-            Clear
-          </Link>
-        </div>
-      </form>
+      </FilterForm>
 
       {chips.length ? (
         <div className={styles.activeFilters} aria-label="Active filters">
@@ -187,7 +179,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
             {chips.map((chip) => (
               <FilterChip key={`${chip.label}:${chip.href}`} {...chip} />
             ))}
-            <Link className={styles.clearAll} href="/?find=1">
+            <Link className={styles.clearAll} href="/?find=1" scroll={false}>
               Clear all
             </Link>
           </div>
@@ -225,9 +217,9 @@ function TagChoices({
   kindHeadings?: boolean;
 }) {
   const selectedSet = new Set(selected);
-  const visible = [...options.slice(0, limit), ...options.slice(limit).filter(({ value }) => selectedSet.has(value))];
-  const visibleValues = new Set(visible.map(({ value }) => value));
-  const remaining = options.filter(({ value }) => !visibleValues.has(value));
+  // A choice stays where it was made, since it is applied at once; the ones in use are all listed under the form.
+  const visible = options.slice(0, limit);
+  const remaining = options.slice(limit);
 
   const choices = (list: typeof options) => {
     const groups = kindHeadings

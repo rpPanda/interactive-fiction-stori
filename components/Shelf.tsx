@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatNumber, type Genre } from "@/lib/catalogue";
 import type { Cloth } from "@/lib/cloth";
 import { sortBooks } from "@/lib/books";
@@ -101,6 +101,12 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
   const { stages, live } = useEmergence(shown.length, emerge);
+  // A new search starts from its first cover, however far along the last one's row the reader was.
+  const row = useRef<HTMLOListElement>(null);
+  const standing = shown.map((t) => t.slug).join(" ");
+  useEffect(() => {
+    row.current?.scrollTo({ left: 0, behavior: "instant" });
+  }, [standing]);
 
   return (
     <section className={styles.shelf} aria-label={label} data-small={small || undefined}>
@@ -114,7 +120,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
       <div className={styles.stage}>
         {mine && !small ? <Continue {...mine} /> : null}
         {shown.length ? (
-          <ol className={styles.row}>
+          <ol className={styles.row} ref={row}>
             {shown.map((t, i) => (
               <li key={t.slug} className={styles.item}>
                 <Link

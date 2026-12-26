@@ -69,14 +69,6 @@
   border-bottom-width: 5px;
 }
 
-.filterActions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-}
-
 .tagDisclosure {
   grid-column: 1 / -1;
   border-top: 1px solid var(--greyboard-deep);
@@ -263,6 +255,13 @@
   display: flex;
   align-items: flex-start;
   gap: var(--gap);
+  transition: opacity 150ms linear;
+}
+
+/* The covers of the last search stay until the next ones come, and dim only if that takes long enough to notice. */
+.filters:has([data-pending]) ~ .stage {
+  opacity: 0.5;
+  transition-delay: 200ms;
 }
 
 .empty {

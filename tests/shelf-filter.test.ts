@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GENRES, LENGTHS } from "@/lib/catalogue";
@@ -13,6 +13,8 @@ import {
   type ShelfFilterTitle,
 } from "@/lib/shelf-filter";
 import type { StoryTags } from "@/src/story/tags";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 const tags = (overrides: Partial<StoryTags> = {}): StoryTags => ({
   kind: ["Magic system"],

@@ -357,6 +357,10 @@ This section belongs to `/`. Signed out (while the site needs an account to read
 
 **The words.** `src/story/you.ts` writes them for each title after its first chapter: who, where, now (the moment, stopped before the thing in hand is opened, read or answered) and act (the first thing the character does about it, as an order: "Open the envelope"). The act is the button, so pressing it is the first move in the story and the chapter answers it. They are made only from what a reader may already see and are held to the same spoiler check.
 
+**The picture.** Each title's picture is drawn from its own words: the exact room its first chapter opens in, and in it the one thing the moment turns on (the sealed packet, the key by the schoolbooks), in the world's medium. So the picture, the moment and the button are about the same thing, and two stories in one house never share a picture.
+
+**Who writes it.** Said plainly and quietly, in small print: at the foot of the back cover, at the end of the free chapter and in the home page's colophon. Never in a headline, a badge or beside the button.
+
 ### Below it
 - **Signed out:** the first choice of the story that opened, each way on a ruled line in the story's face at display size, on greyboard; it is carried into the free first chapter. Then the authors' ink band and the colophon.
 - **Signed in:** a link to all of tonight's stories, and the worlds.

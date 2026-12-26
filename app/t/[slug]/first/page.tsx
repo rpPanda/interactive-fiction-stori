@@ -113,6 +113,7 @@ function Chapter({ slug, look, preview: { title, paragraphs }, choices, made, si
               </Link>
             </div>
           )}
+          <p className={styles.made}>Written by AI, from a plan made before you read.</p>
         </div>
       </main>
     </Paper>

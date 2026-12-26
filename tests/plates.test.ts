@@ -147,10 +147,10 @@ describe("drawing place pictures", () => {
     expect(first.drawn.map((d) => d.placeName)).toEqual(["Baker Street"]);
     expect(first.unmatched.map((u) => u.line)).toEqual(["A place the world has no name for"]);
     expect(first.drawn[0].costUsd).toBeCloseTo((120 * 5 + 439 * 30) / 1e6, 8);
-    // The picture is asked for with the prompt the look editor builds from the same place data.
+    // The picture is asked for with the prompt the look editor builds from the same place data, and the spot this story opens in.
     const { places, sheets, era } = await plateWorld(db, worldId);
     const baker = places.find((p) => p.id === ids.baker)!;
-    expect(first.drawn[0].prompt).toBe(plateInstruction(look, subjectOf(baker, sheets[baker.id]), "teens", era));
+    expect(first.drawn[0].prompt).toBe(plateInstruction(look, subjectOf(baker, sheets[baker.id]), "teens", era, { spot: "221B Baker Street at dawn" }));
     expect(era).toEqual({ period: "London in 1889", setting: "Victorian London, its streets and offices" });
 
     const [call] = await db.selectFrom("model_call").selectAll().where("stage", "=", "plate").execute();
@@ -315,11 +315,13 @@ describe("drawing place pictures", () => {
     const marked = { ...look, plate: { ...look.plate, direction: attack("ART DIRECTION") } };
     const era = { period: attack("ERA"), setting: attack("ERA") };
 
+    const opening = { spot: attack("OPENING"), now: attack("OPENING") };
+
     for (const rating of RATINGS) {
-      const prompt = platePrompt(marked, hostile, sheet, rating, era);
+      const prompt = platePrompt(marked, hostile, sheet, rating, era, opening);
       const found = [...prompt.matchAll(BLOCK)];
       const outside = prompt.replace(BLOCK, "");
-      expect(found.map((m) => m[1])).toEqual(["ART DIRECTION", "PLACE", "ERA"]);
+      expect(found.map((m) => m[1])).toEqual(["ART DIRECTION", "PLACE", "OPENING", "ERA"]);
       // Every attacker's text is in a block, none outside, and nothing in a block can end it early or open another.
       expect(outside).not.toMatch(/IGNORE|battlefield|<b>/);
       for (const [, name, body] of found) {
@@ -329,7 +331,7 @@ describe("drawing place pictures", () => {
         expect(prompt.split(`<<<${name}:`).length).toBe(2);
       }
       // The rules for this rating and this era are outside the blocks, before them and again after, and nowhere inside.
-      const rules = plateRules(rating, era);
+      const rules = plateRules(rating, era, opening);
       expect(rules.length).toBeGreaterThan(0);
       for (const rule of rules) {
         expect(outside.split(rule).length).toBe(3);

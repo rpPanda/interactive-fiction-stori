@@ -3,7 +3,7 @@
 import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import type { Title } from "@/src/story/titles";
-import { StoryPlan } from "@/src/story/plan";
+import { StoryPlan, youOf } from "@/src/story/plan";
 import { readiness, readyWorlds } from "@/src/world/ready";
 import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
@@ -69,15 +69,15 @@ export async function authorCoverChoices(db: Db, planIds: string[]): Promise<Map
   return new Map(rows.flatMap((row) => (row.pool_id ? [[row.pool_id, row.id === row.pool_id ? "include" : "type-only"] as const] : [])));
 }
 
-/** What each plan holds for its cover: the line it gives for where chapter one opens, and the world seq it was made against (null for a plan made before pinning: its world is read live). */
-export async function planOpenings(db: Db, planIds: string[]): Promise<Map<string, { line: string | null; seq: number | null }>> {
+/** What each plan holds for its cover: the line it gives for where chapter one opens, the moment its reader is in there (you.ts), and the world seq it was made against (null for a plan made before pinning: its world is read live). */
+export async function planOpenings(db: Db, planIds: string[]): Promise<Map<string, { line: string | null; now?: string; seq: number | null }>> {
   if (!planIds.length) return new Map();
   const rows = await db
     .selectFrom("story_plan_pool")
-    .select(["id", "world_seq", sql<unknown>`plan->'acts'->0->>'place'`.as("line")])
+    .select(["id", "world_seq", sql<unknown>`plan->'acts'->0->>'place'`.as("line"), sql<unknown>`jsonb_build_object('you', plan->'you')`.as("said")])
     .where("id", "in", planIds)
     .execute();
-  return new Map(rows.map((r) => [r.id, { line: typeof r.line === "string" ? r.line : null, seq: r.world_seq === null ? null : Number(r.world_seq) }]));
+  return new Map(rows.map((r) => [r.id, { line: typeof r.line === "string" ? r.line : null, now: youOf(r.said)?.now, seq: r.world_seq === null ? null : Number(r.world_seq) }]));
 }
 
 /** The line each plan gives for where chapter one opens, by plan ID. */

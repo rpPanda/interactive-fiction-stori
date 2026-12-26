@@ -6,7 +6,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, generateImage } from "ai";
 import { sql } from "kysely";
 import { checkLook, type Look } from "@/lib/look";
-import { plateInstruction, type Era } from "@/lib/plate-prompt";
+import { plateInstruction, type Era, type PlateOpening } from "@/lib/plate-prompt";
 import type { Db } from "@/src/db";
 import { withAdvisoryLock } from "@/src/db/lock";
 import { readerFlags } from "@/src/identity/reader";
@@ -20,7 +20,8 @@ import type { ImagePack, PictureKind } from "@/src/packs/image";
 import { askedTitle } from "@/src/story/ask";
 import { ASK_PREFIX, planFitsPublication, titled } from "@/src/story/pool";
 import { findTitle, titlesInWorld, type Title } from "@/src/story/titles";
-import { StoryPlan } from "@/src/story/plan";
+import { displayCopy } from "@/src/story/display-copy";
+import { StoryPlan, youOf } from "@/src/story/plan";
 import type { SheetSnapshot } from "@/src/world/operations";
 import { readyWorlds } from "@/src/world/ready";
 import { publishedPin } from "@/src/world/snapshot";
@@ -42,6 +43,8 @@ const BASE_URL = "https://api.openai.com/v1";
 export const PLATE_CEILING_USD = ceilingOf(defaultImageStyle());
 const PROMPT_MAX_BYTES = 4000;
 const STOP_AFTER_FAILURES = 2;
+/** Pictures are served as they are kept, and uncompressed ones are 2 MB each: too slow for a front page on a phone. */
+const WEBP_QUALITY = 80;
 
 export interface Wanted {
   worldId: string;
@@ -107,8 +110,8 @@ export interface DrawOptions {
 }
 
 /** The instruction for one picture of a place of the world, built by the builder the look editor's preview uses (lib/plate-prompt.ts). */
-export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot | undefined, rating: Rating, era?: Era): string {
-  return plateInstruction(look, subjectOf(place, sheet), rating, era);
+export function platePrompt(look: Look, place: WorldPlace, sheet: SheetSnapshot | undefined, rating: Rating, era?: Era, opening?: PlateOpening): string {
+  return plateInstruction(look, subjectOf(place, sheet), rating, era, opening);
 }
 
 /**
@@ -160,7 +163,7 @@ async function wantedForOpening(
   db: Db,
   world: { id: string; rating: Rating },
   planId: string,
-  opening: { line: string | null; seq: number | null },
+  opening: { line: string | null; now?: string; seq: number | null },
   report: DrawReport,
   dir?: string,
   knownContext?: Awaited<ReturnType<typeof worldContext>> | null,
@@ -179,7 +182,8 @@ async function wantedForOpening(
   }
   const ref = styleRef(style);
   if (await isDrawn(world.id, planId, dir, ref)) return null;
-  return { worldId: world.id, placeKey: planId, placeName: place.name, rating: world.rating, style: ref, prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era) };
+  const at = { spot: displayCopy(opening.line!), now: opening.now };
+  return { worldId: world.id, placeKey: planId, placeName: place.name, rating: world.rating, style: ref, prompt: platePrompt(styledLook(look, style), place, sheets[place.id], world.rating, era, at) };
 }
 
 /** Titles without a cover picture, with prompts for their opening places as the world stood when planned. */
@@ -221,7 +225,7 @@ async function generate(prompt: string, key: string, doFetch: typeof fetch, styl
       n: 1,
       maxRetries: 0,
       abortSignal: AbortSignal.timeout(180_000),
-      providerOptions: { openai: { quality: shape.quality, outputFormat: "webp" } },
+      providerOptions: { openai: { quality: shape.quality, outputFormat: "webp", outputCompression: WEBP_QUALITY } },
     });
     const details = (result.providerMetadata.openai?.images?.[0] ?? {}) as { textTokens?: number; imageTokens?: number };
     const { inputTokens, outputTokens } = result.usage;
@@ -243,7 +247,7 @@ async function generate(prompt: string, key: string, doFetch: typeof fetch, styl
 
 const requestOf = (want: Wanted, style: ImagePack) => {
   const { size, quality } = shapeOf(kindOf(want), style);
-  return { model: style.model, prompt: want.prompt, size, quality, output_format: "webp" };
+  return { model: style.model, prompt: want.prompt, size, quality, output_format: "webp", output_compression: WEBP_QUALITY };
 };
 
 /** The ceiling one request of this kind in this style reserves. A place's is the style's own (ceilingOf). */
@@ -306,7 +310,7 @@ async function reserve(db: Db, want: Wanted, pay: Payment, style: ImagePack): Pr
       stage: "plate",
       unit: kind === "place" ? `plate/${want.worldId}/${want.placeKey}` : `plate/${want.worldId}/${kind}/${want.placeKey}`,
       prompt_id: promptIdOf(kind),
-      prompt_version: kind === "place" ? 4 : 1,
+      prompt_version: kind === "place" ? 5 : 1,
       provider: style.provider,
       model: style.model,
       settings: JSON.stringify({ size: request.size, quality: request.quality, style: styleRef(style), ...(kind === "place" ? {} : { kind }) }),
@@ -491,7 +495,7 @@ export async function drawPlatesForAuthorCandidate(db: Db, worldId: string, cand
   const parsed = StoryPlan.safeParse(row?.plan);
   const first = parsed.success ? parsed.data.acts[0] : undefined;
   if (!world || !first || !(await planFitsPublication(db, worldId, row.world_seq))) return report;
-  const want = await wantedForOpening(db, world, candidateId, { line: first.place, seq: Number(row.world_seq) }, report, options.dir);
+  const want = await wantedForOpening(db, world, candidateId, { line: first.place, now: youOf(row.plan)?.now, seq: Number(row.world_seq) }, report, options.dir);
   if (want) want.candidateId = candidateId;
   return drawWanted(db, want ? [want] : [], { ...options, limit: 1 }, report);
 }

@@ -125,7 +125,7 @@ async function Title({ slug, signedOut }: { slug: string; signedOut: boolean }) 
                 <dd>{AGES[t.rating]}</dd>
               </div>
             </dl>
-            <p className={styles.made}>Planned for you, then written chapter by chapter while you read.</p>
+            <p className={styles.made}>Planned for you, then written chapter by chapter, by AI, while you read.</p>
           </article>
         </div>
         <div className={styles.open}>

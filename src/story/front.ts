@@ -11,8 +11,8 @@ import { indexableTitles } from "./discovery";
 import { preparedFirstChoices, previewOf, type FirstChoice } from "./prepared";
 import { listedTitles, tonightsTitles, type Title } from "./titles";
 
-/** How many books stand on the front page's shelf, the open one among them. */
-export const PEOPLE = 9;
+/** How many people the front page offers to be, the one it opens on among them: few enough to take in at a glance. */
+export const PEOPLE = 5;
 const SAMPLES = 3;
 
 /** No session, no privileges and no share keys: what the front page may show anyone. */

@@ -22,7 +22,7 @@ export function Landing({ people, choices, signUpOpen }: Props) {
       {lead && choices.length ? (
         <section className={styles.choose} aria-labelledby="choose-h" style={bandStyle(lead, true)}>
           <div>
-            <h2 id="choose-h">Chapter one ends. {lead.name ? `What does ${lead.name} do?` : "What happens next?"}</h2>
+            <h2 id="choose-h">Chapter one ends. What do you do?</h2>
             <p>Pick one and it waits for you at the end of the chapter. The next chapter is written from it, and every story comes to a real ending.</p>
           </div>
           <ul>

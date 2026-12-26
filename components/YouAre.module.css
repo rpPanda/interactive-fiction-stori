@@ -1,13 +1,23 @@
-/* The first screen: who you are and in whose world, as wide as the window on a book's cloth, and under it that book open on a shelf of others. */
-.hero {
-  display: flex;
-  flex-direction: column;
-  min-height: min(calc(100svh - 4.5rem), 62rem);
+/* The first screen: who you are and in whose world on a book's cloth, its picture beside it, and the night's other books lying under it. */
+.stage {
+  --masthead: 4.5rem;
+  --books: 5.5rem;
 }
 
-.head {
-  position: relative;
-  padding: clamp(0rem, 1.5vh, 1rem) var(--pad) clamp(1.25rem, 3.5vh, 2.25rem);
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  min-height: min(calc(100svh - var(--masthead) - var(--books)), 54rem);
+}
+
+/* As tall as the screen whatever it says, so a turn changes the words where they stand. */
+.words {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(0rem, 9vh - 3.5rem, 1rem) clamp(1.5rem, 3vw, 3rem) clamp(0.75rem, 14vh - 5rem, 3rem) var(--pad);
+  view-transition-name: front-words;
 }
 
 .you {
@@ -18,21 +28,18 @@
 
 .say {
   display: block;
-  font-size: clamp(1.625rem, 3vw, 2.625rem);
+  margin-bottom: 0.25em;
+  font-size: clamp(1.5rem, 2.2vw, 2.25rem);
   line-height: 1.1;
 }
 
-.line {
-  --est: calc((100vw - 2 * var(--pad)) / (var(--letters) * 0.54));
+/* As large as the column lets its longest word be. */
+.who,
+.where {
   display: block;
-  font-size: min(var(--fit, var(--est)), 14.5svh, 9.5rem);
-  line-height: 0.98;
-}
-
-.line > span {
-  display: block;
-  width: max-content;
-  white-space: nowrap;
+  font-size: min(100cqi / (var(--word) * 0.57), 9.1svh, 7rem);
+  line-height: 0.97;
+  text-wrap: balance;
 }
 
 /* The famous half, in the colour its books are stamped in. */
@@ -40,164 +47,14 @@
   color: var(--type-ground);
 }
 
-.how {
-  position: absolute;
-  top: clamp(0.25rem, 1.75vh, 1.25rem);
-  right: var(--pad);
-  max-width: 24rem;
-  font-size: clamp(1.0625rem, 1.45vw, 1.3125rem);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  text-align: right;
-  text-wrap: balance;
-}
-
-.shelf {
-  /* What the narrowest eight spines leave, on a small laptop. */
-  --open: min(64vw, 100vw - 2 * var(--pad) - 24rem, 70rem);
-  flex: 1;
-  display: flex;
-  gap: 3px;
-  min-height: 27rem;
-  padding: 0 var(--pad);
-  border-bottom: 0.875rem solid var(--band-ink);
-}
-
-.shelf > li {
-  flex: 1 1 3rem;
-  min-width: 2.75rem;
-  max-width: 5.5rem;
-  margin-top: calc(1rem + var(--short) * 2.25rem);
-  overflow: hidden;
-  background: var(--band);
-  color: var(--band-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 28%, transparent);
-  transition:
-    flex-basis 700ms var(--ease-out),
-    max-width 700ms var(--ease-out),
-    margin-top 700ms var(--ease-out),
-    transform 300ms var(--ease-out);
-}
-
-.shelf > li[data-open] {
-  flex: 0 0 var(--open);
-  max-width: var(--open);
-  margin-top: 0;
-  box-shadow: none;
-}
-
-.shelf > li:not([data-open]):hover {
-  transform: translateY(-0.875rem);
-}
-
-.spine {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.spine:focus-visible {
-  outline: 3px solid var(--band-ink);
-  outline-offset: -6px;
-}
-
-.spine::before,
-.spine::after {
-  content: "";
-  flex: none;
-  align-self: stretch;
-  height: 3rem;
-  background: var(--cloth) center / calc(var(--cloth-repeat, 1) * 1.35px);
-}
-
-.spine > span {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.125rem;
-  min-height: 0;
-  padding-block: 0.875rem;
-  writing-mode: vertical-rl;
-  text-orientation: sideways;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.spine b,
-.spine small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.spine b::first-letter {
-  text-transform: uppercase;
-}
-
-.spine b {
-  display: block;
-  font-family: var(--face, inherit);
-  font-size: clamp(1.125rem, 1.75vw, 1.5rem);
-  font-weight: var(--face-weight, 800);
-  letter-spacing: var(--face-tracking, -0.015em);
-  line-height: 1.1;
-}
-
-.spine small {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-/* The open book: its words on the cloth turned over, facing its picture. The width is set, so the words never reflow as it opens. */
-.open {
-  --ink: var(--type-line);
-  --ink-2: var(--type-line);
-  --ink-hover: var(--type-line);
-  --greyboard-lift: var(--type-ground);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: var(--open);
-  height: 100%;
-  background: var(--type-ground);
-  color: var(--type-line);
-}
-
-.open:focus {
-  outline: none;
-}
-
-.words {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 1.5rem clamp(1.25rem, 2.2vw, 2.25rem);
-}
-
-.name {
-  font-family: var(--face, inherit);
-  font-size: clamp(1.25rem, 1.7vw, 1.625rem);
-  font-weight: var(--face-weight, 800);
-  letter-spacing: var(--face-tracking, -0.02em);
-  line-height: 1.08;
-  text-wrap: balance;
-}
-
 .now {
-  margin-top: 0.75rem;
-  font-size: clamp(1.25rem, 1.95vw, 1.875rem);
+  max-width: 25em;
+  margin-top: clamp(1rem, 2.75vh, 1.75rem);
+  font-size: clamp(1.1875rem, 1.75vw, 1.625rem);
   font-weight: 600;
-  line-height: 1.28;
+  line-height: 1.32;
   letter-spacing: -0.01em;
+  text-wrap: pretty;
 }
 
 .acts {
@@ -205,7 +62,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem 1.5rem;
-  margin-top: 1.375rem;
+  margin-top: clamp(1rem, 2.75vh, 1.75rem);
 }
 
 .acts :global(.button) {
@@ -214,121 +71,206 @@
   font-size: 1.25rem;
 }
 
-.from {
-  margin-top: 0.875rem;
-  font-size: 0.9375rem;
-  line-height: 1.35;
+.how {
+  margin-top: clamp(0.875rem, 2.25vh, 1.5rem);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.45;
 }
 
+.how > span {
+  display: block;
+  font-weight: 400;
+}
+
+/* A story with no picture yet shows its cloth, printed large. */
 .picture {
   position: relative;
-  min-height: 0;
-  background: var(--band) var(--cloth) center / calc(var(--cloth-repeat, 1) * 2.5px);
+  background: var(--band) var(--cloth) center / calc(var(--cloth-repeat, 1) * 3px);
+}
+
+/* The books lie in one row, each in its own binding. The one that is open is the cloth of the screen above it. */
+.books {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  background: var(--band);
+}
+
+.books > li {
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+.book {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: var(--books);
+  padding: 0;
+  border: 0;
+  background: var(--band);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 220ms var(--ease-out);
+}
+
+.book:not([aria-pressed="true"]):hover {
+  transform: translateY(-0.5rem);
+}
+
+.book[aria-pressed="true"] {
+  cursor: default;
+}
+
+.book:focus-visible {
+  outline: 3px solid var(--band-ink);
+  outline-offset: -6px;
+}
+
+/* The stamp at the head of the spine. */
+.book::before {
+  content: "";
+  flex: none;
+  width: 2.75rem;
+  background: var(--cloth) center / calc(var(--cloth-repeat, 1) * 1.35px);
+}
+
+/* One whole emblem out of the border (stampBorder), without its rules or the stamp that follows it. */
+.book[data-stamped]::before {
+  align-self: center;
+  height: 2.75rem;
+  margin-left: 0.625rem;
+  background: var(--border) -0.2rem center / 4.5rem auto no-repeat;
+}
+
+.book[aria-pressed="true"]::before {
+  width: var(--pad);
+  margin-left: 0;
+  background: none;
+}
+
+.books > li:not(:first-child) .book[aria-pressed="true"]::before {
+  width: 0.875rem;
+}
+
+.book > span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1875rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+}
+
+.book b {
+  font-family: var(--face, inherit);
+  font-size: clamp(1.0625rem, 1.4vw, 1.3125rem);
+  font-weight: var(--face-weight, 800);
+  letter-spacing: var(--face-tracking, -0.015em);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.book b::first-letter {
+  text-transform: uppercase;
+}
+
+.book small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* The turn: cloth and picture dissolve where they are; the old words are gone before the new ones come, so the two are never read at once. */
+:root:has(.stage)::view-transition-old(root),
+:root:has(.stage)::view-transition-new(root) {
+  animation-duration: 440ms;
+  animation-timing-function: ease-in-out;
+}
+
+:root:has(.stage)::view-transition-group(front-words) {
+  animation-duration: 0s;
+}
+
+:root:has(.stage)::view-transition-old(front-words),
+:root:has(.stage)::view-transition-new(front-words) {
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+
+:root:has(.stage)::view-transition-old(front-words) {
+  animation-duration: 140ms;
+  animation-timing-function: linear;
+}
+
+:root:has(.stage)::view-transition-new(front-words) {
+  animation-duration: 280ms;
+  animation-delay: 140ms;
+  animation-timing-function: ease-out;
 }
 
 @media (max-width: 900px) {
-  .hero {
+  .screen {
+    grid-template-columns: minmax(0, 1fr);
     min-height: 0;
-  }
-
-  .head {
-    padding-top: 0.25rem;
-    padding-bottom: 1rem;
-  }
-
-  .how {
-    position: static;
-    max-width: none;
-    margin-top: 0.625rem;
-    font-size: 1.0625rem;
-    text-align: left;
-  }
-
-  .line {
-    font-size: min(calc((100vw - 2 * var(--pad)) / (var(--word) * 0.57)), 3.875rem);
-    line-height: 0.96;
-  }
-
-  .line > span {
-    width: auto;
-    white-space: normal;
-    text-wrap: balance;
-  }
-
-  /* The open book first, then the others lying in a pile. */
-  .shelf {
-    flex-direction: column;
-    align-items: stretch;
-    min-height: 0;
-    padding: 0;
-  }
-
-  .shelf > li,
-  .shelf > li[data-open] {
-    flex: none;
-    width: calc(100% - var(--short) * 2.5rem);
-    max-width: none;
-    height: 3.75rem;
-    margin-top: 0;
-    transition: none;
-  }
-
-  .shelf > li[data-open] {
-    order: -1;
-    width: 100%;
-    height: auto;
-  }
-
-  .shelf > li:not([data-open]):hover {
-    transform: none;
-  }
-
-  .open {
-    grid-template-columns: 1fr;
-    width: 100%;
   }
 
   .picture {
     order: -1;
-    height: 19svh;
-    min-height: 8rem;
+    height: 25svh;
+    min-height: 9rem;
   }
 
   .words {
-    padding: 1.125rem var(--pad) 1.5rem;
+    padding: 1.25rem var(--pad) 1.75rem;
+  }
+
+  .who,
+  .where {
+    font-size: min(100cqi / (var(--word) * 0.57), 2.75rem);
   }
 
   .acts :global(.button) {
     width: 100%;
   }
 
-  .spine {
-    flex-direction: row;
+  .books {
+    grid-auto-flow: row;
   }
 
-  .spine::before,
-  .spine::after {
-    width: 3rem;
-    height: auto;
+  .book {
+    min-height: 4.25rem;
   }
 
-  .spine > span {
-    writing-mode: horizontal-tb;
-    min-width: 0;
-    padding: 0 0.875rem;
+  .book:not([aria-pressed="true"]):hover {
+    transform: none;
   }
 
-  .spine b {
+  .book > span {
+    padding-inline: 1rem;
+  }
+
+  .book b {
     font-size: 1.25rem;
+  }
+
+  .books > li .book[aria-pressed="true"]::before,
+  .books > li:not(:first-child) .book[aria-pressed="true"]::before {
+    width: 0.375rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shelf > li {
+  .book {
     transition: none;
   }
 
-  .shelf > li:not([data-open]):hover {
+  .book:not([aria-pressed="true"]):hover {
     transform: none;
   }
 }

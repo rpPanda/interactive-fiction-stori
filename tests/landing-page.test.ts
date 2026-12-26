@@ -35,16 +35,17 @@ describe("the signed-out front page", () => {
   it("says who the reader is and in whose world, what is happening and how it works, and begins that chapter with no account asked for", () => {
     const html = page();
     expect(words(html)).toContain("Tonight, you are a lamplighter in the harbour of The Lamps.");
-    expect(words(html)).toContain("Ada Finch 1The lamp you lit an hour ago is out.");
+    expect(words(html)).toContain("The lamp you lit an hour ago is out.");
     expect(words(html)).toContain("Read a chapter. Choose what you do. The next chapter is written for you.");
     expect(html).toMatch(/<a class="button" href="\/t\/a-title-1\/first">Climb the tower<\/a>/);
     expect(words(html)).toContain("Chapter one needs no account.");
     expect(html.match(/<h1/g)).toHaveLength(1);
   });
 
-  it("stands every other title on the shelf as a button named by who it makes the reader", () => {
+  it("lays the night's books in one row, each a button named by who it makes the reader, with the open one pressed", () => {
     const html = page();
-    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Be a lamplighter in the harbour of The Lamps: Title 2"');
   });
 

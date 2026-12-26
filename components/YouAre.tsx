@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { OpenBook } from "@/app/t/[slug]/OpenBook";
 import { bindingOf } from "@/lib/cloth";
 import { calm } from "@/lib/motion";
@@ -11,122 +12,116 @@ import { bandStyle } from "./Cover";
 import { CoverPicture } from "./CoverPicture";
 import styles from "./YouAre.module.css";
 
-const TURN = { duration: 700, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
-/** The great line, in two: as wide as the window. The server sets it by its length; its real width is measured once its face has loaded. */
-function Line({ who, where }: { who: string; where: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const box = el?.parentElement;
-    if (!el || !box) return;
-    const fit = () => {
-      el.style.setProperty("--fit", "100px");
-      const width = Math.max(...[...el.children].map((line) => line.getBoundingClientRect().width));
-      if (width) el.style.setProperty("--fit", `${((box.clientWidth / width) * 99).toFixed(2)}px`);
-    };
-    fit();
-    void document.fonts.ready.then(fit);
-    const watch = new ResizeObserver(fit);
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, [who, where]);
-  // An article never ends a line alone, so it counts as part of the word it is held to.
-  const held = who.replace(/^(an?) /, "$1\u00a0");
-  return (
-    <span ref={ref} className={styles.line} style={{ "--letters": Math.max(who.length, where.length), "--word": Math.max(...`${held} ${where}`.split(" ").map((w) => w.length)) } as CSSProperties}>
-      <span>{held} </span>
-      <span className={styles.where}>{where}.</span>
-    </span>
-  );
+/** An article or a preposition never ends a line alone: it is held to the word after it. */
+const held = (text: string) => text.replace(/^(\p{L}{1,2}) /u, "$1\u00a0");
+const longestWord = (text: string) => Math.max(...text.split(" ").map((w) => w.length));
+
+/** The longest a turn waits for its picture; one slower than this comes in after. */
+const PICTURE_WAIT_MS = 500;
+const decoded = (img: HTMLImageElement) => Promise.race([img.decode().catch(() => undefined), new Promise((done) => setTimeout(done, PICTURE_WAIT_MS))]);
+
+/** Fetches a person's picture ahead of the turn to them, so the turn has it to show. */
+function fetched(p: Person): Promise<unknown> {
+  if (!p.picture?.unoptimized) return Promise.resolve();
+  const img = new Image();
+  img.src = p.picture.src;
+  return decoded(img);
 }
 
 /**
- * The first screen: who the reader could be tonight, and in whose world. One book stands open on a shelf of others, and the whole window is
- * its cloth; pulling another off the shelf turns the window into that one. `people` has the one to open on first.
- * It holds the page's masthead, which wears the same cloth, and its `main`, in which `children` follow the shelf.
+ * The first screen: who the reader could be tonight, in whose world, and the moment they are in, on that book's cloth beside its picture.
+ * The night's other books lie in one row under it, which never moves: choosing one turns the cloth, the words and the picture into it
+ * where they stand. `people` has the one to open on first. It holds the page's masthead, which wears the same cloth, and its `main`,
+ * in which `children` follow.
  */
 export function YouAre({ people, masthead, children }: { people: [Person, ...Person[]]; masthead: ReactNode; children?: ReactNode }) {
-  const [lead, ...rest] = people;
-  // The open one stands among the others, not at the end of the row.
-  const shelf = [...rest.slice(0, 2), lead, ...rest.slice(2)];
-  const [slug, setSlug] = useState(lead.slug);
-  const [before, setBefore] = useState<Person | null>(null);
-  const top = useRef<HTMLDivElement>(null);
-  const hero = useRef<HTMLDivElement>(null);
-  const opened = useRef<HTMLDivElement>(null);
-  const now = shelf.find((p) => p.slug === slug) ?? lead;
+  const [now, setNow] = useState(people[0]);
+  const stage = useRef<HTMLDivElement>(null);
+  const wanted = useRef(now.slug);
 
-  function pull(next: Person) {
-    setBefore(now);
-    setSlug(next.slug);
+  async function become(next: Person) {
+    if (next.slug === wanted.current) return;
+    wanted.current = next.slug;
+    await fetched(next);
+    // Another was chosen while this one's picture came.
+    if (wanted.current !== next.slug) return;
+    const turn = () => {
+      flushSync(() => setNow(next));
+      // On a phone the books are below the screen they change.
+      if (stage.current && stage.current.getBoundingClientRect().top < -innerHeight / 4) stage.current.scrollIntoView({ block: "start", behavior: "instant" });
+    };
+    if (calm() || !document.startViewTransition) return turn();
+    document.startViewTransition(async () => {
+      turn();
+      const picture = stage.current?.querySelector<HTMLImageElement>("[data-picture] img");
+      if (picture) await decoded(picture);
+    });
   }
 
-  useEffect(() => {
-    if (!before) return;
-    opened.current?.focus({ preventScroll: true });
-    hero.current?.closest("main")?.parentElement?.scrollIntoView?.({ block: "start", behavior: calm() ? "auto" : "smooth" });
-    for (const el of [top.current, hero.current]) el?.firstElementChild?.animate(calm() ? [{ opacity: 0.4 }, { opacity: 1 }] : [{ clipPath: "inset(0 0 0 100%)" }, { clipPath: "inset(0)" }], TURN);
-  }, [before, slug]);
-
-  const under = before ? { background: bindingOf(before.slug, before.cloth, true)?.band } : undefined;
+  const who = held(now.who);
+  const where = `${held(now.where)}.`;
   return (
-    <div>
-      <div ref={top} style={under}>
-        <Board of={now} deep>{masthead}</Board>
-      </div>
+    <div ref={stage} className={styles.stage}>
+      <Board of={now} deep>
+        {masthead}
+      </Board>
       <main id="main">
-        <div ref={hero} style={under}>
-          <Board of={now} deep className={styles.hero}>
-            <div className={styles.head}>
-              <h1 className={styles.you}>
-                <span className={styles.say}>{now.opens ? "Tonight, you open" : "Tonight, you are"} </span>
-                <Line key={now.slug} who={now.who} where={now.where} />
-              </h1>
-              <p className={styles.how}>Read a chapter. Choose what you do. The next chapter is written for you.</p>
+        <Board of={now} deep className={styles.screen}>
+          <div className={styles.words} aria-live="polite">
+            <h1 className={styles.you} style={{ "--word": Math.max(longestWord(who), longestWord(where)) } as CSSProperties}>
+              <span className={styles.say}>{now.opens ? "Tonight, you open" : "Tonight, you are"} </span>
+              <span className={styles.who}>{who} </span>
+              <span className={styles.where}>{where}</span>
+            </h1>
+            <p className={styles.now}>{now.now}</p>
+            <div className={styles.acts}>
+              {now.card ? (
+                <OpenBook key={now.slug} title={now.card} open={now.act}>
+                  <Link href={`/t/${now.slug}`} className="textlink">
+                    See the back cover
+                  </Link>
+                </OpenBook>
+              ) : (
+                <Link href={now.href} className="button">
+                  {now.act}
+                </Link>
+              )}
             </div>
-            <ul className={styles.shelf} aria-label="Who you could be tonight">
-              {shelf.map((p) => (
-                <li key={p.slug} data-open={p === now || undefined} style={{ ...bandStyle(p, p === now), "--short": bindingOf(p.slug, p.cloth)?.short ?? 0 } as CSSProperties}>
-                  {p === now ? (
-                    <div className={styles.open} ref={opened} tabIndex={-1} role="group" aria-label={`${p.who} ${p.where}: ${p.title}`}>
-                      <div className={styles.words}>
-                        {p.name && p.who !== p.name ? <p className={styles.name}>{p.name}</p> : null}
-                        <p className={styles.now}>{p.now}</p>
-                        <div className={styles.acts}>
-                          {p.card ? (
-                            <OpenBook title={p.card} open={p.act}>
-                              <Link href={`/t/${p.slug}`} className="textlink">
-                                See the back cover
-                              </Link>
-                            </OpenBook>
-                          ) : (
-                            <Link href={p.href} className="button">
-                              {p.act}
-                            </Link>
-                          )}
-                        </div>
-                        <p className={styles.from}>
-                          <b>{p.title}</b>
-                          {p.card ? `, ${lengthNote(p.card.length, p.card.chapters)}` : ". Chapter one needs no account"}.
-                        </p>
-                      </div>
-                      <div className={styles.picture} data-stamped={bindingOf(p.slug, p.cloth)?.border ? "" : undefined}>
-                        {p.picture ? <CoverPicture src={p.picture.src} alt={p.picture.alt} unoptimized={p.picture.unoptimized} sizes="(max-width: 900px) 100vw, 36vw" priority={p === lead} fallback={null} /> : null}
-                      </div>
-                    </div>
-                  ) : (
-                    <button type="button" className={styles.spine} onClick={() => pull(p)} aria-label={`${p.opens ? "Open" : "Be"} ${p.who} ${p.where}: ${p.title}`}>
-                      <span>
-                        <b>{p.who}</b>
-                        <small>{p.world}</small>
-                      </span>
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Board>
-        </div>
+            <p className={styles.how}>
+              Read a chapter. Choose what you do. The next chapter is written for you.
+              <span>
+                {now.title}
+                {now.card ? `, ${lengthNote(now.card.length, now.card.chapters)}` : ". Chapter one needs no account"}.
+              </span>
+            </p>
+          </div>
+          <div className={styles.picture} data-picture="">
+            {now.picture ? <CoverPicture key={now.slug} src={now.picture.src} alt={now.picture.alt} unoptimized={now.picture.unoptimized} sizes="(max-width: 900px) 100vw, 46vw" priority fallback={null} /> : null}
+          </div>
+        </Board>
+        {people.length > 1 ? (
+          <ul className={styles.books} aria-label="Who you could be tonight" style={bandStyle(now, true)}>
+            {people.map((p) => (
+              <li key={p.slug} style={bandStyle(p, p === now)}>
+                <button
+                  type="button"
+                  className={styles.book}
+                  aria-pressed={p === now}
+                  aria-label={`${p.opens ? "Open" : "Be"} ${p.who} ${p.where}: ${p.title}`}
+                  data-stamped={bindingOf(p.slug, p.cloth)?.border ? "" : undefined}
+                  onPointerEnter={() => void fetched(p)}
+                  onFocus={() => void fetched(p)}
+                  onClick={() => void become(p)}
+                >
+                  <span>
+                    <b>{p.who}</b>
+                    <small>{p.world}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {children}
       </main>
     </div>

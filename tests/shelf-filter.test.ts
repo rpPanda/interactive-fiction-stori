@@ -92,7 +92,9 @@ describe("shelf filters", () => {
   it("reads how many titles or worlds an address asks for, and falls back to the first page", () => {
     expect(shownCount("60", 30)).toBe(60);
     expect(shownCount("24", 12)).toBe(24);
-    for (const junk of [undefined, "", "junk", "-30", "0", "2.5", "12", "99999", "1e99", ["60"]]) expect(shownCount(junk, 30)).toBe(30);
+    // However far "Show more" has gone, it does not fall back.
+    expect(shownCount("1020", 30)).toBe(1020);
+    for (const junk of [undefined, "", "junk", "-30", "0", "2.5", "12", "1e99", ["60"]]) expect(shownCount(junk, 30)).toBe(30);
   });
 
   it("keeps valid genre and length options even when tonight has no matching titles", () => {

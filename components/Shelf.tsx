@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { formatNumber, type Genre } from "@/lib/catalogue";
 import type { Cloth } from "@/lib/cloth";
 import { sortBooks } from "@/lib/books";
@@ -47,8 +47,8 @@ type Props = {
   emptyState?: ReactNode; // shown when no fresh covers remain
   save?: boolean; // offer save-for-later controls on this live shelf
   small?: boolean; // five to a row, under something larger that has already said where the reader is
+  grid?: boolean; // every cover in view, wrapped into rows, as a search shows them
   more?: ReactNode; // a link to the rest of the list, under the covers
-  extended?: boolean; // more of this list was asked for, so the row keeps the place the reader has reached
 };
 
 const TITLE_STEP = 450;
@@ -98,17 +98,11 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState, save = false, small = false, more, extended = false }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState, save = false, small = false, grid = false, more }: Props) {
   const mine = useInProgress(inProgress);
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
   const { stages, live } = useEmergence(shown.length, emerge);
-  // A new search starts from its first cover, however far along the last one's row the reader was; "Show more" only adds covers at the end.
-  const row = useRef<HTMLOListElement>(null);
-  const standing = shown.map((t) => t.slug).join(" ");
-  useEffect(() => {
-    if (!extended) row.current?.scrollTo({ left: 0, behavior: "instant" });
-  }, [standing, extended]);
 
   return (
     <section className={styles.shelf} aria-label={label} data-small={small || undefined}>
@@ -122,7 +116,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
       <div className={styles.stage}>
         {mine && !small ? <Continue {...mine} /> : null}
         {shown.length ? (
-          <ol className={styles.row} ref={row}>
+          <ol className={styles.row} data-grid={grid || undefined}>
             {shown.map((t, i) => (
               <li key={t.slug} className={styles.item}>
                 <Link

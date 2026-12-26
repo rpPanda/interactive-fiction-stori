@@ -114,7 +114,14 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
     </Masthead>
   );
   // "Show more" keeps the filters and the other count; a changed filter starts again from the first page.
-  const showHref = (show: number, showWorlds: number) => `${shelfFilterHref(filters)}&show=${show}&showWorlds=${showWorlds}`;
+  const showHref = (show: number, showWorlds: number) => {
+    const params = new URLSearchParams(shelfFilterHref(filters).slice(2));
+    // A search of tag words alone has no filter in its address to say a search is open.
+    params.set("find", "1");
+    params.set("show", String(show));
+    params.set("showWorlds", String(showWorlds));
+    return `/?${params}`;
+  };
   const moreTitles =
     shownTitles.length < matching.length ? (
       <Link href={showHref(titleCount + TITLES_PAGE, worldCount)} scroll={false} className="textlink">
@@ -127,11 +134,6 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
             {open.length < worlds.length && !finding ? (
               <Link href="/?find=1#worlds" className="textlink">
                 All {worlds.length} worlds
-              </Link>
-            ) : null}
-            {open.length < worlds.length && finding ? (
-              <Link href={showHref(titleCount, worldCount + WORLDS_PAGE)} scroll={false} className="textlink">
-                Show more worlds
               </Link>
             ) : null}
             <ul className={styles.list}>
@@ -154,6 +156,13 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
                 </li>
               ))}
             </ul>
+            {open.length < worlds.length && finding ? (
+              <p className={styles.moreWorlds}>
+                <Link href={showHref(titleCount, worldCount + WORLDS_PAGE)} scroll={false} className="textlink">
+                  Show more worlds
+                </Link>
+              </p>
+            ) : null}
           </section>
         ) : null;
 
@@ -190,8 +199,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
           inProgress={finding ? null : "browser"}
           save={Boolean(user)}
           small
+          grid={finding}
           more={moreTitles}
-          extended={finding && titleCount > TITLES_PAGE}
           welcome={<Welcome />}
           emptyState={tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined}
           filters={

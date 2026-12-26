@@ -45,13 +45,10 @@ export type ShelfFilterParams = Readonly<Record<string, string | string[] | unde
 
 const valueOf = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
 
-/** A count above this is read as the first page. */
-const MOST_SHOWN = 1000;
-
 /** How many of a list an address asks to show: a whole number from the page size up, else the page size. */
 export function shownCount(value: string | string[] | undefined, page: number): number {
   const count = Number(valueOf(value));
-  return Number.isInteger(count) && count >= page && count <= MOST_SHOWN ? count : page;
+  return Number.isSafeInteger(count) && count > page ? count : page;
 }
 
 export const genreFilterOptions = (Object.keys(GENRES) as Genre[]).map((value) => ({

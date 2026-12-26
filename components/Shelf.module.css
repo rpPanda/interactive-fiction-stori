@@ -301,6 +301,25 @@
   scroll-snap-align: start;
 }
 
+/* A search's covers wrap, so "Show more" adds rows under the ones being looked at. */
+.row[data-grid] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--cover-w));
+  overflow: visible;
+}
+
+.row[data-grid] > .item {
+  width: auto;
+}
+
+@media (max-width: 700px) {
+  .row[data-grid] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+
 .link {
   display: block;
   text-decoration: none;

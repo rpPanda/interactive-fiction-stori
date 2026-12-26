@@ -175,9 +175,44 @@ describe("selectMemoryArt", () => {
       },
       "no-safe-material",
     ],
+    [
+      "two different places named in separate paragraphs",
+      {
+        chapter: {
+          number: 2,
+          complete: true,
+          error: null,
+          gate: "released",
+          paragraphs: ["It drew up in Baker Street at last.", "The Quay was grey."],
+        },
+        world: world([
+          place(),
+          place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] }),
+        ]),
+      },
+      "no-safe-material",
+    ],
   ];
 
   it.each(ineligibleCases)("rejects %s", (_label, over, reason) => {
     expect(selectMemoryArt(input(over))).toEqual({ eligible: false, reason });
+  });
+
+  it("selects the one place a chapter names in several paragraphs", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: {
+            number: 2,
+            complete: true,
+            error: null,
+            gate: "released",
+            paragraphs: ["It drew up in Baker Street at last.", "Baker Street was empty."],
+          },
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A quiet station with pale stone walls.");
   });
 });

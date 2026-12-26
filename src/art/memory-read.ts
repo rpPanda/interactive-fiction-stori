@@ -3,6 +3,7 @@ import type { Db } from "@/src/db";
 import { plateRecord, plateVersion, readPlate } from "@/src/plates/files";
 import { shapeOf } from "@/src/plates/kinds";
 import { imagePackOf } from "@/src/plates/style";
+import { interiorOff, pinnedExperience } from "@/src/story/experience";
 import { readMemoryArt } from "./memory-store";
 
 export interface ReaderMemoryPicture {
@@ -13,15 +14,26 @@ export interface ReaderMemoryPicture {
   height: number;
 }
 
-/** Ready, currently authorized pictures only. No job identity or storage key crosses this reader boundary. */
+/** The pinned chapters a picture may be delivered for; null when the pinned interior is off, damaged or not selected. */
+async function deliverableChapters(db: Db, storyId: string): Promise<number[] | null> {
+  if (await interiorOff(db, storyId)) return null;
+  const pinned = await pinnedExperience(db, storyId);
+  if (!pinned || pinned === "damaged" || pinned.interior !== "selected") return null;
+  return pinned.chapters;
+}
+
+/** Ready, currently authorized pictures of the edition's selected chapters. No job identity or storage key crosses this boundary. */
 export async function readMemoryArtForReader(db: Db, address: string, dir?: string): Promise<ReaderMemoryPicture[] | null> {
   const authorized = await readableStory(address, db);
   if (!authorized.ok) return null;
+  const chapters = await deliverableChapters(db, authorized.story.id);
+  if (!chapters) return null;
 
   const rows = await db
     .selectFrom("story_memory_art")
     .select(["chapter", "piece_key"])
     .where("story_id", "=", authorized.story.id)
+    .where("chapter", "in", chapters)
     .where("state", "=", "ready")
     .orderBy("chapter")
     .orderBy("created_at")
@@ -58,11 +70,13 @@ export async function readMemoryArtForReader(db: Db, address: string, dir?: stri
   return pictures.filter((picture) => picture !== null);
 }
 
-/** Rechecks current story access, ready state and rating before returning private bytes. */
+/** Rechecks current story access, the pinned selection, ready state and rating before returning private bytes. */
 export async function readMemoryArtImage(db: Db, address: string, chapter: number, dir?: string): Promise<Uint8Array | null> {
   if (!Number.isSafeInteger(chapter) || chapter < 1) return null;
   const authorized = await readableStory(address, db);
   if (!authorized.ok) return null;
+  const chapters = await deliverableChapters(db, authorized.story.id);
+  if (!chapters?.includes(chapter)) return null;
   const row = await db
     .selectFrom("story_memory_art")
     .select(["piece_key"])

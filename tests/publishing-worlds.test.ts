@@ -275,10 +275,10 @@ describe("the world page", () => {
     await shelvePlan(db, world.unlisted.id, plan("A second unlisted tale"));
     as("holder of the link");
     const { elements } = await render(load, pageProps({ world: world.unlisted.slug }));
-    const link = elements.find((e) => typeof e.props.href === "string" && e.props.href.startsWith("/t/"));
-    const html = renderToStaticMarkup(link!);
+    // The world's two titles were shelved at the same moment, so either may come first.
+    const links = elements.filter((e) => typeof e.props.href === "string" && e.props.href.startsWith("/t/")).map((e) => renderToStaticMarkup(e));
+    const html = links.find((link) => link.includes("A second unlisted tale"));
     expect(html).toContain('href="/t/');
-    expect(html).toContain("A second unlisted tale");
     expect(html).not.toContain("aria-label");
   });
 

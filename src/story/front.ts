@@ -1,21 +1,19 @@
 // What the signed-out front page reads: the same titles as the shelf, with their pictures, the first of them whose opening a visitor
-// with no account may read, up to three of the listed worlds, each with a picture from one of its own titles when it has one, and
-// the sample stories that open the page while discovery is on (src/story/discovery.ts). Server only; no model is called and nothing
+// with no account may read and the choices that chapter ends on, and the sample stories that open the page while discovery is on (src/story/discovery.ts). Server only; no model is called and nothing
 // is begun.
 import type { Db } from "@/src/db";
 import { GENRES } from "@/lib/catalogue";
-import { coverOf, lengthNote, sourceLine } from "@/lib/titles";
+import { coverOf, lengthNote } from "@/lib/titles";
 import type { CoverTitle } from "@/components/Cover";
-import type { LandingCover, LandingPreview, LandingWorld } from "@/components/Landing";
+import type { LandingCover, LandingPreview } from "@/components/Landing";
 import { signupOpen } from "@/src/auth/site";
 import { platesFor, type Plate } from "@/src/plates";
 import type { Viewer } from "@/src/publishing/visibility";
 import { cardOf } from "./card";
 import { indexableTitles } from "./discovery";
-import { previewOf } from "./prepared";
-import { listedTitles, readyWorldsWithTitles, tonightsTitles, type Title } from "./titles";
+import { preparedFirstChoices, previewOf, type FirstChoice } from "./prepared";
+import { listedTitles, tonightsTitles, type Title } from "./titles";
 
-const WORLDS = 3;
 const START_GROUP = 3;
 
 /** No session, no privileges and no share keys: what the front page may show anyone. */
@@ -24,24 +22,18 @@ const VISITOR: Viewer = { readerId: null, isAdmin: false, linkKeys: [] };
 export async function landingData(
   db: Db,
   now: Date,
-): Promise<{ lead: CoverTitle | null; covers: LandingCover[]; worlds: LandingWorld[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
+): Promise<{ lead: (CoverTitle & { world: string }) | null; choices: FirstChoice[]; covers: LandingCover[]; preview: LandingPreview | null; signUpOpen: boolean; picks: LandingCover[] }> {
   // One read of the shelf and its pictures serves every part of the page.
   const shelf = await listedTitles(db);
-  const [tonight, listed, plates] = await Promise.all([tonightsTitles(db, now, shelf), readyWorldsWithTitles(db, shelf), platesFor(db, shelf)]);
+  const [tonight, plates] = await Promise.all([tonightsTitles(db, now, shelf), platesFor(db, shelf)]);
   const { picks, covers } = await startGroup(db, tonight.map((t) => shelfCover(t, plates)), shelf, plates);
   // The first screen is the cover of the title its button opens, so one with a picture is tried first.
   const pictured = tonight.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
   const preview = await firstPreview(db, pictured);
   const leads = pictured.find((t) => t.slug === preview?.slug) ?? pictured[0];
 
-  const worlds: LandingWorld[] = [];
-  for (const w of listed) {
-    const plate = shelf.filter((t) => t.world.id === w.id).map((t) => plates[t.slug]).find((p) => p) ?? null;
-    worlds.push({ name: w.name, from: sourceLine(w.name, w.book, w.author), about: w.setting ?? w.summary, picture: plate ? { src: plate.src, alt: plate.alt } : null });
-  }
-  // Worlds with a picture first, then the rest, three at most.
-  worlds.sort((a, b) => Number(Boolean(b.picture)) - Number(Boolean(a.picture)));
-  return { lead: leads ? shelfCover(leads, plates).title : null, covers, worlds: worlds.slice(0, WORLDS), preview, signUpOpen: signupOpen(), picks };
+  const choices = preview && leads?.slug === preview.slug ? await preparedFirstChoices(db, leads.planId) : [];
+  return { lead: leads ? { ...shelfCover(leads, plates).title, world: leads.world.name } : null, choices, covers, preview, signUpOpen: signupOpen(), picks };
 }
 
 /**

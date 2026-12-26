@@ -17,7 +17,7 @@ import { GENRES } from "@/lib/catalogue";
 import type { Kit } from "@/lib/kit";
 import { lookFontFiles } from "@/lib/look";
 import { activeFilterCount, filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState, shelfTagOptions, tagsForRating } from "@/lib/shelf-filter";
-import { coverOf, FOR, lengthNote, type TitleCard } from "@/lib/titles";
+import { coverOf, lengthNote, type TitleCard } from "@/lib/titles";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -31,7 +31,7 @@ import { storyDb } from "@/src/story/service";
 import { listedTitles, nightOf, readyWorldsWithTitles, tonightsTitles, type Title } from "@/src/story/titles";
 import { Lead } from "./Lead";
 import { worldLook } from "./w/[world]/look";
-import { openingWords } from "./w/[world]/rules";
+import { excerpt } from "./w/[world]/rules";
 import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
@@ -57,19 +57,22 @@ function Top({ lead, children }: { lead: TitleCard | null; children: ReactNode }
 }
 
 /** The most covers and worlds the front page shows; the rest are a search away. */
-const COVERS = 10;
-const WORLDS = 6;
+const COVERS = 5;
+const WORLDS = 3;
+
+/** About how much of its first chapter the open book shows: a sentence or two, to be read at a glance. */
+const OPENING_WORDS = 45;
 
 /** How many of tonight's titles are tried for the open book before the page goes without one. */
 const LEADS = 4;
 
 /** The book the page opens at: the first of these whose opening the reader may read, one with a picture before one without. */
-async function leadOf(db: Db, unread: Title[], plates: Record<string, Plate | null>): Promise<{ title: TitleCard; look: Kit | null; chapter: string | null; opening: string[] } | null> {
+async function leadOf(db: Db, unread: Title[], plates: Record<string, Plate | null>): Promise<{ title: TitleCard; look: Kit | null; opening: string } | null> {
   const viewer = await currentViewer();
   const pictured = unread.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
   for (const t of pictured.slice(0, LEADS)) {
     const preview = await previewOf(db, t.slug, viewer, t);
-    if (preview) return { title: cardOf(t, plates[t.slug]), look: await worldLook(db, t.world.id), chapter: preview.chapter, opening: openingWords(preview.paragraphs) };
+    if (preview) return { title: cardOf(t, plates[t.slug]), look: await worldLook(db, t.world.id), opening: excerpt(preview.paragraphs[0] ?? "", OPENING_WORDS) };
   }
   return null;
 }
@@ -107,8 +110,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         world: t.world,
         tags: tagsForRating(t.tags, t.rating),
         href: `/t/${card.slug}`,
-        kind: `${GENRES[card.genre].label}, ${lengthNote(card.length, card.chapters)}`,
-        note: card.world.name,
+        kind: finding ? `${GENRES[card.genre].label}, ${lengthNote(card.length, card.chapters)}` : `${GENRES[card.genre].label} · ${card.world.name}`,
+        note: finding ? card.world.name : null,
       };
     });
   // Tonight's titles take turns by world, so the worlds whose turn comes first are tonight's worlds.
@@ -129,14 +132,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
     <>
       <Top lead={lead?.title ?? null}>
         <Masthead
-          aside={
-            <>
-              <Link href="/?find=1" className={`textlink ${styles.find}`}>
-                Find a story
-              </Link>
-              <YourBooksLink />
-            </>
-          }
+          aside={<YourBooksLink />}
         >
           <KeptPlace kept={mine?.reading ?? null} />
         </Masthead>
@@ -150,9 +146,9 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         ) : null}
         <div className={styles.head}>
           {lead ? <h2>Also tonight</h2> : <h1>{finding ? "Find a story" : "Tonight’s titles"}</h1>}
-          <p>{night}</p>
+          {lead ? null : <p>{night}</p>}
           {finding ? null : (
-            <Link href="/?find=1" className={`textlink ${styles.findHere}`}>
+            <Link href="/?find=1" className="textlink">
               Find a story
             </Link>
           )}
@@ -161,9 +157,9 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
           titles={titles}
           label={lead ? "More of tonight’s titles" : "Tonight’s titles"}
           inProgress={finding ? null : "browser"}
-          save={Boolean(user)}
+          save={finding && Boolean(user)}
           small
-          welcome={<Welcome />}
+          welcome={lead ? null : <Welcome />}
           emptyState={tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined}
           filters={
             finding && tonight.length ? (
@@ -181,12 +177,14 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
 
         {cards.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
-            <h2 id="worlds">Or walk into a world</h2>
-            {open.length < worlds.length ? (
-              <Link href="/?find=1#worlds" className="textlink">
-                All {worlds.length} worlds
-              </Link>
-            ) : null}
+            <div className={styles.worldsHead}>
+              <h2 id="worlds">Or walk into a world</h2>
+              {open.length < worlds.length ? (
+                <Link href="/?find=1#worlds" className="textlink">
+                  All {worlds.length} worlds
+                </Link>
+              ) : null}
+            </div>
             <ul className={styles.list}>
               {cards.map((w) => (
                 <li key={w.id}>
@@ -198,9 +196,6 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
                       <div className={styles.words}>
                         <h3>{w.name}</h3>
                         {w.author ? <p>{w.author}</p> : null}
-                        <p className={styles.meta}>
-                          {w.titles === 0 ? "No stories ready yet" : `${w.titles} ${w.titles === 1 ? "story" : "stories"} ready`}. {FOR[w.rating]}.
-                        </p>
                       </div>
                     </Paper>
                   </Link>

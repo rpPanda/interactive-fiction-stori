@@ -1,8 +1,6 @@
 /* The signed-out front page. The way in's ground, ink and one face; the cream page of a book is the one added surface. */
 
-.heroIn,
 .spreadWrap,
-.rows,
 .authorsIn,
 .colophon {
   max-width: calc(76rem + 2 * var(--pad));
@@ -30,8 +28,8 @@
 
 .hero[data-lead] {
   display: grid;
-  grid-template-rows: minmax(13rem, 1fr) auto;
-  min-height: min(calc(96svh - 4.5rem), 60rem);
+  grid-template-rows: minmax(13rem, 1fr) auto auto;
+  min-height: min(calc(100svh - 4.5rem), 64rem);
 }
 
 .leadPicture {
@@ -53,75 +51,187 @@
   text-wrap: balance;
 }
 
-.hero[data-lead] .heroIn {
-  width: 100%;
-  max-width: none;
-  padding-inline: var(--pad);
-  padding-block: clamp(1.25rem, 3vh, 2rem) clamp(1.5rem, 4vh, 2.5rem);
+.hero[data-lead] :is(.hook, .entry, .entry b) {
+  color: inherit;
 }
 
 /* The one button is the band turned over, so it stands out on a dark cover as on a light one. */
-.hero[data-lead] :global(.button) {
+.hero[data-lead] .heroIn :global(.button) {
   background: var(--band-ink);
   color: var(--band);
 }
 
-.hero[data-lead] :is(.lede, .lede strong, .entry, .entry b) {
-  color: inherit;
-}
-
 .heroIn {
-  padding-top: clamp(1rem, 3.5vh, 2.5rem);
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 1.5rem clamp(2rem, 6vw, 6rem);
-  align-items: end;
+  padding: clamp(1.25rem, 3.4vh, 2.25rem) var(--pad) clamp(1.25rem, 3vh, 2rem);
 }
 
+/* What ifstori is, in one line, as wide as the window. */
 .display {
-  font-size: clamp(2.5rem, 5.7vw, 4.75rem);
+  font-size: clamp(2.75rem, 7vw, 6rem);
   font-weight: 800;
   line-height: 0.95;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
 }
 
-.lede {
-  max-width: 31rem;
-  font-size: 1.1875rem;
-  line-height: 1.45;
+.display span {
+  display: block;
+}
+
+.moment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 3rem;
+  margin-top: clamp(1rem, 2.6vh, 1.75rem);
+}
+
+.hook {
+  max-width: 44rem;
+  font-size: clamp(1.1875rem, 1.75vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.heroIn > .hook {
+  margin-top: 1.25rem;
+}
+
+.entry {
+  max-width: 25rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
   color: var(--ink-2);
-}
-
-.lede strong {
-  color: var(--ink);
-  font-weight: 700;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 2rem;
-  margin-top: 1.25rem;
+  gap: 0.5rem 1.75rem;
+  margin-top: 1.5rem;
 }
 
-.entry {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--ink-2);
+/* The choices are the foot of the cover, out to its edges: the largest things on it to press. */
+.moves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 0 0;
+  border: 0;
 }
 
-.entry b {
-  color: var(--ink);
-  font-weight: 700;
+.moves button {
+  display: flex;
+  align-items: center;
+  min-height: clamp(5.5rem, 14vh, 8rem);
+  padding: 1rem clamp(1rem, 2.4vw, 2.25rem);
+  border: 0;
+  border-radius: 0;
+  background: var(--type-ground, var(--ink));
+  color: var(--type-line, var(--greyboard-lift));
+  font-size: clamp(1.1875rem, 1.9vw, 1.625rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  text-align: left;
+  text-wrap: balance;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out);
 }
 
-/* The open book: the one device. */
+.moves button:first-of-type {
+  padding-left: var(--pad);
+}
+
+.moves button:hover {
+  background: var(--band-ink, var(--ink-hover));
+  color: var(--band, var(--greyboard-lift));
+}
+
+.hero .moves button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -0.5rem;
+}
+
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 3rem;
+  min-height: calc(clamp(5.5rem, 14vh, 8rem) + 3px);
+  padding: 1.25rem var(--pad);
+  background: var(--type-ground, var(--ink));
+  color: var(--type-line, var(--greyboard-lift));
+  animation: turn 520ms var(--ease-out) both;
+}
+
+.made .actions {
+  margin: 0;
+}
+
+.made :global(.button) {
+  background: var(--type-line, var(--greyboard-lift));
+  color: var(--type-ground, var(--ink));
+}
+
+.hero .made :focus-visible {
+  outline-color: currentColor;
+}
+
+.told {
+  margin-bottom: 0.25rem;
+  font-size: clamp(1.375rem, 2.3vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+/* The choice made covers the other two from the left, as a page is laid down. */
+@keyframes turn {
+  from {
+    clip-path: inset(0 66% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.tonight {
+  padding: clamp(2.5rem, 7vh, 4.5rem) var(--pad) clamp(2rem, 6vh, 4rem);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 2rem;
+}
+
+.head h2,
+.spreadWrap h2 {
+  font-size: clamp(2rem, 4.4vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* The open book: a sentence of a real one beside the story written from it. */
 .spreadWrap {
-  margin-top: clamp(1.75rem, 5vh, 3rem);
+  padding-block: clamp(2.5rem, 7vh, 4.5rem) clamp(4rem, 11vh, 7rem);
 }
 
 .spread {
+  margin-top: clamp(1.5rem, 4vh, 2.5rem);
   --paper: #f4eedf;
   --leaf: #eee6d4;
   --page-ink: #29231d;
@@ -192,123 +302,21 @@
   -webkit-box-decoration-break: clone;
 }
 
+.spreadCaption > span {
+  margin: 0 0.5rem 0 0;
+}
+
 .letter {
   font-style: italic;
   padding-left: 1rem;
   border-left: 2px solid var(--page-ink);
 }
 
-.notes {
-  margin-top: 1rem;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem 2rem;
-  padding-top: 0.75rem;
-  border-top: 2px solid var(--ink);
-}
-
-.notes li {
-  color: var(--ink-2);
-  line-height: 1.4;
-  font-size: 0.9375rem;
-}
-
-.notes b {
-  color: var(--ink);
-  font-weight: 800;
-}
-
 .spreadCaption {
-  margin-top: 0.6rem;
+  --paper: var(--greyboard);
+  margin-top: 1rem;
+  line-height: 1.8;
   font-size: 0.875rem;
-  color: var(--ink-2);
-}
-
-/* The four things it does: ruled rows, each one a real thing. */
-.rows {
-  margin-top: clamp(4rem, 11vh, 7rem);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr);
-  gap: 1.5rem clamp(2rem, 6vw, 6rem);
-  padding-block: 1.75rem clamp(3rem, 8vh, 5rem);
-  border-top: 2px solid var(--ink);
-}
-
-.num {
-  font-size: 0.9375rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.row h2 {
-  margin-top: 0.4rem;
-  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-
-.say {
-  margin-top: 0.9rem;
-  max-width: 24rem;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-
-.say strong {
-  color: var(--ink);
-}
-
-.rowAction {
-  margin-top: 1.25rem;
-}
-
-.plates {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem clamp(1rem, 2.4vw, 2.25rem);
-  align-self: start;
-}
-
-.plate {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  background: color-mix(in oklab, var(--ink) 8%, var(--greyboard));
-}
-
-.plate img {
-  object-fit: cover;
-}
-
-.plates b {
-  display: block;
-  margin-top: 0.8rem;
-  font-size: 1.1875rem;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-  line-height: 1.15;
-}
-
-.plates span {
-  display: block;
-  margin-top: 0.15rem;
-  font-weight: 600;
-  font-size: 0.9375rem;
-}
-
-.plates p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  overflow: hidden;
-  margin-top: 0.3rem;
-  font-size: 0.9375rem;
-  line-height: 1.4;
   color: var(--ink-2);
 }
 
@@ -362,203 +370,6 @@
   color: var(--ink-2);
 }
 
-.pages {
-  display: grid;
-  gap: 1.5rem;
-}
-
-.choiceMoment {
-  min-width: 0;
-}
-
-.proof {
-  background: var(--greyboard-lift);
-  color: var(--ink);
-  padding: 1.75rem clamp(1.25rem, 3vw, 2.25rem) 2rem;
-  border-bottom: 2px solid var(--ink);
-}
-
-.proofLabel {
-  font-style: italic;
-  font-size: 1.125rem;
-  line-height: 1.05;
-}
-
-.proofTitle {
-  margin-top: 0.1rem;
-  font-weight: 700;
-  font-size: 1.625rem;
-  line-height: 1.04;
-  letter-spacing: -0.015em;
-}
-
-.proofText {
-  margin-top: 0.9rem;
-  max-width: 36rem;
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  font-variant-numeric: oldstyle-nums;
-}
-
-.question {
-  font-size: 1.1875rem;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-}
-
-.options {
-  margin-top: 0.6rem;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.options li {
-  max-height: 6rem;
-  opacity: 1;
-  overflow: hidden;
-  transition:
-    max-height 700ms var(--ease-out),
-    opacity 700ms var(--ease-out);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 3rem;
-  padding: 0.7rem 0.9rem;
-  border-bottom: 2px solid var(--ink);
-  border-top: 0;
-  border-right: 0;
-  border-left: 0;
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-  font-size: 1.0625rem;
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background-color 160ms var(--ease-out);
-}
-
-.option:focus-visible {
-  outline-offset: -3px;
-}
-
-.option:hover:not(:disabled) {
-  background: var(--greyboard-lift);
-}
-
-.options[data-chosen="true"] {
-  display: block;
-}
-
-.options .optionFading {
-  max-height: 0;
-  opacity: 0;
-}
-
-.optionFading .option {
-  min-height: 0;
-  padding-block: 0;
-  border-bottom: 0;
-}
-
-.optionChosen {
-  animation: choice-settle 700ms var(--ease-out) both;
-}
-
-.told {
-  padding-block: 0.7rem;
-  font-style: italic;
-}
-
-.continuation {
-  margin-top: 0.5rem;
-  line-height: 1.55;
-  animation: choice-rise 700ms var(--ease-out) both;
-}
-
-.continuation:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
-}
-
-.choiceActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
-  margin-top: 1rem;
-}
-
-.pagesCaption {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--ink-2);
-}
-
-@keyframes choice-settle {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes choice-rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.endings {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem clamp(1rem, 3vw, 2.5rem);
-  align-self: start;
-}
-
-.endings li {
-  border-top: 1px solid var(--greyboard-deep);
-  padding-top: 0.9rem;
-}
-
-.endings b {
-  display: block;
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-}
-
-.endings blockquote {
-  margin: 0.6rem 0 0;
-  font-style: italic;
-  font-size: 1.0625rem;
-  line-height: 1.5;
-  padding-left: 0.9rem;
-  border-left: 2px solid var(--ink);
-}
-
-.endings cite {
-  display: block;
-  margin-top: 0.6rem;
-  font-style: italic;
-  font-size: 0.875rem;
-  color: var(--ink-2);
-}
-
 /* Authors: the ink band. */
 .authors {
   background: var(--ink);
@@ -593,43 +404,6 @@
 
 .authorsLede strong {
   color: var(--greyboard-lift);
-}
-
-.steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem clamp(1rem, 2.5vw, 2.5rem);
-  counter-reset: s;
-}
-
-.steps li {
-  counter-increment: s;
-  border-top: 2px solid var(--greyboard-lift);
-  padding-top: 0.8rem;
-}
-
-.steps li::before {
-  content: counter(s);
-  display: block;
-  font-size: 2.25rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-
-.steps b {
-  display: block;
-  margin-top: 0.5rem;
-  font-size: 1.125rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.steps p {
-  margin-top: 0.3rem;
-  color: color-mix(in oklab, var(--greyboard-lift) 80%, var(--ink));
-  line-height: 1.4;
-  font-size: 0.9375rem;
 }
 
 .authorsActions {
@@ -705,12 +479,8 @@
 }
 
 @media (max-width: 960px) {
-  .heroIn {
-    grid-template-columns: 1fr;
-    align-items: start;
-  }
-
-  .spread {
+  .spread,
+  .authorsIn {
     grid-template-columns: 1fr;
   }
 
@@ -718,33 +488,29 @@
     border-left: 0;
     border-top: 1px solid var(--page-hair);
   }
-
-  .notes {
-    grid-template-columns: 1fr;
-  }
-
-  .row,
-  .authorsIn {
-    grid-template-columns: 1fr;
-  }
-
-  .say {
-    max-width: 34rem;
-  }
-
-  .steps {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 @media (max-width: 700px) {
-  .plates {
+  .hero[data-lead] {
+    grid-template-rows: minmax(8.5rem, 1fr) auto auto;
+    min-height: calc(100svh - 4.5rem);
+  }
+
+  .moves {
     grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .moves button {
+    min-height: 4.375rem;
+    padding: 0.75rem var(--pad);
+  }
+
+  .made {
+    min-height: calc(3 * 4.375rem + 4px + 3px);
   }
 
   .shelf {
-    display: flex;
-    overflow-x: auto;
     scroll-snap-type: x mandatory;
     margin-inline: calc(-1 * var(--pad));
     padding: 1rem var(--pad) 0.75rem;
@@ -755,28 +521,11 @@
   .shelf li {
     flex: none;
     width: 78vw;
-    scroll-snap-align: start;
   }
 
   .coverLink:hover,
   .coverLink:focus-visible {
     transform: none;
-  }
-
-  .options {
-    grid-template-columns: 1fr;
-  }
-
-  .endings {
-    grid-template-columns: 1fr;
-  }
-
-  .steps {
-    grid-template-columns: 1fr;
-  }
-
-  .actions :global(.button) {
-    width: 100%;
   }
 }
 
@@ -790,26 +539,7 @@
     transform: none;
   }
 
-  .option {
-    transition: none;
-  }
-
-  .options .optionFading {
-    transition: opacity 300ms var(--ease-out), max-height 0s 300ms;
-  }
-
-  .optionChosen,
-  .continuation {
-    animation: choice-fade 300ms var(--ease-out) both;
-  }
-}
-
-@keyframes choice-fade {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
+  .made {
+    animation: none;
   }
 }

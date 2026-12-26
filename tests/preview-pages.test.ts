@@ -692,11 +692,11 @@ describe("the front page's first title for a visitor with no account", () => {
       expect((await tonight())[0].planId).toBe(unsafe.planId);
       const data = await landingData(db, await databaseNow(db));
       expect(data.preview).toEqual({ slug: readable.slug, title: readable.title });
-      expect(JSON.stringify({ worlds: data.worlds, preview: data.preview })).not.toContain(unsafe.slug);
+      expect(JSON.stringify({ choices: data.choices, preview: data.preview })).not.toContain(unsafe.slug);
       const html = renderToStaticMarkup(createElement(Landing, data));
-      expect(html).toContain(`href="/t/${readable.slug}/first"`);
+      expect(data.lead?.slug).toBe(readable.slug);
       expect(html).not.toContain(`/t/${unsafe.slug}/first`);
-      expect(html).not.toContain(`Chapter one of <b>${unsafe.title}</b>`);
+      expect(html).not.toContain(`<b>${unsafe.title}</b>, a story`);
     } finally {
       await setChapter(unsafe.planId, [SENTENCE]);
     }
@@ -748,7 +748,6 @@ describe("the front page's first title for a visitor with no account", () => {
     try {
       const data = await landingData(db, await databaseNow(db));
       expect(data.picks.length + data.covers.length).toBe(3);
-      expect(data.worlds[0].about).toBe("A harbour town and its lamps.");
     } finally {
       query.mockRestore();
     }

@@ -129,7 +129,7 @@ export function YouAre({ people, masthead, children }: { people: [Person, ...Per
                         </p>
                       </div>
                       <div className={styles.picture} data-stamped={bindingOf(p.slug, p.cloth)?.border ? "" : undefined}>
-                        {p.picture ? <CoverPicture src={p.picture.src} alt={p.picture.alt} unoptimized={p.picture.unoptimized} sizes="(max-width: 760px) 100vw, 36vw" priority={p === lead} fallback={null} /> : null}
+                        {p.picture ? <CoverPicture src={p.picture.src} alt={p.picture.alt} unoptimized={p.picture.unoptimized} sizes="(max-width: 900px) 100vw, 36vw" priority={p === lead} fallback={null} /> : null}
                       </div>
                     </div>
                   ) : (

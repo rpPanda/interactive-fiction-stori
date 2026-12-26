@@ -48,7 +48,8 @@
 }
 
 .shelf {
-  --open: clamp(36rem, 64vw, 70rem);
+  /* What the narrowest eight spines leave, on a small laptop. */
+  --open: min(64vw, 100vw - 2 * var(--pad) - 24rem, 70rem);
   flex: 1;
   display: flex;
   gap: 3px;
@@ -215,7 +216,7 @@
   background: var(--band) var(--cloth) center / calc(var(--cloth-repeat, 1) * 2.5px);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .hero {
     min-height: 0;
   }

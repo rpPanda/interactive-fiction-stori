@@ -3,7 +3,8 @@ import { placeText, plateInstruction, type PlateSubject } from "@/lib/plate-prom
 import { validateReadingExperience } from "@/lib/reading-experience";
 import { FACE, LOOSENESS } from "@/src/art/brief";
 import { subjectOf, type PlateWorld } from "@/src/plates/context";
-import { matchPlace } from "@/src/plates/resolve";
+import { fold, MIN_NAME, type WorldPlace } from "@/src/plates/resolve";
+import { PROTAGONIST } from "@/src/story/pool";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
 const STYLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -107,13 +108,29 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   }
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
-  const place = input.chapter.paragraphs
-    .flatMap((line) => {
-      const match = matchPlace(input.world.places, line);
-      return match ? [match] : [];
-    })
-    .find((candidate) => safeDetails(subjectOf(candidate, input.world.sheets[candidate.id])).length > 0);
-  if (!place) return ineligible("no-safe-material");
+  const carriers = new Map<string, WorldPlace[]>();
+  for (const candidate of input.world.places) {
+    for (const name of candidate.names) {
+      const folded = fold(name);
+      if (folded.length >= MIN_NAME) carriers.set(folded, [...(carriers.get(folded) ?? []), candidate]);
+    }
+  }
+  const longestFirst = [...carriers].sort(([a], [b]) => b.length - a.length);
+  // Each name found is blanked out, so a shorter name inside it cannot match there; a shorter name on its own still does.
+  const named = new Map<string, WorldPlace>();
+  for (const line of input.chapter.paragraphs) {
+    let text = ` ${fold(line.split(PROTAGONIST).join(" "))} `;
+    for (const [name, places] of longestFirst) {
+      while (text.includes(` ${name} `)) {
+        for (const candidate of places) named.set(candidate.id, candidate);
+        text = text.replace(` ${name} `, " ");
+      }
+    }
+  }
+  // A chapter that names more than one place has no one place to picture, so it is omitted rather than guessed.
+  if (named.size !== 1) return ineligible("no-safe-material");
+  const [place] = named.values();
+  if (safeDetails(subjectOf(place, input.world.sheets[place.id])).length === 0) return ineligible("no-safe-material");
 
   const subject: PlateSubject = {
     name: "The place",

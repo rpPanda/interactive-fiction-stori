@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { GET as getMemoryArt } from "@/app/memory-art/[address]/route";
 import { GET as getMemoryArtImage } from "@/app/memory-art/[address]/[chapter]/route";
 import { GET as getPlate } from "@/app/plates/[world]/[place]/route";
+import { PUBLISHED_KITS } from "@/lib/published-looks";
 import { readMemoryArtForReader } from "@/src/art/memory-read";
 import { purgeQueuedMemoryArtFiles } from "@/src/art/memory-store";
 import * as plateFiles from "@/src/plates/files";
@@ -68,6 +69,23 @@ async function artRow(storyId: string, chapter: number, state: "ready" | "queued
   return pieceKey;
 }
 
+const experience = (over: Record<string, unknown> = {}) => ({
+  version: 1,
+  source: "world",
+  recipe: null,
+  kit: structuredClone(PUBLISHED_KITS.holmes),
+  interlude: "memory",
+  effect: "still",
+  interior: "selected",
+  chapters: [2],
+  allowPronouns: false,
+  ...over,
+});
+
+async function pinExperience(storyId: string, value: unknown) {
+  await db().insertInto("story_reading_experience").values({ story_id: storyId, experience: JSON.stringify(value) }).execute();
+}
+
 beforeAll(async () => {
   testDb = await createTestDb();
   artDir = await mkdtemp(path.join(tmpdir(), "memory-art-delivery-"));
@@ -105,6 +123,7 @@ describe("private memory art delivery", () => {
       .insertInto("story")
       .values({ id: storyId, world_id: worldId, reader_id: READER, visibility: "private", art_token: artToken })
       .execute();
+    await pinExperience(storyId, experience());
     const pieceKey = await artRow(storyId, 2, "ready");
     await artRow(storyId, 3, "queued");
     await artRow(storyId, 4, "held");
@@ -181,6 +200,39 @@ describe("private memory art delivery", () => {
     await rate(worldId, "everyone", 2);
     expect(await readMemoryArtForReader(db(), storyId, artDir)).toEqual([]);
     expect((await getMemoryArtImage(new Request("http://localhost"), { params: Promise.resolve({ address: storyId, chapter: "2" }) } as never)).status).toBe(404);
+  });
+
+  it("delivers nothing once the pinned experience turns interior off, is damaged, or no longer selects the chapter", async () => {
+    const worldId = randomUUID();
+    await db().insertInto("world").values({ id: worldId, name: "Pinned world", visibility: "public" }).execute();
+    await rate(worldId, "teens", 1);
+    const editionWith = async (value: unknown, chapters: number[]) => {
+      const storyId = randomUUID();
+      await db()
+        .insertInto("story")
+        .values({ id: storyId, world_id: worldId, reader_id: READER, visibility: "private", art_token: randomUUID() })
+        .execute();
+      await pinExperience(storyId, value);
+      for (const chapter of chapters) {
+        const pieceKey = await artRow(storyId, chapter, "ready");
+        await plateFiles.writePlate(worldId, pieceKey, WEBP, "teens", artDir, STYLE, "memory", { alt: `Picture of chapter ${chapter}.` });
+      }
+      return storyId;
+    };
+    const metadata = (storyId: string) => getMemoryArt(new Request("http://localhost"), { params: Promise.resolve({ address: storyId }) } as never);
+    const image = (storyId: string, chapter: number) =>
+      getMemoryArtImage(new Request("http://localhost"), { params: Promise.resolve({ address: storyId, chapter: String(chapter) }) } as never);
+
+    for (const value of [experience({ interior: "off", chapters: [] }), { version: 1 }]) {
+      const storyId = await editionWith(value, [2]);
+      expect((await metadata(storyId)).status).toBe(404);
+      expect((await image(storyId, 2)).status).toBe(404);
+    }
+
+    const storyId = await editionWith(experience({ chapters: [3] }), [2, 3]);
+    expect(await (await metadata(storyId)).json()).toEqual([expect.objectContaining({ chapter: 3, src: `/memory-art/${storyId}/3` })]);
+    expect((await image(storyId, 2)).status).toBe(404);
+    expect((await image(storyId, 3)).status).toBe(200);
   });
 
   it("does not serve a memory file from the public plates route", async () => {

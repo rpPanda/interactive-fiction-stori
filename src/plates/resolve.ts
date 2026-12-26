@@ -14,8 +14,8 @@ export interface WorldPlace {
   names: string[];
 }
 
-const MIN_NAME = 3;
-const fold = (text: string) => normalizeForMatch(text).toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+export const MIN_NAME = 3;
+export const fold = (text: string) => normalizeForMatch(text).toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ").trim();
 
 /** What matching needs of a snapshot: its active places whole, and of every other active entity only the names it answers to. */
 interface PlacesPart {

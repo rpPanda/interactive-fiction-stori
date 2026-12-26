@@ -35,6 +35,9 @@ const world = (places: WorldPlace[] = [place()], sheets: PlateWorld["sheets"] = 
   era: { period: "1890s", setting: "London" },
 });
 
+const hall = place({ id: "550e8400-e29b-41d4-a716-446655440002", name: "Hall", description: "A plain hall with a stone floor.", names: ["Hall"] });
+const greatHall = place({ id: "550e8400-e29b-41d4-a716-446655440003", name: "Great Hall", description: "A great hall of dark oak.", names: ["Great Hall"] });
+
 const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
   experience: experience(),
   plannedChapters: 4,
@@ -175,9 +178,74 @@ describe("selectMemoryArt", () => {
       },
       "no-safe-material",
     ],
+    [
+      "two different places named in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["It drew up in Baker Street beside The Quay."] },
+        world: world([place(), place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] })]),
+      },
+      "no-safe-material",
+    ],
+    [
+      "a shorter place name standing alone beside a longer one in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall, and the Hall was cold."] },
+        world: world([hall, greatHall]),
+      },
+      "no-safe-material",
+    ],
+    [
+      "two different places named in separate paragraphs",
+      {
+        chapter: {
+          number: 2,
+          complete: true,
+          error: null,
+          gate: "released",
+          paragraphs: ["It drew up in Baker Street at last.", "The Quay was grey."],
+        },
+        world: world([
+          place(),
+          place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] }),
+        ]),
+      },
+      "no-safe-material",
+    ],
   ];
 
   it.each(ineligibleCases)("rejects %s", (_label, over, reason) => {
     expect(selectMemoryArt(input(over))).toEqual({ eligible: false, reason });
+  });
+
+  it("selects the one place a chapter names in several paragraphs", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: {
+            number: 2,
+            complete: true,
+            error: null,
+            gate: "released",
+            paragraphs: ["It drew up in Baker Street at last.", "Baker Street was empty."],
+          },
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A quiet station with pale stone walls.");
+  });
+
+  it("counts a place whose name sits inside another's as one place when only the longer name is written", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall at dusk."] },
+          world: world([hall, greatHall]),
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A great hall of dark oak.");
+    expect(selected.brief.instruction).not.toContain("A plain hall with a stone floor.");
   });
 });

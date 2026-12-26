@@ -1,6 +1,8 @@
 // The cloth a book is bound in: its world's colour and motif, and the book's own version of them. Drawn from the title's address, so
-// a book looks the same on its cover, its spine and every page, and nothing is stored but the world's cloth.
+// a book looks the same on its cover, its spine and every page, and nothing is stored but the world's cloth. A world bound by the drafter
+// (src/looks/binding.ts) brings its own stamps, foil, and the few repeats and boards that suit it, and each book combines them its own way.
 import { z } from "zod";
+import { REPEATS, stampBorder, StampSchema, stampTile } from "./stamp";
 
 export const MOTIFS = ["scales", "lattice", "sprig", "fans", "arches", "chevron", "stars", "ripples"] as const;
 export type Motif = (typeof MOTIFS)[number];
@@ -15,14 +17,26 @@ export const MOTIF_LABEL: Record<Motif, string> = {
   ripples: "Ripples",
 };
 
+/** How a cover is laid out: a picture between bands; set in patterned cloth; beside a patterned strip; or with its title on a label. */
+export const BOARDS = ["bands", "framed", "side", "label"] as const;
+export type BoardLayout = (typeof BOARDS)[number];
+export const INVITATION_MAX = 160;
+
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i, "a colour as #rrggbb");
 export const ClothSchema = z.object({
-  color: z.string().regex(/^#[0-9a-f]{6}$/i, "a colour as #rrggbb"),
-  motif: z.enum(MOTIFS),
+  color: hex,
+  /** One of the house's motifs, or "stamped": the world's own stamps. */
+  motif: z.enum([...MOTIFS, "stamped"]),
+  /** The colour the world's stamps are pressed in. */
+  foil: hex.optional(),
+  stamps: z.strictObject({ emblem: StampSchema, companion: StampSchema, repeats: z.array(z.enum(REPEATS)).min(1).max(3), boards: z.array(z.enum(BOARDS)).min(1).max(2) }).optional(),
+  /** One sentence at the world's door, for its page. */
+  invitation: z.string().trim().min(1).max(INVITATION_MAX).optional(),
 });
 /** The world's heading face, as its look sets it. The family goes into a page's style, so it can hold nothing but a name. */
 const FaceSchema = z.object({ family: z.string().regex(/^[A-Za-z0-9 ]{1,40}$/), weight: z.number().int().min(100).max(900), tracking: z.number().min(-0.04).max(0.1) });
 /** What a world's books wear: its cloth, and the face their titles are set in (none, and it is the imprint's). */
-export const BookClothSchema = ClothSchema.extend({ face: FaceSchema.optional().catch(undefined) });
+export const BookClothSchema = ClothSchema.omit({ invitation: true }).extend({ face: FaceSchema.optional().catch(undefined) });
 /** A world's cloth: the colour its books' colours are taken from, the motif stamped on them and the face of their titles. */
 export type Cloth = z.infer<typeof BookClothSchema>;
 
@@ -37,6 +51,9 @@ export type Binding = {
   dark: string;
   light: string;
   image: string;
+  /** The world's stamps as a single border, where it has them. */
+  border: string | null;
+  board: BoardLayout;
   /** The motif's repeat, in units of a spine's pixels. */
   repeat: number;
   spine: (typeof SPINES)[number];
@@ -97,7 +114,10 @@ export function clothOf(look: { colors?: Record<string, string>; cover?: unknown
   const heading = FaceSchema.safeParse(look?.heading);
   const face = heading.success ? { face: heading.data } : {};
   const chosen = ClothSchema.safeParse(look?.cover);
-  if (chosen.success) return { ...chosen.data, ...face };
+  if (chosen.success) {
+    const { color, motif, foil, stamps } = chosen.data;
+    return { color, motif, ...(foil ? { foil } : {}), ...(stamps ? { stamps } : {}), ...face };
+  }
   const seed = hash(world);
   const hues = Object.values(look?.colors ?? {})
     .filter((c) => /^#[0-9a-f]{6}$/i.test(c))
@@ -120,6 +140,38 @@ const WAYS: [(cloth: Lch) => Lch, (cloth: Lch) => Lch][] = [
   [shade(0.25, 0.45, 0), gilt],
   [shade(0.92, 0.2, 6), shade(0.5, 0.9, 0)],
   [shade(0.68, 0.55, 6), shade(0.27, 0.5, 0)],
+];
+
+const light = (hex: string) => channels(hex).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const between = (a: string, b: string) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+
+/** The colour, made lighter or darker by no more than it takes to stand `ratio` to 1 off another. */
+export function standOff(color: string, other: string, ratio: number): string {
+  const from = toLch(color);
+  for (let step = 0; step <= 1; step += 0.02) {
+    const [up, down] = [toHex({ ...from, l: Math.min(1, from.l + step) }), toHex({ ...from, l: Math.max(0, from.l - step) })];
+    const [near, far] = light(color) >= light(other) ? [up, down] : [down, up];
+    if (between(near, other) >= ratio) return near;
+    if (between(far, other) >= ratio) return far;
+  }
+  return inkOn(other);
+}
+
+const mix = (hex: string, l: number, c: number) => {
+  const from = toLch(hex);
+  return toHex({ l, c: from.c * c, h: from.h });
+};
+/** How far a stamp stands off its cloth on every book, and the foil on the world's own. */
+const SEEN = 2.2;
+const FOILED = 3;
+/** The pairs of a world that has its own foil, cloth then figure: its own first, then darker, turned over, pale, blind-stamped and faded. */
+const FOIL_WAYS: ((cloth: string, foil: string) => [string, string])[] = [
+  (cloth, foil) => [cloth, standOff(foil, cloth, FOILED)],
+  (cloth, foil) => [mix(cloth, 0.26, 0.7), standOff(foil, mix(cloth, 0.26, 0.7), FOILED)],
+  (cloth, foil) => [foil, standOff(cloth, foil, FOILED)],
+  (cloth) => [mix(cloth, 0.9, 0.3), standOff(cloth, mix(cloth, 0.9, 0.3), FOILED)],
+  (cloth) => [cloth, standOff(mix(cloth, toLch(cloth).l > 0.55 ? 0.3 : 0.75, 0.8), cloth, SEEN)],
+  (cloth) => [mix(cloth, 0.7, 0.7), standOff(mix(cloth, 0.28, 0.7), mix(cloth, 0.7, 0.7), FOILED)],
 ];
 
 /** The pairs whose cloth is dark enough to stand for the world itself, at the size of a screen, against its own paper. */
@@ -175,6 +227,9 @@ const DRAW: Record<Motif, (fig: string, ground: string, w: number, full: boolean
   },
 };
 
+const asImage = ({ width, height, body }: { width: number; height: number; body: string }) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`)}")`;
+
 /** The binding of the book at this address, in its world's cloth; `deep` for the world's own. Null when the cloth is not one (an old or damaged record). */
 export function bindingOf(slug: string, worn: Cloth | null | undefined, deep = false): Binding | null {
   if (!ClothSchema.safeParse(worn).success) return null;
@@ -184,20 +239,25 @@ export function bindingOf(slug: string, worn: Cloth | null | undefined, deep = f
   const cloth = { ...base, c: Math.min(base.c, 0.17) };
   const ways = deep ? DEEP : WAYS;
   const [bandOf, figureOf] = ways[seed % ways.length];
-  const band = toHex(bandOf(cloth));
-  const figure = toHex(figureOf(cloth));
-  const [dark, light] = bandOf(cloth).l < figureOf(cloth).l ? [band, figure] : [figure, band];
-  const { width, height, body } = DRAW[motif](figure, band, 1.4 + ((seed >>> 5) % 3) * 0.5, Boolean((seed >>> 8) & 1));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+  const [band, figure] = worn!.foil ? FOIL_WAYS[deep ? 0 : seed % FOIL_WAYS.length](color, worn!.foil) : [toHex(bandOf(cloth)), toHex(figureOf(cloth))];
+  const [dark, pale] = light(band) < light(figure) ? [band, figure] : [figure, band];
+  const weight = 1.4 + ((seed >>> 5) % 3) * 0.5;
+  const other = Boolean((seed >>> 8) & 1);
+  const own = motif === "stamped" ? worn!.stamps : undefined;
+  const pick = <T,>(from: readonly T[], at: number) => from[(seed >>> at) % from.length];
+  const tile = own ? stampTile(pick(own.repeats, 20), own, figure, band, weight, other) : DRAW[motif === "stamped" ? "lattice" : motif](figure, band, weight, other);
+  const { width } = tile;
   return {
     band,
     ink: inkOn(band),
     figure,
     figureInk: inkOn(figure),
     dark,
-    light,
-    image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
-    repeat: Math.round(width * [0.72, 0.95, 1.25][(seed >>> 10) % 3]),
+    light: pale,
+    image: asImage(tile),
+    border: own ? asImage(stampBorder(own, figure, band)) : null,
+    board: own ? pick(own.boards, 23) : "bands",
+    repeat: Math.round(width * (own ? [0.85, 1, 1.2] : [0.72, 0.95, 1.25])[(seed >>> 10) % 3]),
     spine: SPINES[(seed >>> 13) % SPINES.length],
     short: ((seed >>> 16) % 4) * 0.4,
   };

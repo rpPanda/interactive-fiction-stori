@@ -24,6 +24,9 @@ export interface PromptModule<I, O> {
   render(input: I): string;
 }
 
+/** What one small picture is counted as when a call's ceiling is worked out, on any provider. */
+const IMAGE_TOKENS = 3_000;
+
 export interface CallContext {
   db: Db;
   stage: string;
@@ -41,6 +44,8 @@ export interface CallContext {
   maxOutputTokens?: number;
   /** An input ceiling: a request whose text is estimated above it is refused without a call. */
   maxInputTokens?: number;
+  /** PNGs sent after the text. They are not kept with the call, so they must follow from what the text says. */
+  images?: Uint8Array[];
   /** Cancels the call, and any attempt not yet made. */
   signal?: AbortSignal;
 }
@@ -96,6 +101,7 @@ export async function callStructured<I, O>(
         ...(fallback ? [{ choice: fallback, fallbackUsed: true }] : []),
       ];
   const request = { system: prompt.system, prompt: prompt.render(input), schemaName: prompt.schemaName };
+  const images = ctx.images ?? [];
   // What is sent is the strict form of the prompt's schema, read back through the prompt's own (strict-schema.ts).
   let strict: ReturnType<typeof strictSchema<O>>;
   try {
@@ -112,7 +118,7 @@ export async function callStructured<I, O>(
   const runId = ctx.runId ?? budget?.runId;
   // Every attempt's cost has a ceiling: its request sized with its schema, and its output cap. With no cap and no budget the build's ceiling is used but not sent, so it is an estimate.
   const maxOutputTokens = ctx.maxOutputTokens ?? (budget ? BUILD_MAX_OUTPUT_TOKENS : undefined);
-  const inputTokens = tokenBound(request.system, request.prompt, schemaText);
+  const inputTokens = tokenBound(request.system, request.prompt, schemaText) + images.length * IMAGE_TOKENS;
   let lastError = "no attempt made";
   let lastCallId = "";
   const attemptIds: string[] = [];
@@ -134,7 +140,7 @@ export async function callStructured<I, O>(
         const result = await generateText({
           model: choice.languageModel,
           system: request.system,
-          prompt: request.prompt,
+          prompt: images.length ? [{ role: "user", content: [{ type: "text", text: request.prompt }, ...images.map((data) => ({ type: "file" as const, data, mediaType: "image/png" }))] }] : request.prompt,
           output: Output.object({ name: prompt.schemaName, schema }),
           ...capped(choice, maxOutputTokens),
           maxRetries: 0,

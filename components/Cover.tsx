@@ -50,6 +50,8 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
       "--type-line": binding.figureInk,
       "--cloth": binding.image,
       "--cloth-repeat": binding.repeat,
+      // Set on every book, so a cover printed on another world's cloth never takes that world's border.
+      "--border": binding.border ?? "initial",
       "--mark-day": binding.dark,
       "--mark-night": binding.light,
       ...(face ? { "--face": `"${face.family}", var(--font-frame), serif`, "--face-weight": face.weight, "--face-tracking": `${face.tracking}em` } : {}),
@@ -89,6 +91,8 @@ export function Cover({
   const showPicture = stage === "developing" || stage === "ready";
 
   const line = typeCoverLine[t.slug] ?? t.question;
+  const binding = t.slug ? bindingOf(t.slug, t.cloth) : null;
+  const board = binding?.board ?? "bands";
   const typeCover = <div className={styles.typeCover}>{line ? <p style={{ "--line": lineSize(line) } as CSSProperties}>{line}</p> : null}</div>;
 
   return (
@@ -97,6 +101,8 @@ export function Cover({
       className={[styles.cover, className].filter(Boolean).join(" ")}
       style={bandStyle(t)}
       data-stage={stage}
+      data-board={board}
+      data-stamped={binding?.border ? "" : undefined}
       data-live={live || undefined}
     >
       <div className={styles.top} data-part="top">
@@ -113,7 +119,7 @@ export function Cover({
           )}
         </span>
       </div>
-      {t.thread ? <div className={styles.thread} data-part="thread" /> : t.cloth && picture ? <div className={styles.cloth} data-part="cloth" /> : null}
+      {t.thread ? <div className={styles.thread} data-part="thread" /> : t.cloth && (picture || board === "side") ? <div className={styles.cloth} data-part="cloth" /> : null}
       <div className={styles.picture} data-part="picture">
         {showPicture && picture ? (
           <CoverPicture src={picture.src} alt={picture.alt} unoptimized={picture.unoptimized} sizes={sizes} priority={priority} fallback={typeCover} />

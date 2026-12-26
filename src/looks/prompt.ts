@@ -4,6 +4,7 @@
 // "night.colors.ink2") is a path in the candidate too. Its hard limits are only the closed lists; the save check holds the rest,
 // so a near miss can be repaired once. The author's vibe brief is untrusted words: it reaches the model only inside
 // <brief> as data, and nothing it says can add a variable or a value, since nothing outside the vocabulary is accepted.
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { asData } from "@/src/builder/as-data";
 import type { PromptModule } from "@/src/llm/call";
@@ -195,6 +196,21 @@ Near misses, so you can tell the edge:
 The fonts (all self-hosted; nothing else is available):
 ${fontList}`;
 
+/** How many heading faces a world is dealt. */
+const DEALT = 12;
+
+/**
+ * The heading faces laid out for one world. Asked to choose from all of them, the model takes the same two or three for most books, and
+ * a shelf of hundreds would show it; dealt a few by the world's name, no two worlds start from the same case.
+ */
+export function facesFor(worldName: string): string[] {
+  const order = (family: string) => createHash("sha256").update(`${worldName}|${family}`).digest("hex");
+  return FONTS.filter((f) => f.roles.includes("heading") && !f.retired)
+    .map((f) => f.family)
+    .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
+    .slice(0, DEALT);
+}
+
 export interface DraftInput {
   worldName: string;
   profile: { label: string; text: string }[];
@@ -214,13 +230,38 @@ export type DraftOutput = z.infer<typeof DraftOutput>;
 
 const DIAL_GUIDE = `The dials, when the brief sets them, are each from -2 to 2 and name a direction, not a number to copy: warm to cold moves the paper and inks toward amber or toward blue-grey; plain to ornate moves how many ornaments the kit uses and how much it draws: the paper's texture and vignette, the initial, headpiece and epigraph that open a chapter, ornamental numerals, the scene break and the close, the choice mark, a styled first line, the case of headings, a letter, diary, telegram, testimony, cutting or case file set apart from the prose, and a ruled plate frame. At the plain end every one of these keeps its plain value (none, blank, base, plain, as-set, bare) and the kit draws little, so a brief that asks for plain print gets plain print and not a plain page with styled documents or a grain to its paper; at the ornate end most do not; airy to dense moves the line spacing, the margins and the line length; light to dark moves the day paper from pale to deep, always with the floor held. A dial left out means no preference.`;
 
+/** The world, the author's brief and any direction, as whoever designs for the world is given them. */
+export const worldLines = (input: DraftInput): string[] => [
+  "<world>",
+  `Name: ${asData(input.worldName)}`,
+  "Profile:",
+  ...input.profile.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
+  "Voice:",
+  ...input.voice.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
+  ...(input.devices.length ? ["Devices the book uses:", ...input.devices.map((d) => `- ${asData(d.name)}: ${asData(d.text)}`)] : []),
+  "Passages from the book:",
+  ...input.passages.map((p) => `> ${asData(p)}`),
+  "</world>",
+  ...(input.brief
+    ? [
+        "<brief>",
+        ...(input.brief.text ? [`In the author's words: ${asData(input.brief.text)}`] : []),
+        ...(input.brief.era ? [`Era: ${asData(input.brief.era)}`] : []),
+        ...dialLines(input.brief),
+        "</brief>",
+      ]
+    : []),
+  ...(input.steer ? ["<direction>", asData(input.steer), "</direction>"] : []),
+];
+
 export const draftPrompt: PromptModule<DraftInput, DraftOutput> = {
   id: "looks.draft",
   // v3: the output schema holds the answer to exactly three candidates (DraftOutput), which changes what the provider is
   // sent. looks.repair's schema is the single Candidate and its text is unchanged, so it stays at v3.
   // v4: the plain to ornate dial names every choice the ornament count of src/looks/proxies.ts counts (it named seven of thirteen,
   // and a "plain print" brief was drafted with styled documents and a textured paper: 4 to 6 ornaments on a run of the eval).
-  version: 4,
+  // v5: the world is dealt twelve heading faces to choose among (facesFor).
+  version: 5,
   system: `You are a book designer. You draft the kit of one world's reading page from what the world is and how its book is told, and from what its author wants it to feel like.
 
 Draft exactly three candidates. Each comes from the world itself: its period, places, social order and the voice of its book, so that a reader would sense the world before reading a word. Make the three clearly different from one another: different paper and inks, different type pairings, a different print medium for the plates, and different choices in the groups (not one kit with three colourings). Avoid generic choices that would suit any book. For each candidate, say why first: the rationale and one line per group, then the values. A reason that only names the value ("a dropped cap") is no reason; say what in the world it answers.
@@ -232,29 +273,7 @@ ${DIAL_GUIDE}
 ${KIT_GUIDE}`,
   schemaName: "kit_candidates",
   schema: DraftOutput,
-  render: (input) =>
-    [
-      "<world>",
-      `Name: ${asData(input.worldName)}`,
-      "Profile:",
-      ...input.profile.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
-      "Voice:",
-      ...input.voice.map((l) => `- ${asData(l.label)}: ${asData(l.text)}`),
-      ...(input.devices.length ? ["Devices the book uses:", ...input.devices.map((d) => `- ${asData(d.name)}: ${asData(d.text)}`)] : []),
-      "Passages from the book:",
-      ...input.passages.map((p) => `> ${asData(p)}`),
-      "</world>",
-      ...(input.brief
-        ? [
-            "<brief>",
-            ...(input.brief.text ? [`In the author's words: ${asData(input.brief.text)}`] : []),
-            ...(input.brief.era ? [`Era: ${asData(input.brief.era)}`] : []),
-            ...dialLines(input.brief),
-            "</brief>",
-          ]
-        : []),
-      ...(input.steer ? ["<direction>", asData(input.steer), "</direction>"] : []),
-    ].join("\n"),
+  render: (input) => [...worldLines(input), `Heading faces laid out for this world; each candidate takes a different one of them: ${facesFor(input.worldName).join(", ")}.`].join("\n"),
 };
 
 export interface RepairInput {

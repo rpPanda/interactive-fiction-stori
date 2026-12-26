@@ -20,7 +20,7 @@ import { saveReaderKey } from "@/src/keys/store";
 import { loadOperations } from "@/src/world/log";
 import { replay } from "@/src/world/reducer";
 import { createTestDb } from "./test-db";
-import { candidateOf, holmesKit } from "./kit-author-fixture";
+import { bindingAnswer, candidateOf, holmesKit } from "./kit-author-fixture";
 
 // The provider is never reached: generateText answers with a usage that costs what the test says.
 vi.mock("ai", async (importOriginal) => ({ ...(await importOriginal<typeof import("ai")>()), generateText: vi.fn() }));
@@ -1085,7 +1085,7 @@ describe("what a stage has done is what it recorded, not what rows exist", () =>
       const look = candidateOf(holmesKit(), "Proof");
       let candidate: typeof look = { ...look, heading: { ...look.heading, weight: 900 } };
       const drafting = (options: { system: string }) => options.system.includes("Draft exactly three");
-      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: drafting(options) ? { candidates: [candidate, candidate, candidate] } : candidate })) as unknown as typeof generateText);
+      vi.mocked(generateText).mockImplementation((async (options: { system: string }) => ({ ...answer(), text: "{}", output: options.system.startsWith("You are a trade binder") ? bindingAnswer() : drafting(options) ? { candidates: [candidate, candidate, candidate] } : candidate })) as unknown as typeof generateText);
       const looks = STAGE_DEFS.find((d) => d.name === "looks")!;
       await expect(looks.run(ctx)).rejects.toThrow(/none of the drafted looks passed/);
 

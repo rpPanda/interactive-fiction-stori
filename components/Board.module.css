@@ -22,3 +22,8 @@
   height: clamp(1.25rem, 2.6vw, 2.25rem);
   background: var(--cloth) center top / calc(var(--cloth-repeat, 1) * 1.75px);
 }
+
+.strip[data-stamped] {
+  height: clamp(2.25rem, 3.6vw, 3.25rem);
+  background: var(--border) center / auto 100%;
+}

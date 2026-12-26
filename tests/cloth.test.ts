@@ -39,6 +39,33 @@ describe("a book's binding", () => {
   });
 });
 
+describe("a world with stamps of its own", () => {
+  const stamp = (of: string) => ({ of, mirror: true, shapes: [{ kind: "curve" as const, points: [[50, 6], [90, 50], [50, 94]], paint: "solid" as const }] });
+  const own = (color: string, foil: string) => ({ color, foil, motif: "stamped" as const, stamps: { emblem: stamp("A bell"), companion: stamp("A leaf"), repeats: ["lattice" as const, "arcade" as const], boards: ["framed" as const, "label" as const] } });
+
+  it("gives each book its own mix of the world's few repeats, boards and colours, readable whatever the model chose", () => {
+    for (const [color, foil] of [["#000000", "#ffffff"], ["#ffffff", "#ffffff"], ["#808080", "#7f7f7f"], ["#ffe000", "#fff200"], ["#23465a", "#e8c46a"]]) {
+      const books = Array.from({ length: 24 }, (_, i) => bindingOf(`book-${i}`, own(color, foil))!);
+      for (const b of books) {
+        expect(contrast(b.ink, b.band)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(b.figureInk, b.figure)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(b.band, b.figure)).toBeGreaterThanOrEqual(2);
+      }
+      expect(new Set(books.map((b) => b.board))).toEqual(new Set(["framed", "label"]));
+      expect(new Set(books.map((b) => `${b.band}${b.image}${b.repeat}${b.board}`)).size).toBeGreaterThan(18);
+    }
+    // The world itself wears exactly the cloth it was given.
+    expect(bindingOf("world", own("#23465a", "#e8c46a"), true)).toMatchObject({ band: "#23465a", figure: "#e8c46a" });
+  });
+
+  it("draws only what the schema lets through: a stamp is numbers and names, never markup", () => {
+    const cloth = own("#23465a", "#e8c46a");
+    const bad = { ...cloth, stamps: { ...cloth.stamps, emblem: { ...cloth.stamps.emblem, shapes: [{ kind: "line", points: [["0\"/><script>", 1], [2, 3]], paint: "solid" }] } } };
+    expect(bindingOf("a", bad as never)).toBeNull();
+    expect(bindingOf("a", cloth)!.image).not.toContain("bell");
+  });
+});
+
 describe("a world's cloth", () => {
   it("is the author's when the kit names one, through both forms a look is kept in", () => {
     const cover = { color: "#225588", motif: "fans" as const };

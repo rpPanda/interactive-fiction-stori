@@ -24,6 +24,7 @@ import { PROFILE_FIELDS, VOICE_ASPECTS } from "@/src/world/operations";
 import { replay } from "@/src/world/reducer";
 import { builderWorldFor } from "./world";
 import { DRAFT_CANDIDATES, draftPrompt, repairPrompt, STEER_MAX, toKit, type Candidate, type DraftInput } from "./prompt";
+import { bindingPrompt, bindingReviewPrompt, draftBindings } from "./binding";
 import { GROUP_ORDER } from "./variables";
 import type { Drafted, LookDrafts } from "./store";
 
@@ -389,7 +390,7 @@ export async function draftKits(
   log(`  ${raw.length} of ${DRAFT_CANDIDATES} candidates drafted`);
 
   // A repair is named by its slot, not the drafted name: a cut-off build counts a new unit as progress, so a redraft must not make new ones.
-  return settleCandidates(raw, async (candidate, problems, slot) => {
+  const settled = await settleCandidates(raw, async (candidate, problems, slot) => {
     log(`  repairing ${candidate.name}: ${problems.join(" ")}`);
     try {
       const fixed = await callOrReuse(
@@ -405,6 +406,11 @@ export async function draftKits(
       throw e;
     }
   });
+
+  // The binding is drawn round the pages the kits came to, so it is asked for last.
+  const looks = settled.kept.map((k) => k.look);
+  const bindings = looks.length ? await draftBindings({ db, stage: STAGE, tier: "strong", runId: ctx.runId, unit: prefix, signal: ctx.signal }, { world: input, looks }, { reuse, log, ownBudget: ctx.ownBudget }) : null;
+  return bindings ? { ...settled, kept: settled.kept.map((k, i) => ({ ...k, look: { ...k.look, cover: bindings[i] } })) } : settled;
 }
 
 async function draftLooksFrom(
@@ -450,7 +456,7 @@ async function draftLooksFrom(
       db,
       source,
       runId,
-      { world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version] },
+      { world: options.label, steer, brief: vibe, limits, prompts: [draftPrompt.id, draftPrompt.version, repairPrompt.id, repairPrompt.version, bindingPrompt.id, bindingPrompt.version, bindingReviewPrompt.id, bindingReviewPrompt.version] },
       options.admission,
     );
     if (options.admission) await options.onAdmitted?.();

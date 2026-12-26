@@ -90,7 +90,7 @@ export function kitOf(input: unknown): Kit | null {
 }
 
 /** The kit's strings that are text to read (not a list's value), for the world's text checks. */
-export const kitTexts = (kit: Kit): string[] => [kit.name, kit.plate.direction, kit.words.journal, kit.words.continue, kit.words.end];
+export const kitTexts = (kit: Kit): string[] => [kit.name, kit.plate.direction, kit.words.journal, kit.words.continue, kit.words.end, ...[kit.cover?.invitation, kit.cover?.stamps?.emblem.of, kit.cover?.stamps?.companion.of].filter((t) => t !== undefined)];
 
 // The variables, read from the schemas so the vocabulary has one source.
 

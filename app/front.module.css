@@ -17,8 +17,14 @@
   box-shadow: none;
 }
 
-.leadCover :is([data-part="top"], [data-part="cloth"]) {
+.leadCover [data-part="top"],
+.leadCover :is([data-board="bands"], [data-board="label"]) [data-part="cloth"] {
   display: none;
+}
+
+/* The masthead's strip is this cover's; where its board has none, its patterned cloth comes up to the masthead. */
+.leadCover [data-board="label"] figcaption {
+  padding: 1.5rem;
 }
 
 .leadCover [data-part="picture"] {

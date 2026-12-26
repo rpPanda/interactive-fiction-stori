@@ -56,6 +56,10 @@ function Top({ lead, children }: { lead: TitleCard | null; children: ReactNode }
   );
 }
 
+/** The most covers and worlds the front page shows; the rest are a search away. */
+const COVERS = 10;
+const WORLDS = 6;
+
 /** How many of tonight's titles are tried for the open book before the page goes without one. */
 const LEADS = 4;
 
@@ -94,6 +98,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   // A search looks through everything; otherwise the shelf is what they have not begun, unless that leaves nothing on it.
   const titles: ShelfTitle[] = filterShelfTitles(finding || unread.length < 2 ? tonight : unread, filters)
     .filter((t) => t.slug !== lead?.title.slug)
+    .slice(0, finding ? undefined : COVERS)
     .map((t) => {
       const card = cardOf(t, plates[t.slug]);
       return {
@@ -106,8 +111,11 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         note: card.world.name,
       };
     });
+  // Tonight's titles take turns by world, so the worlds whose turn comes first are tonight's worlds.
+  const turn = new Map([...new Set(tonight.map((t) => t.world.id))].map((id, i) => [id, i]));
+  const open = worlds.toSorted((a, b) => (turn.get(a.id) ?? Infinity) - (turn.get(b.id) ?? Infinity) || 0).slice(0, finding ? undefined : WORLDS);
   const cards = await Promise.all(
-    worlds.map(async (w) => {
+    open.map(async (w) => {
       const own = tonight.filter((t) => t.world.id === w.id);
       // The open book's picture is already on the page.
       const pictured = own.filter((t) => plates[t.slug]);
@@ -174,6 +182,11 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         {cards.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
             <h2 id="worlds">Or walk into a world</h2>
+            {open.length < worlds.length ? (
+              <Link href="/?find=1#worlds" className="textlink">
+                All {worlds.length} worlds
+              </Link>
+            ) : null}
             <ul className={styles.list}>
               {cards.map((w) => (
                 <li key={w.id}>

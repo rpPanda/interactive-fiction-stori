@@ -78,9 +78,9 @@ describe("the kit's vocabulary", () => {
     // Every string field of the kit, so that adding one means reading this list. A colour is #rrggbb and a face is one of
     // the curated list (checkKit); every other string has a length cap.
     const strings = freeStrings(KitSchema);
-    const unbounded = ["colors.ground", "colors.leaf", "colors.ink", "colors.ink2", "colors.hair", "night.colors.ground", "night.colors.leaf", "night.colors.ink", "night.colors.ink2", "night.colors.hair", "cover.color", "heading.family", "body.family"];
+    const unbounded = ["colors.ground", "colors.leaf", "colors.ink", "colors.ink2", "colors.hair", "night.colors.ground", "night.colors.leaf", "night.colors.ink", "night.colors.ink2", "night.colors.hair", "cover.color", "cover.foil", "heading.family", "body.family"];
     expect(strings.filter(([, max]) => max === null).map(([p]) => p).sort()).toEqual(unbounded.sort());
-    expect(strings.filter(([, max]) => max !== null).map(([p]) => p).sort()).toEqual(["name", "plate.direction", "pictures.style", "words.journal", "words.continue", "words.end", "locks.*", "locks.*.open[]"].sort());
+    expect(strings.filter(([, max]) => max !== null).map(([p]) => p).sort()).toEqual(["name", "plate.direction", "pictures.style", "words.journal", "words.continue", "words.end", "cover.invitation", "cover.stamps.emblem.of", "cover.stamps.companion.of", "locks.*", "locks.*.open[]"].sort());
     expect(fields(withValue(holmes(), "heading.family", 'Zilla Slab"; background: url(//e.example)'))).toContain("heading.family");
     expect(fields(withValue(holmes(), "colors.ink", "red; x: y"))).toContain("colors.ink");
     expect(fields({ ...holmes(), cover: { color: "red; x: y", motif: "fans" } })).toContain("cover.color");

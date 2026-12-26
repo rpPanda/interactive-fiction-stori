@@ -50,3 +50,14 @@ export function withPath(kit: Kit, path: string, value: unknown): Kit {
 
 /** Secondary ink as pale as the page: breaks the contrast floor for both the page and the journal. */
 export const faintKit = (kit: Kit): Kit => withPath(kit, "colors.ink2", "#b0a590");
+
+/** What the model answers when asked for a world's binding: two stamps, loosely drawn. */
+export const bindingAnswer = () => ({
+  why: "A harbour town.",
+  emblem: { of: "A lantern", mirror: true, shapes: [{ kind: "line", points: [[50, 6], [80.4, 40], [50, 940]], paint: "solid" }, { kind: "circle", points: [[50, 50], [50, 60]], paint: "cut" }] },
+  companion: { of: "A wave", mirror: false, shapes: [{ kind: "curve", points: [[6, 50], [50, 30], [94, 50]], paint: "stroke" }] },
+  repeats: ["lattice", "brick"],
+  boards: ["framed", "side"],
+  colours: Array.from({ length: 3 }, () => ({ cloth: "#225566", foil: "#2a5d6e" })),
+  invitation: "Salt dries on the sill and the bell buoy never quite stops.",
+});

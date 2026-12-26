@@ -11,6 +11,54 @@
   min-height: min(calc(91svh - 6.5rem), 64rem);
 }
 
+/* The world's board, at the size of the window. */
+.front[data-board="framed"] {
+  background: var(--band) var(--cloth) center top / calc(var(--cloth-repeat, 1) * 1.1px);
+}
+
+.front[data-board="framed"] .view {
+  margin: clamp(1.5rem, 4.5vw, 4rem) var(--edge);
+  outline: 3px solid var(--type-ground);
+  outline-offset: 8px;
+}
+
+/* These boards are already patterned, so a line in them stands on plain cloth. */
+.front:is([data-board="framed"], [data-board="side"]) .view > div {
+  --quote-size: clamp(1.5rem, 3.4vw, 3rem);
+  align-items: center;
+  background: var(--type-ground);
+}
+
+.front[data-board="side"] {
+  grid-template-columns: clamp(4.5rem, 19vw, 19rem) minmax(0, 1fr);
+}
+
+.front[data-board="side"]::before {
+  content: "";
+  background: var(--cloth) center top / min(100%, calc(var(--cloth-repeat, 1) * 1.9px));
+}
+
+.front[data-board="side"] .name {
+  grid-column: 1 / -1;
+}
+
+.front[data-board="label"] {
+  background: var(--band) var(--cloth) center bottom / calc(var(--cloth-repeat, 1) * 1.9px);
+}
+
+/* The label lies where the line would be. */
+.front[data-board="label"] .view blockquote {
+  display: none;
+}
+
+.front[data-board="label"] .name {
+  z-index: 1;
+  margin: -4.5rem var(--edge) clamp(1.75rem, 4vw, 3.5rem);
+  padding: clamp(1.25rem, 2.6vw, 2.25rem);
+  background: var(--type-ground);
+  color: var(--type-line);
+}
+
 .view {
   --picture-y: 58%;
   --quote-size: clamp(1.25rem, 2vw, 1.75rem);
@@ -45,6 +93,7 @@
   gap: 1.25rem clamp(2rem, 4.5vw, 3.5rem);
   align-items: end;
   padding: clamp(1.25rem, 3vh, 2rem) var(--edge) clamp(1.5rem, 4vh, 2.5rem);
+  background: var(--band);
 }
 
 .name h1 {

@@ -69,6 +69,67 @@
   height: 7cqw;
 }
 
+/* A world's own stamps run along a cover as one border, tall enough for the emblem to be read. */
+.cover[data-stamped]:is([data-board="bands"], [data-board="label"]) .cloth {
+  height: 11cqw;
+  background: var(--border) center / auto 100%;
+}
+
+/* The other boards. A cover is its own container, so what is sized on the cover itself is sized in hundredths of its width and not in cqw. Framed: the picture is set into patterned cloth. */
+.cover[data-board="framed"] {
+  background: var(--band) var(--cloth) center top / calc(var(--cloth-repeat, 1) * 0.26%);
+}
+
+.cover[data-board="framed"] :is(.top, .bottom) {
+  background: var(--band);
+}
+
+.cover[data-board="framed"] .cloth {
+  display: none;
+}
+
+.cover[data-board="framed"] .picture {
+  margin: 10cqw;
+  outline: 0.9cqw solid var(--type-ground);
+  outline-offset: 1.6cqw;
+}
+
+/* Side: a tall patterned strip stands beside the picture. */
+.cover[data-board="side"] {
+  grid-template-columns: 21% minmax(0, 1fr);
+}
+
+.cover[data-board="side"] :is(.top, .bottom) {
+  grid-column: 1 / -1;
+}
+
+.cover[data-board="side"] .cloth {
+  grid-row: 3;
+  height: auto;
+  background-size: min(100%, calc(var(--cloth-repeat, 1) * 0.42cqw));
+}
+
+.cover[data-board="side"] .picture {
+  grid-column: 2;
+}
+
+/* Label: the title is on a label laid over the cloth and the foot of the picture. */
+.cover[data-board="label"] {
+  background: var(--band) var(--cloth) center bottom / calc(var(--cloth-repeat, 1) * 0.42%);
+}
+
+.cover[data-board="label"] .top {
+  background: var(--band);
+}
+
+.cover[data-board="label"] .bottom {
+  z-index: 1;
+  margin: -9cqw 7cqw 9cqw;
+  padding: 5cqw;
+  background: var(--type-ground);
+  color: var(--type-line);
+}
+
 /* Picture panel: the world's. */
 .picture {
   grid-row: 3;
@@ -128,13 +189,33 @@
   background-color: var(--band);
 }
 
+/* Over a question already on the figure's colour, the label takes the cloth's. */
+.cover[data-board="label"]:has(.typeCover) .bottom {
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+/* With no picture the pattern is already behind the question, which takes the inner measure of its board. */
+.cover:is([data-board="framed"], [data-board="side"]) .typeCover {
+  background: var(--type-ground);
+}
+
+.cover:is([data-board="framed"], [data-board="side"]) .typeCover p {
+  --type-scale: 0.78;
+}
+
+.cover[data-board="label"] .typeCover p {
+  padding-bottom: 14cqw;
+  --type-scale: 0.92;
+}
+
 .typeCover p {
   width: 100%;
   padding: 5cqw 6cqw 6cqw;
   background: var(--type-ground);
   color: var(--type-line);
   font-family: var(--face, inherit);
-  font-size: max(0.75rem, calc(var(--line, 12.5) * 1cqw));
+  font-size: max(0.75rem, calc(var(--line, 12.5) * var(--type-scale, 1) * 1cqw));
   font-weight: var(--face-weight, 800);
   line-height: 0.98;
   letter-spacing: var(--face-tracking, -0.03em);

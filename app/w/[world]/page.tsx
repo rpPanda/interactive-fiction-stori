@@ -92,6 +92,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
   const line = page.titles[0]?.firstSentence ?? (facts.passage ? excerpt(facts.passage, 40) : null);
   const source = sourceLine(page.name, page.book, page.author);
   const about = page.setting ?? page.summary;
+  const invitation = look?.cover?.invitation;
 
   return (
     <Frame
@@ -107,7 +108,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
             <header className={styles.name}>
               <h1>{page.name}</h1>
               <div>
-                {about ? <p className={styles.about}>{firstSentence(about)}</p> : null}
+                {invitation || about ? <p className={styles.about}>{invitation ?? firstSentence(about!)}</p> : null}
                 <p className={styles.source}>
                   {source ? `${source}${facts.publicDomain ? "" : ", shared by its author"}. ` : ""}
                   {FOR[page.rating]}.

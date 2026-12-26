@@ -16,7 +16,7 @@ import type { DraftKit } from "@/src/looks/author";
 import type { DraftOffer } from "@/src/looks/draft";
 import { sameKit, setAt, takeGroup } from "@/src/looks/kit-edit";
 import { GROUP_ORDER, variablesOf, type GroupKey } from "@/src/looks/variables";
-import { bindingOf, clothOf, MOTIF_LABEL, MOTIFS } from "@/lib/cloth";
+import { bindingOf, clothOf, INVITATION_MAX, MOTIF_LABEL, MOTIFS } from "@/lib/cloth";
 import type { Rating } from "@/src/world/operations";
 import { draftKitsAction, redrawPicturesAction, saveKitAction } from "./actions";
 import { Section, Select } from "./controls";
@@ -464,7 +464,7 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
               })}
             </ul>
             <label className={styles.colorRow}>
-              <input type="color" className={styles.swatch} value={cloth.color} onChange={(e) => change({ ...kit, cover: { ...cloth, color: e.target.value } })} />
+              <input type="color" className={styles.swatch} value={cloth.color} onChange={(e) => change({ ...kit, cover: { ...(kit.cover ?? { motif: cloth.motif }), color: e.target.value } })} />
               <span>
                 <span className={styles.label}>Cloth</span>
                 <span className={styles.detail}>The colour the books’ own colours are taken from · {cloth.color}</span>
@@ -473,14 +473,29 @@ export function KitEditor({ worldId, routeId, worldName, saved, source: savedSou
             <fieldset className={styles.choiceGroup}>
               <legend className={styles.label}>Motif</legend>
               <div className={styles.choiceRow}>
-                {MOTIFS.map((m) => (
+                {[...(cloth.stamps ? (["stamped"] as const) : []), ...MOTIFS].map((m) => (
                   <label key={m} className={styles.option}>
-                    <input type="radio" name="cover-motif" className={styles.radio} checked={cloth.motif === m} onChange={() => change({ ...kit, cover: { ...cloth, motif: m } })} />
-                    {MOTIF_LABEL[m]}
+                    <input type="radio" name="cover-motif" className={styles.radio} checked={cloth.motif === m} onChange={() => change({ ...kit, cover: { ...(kit.cover ?? { color: cloth.color }), motif: m } })} />
+                    {m === "stamped" ? `Drawn for this world: ${cloth.stamps?.emblem.of}` : MOTIF_LABEL[m]}
                   </label>
                 ))}
               </div>
             </fieldset>
+            {kit.cover?.foil ? (
+              <label className={styles.colorRow}>
+                <input type="color" className={styles.swatch} value={kit.cover.foil} onChange={(e) => change({ ...kit, cover: { ...kit.cover!, foil: e.target.value } })} />
+                <span>
+                  <span className={styles.label}>Foil</span>
+                  <span className={styles.detail}>The colour the pattern is stamped in · {kit.cover.foil}</span>
+                </span>
+              </label>
+            ) : null}
+            {kit.cover?.invitation ? (
+              <label className={styles.field}>
+                <span className={styles.label}>The line at the door</span>
+                <input className={styles.blank} value={kit.cover.invitation} maxLength={INVITATION_MAX} onChange={(e) => change({ ...kit, cover: { ...kit.cover!, invitation: e.target.value } })} />
+              </label>
+            ) : null}
             {kit.cover ? (
               <button type="button" className="textlink" onClick={() => change({ ...kit, cover: undefined })}>
                 Take them from the look instead

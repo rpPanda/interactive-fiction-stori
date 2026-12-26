@@ -21,7 +21,8 @@ import { GROUP_ORDER, VARIABLE_INFO } from "@/src/looks/variables";
 import { describeOperation } from "@/src/world/describe";
 import { apply, diffStates, emptyWorld, OperationRejected, replay, snapshotToken, stateHash, type WorldState } from "@/src/world/reducer";
 import type { Operation, OperationBody } from "@/src/world/operations";
-import { candidateOf, faintKit, holmesKit, withPath } from "./kit-author-fixture";
+import { contrast } from "@/lib/look";
+import { bindingAnswer, candidateOf, faintKit, holmesKit, withPath } from "./kit-author-fixture";
 import { show } from "./show-page";
 import { createTestDb } from "./test-db";
 
@@ -31,6 +32,9 @@ const mocked = vi.hoisted(() => ({
   reader: null as unknown,
   drafts: [] as unknown[],
   repairs: [] as unknown[],
+  /** What the binder answers; null, and the call fails. */
+  binding: null as unknown,
+  bound: [] as { id: string; images: number }[],
   /** What each call saw: the prompt, the limits it was made under, and the budget in force. */
   seen: [] as { id: string; unit?: string; system: string; prompt: string; maxOutputTokens?: number; signal?: AbortSignal; budget?: unknown }[],
   /** A call by this prompt never answers until its deadline; or it asks the budget for more than any cap allows. */
@@ -54,7 +58,13 @@ vi.mock("@/src/identity/reader", () => ({ currentReader: async () => mocked.read
 // The model: answers the drafting prompt with the candidates a test sets, and the repair prompt with the repairs it sets.
 vi.mock("@/src/llm/call", async (original) => ({
   ...(await original<typeof import("@/src/llm/call")>()),
-  callStructured: async (ctx: { unit?: string; maxOutputTokens?: number; signal?: AbortSignal }, prompt: PromptModule<unknown, unknown>, input: unknown) => {
+  callStructured: async (ctx: { unit?: string; maxOutputTokens?: number; signal?: AbortSignal; images?: Uint8Array[] }, prompt: PromptModule<unknown, unknown>, input: unknown) => {
+    // The binding is drawn beside the kits, by two calls of its own.
+    if (prompt.id.startsWith("looks.binding")) {
+      mocked.bound.push({ id: prompt.id, images: ctx.images?.length ?? 0 });
+      if (mocked.binding instanceof Error) throw mocked.binding;
+      return mocked.binding ? { ok: true, output: prompt.schema.parse(mocked.binding), callId: randomUUID(), costUsd: 0, attemptIds: [] } : { ok: false, error: "not drawn", callId: "", attemptIds: [] };
+    }
     const { currentBudget, BuildHalt } = await import("@/src/llm/budget");
     mocked.seen.push({ id: prompt.id, unit: ctx.unit, system: prompt.system, prompt: prompt.render(input), maxOutputTokens: ctx.maxOutputTokens, signal: ctx.signal, budget: currentBudget() });
     if (mocked.foreignHalt) throw new BuildHalt("cap", "the build's cap would be passed");
@@ -287,7 +297,7 @@ describe("the kit drafter's candidate", () => {
     expect(render).toContain("Light to dark: light");
     expect(draftPrompt.system).not.toContain(hostile);
     expect(draftPrompt.render({ worldName: "W", profile: [], voice: [], devices: [], passages: [], steer: null })).not.toContain("<brief>");
-    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@4 looks.repair@3");
+    expect(`${draftPrompt.id}@${draftPrompt.version} ${repairPrompt.id}@${repairPrompt.version}`).toBe("looks.draft@5 looks.repair@3");
   });
 });
 
@@ -512,6 +522,35 @@ describe("drafting three kits", () => {
       expect((await editorData(db, worlds.A)).drafts.filter((d) => d.from !== "house")).toEqual([]);
     } finally {
       await db.updateTable("builder_run").set({ report: JSON.stringify(originalReport) }).where("id", "=", drafts.runId).execute();
+    }
+  });
+
+  it("binds every kit in the world's own stamps: the drawing is shown to the model, and held to its box and off its cloth and paper", async () => {
+    mocked.drafts = three();
+    mocked.binding = bindingAnswer();
+    mocked.bound = [];
+    const { draftWorldLooks } = await import("@/src/looks/draft");
+    const { BuildHalt } = await import("@/src/llm/budget");
+    try {
+      const { drafts } = await draftWorldLooks(db, worlds.orphan, { brief: null });
+      expect(mocked.bound).toEqual([{ id: "looks.binding", images: 0 }, { id: "looks.binding.review", images: 1 }]);
+      for (const { look } of drafts.candidates) {
+        expect(checkKit(look)).toMatchObject({ problems: [] });
+        const cover = look.cover!;
+        expect(cover).toMatchObject({ motif: "stamped", invitation: bindingAnswer().invitation, stamps: { repeats: ["lattice", "brick"], boards: ["framed", "side"] } });
+        expect(cover.stamps!.emblem.shapes[0].points).toEqual([[50, 6], [80, 40], [50, 104]]);
+        expect(contrast(cover.foil!, cover.color)).toBeGreaterThanOrEqual(3);
+        expect(contrast(cover.color, look.colors.ground)).toBeGreaterThanOrEqual(1.8);
+      }
+      // A cap that is somebody else's, met while binding, is theirs to handle.
+      mocked.binding = new BuildHalt("cap", "the build's cap");
+      await expect(draftWorldLooks(db, worlds.orphan, { brief: null })).rejects.toBeInstanceOf(BuildHalt);
+      // A world whose binding cannot be drawn still has its kits.
+      mocked.binding = null;
+      const { drafts: plain } = await draftWorldLooks(db, worlds.orphan, { brief: null });
+      expect(plain.candidates.map((c) => c.look.cover)).toEqual([undefined, undefined, undefined]);
+    } finally {
+      mocked.binding = null;
     }
   });
 

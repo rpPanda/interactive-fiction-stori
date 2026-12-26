@@ -76,7 +76,7 @@ export function ShelfFilters({ filters, genres, lengths, worlds, tagOptions, res
       <FilterForm applied={shelfFilterHref(filters)} label="Filter tonight’s titles">
         <input type="hidden" name="find" value="1" />
         <label className={styles.filterField}>
-          <span className={styles.filterLabel}>Search titles and worlds</span>
+          <span className={styles.filterLabel}>Search titles, worlds and authors</span>
           <input type="search" name="q" maxLength={100} defaultValue={filters.q} />
         </label>
         <label className={styles.filterField}>

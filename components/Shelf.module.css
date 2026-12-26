@@ -278,6 +278,10 @@
   line-height: 1.45;
 }
 
+.more {
+  margin-top: 1rem;
+}
+
 .row {
   display: flex;
   min-width: 0;

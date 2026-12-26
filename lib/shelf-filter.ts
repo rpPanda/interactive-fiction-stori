@@ -24,7 +24,7 @@ export type TagGroup = keyof StoryTags;
 export type TagSelections = Partial<Record<TagGroup, string[]>>;
 export type TagMatch = "any" | "all";
 
-export type ShelfFilterTitle = Pick<Title, "title" | "genre" | "length"> & {
+export type ShelfFilterTitle = Pick<Title, "title" | "author" | "book" | "genre" | "length"> & {
   world: Pick<Title["world"], "name" | "slug">;
   rating?: Rating;
   tags?: StoryTags;
@@ -44,6 +44,15 @@ export type ShelfFilterState = {
 export type ShelfFilterParams = Readonly<Record<string, string | string[] | undefined>>;
 
 const valueOf = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
+
+/** A count above this is read as the first page. */
+const MOST_SHOWN = 1000;
+
+/** How many of a list an address asks to show: a whole number from the page size up, else the page size. */
+export function shownCount(value: string | string[] | undefined, page: number): number {
+  const count = Number(valueOf(value));
+  return Number.isInteger(count) && count >= page && count <= MOST_SHOWN ? count : page;
+}
 
 export const genreFilterOptions = (Object.keys(GENRES) as Genre[]).map((value) => ({
   value,
@@ -158,8 +167,8 @@ function countsFor(titles: readonly ShelfFilterTitle[]): TagCounts {
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}|['’‘](s\b)?/giu, "").toLowerCase();
 
 function baseMatches(title: ShelfFilterTitle, filters: Pick<ShelfFilterState, "q" | "genre" | "length" | "world">) {
-  // Every word typed, in any order, each of them a part of the title or of its world's name.
-  const names = plain(`${title.title} ${title.world.name}`);
+  // Every word typed, in any order, each of them a part of the title, its author, its source book or its world's name.
+  const names = plain(`${title.title} ${title.author ?? ""} ${title.book ?? ""} ${title.world.name}`);
   const matchesQuery = plain(filters.q).split(/\s+/).every((word) => names.includes(word));
   return (
     matchesQuery &&

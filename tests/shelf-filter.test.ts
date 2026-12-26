@@ -58,6 +58,9 @@ describe("shelf filters", () => {
   it("matches the search on title or world, case-insensitively", () => {
     expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "  LAMPLIGHTER " }))).toEqual([titles[0]]);
     expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "PRIDE AND PREJUDICE" }))).toEqual([titles[1]]);
+    // Part words, any order, and a typed apostrophe for a printed one.
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "ledger holmes's lon" }))).toEqual([titles[0]]);
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "winter’s engagement" }))).toEqual([titles[1]]);
   });
 
   it("combines genre, length and world, and ignores unknown values", () => {

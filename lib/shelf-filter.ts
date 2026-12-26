@@ -154,9 +154,13 @@ function countsFor(titles: readonly ShelfFilterTitle[]): TagCounts {
   return counts;
 }
 
+/** Text as the search compares it: without case, accents, apostrophes (typed one way and printed another) or a possessive's s. */
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}|['’‘](s\b)?/giu, "").toLowerCase();
+
 function baseMatches(title: ShelfFilterTitle, filters: Pick<ShelfFilterState, "q" | "genre" | "length" | "world">) {
-  const query = filters.q.toLowerCase();
-  const matchesQuery = !query || title.title.toLowerCase().includes(query) || title.world.name.toLowerCase().includes(query);
+  // Every word typed, in any order, each of them a part of the title or of its world's name.
+  const names = plain(`${title.title} ${title.world.name}`);
+  const matchesQuery = plain(filters.q).split(/\s+/).every((word) => names.includes(word));
   return (
     matchesQuery &&
     (!filters.genre || title.genre === filters.genre) &&

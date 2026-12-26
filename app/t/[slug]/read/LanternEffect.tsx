@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { WaitingEffectProps } from "./WaitingEffect";
-import { watchFrameLoop } from "./FogEffect";
+import { hasCanvasArea, sceneColours, watchFrameLoop, watchSceneColours } from "./FogEffect";
 import styles from "./waiting-type.module.css";
 
 // Where the keyboard action carries the light, one press at a time, as fractions of the pane.
@@ -13,7 +13,7 @@ const PLACES = [
   { x: 0.73, y: 0.72 },
   { x: 0.27, y: 0.74 },
 ];
-const dark = (alpha: number) => `rgba(10, 13, 22, ${alpha})`;
+const shade = (channels: string, alpha: number) => `rgba(${channels}, ${alpha})`;
 const warm = (alpha: number) => `rgba(255, 170, 72, ${alpha})`;
 
 export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
@@ -36,18 +36,19 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     let frame = 0;
     let width = 0;
     let height = 0;
+    let colours = sceneColours(canvas);
     const glow = (x: number, y: number, radius: number, stops: [number, string][]) => {
       const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
       for (const [offset, color] of stops) gradient.addColorStop(offset, color);
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
     };
-    const drawLantern = (x: number, y: number, lit: boolean, flicker: number) => {
+    const drawLantern = (x: number, y: number, lit: boolean, flicker: number, light: string) => {
       context.save();
       context.translate(x, y);
       context.lineWidth = 2;
-      context.strokeStyle = warm(0.95);
-      context.fillStyle = warm(lit ? 0.3 : 0.12);
+      context.strokeStyle = `rgb(${light})`;
+      context.fillStyle = shade(light, lit ? 0.3 : 0.12);
       context.beginPath();
       context.arc(0, -19, 7, Math.PI, 0);
       context.moveTo(-11, -12);
@@ -67,6 +68,7 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     };
     const drawFrame = () => {
       if (!width || !height) return;
+      const { light, dark } = colours;
       const { x: atX, y: atY, lit } = lantern.current;
       const x = atX * width;
       const y = atY * height;
@@ -81,18 +83,23 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       glow(x, y, radius, [[0, warm(0.85)], [1, warm(0)]]);
       context.restore();
       // The last colour stop carries on past the radius, so the rest of the pane stays dark.
-      glow(x, y, radius, [[0, dark(lit ? 0 : 0.55)], [0.5, dark(lit ? 0.08 : 0.8)], [1, dark(0.95)]]);
+      glow(x, y, radius, [[0, shade(dark, lit ? 0 : 0.55)], [0.5, shade(dark, lit ? 0.08 : 0.8)], [1, shade(dark, 0.95)]]);
       context.save();
       context.globalCompositeOperation = "screen";
       glow(x, y, radius * 0.6, [[0, warm(lit ? 0.22 : 0.18)], [1, warm(0)]]);
       context.restore();
-      drawLantern(x, y, lit, flicker);
+      drawLantern(x, y, lit, flicker, light);
     };
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
+      if (!hasCanvasArea(width, height)) {
+        onActivationAvailabilityChange?.(false);
+        setRunning(false);
+        return;
+      }
       for (const surface of [canvas, artCanvas]) {
         surface.width = Math.round(width * pixelRatio);
         surface.height = Math.round(height * pixelRatio);
@@ -108,18 +115,23 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
       }
       drawFrame();
     };
+    const refresh = () => {
+      colours = sceneColours(canvas);
+      drawFrame();
+    };
     const tick = () => {
       drawFrame();
       frame = requestAnimationFrame(tick);
     };
     const setRunning = (run: boolean) => {
-      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (run && hasCanvasArea(width, height) && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
     };
     const activate = () => {
+      if (!hasCanvasArea(width, height)) return;
       const current = lantern.current;
       const place = current.lit ? (current.place + 1) % PLACES.length : current.place;
       lantern.current = { ...(current.lit ? PLACES[place]! : current), lit: true, place };
@@ -137,9 +149,11 @@ export function LanternEffect({ imageRef, imageSrc, activateRef, onActivationAva
     activateRef.current = activate;
     resize();
     const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
+    const stopColours = watchSceneColours(canvas, refresh);
     return () => {
       mounted = false;
       stopWatching();
+      stopColours();
       source?.removeEventListener("load", resize);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);

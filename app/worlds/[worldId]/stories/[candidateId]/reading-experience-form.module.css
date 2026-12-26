@@ -130,6 +130,19 @@
   gap: 0 1.25rem;
 }
 
+.samples > .sampleOption:first-child,
+.sampleGroupLabel {
+  grid-column: 1 / -1;
+}
+
+.sampleGroupLabel {
+  margin: 0.75rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
 .sampleOption {
   display: grid;
   grid-template-columns: 1.125rem minmax(0, 1fr);
@@ -302,15 +315,15 @@
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 700;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .confirm {
   display: grid;
   gap: 0.5rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .confirm:focus-visible {
@@ -346,8 +359,8 @@
 .problem {
   margin: 0;
   font-size: 0.8125rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink);
 }
 
 .problem:focus-visible {

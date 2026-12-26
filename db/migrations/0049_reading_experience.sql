@@ -1,5 +1,7 @@
 -- Reading presentation is kept outside story operations and plans. Existing rows
 -- remain absent and resolve through the legacy fallback; there is no backfill.
+-- Rollback: none; this migration is forward-only. Older code ignores the new column and tables.
+-- Once applied, this file must stay in the repository: db:migrate fails with "previously executed migration ... is missing" without it.
 set local lock_timeout = '3s';
 
 alter table author_story

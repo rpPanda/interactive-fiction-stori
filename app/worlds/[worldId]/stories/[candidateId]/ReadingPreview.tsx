@@ -15,16 +15,19 @@ import { nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { ReadingExperienceV1 } from "@/lib/reading-experience";
 import { fill } from "@/lib/reading-text";
 import { InterludeLeaf } from "@/app/t/[slug]/read/InterludeLeaf";
-import { ChapterNumber, ChoiceMark, CloseMark, Headpiece } from "@/app/t/[slug]/read/KitParts";
+import { ChapterNumber, ChoiceMark, CloseMark, Headpiece, PartEnd } from "@/app/t/[slug]/read/KitParts";
 import page from "@/app/t/[slug]/read/read.module.css";
 import styles from "./reading-preview.module.css";
 import {
   DEFAULT_CHOICE_ID,
+  previewInterludeKey,
   previewMaterial,
+  previewPictures,
   SAMPLE_LABEL,
   SAMPLE_READER,
   sampleChapter,
   sampleChoices,
+  samplePartEnd,
   sampleParagraphs,
   shownExperience,
   SURFACES,
@@ -35,7 +38,14 @@ import {
   type WaitChoice,
 } from "./reading-preview-state";
 
-const SURFACE_NAMES: Record<Surface, string> = { opening: "Opening", chapter: "Chapter", choice: "Choice", waiting: "Waiting", ending: "Ending" };
+const SURFACE_NAMES: Record<Surface, string> = {
+  opening: "Opening",
+  chapter: "Chapter",
+  choice: "Choice",
+  waiting: "Waiting",
+  "part-end": "Part end",
+  ending: "Ending",
+};
 const WAIT_NAMES: Record<WaitChoice, string> = { 0: "0 s", 5: "5 s", 20: "20 s", 45: "45 s", 75: "75 s", 120: "120 s", ready: "Ready" };
 
 export type ReadingPreviewProps = {
@@ -91,7 +101,10 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
   const kit = shown.kit;
   const groups = groupsOf(kit);
   const chapter = sampleChapter();
+  const partEnd = samplePartEnd();
   const textStep: TextStep = larger ? "large" : "standard";
+  const material = previewMaterial(picture, groups.pictures.frequency, choiceId);
+  const pictures = previewPictures(material);
 
   function showSurface(next: Surface) {
     setSurface(next);
@@ -203,18 +216,34 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
             {sampleLabel}
             {told ? <p className={page.told}>{told}</p> : null}
             <InterludeLeaf
-              key={String(wait)}
+              key={previewInterludeKey({
+                wait,
+                picture,
+                interlude: shown.interlude,
+                interior: shown.interior,
+                frequency: groups.pictures.frequency,
+                choiceId,
+              })}
               wait={waitFor(wait)}
               mode={shown.interlude}
               effect={shown.effect}
               interior={shown.interior}
-              material={previewMaterial(picture, groups.pictures.frequency, choiceId)}
+              material={material}
+              pictures={pictures}
               reducedMotion={reduced}
               onOpenPerson={() => setNote("In the book, a name opens its entry in the journal.")}
               onRecap={() => setNote("In the book, this opens the story so far.")}
               onBooks={() => setNote("In the book, this opens Your books.")}
               onReturn={() => showSurface("chapter")}
             />
+          </>
+        );
+      case "part-end":
+        return (
+          <>
+            {sampleLabel}
+            {told ? <p className={page.told}>{told}</p> : null}
+            <PartEnd {...partEnd} onWho={() => {}} blankRef={() => {}} />
           </>
         );
       case "ending":
@@ -313,6 +342,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
           className={`${page.page} ${styles.book}`}
           data-ready
           data-mode={night ? "night" : "day"}
+          data-frame={kit.marks.plateFrame}
           style={{ ...lookStyle(kit), ...nightStyle(kit), ...textStyle(kit, textStep), ...bandStyle({ genre }) }}
           {...lookData(kit)}
         >

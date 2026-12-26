@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { startExtrasOf } from "@/app/w/[world]/rules";
-import { askHref, canonHint, canonLabel, isCanon, isTone, leadIsAdult, narrationChoices, narrationTerms, openingTerms, termsLine } from "@/app/t/[slug]/edition/terms";
+import { askHref, canonHint, canonLabel, isCanon, isTone, leadIsAdult, narrationChoices, narrationTerms, openingTerms, permittedTerms, termsLine } from "@/app/t/[slug]/edition/terms";
 import { genresOffered, knownGenre } from "@/lib/catalogue";
 import { coverOf } from "@/lib/titles";
 import type { TitleStartPolicy } from "@/src/story/titles";
@@ -18,6 +18,7 @@ const published: TitleStartPolicy = {
   requested: false,
   allowPronouns: false,
   canons: [],
+  closeness: null,
   controls,
   locked: { tone: "dark", narration: { person: "third", tense: "past", teller: { kind: "protagonist", name: null }, voice: { id: "world-voice", version: 1 } }, canon: "keep", length: "short", cast: true, seat: true },
 };
@@ -25,6 +26,7 @@ const requested: TitleStartPolicy = {
   requested: true,
   allowPronouns: true,
   canons: ["keep", "depart"],
+  closeness: null,
   controls: { ...controls, tone: true, narration: true, canon: true, protagonistPronouns: true, protagonistAbout: true },
   locked: null,
 };
@@ -55,6 +57,13 @@ describe("what an edition records when its book is opened", () => {
     expect(openingTerms({ ...requested, canons: ["keep"] }, picked).canon).toBeNull();
     expect(openingTerms({ ...requested, canons: [] }, picked).canon).toBeNull();
     expect(openingTerms(requested, { ...picked, canon: "after" }).canon).toBeNull();
+  });
+
+  it("opens from the back cover with only the stored terms a title takes, clearing a stale closeness, telling or identity", () => {
+    const stored = { tone: "wry" as const, canon: "depart" as const, narration: { tense: "present" as const }, protagonistPronouns: "she" as const, protagonistAbout: "A girl of 17" };
+    expect(permittedTerms(published, stored)).toEqual({ tone: "dark", canon: null, narration: null, protagonistPronouns: null, protagonistAbout: null });
+    expect(permittedTerms(requested, stored)).toEqual({ tone: "wry", canon: "depart", narration: { tense: "present" }, protagonistPronouns: "she", protagonistAbout: "A girl of 17" });
+    expect(permittedTerms({ ...requested, canons: ["keep"] }, { canon: "depart" }).canon).toBeNull();
   });
 
   it("takes an adult reader's age as the engine does: an adult, and never a title whose own protagonist is a minor", () => {

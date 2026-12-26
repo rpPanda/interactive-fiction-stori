@@ -14,6 +14,10 @@ export function keepNewestWipes(points: WipePoint[]) {
   return points.length > MAX_WIPE_POINTS ? points.slice(-MAX_WIPE_POINTS) : points;
 }
 
+export function hasCanvasArea(width: number, height: number) {
+  return width > 0 && height > 0;
+}
+
 /** A frame loop runs only while the scene can be seen and the reader has not paused it or asked for less motion. */
 export function frameLoopRuns(state: { hidden: boolean; onScreen: boolean; obscured: boolean; paused: boolean; reducedMotion: boolean }) {
   return !state.hidden && state.onScreen && !state.obscured && !state.paused && !state.reducedMotion;
@@ -95,6 +99,36 @@ export function watchFrameLoop(scene: Element, { paused, reducedMotion }: Pick<W
   };
 }
 
+let probe: CanvasRenderingContext2D | undefined;
+
+/** A CSS colour as "r, g, b", read back through a canvas, so every canvas takes it inside rgb() or rgba() with any alpha. */
+function channels(colour: string) {
+  probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = colour;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  return `${r}, ${g}, ${b}`;
+}
+
+/** The scene's light and dark as the page has them now, as "r, g, b". They swap with the night setting and the kit, so a change re-reads them; a paint uses the last reading. */
+export function sceneColours(scene: Element) {
+  const style = getComputedStyle(scene);
+  return { light: channels(style.getPropertyValue("--wait-light").trim()), dark: channels(style.getPropertyValue("--wait-dark").trim()) };
+}
+
+/** Calls `onChange` when an ancestor's attributes change (the night setting, a kit) or the device's colour scheme does, so a scene on screen re-reads its colours and repaints. */
+export function watchSceneColours(scene: Element, onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  for (let node = scene.parentElement; node; node = node.parentElement) observer.observe(node, { attributes: true });
+  const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+  scheme.addEventListener("change", onChange);
+  return () => {
+    observer.disconnect();
+    scheme.removeEventListener("change", onChange);
+  };
+}
+
 export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailabilityChange, paused, reducedMotion }: WaitingEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef<() => void>(() => {});
@@ -111,9 +145,6 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       return;
     }
 
-    const colors = getComputedStyle(canvas.parentElement!);
-    const paper = colors.getPropertyValue("--wait-paper").trim();
-    const ink = colors.getPropertyValue("--wait-ink").trim();
     const artCanvas = document.createElement("canvas");
     const fogCanvas = document.createElement("canvas");
     const maskCanvas = document.createElement("canvas");
@@ -128,6 +159,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
+    let colours = sceneColours(canvas);
     const drawCover = (target: CanvasRenderingContext2D, source: HTMLImageElement) => {
       const scale = Math.max(width / source.naturalWidth, height / source.naturalHeight);
       const drawnWidth = source.naturalWidth * scale;
@@ -139,6 +171,11 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       width = bounds.width;
       height = bounds.height;
+      if (!hasCanvasArea(width, height)) {
+        onActivationAvailabilityChange?.(false);
+        setRunning(false);
+        return;
+      }
       for (const surface of [canvas, artCanvas, fogCanvas, maskCanvas, revealCanvas]) {
         surface.width = Math.round(width * pixelRatio);
         surface.height = Math.round(height * pixelRatio);
@@ -163,11 +200,12 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     const drawFrame = () => {
       if (!width || !height) return;
       const time = motionNow(motion.current);
+      const { light, dark } = colours;
       const source = imageRef.current;
       context.clearRect(0, 0, width, height);
       if (source?.complete && source.naturalWidth) context.drawImage(fogCanvas, 0, 0, width, height);
       context.globalAlpha = 0.7;
-      context.fillStyle = paper;
+      context.fillStyle = `rgb(${light})`;
       context.fillRect(0, 0, width, height);
       context.globalAlpha = 1;
       context.save();
@@ -178,7 +216,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
         const y = height * (0.2 + (i % 3) * 0.31) + Math.cos(drift * 0.8 + i) * height * 0.08;
         const radius = Math.max(width, height) * (0.36 + (i % 2) * 0.12);
         const mist = context.createRadialGradient(x, y, 0, x, y, radius);
-        mist.addColorStop(0, paper);
+        mist.addColorStop(0, `rgb(${light})`);
         mist.addColorStop(1, "transparent");
         context.globalAlpha = 0.18;
         context.fillStyle = mist;
@@ -188,7 +226,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
       context.restore();
 
       if (!reducedMotion && !paused) {
-        context.strokeStyle = ink;
+        context.strokeStyle = `rgb(${dark})`;
         context.globalAlpha = 0.22;
         context.lineWidth = 1;
         for (let i = 0; i < 42; i += 1) {
@@ -226,19 +264,24 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
         context.drawImage(revealCanvas, 0, 0, width, height);
       }
     };
+    const refresh = () => {
+      colours = sceneColours(canvas);
+      drawFrame();
+    };
     const tick = () => {
       drawFrame();
       frame = requestAnimationFrame(tick);
     };
     const setRunning = (run: boolean) => {
       setMotion(motion.current, run);
-      if (run && !frame) frame = requestAnimationFrame(tick);
+      if (run && hasCanvasArea(width, height) && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
     };
     const activate = () => {
+      if (!hasCanvasArea(width, height)) return;
       const bounds = canvas.getBoundingClientRect();
       wipeAt(bounds.left + bounds.width * 0.5, bounds.top + bounds.height * 0.53);
     };
@@ -254,9 +297,11 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     activateRef.current = activate;
     resize();
     const stopWatching = watchFrameLoop(canvas, { paused, reducedMotion }, setRunning);
+    const stopColours = watchSceneColours(canvas, refresh);
     return () => {
       mounted = false;
       stopWatching();
+      stopColours();
       source?.removeEventListener("load", resize);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
@@ -282,6 +327,7 @@ export function FogEffect({ imageRef, imageSrc, activateRef, onActivationAvailab
     const canvas = canvasRef.current;
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
+    if (!hasCanvasArea(bounds.width, bounds.height)) return;
     const point = {
       x: Math.max(0, Math.min(bounds.width, clientX - bounds.left)),
       y: Math.max(0, Math.min(bounds.height, clientY - bounds.top)),

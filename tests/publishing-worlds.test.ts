@@ -12,6 +12,7 @@ import { PLAN } from "@/fixtures/stories/settlement";
 import { PUBLISHED } from "@/lib/published-looks";
 import { ingestBook } from "@/src/corpus/store";
 import type { Db } from "@/src/db";
+import { kitWorn } from "@/src/looks/current";
 import { MARK_READY_FIRST, NOT_READY_FOR_STORY, TAKEN_DOWN, WORLD_CLOSED } from "@/src/publishing/messages";
 import { newShareKey, worldAccess, type Viewer, type Visibility, type WorldGate } from "@/src/publishing/visibility";
 import { writePlate } from "@/src/plates/files";
@@ -20,6 +21,7 @@ import { storyStamp } from "@/src/story/store";
 import { applyEdits } from "@/src/world/edits";
 import { markReady, setRating } from "@/src/world/ready";
 import { confirmRights } from "@/src/publishing/rights";
+import { renderToStaticMarkup } from "react-dom/server";
 import { shelvePlan } from "./shelf-fixture";
 import { confirmFixtureBook } from "./rights-fixture";
 import { createTestDb } from "./test-db";
@@ -110,6 +112,11 @@ const viewers: Record<string, { reader: TestReader | null; keys: () => string[] 
 };
 type Who = keyof typeof viewers;
 
+const plan = (title: string) => {
+  const copy = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
+  return { ...copy, title, telling: { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl at a City shipping office." }], person: "third" } };
+};
+
 const as = (who: Who) => {
   mocked.reader = viewers[who].reader;
   mocked.jar.clear();
@@ -165,10 +172,6 @@ beforeAll(async () => {
   const { workId } = await ingestBook(db, { raw: readFileSync("fixtures/books/synthetic-small.txt", "utf8"), slug: "shared-book", rightsBasis: "public_domain_us" });
   await confirmRights(db, workId, "public_domain_us", ids.owner);
 
-  const plan = (title: string) => {
-    const copy = JSON.parse(JSON.stringify(PLAN).split("Hester Dunn").join(PROTAGONIST).split("Hester").join(PROTAGONIST));
-    return { ...copy, title, telling: { mode: "close", viewpoints: [{ name: "Agnes Pell", about: "A typewriter girl at a City shipping office." }], person: "third" } };
-  };
   const specs: [Kind | "unready", Visibility, boolean, boolean][] = [
     ["private", "private", true, false],
     ["unlisted", "unlisted", true, false],
@@ -268,6 +271,17 @@ describe("the world page", () => {
     expect(noindex).toBe(kind !== "public");
   });
 
+  it("names a ready cover's link by the words on the cover", async () => {
+    await shelvePlan(db, world.unlisted.id, plan("A second unlisted tale"));
+    as("holder of the link");
+    const { elements } = await render(load, pageProps({ world: world.unlisted.slug }));
+    // The covers sit inside the ready list, which the walk above does not render.
+    const list = elements.find((e) => typeof e.type === "function" && e.props.plates);
+    const html = renderToStaticMarkup(list!);
+    expect(html).toContain('href="/t/');
+    expect(html).not.toContain("Read the back cover.");
+  });
+
   it("is not found for a world that is not ready, even to its link", async () => {
     as("holder of the link");
     await expect(render(load, pageProps({ world: world.unready.slug }))).rejects.toThrow(NOT_FOUND);
@@ -286,12 +300,21 @@ describe("a title's pages", () => {
     }
   });
 
-  const read = async (slug: string) => {
+  const reading = async (slug: string, searchParams: Record<string, string> = {}) => {
     const page = (await import("@/app/t/[slug]/read/page")).default as (props: unknown) => ReactElement<{ children: ReactElement<{ params: unknown }> }>;
-    const edition = page({ params: Promise.resolve({ slug }) }).props.children;
-    const inner = (await (edition.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<{ title: unknown }> }>>)(edition.props)).props.children;
-    return inner.props.title as { slug: string } | null;
+    const edition = page({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(searchParams) }).props.children;
+    const inner = (await (edition.type as (p: unknown) => Promise<ReactElement<{ children: ReactElement<{ title: unknown; look: unknown }> }>>)(edition.props)).props.children;
+    return inner.props as { title: { slug: string } | null; look: unknown };
   };
+  const read = async (slug: string) => (await reading(slug)).title;
+
+  it("an earlier copy is first painted in the published look, not its title's: the URL does not name the copy's story", async () => {
+    as("owner");
+    const own = (await reading(world.public.titleSlug)).look;
+    const copy = (await reading(world.public.titleSlug, { copy: "412" })).look;
+    expect(copy).toEqual(kitWorn(look));
+    expect(own).not.toEqual(copy);
+  });
 
   it.each(matrix)("the reading page: %s, a %s world", async (who, kind) => {
     as(who);

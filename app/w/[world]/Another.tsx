@@ -380,7 +380,7 @@ export function Developing({ ask, shouldPoll, onAsk, onReady, onError }: { ask: 
 function Developed({ title, onAsk }: { title: CoverTitle; onAsk: () => void }) {
   return (
     <div>
-      <Link href={`/t/${title.slug}`} className={styles.coverLink} aria-label={`${title.title}. Planned for you. Read the back cover.`}>
+      <Link href={`/t/${title.slug}`} className={styles.coverLink}>
         <Cover title={title} heading="h3" />
       </Link>
       <p className={styles.status}>

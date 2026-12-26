@@ -7,11 +7,14 @@ import type { Interlude, InteriorMode, ReadingEffect } from "@/lib/reading-exper
 import type { WaitReason, WaitState } from "@/lib/waiting-scene-state";
 import type { InterludeMaterial, InterludePlate } from "./interlude-material";
 import { partEndWords } from "./kit-marks";
+import { MemoryPicture, type MemoryPictureData } from "./MemoryPicture";
 import { WAITING_EFFECT_COPY, WaitingEffect, type WaitingEffectKind } from "./WaitingEffect";
 import styles from "./interlude.module.css";
 
 export type InterludeWait = Extract<WaitState, { phase: "waiting" | "ready" }>;
 export type WaitStage = Extract<WaitState, { phase: "waiting" }>["stage"];
+/** The reader's own picture of a chapter they have finished. Uncaptioned, as DESIGN.md sets the between-acts picture. */
+export type InterludePicture = MemoryPictureData & { chapter: number };
 
 export type LeafBlock =
   | { kind: "quiet" }
@@ -24,13 +27,20 @@ export type LeafBlock =
 const QUIET: LeafBlock = { kind: "quiet" };
 
 /** One mode's content with the §4 fallbacks applied. Interior off removes every picture; text substitutes stay. */
-export function leafBlock(mode: Interlude, material: InterludeMaterial, interior: InteriorMode): LeafBlock {
+export function leafBlock(
+  mode: Interlude,
+  material: InterludeMaterial,
+  interior: InteriorMode,
+  overrides: { plate?: InterludePlate | null; records?: InterludeMaterial["records"] } = {},
+): LeafBlock {
   const picture = (plate: InterludePlate | null) => (interior === "off" ? null : plate);
+  const selectedPlate = overrides.plate === undefined ? material.plate : overrides.plate;
+  const records = overrides.records ?? material.records;
   const memory = (): LeafBlock =>
-    material.passage ? { kind: "memory", plate: picture(material.plate), excerpt: material.passage.text } : QUIET;
+    material.passage ? { kind: "memory", plate: picture(selectedPlate), excerpt: material.passage.text } : QUIET;
   const collection = (): LeafBlock =>
-    material.records.length
-      ? { kind: "collection", records: material.records.map((record) => ({ ...record, miniature: picture(record.miniature) })) }
+    records.length
+      ? { kind: "collection", records: records.map((record) => ({ ...record, miniature: picture(record.miniature) })) }
       : QUIET;
   switch (mode) {
     case "quiet":
@@ -122,11 +132,12 @@ type PanelProps = {
   id: string;
   block: LeafBlock;
   usable: (plate: InterludePlate | null) => InterludePlate | null;
+  pictures: InterludePicture[];
   onFail: (src: string) => void;
   onOpenPerson: (name: string, from: HTMLElement) => void;
 };
 
-function Panel({ id, block, usable, onFail, onOpenPerson }: PanelProps) {
+function Panel({ id, block, usable, pictures, onFail, onOpenPerson }: PanelProps) {
   switch (block.kind) {
     case "memory":
       return block.excerpt ? (
@@ -177,12 +188,14 @@ function Panel({ id, block, usable, onFail, onOpenPerson }: PanelProps) {
       return (
         <ol id={id} className={styles.stops}>
           {block.records.map((record) => {
+            const picture = pictures.find((shown) => shown.chapter === record.chapter);
             const miniature = usable(record.miniature);
             return (
               <li key={record.chapter}>
                 <p className={styles.stopName}>{record.heading}</p>
                 <p className={styles.stopLine}>{record.toldLine}</p>
-                {miniature ? <Still plate={miniature} className={styles.thumb} onFail={onFail} /> : null}
+                {picture ? <MemoryPicture picture={picture} variant="thumbnail" onFail={onFail} /> : null}
+                {!picture && miniature ? <Still plate={miniature} className={styles.thumb} onFail={onFail} /> : null}
               </li>
             );
           })}
@@ -211,6 +224,11 @@ export type InterludeLeafProps = {
   effect: ReadingEffect;
   interior: InteriorMode;
   material: InterludeMaterial;
+  /** The reader's own chapter pictures, undefined until the page has read them. The passage's chapter shows at the scene stage only if it was there when that stage first rendered with them; none in quiet mode or with interior off. */
+  pictures?: InterludePicture[];
+  /** A part-end leaf hides collection history and may use its own plate without cloning all material. */
+  partEnd?: boolean;
+  partPlate?: InterludePlate | null;
   /** Part-end wording only; the parent knows whether the part is being planned or written. */
   partStage?: "planning" | "writing";
   /** Read only when wait is ready: the stage the wait had reached when its content arrived. Nothing opens beyond it. */
@@ -238,6 +256,9 @@ export function InterludeLeaf({
   effect,
   interior,
   material,
+  pictures,
+  partEnd = false,
+  partPlate,
   partStage,
   stageReached = "immediate",
   placeSaved = false,
@@ -254,6 +275,7 @@ export function InterludeLeaf({
   const [paused, setPaused] = useState(false);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
+  const [sceneChoice, setSceneChoice] = useState<InterludePicture | null | undefined>(undefined);
   const [activationAvailable, setActivationAvailable] = useState(true);
   const imageRef = useRef<HTMLImageElement>(null);
   const activateRef = useRef<(() => void) | null>(null);
@@ -261,18 +283,27 @@ export function InterludeLeaf({
   const keepFocus = useCallback(() => recapRef.current?.focus({ preventScroll: true }), []);
   const panelId = useId();
 
-  const block = leafBlock(mode, material, interior);
+  const block = leafBlock(mode, material, interior, {
+    ...(partEnd ? { records: [] } : {}),
+    ...(partPlate !== undefined ? { plate: partPlate } : {}),
+  });
   const rank = STAGE_RANK[wait.phase === "ready" ? stageReached : wait.stage];
   const fail = (src: string) => setFailed((list) => (list.includes(src) ? list : [...list, src]));
   const usable = (plate: InterludePlate | null) => (plate && !failed.includes(plate.src) ? plate : null);
 
-  const art = !skipped && rank >= 1 && block.kind === "memory" ? usable(block.plate) : null;
+  const noScene = mode === "quiet" || interior === "off";
+  if (sceneChoice === undefined && rank >= 1 && (noScene || pictures !== undefined)) {
+    setSceneChoice(noScene ? null : (pictures?.find((picture) => picture.chapter === material.passage?.chapter) ?? null));
+  }
+  const scene = sceneChoice && !skipped && !failed.includes(sceneChoice.src) ? sceneChoice : null;
+  const shownPictures = interior === "off" ? [] : (pictures ?? []).filter((picture) => !failed.includes(picture.src));
+  const art = !skipped && rank >= 1 && block.kind === "memory" && !scene ? usable(block.plate) : null;
   const animated: WaitingEffectKind | null = art && effect !== "still" && !reducedMotion ? effect : null;
   const activityLabel = !skipped && rank >= 2 && block.kind !== "quiet" && !(block.kind === "memory" && !block.excerpt)
     ? ACTIVITY[block.kind]
     : null;
-  const showSkip = !skipped && (art !== null || activityLabel !== null);
-  const recent = rank >= 3 ? (material.records.at(-1)?.toldLine ?? null) : null;
+  const showSkip = !skipped && (art !== null || scene !== null || activityLabel !== null);
+  const recent = rank >= 3 && !partEnd ? (material.records.at(-1)?.toldLine ?? null) : null;
 
   function activate() {
     onEngage?.();
@@ -303,9 +334,14 @@ export function InterludeLeaf({
       <p className={styles.status}>{statusFor(wait, partStage, placeSaved)}</p>
       {block.kind === "quiet" ? <span className={styles.ornament} aria-hidden="true" /> : null}
       {wait.phase === "ready" ? (
-        <button type="button" className={styles.ready} onClick={onReturn}>
+        <button type="button" id="wait-return" className={styles.ready} onClick={onReturn}>
           {READY[wait.destination].action}
         </button>
+      ) : null}
+      {scene ? (
+        <div style={{ width: "min(100%, 24rem)" }}>
+          <MemoryPicture picture={scene} onFail={fail} />
+        </div>
       ) : null}
       {art ? (
         <figure className={styles.art} style={{ width: `min(100%, ${16 * aspectOf(art)}rem)`, aspectRatio: aspectOf(art) }}>
@@ -362,7 +398,7 @@ export function InterludeLeaf({
         </div>
       ) : null}
       {activityLabel && open ? (
-        <Panel id={panelId} block={block} usable={usable} onFail={fail} onOpenPerson={onOpenPerson} />
+        <Panel id={panelId} block={block} usable={usable} pictures={shownPictures.filter((picture) => picture.chapter !== scene?.chapter)} onFail={fail} onOpenPerson={onOpenPerson} />
       ) : null}
       {recent ? <p className={styles.recent}>{recent}</p> : null}
       <div className={styles.links}>

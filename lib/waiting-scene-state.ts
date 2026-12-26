@@ -1,20 +1,3 @@
-export function waitingSceneState({
-  allSet,
-  waiting,
-  askedFrom,
-  answer,
-  revealed,
-}: {
-  allSet: boolean;
-  waiting: boolean;
-  askedFrom: number | null;
-  answer: number | undefined;
-  revealed: number;
-}) {
-  const ready = !allSet && askedFrom !== null && answer !== undefined && answer > askedFrom && revealed <= askedFrom;
-  return { visible: !allSet && (waiting || ready), ready };
-}
-
 export type WaitReason = "first" | "chapter" | "part" | "passage" | "offer";
 
 export type WaitState =
@@ -29,13 +12,13 @@ export type WaitState =
   | { phase: "ready"; destination: "passage" | "choices" | "ending" }; // W5 derives passage from an engaged latch
 
 export type WaitStateInput = {
-  /** Reader.tsx `closed`, derived from `liveView?.closed`. */
+  /** Reader.tsx `closed`: the live or journey view is closed, or this live story was recorded closed. */
   closed: boolean;
   /** Reader.tsx `unavailableEdition`, from the edition's missing-story result. */
   unavailable: boolean;
   /** Terminal writer failure, from `liveView?.failed`, not a transient read error. */
   failed: boolean;
-  /** A choice refusal still being reconciled, from `refusedChoiceNote.current`. */
+  /** A choice refusal still being reconciled, from Reader.tsx `choiceRefused` for this story. */
   refused: boolean;
   /** Recoverable budget hold, from `liveView?.blocked` (`blockedWhy`). */
   budgetHold: boolean;
@@ -121,22 +104,54 @@ export function waitIdentity(input: WaitIdentityInput): string {
 
 export type WaitLatch = { identity: string; firstUnreadTarget: string; ready: boolean };
 
+export type WaitCursor = {
+  chapter: number;
+  shown: number;
+  targetChapter: number;
+};
+
+export type WaitDestination = "passage" | "choices" | "ending";
+
+/** A passage is ready once one has closed beyond the saved point; a fragment alone never is (`passageEnds`). */
+export function passageIsReady(cursor: WaitCursor | null, currentChapter: number | undefined, ends: readonly number[]): boolean {
+  if (!cursor || currentChapter === undefined || currentChapter < cursor.targetChapter) return false;
+  const savedPoint = currentChapter === cursor.chapter ? cursor.shown : 0;
+  return ends.some((end) => end > savedPoint);
+}
+
+/** Return to the chosen destination, or the first unread beat captured when the wait was engaged. */
+export function waitReturnTargetFor(
+  destination: WaitDestination,
+  cursor: WaitCursor | null,
+  firstUnreadTarget: string | null,
+  currentChapter?: number,
+  paragraphs: ReadonlyArray<{ id: string }> = [],
+): string {
+  if (destination === "choices") return "reading-choices";
+  if (destination === "ending") return "bound-heading";
+  if (!cursor) return "reading-anchor";
+  const paragraph =
+    currentChapter === cursor.targetChapter
+      ? (firstUnreadTarget ? paragraphs.find((item) => `beat-${item.id}` === firstUnreadTarget) : undefined) ??
+        paragraphs[cursor.targetChapter === cursor.chapter ? cursor.shown : 0]
+      : undefined;
+  return paragraph ? `beat-${paragraph.id}` : `chapter-${cursor.targetChapter}`;
+}
+
 export type WaitLatchAction =
   | { type: "engage"; identity: string; firstUnreadTarget: string }
   | { type: "response"; identity: string; ready: boolean }
   | { type: "return" }
   | { type: "new-edition" }
-  | { type: "rejected" }
-  | { type: "terminal" };
+  | { type: "rejected" };
 
 /**
- * W5 dispatches `response` on every classification change, including local reveals. Keep the first target;
- * W5 records the first unread target at `engage`, then dispatches `ready: true` when content beyond it,
- * choices, or an ending becomes readable. When only passage content is ready, W5 composes the `passage`
- * destination from this latch. Only explicit return, edition change, rejection, or terminal state clears it.
+ * The reader records the first unread target at `engage` and keeps it, then dispatches `response` once content
+ * beyond it, choices, or an ending is readable. Only an explicit return, edition change, or rejection clears it;
+ * a stopped wait just hides its leaf.
  */
 export function waitLatchReducer(latch: WaitLatch | null, action: WaitLatchAction): WaitLatch | null {
-  if (action.type === "return" || action.type === "new-edition" || action.type === "rejected" || action.type === "terminal") {
+  if (action.type === "return" || action.type === "new-edition" || action.type === "rejected") {
     return null;
   }
   if (action.type === "engage") {

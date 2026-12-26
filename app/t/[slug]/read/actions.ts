@@ -10,7 +10,7 @@ import { storyKit } from "./first-kit";
 import { mayGoOn, storyWorldGate } from "@/src/publishing/gates";
 import { guestEditionStatus } from "@/src/publishing/guest-editions";
 import { NOT_READY_FOR_STORY, WORLD_CLOSED } from "@/src/publishing/messages";
-import { worldOpenToOthers } from "@/src/publishing/visibility";
+import { worldAccess, worldOpenToOthers } from "@/src/publishing/visibility";
 import { whoNow } from "@/src/keys/reader";
 import { StoryOperationRejected } from "@/src/story/state";
 import { Terms } from "@/src/story/terms";
@@ -23,10 +23,16 @@ import type { ReadingMilestoneInput } from "@/src/story/milestones";
 import type { WhoLine } from "@/src/story/whos-who";
 import { storyStamp } from "@/src/story/store";
 import { memoryArtLive } from "@/src/art/memory-draw";
+import { readMemoryArtForReader, type ReaderMemoryPicture } from "@/src/art/memory-read";
 import { later } from "@/src/work";
 import { viewerDb } from "@/src/viewer/queries";
 import { recordOwnedReadingMilestone } from "./record-milestone";
 import { ADULT_LEAD_REFUSAL } from "@/src/story/age";
+import { titleBySlug, titleStartPolicy } from "@/src/story/titles";
+import { permittedTerms, TERMS_INCOMPLETE } from "../edition/terms";
+import type { OpenTerms } from "@/lib/edition";
+import type { ReadingExperienceV1 } from "@/lib/reading-experience";
+import { pinnedExperience } from "@/src/story/experience";
 
 const StoryId = z.uuid();
 const Slug = z.string().max(100);
@@ -51,8 +57,41 @@ const BeginInput = z.object({
   ...Terms.shape,
 });
 
-export type BeginResult = { storyId: string } | { busy: true } | { error: string };
-export type LiveReaderStory = ReaderStory & { placePlates: Record<string, ReadingPlace> };
+const StoredTerms = Terms.pick({ tone: true, canon: true, narration: true, protagonistPronouns: true, protagonistAbout: true }).partial();
+
+/** `edition`: the reader can change the terms that refused the begin on their edition. */
+export type BeginResult = { storyId: string } | { busy: true } | { error: string; edition?: true };
+export type LiveReaderStory = ReaderStory & {
+  placePlates: Record<string, ReadingPlace>;
+  experience: Pick<ReadingExperienceV1, "interlude" | "effect" | "interior"> | null;
+  /** The reader's own chapter pictures that are ready now; none when the edition's interior is off or they cannot be read. */
+  memoryArt: ReaderMemoryPicture[];
+};
+
+/** The edition's pinned interlude, effect and interior for the waiting page, and nothing of its kit or chapter selections; null where none valid is pinned. */
+async function waitingExperience(storyId: string): Promise<LiveReaderStory["experience"]> {
+  const pinned = await pinnedExperience(storyDb(), storyId);
+  return pinned && pinned !== "damaged" ? { interlude: pinned.interlude, effect: pinned.effect, interior: pinned.interior } : null;
+}
+
+/** How long a read waits for the picture store before going on without pictures; a later read brings them. */
+const PICTURE_WAIT_MS = 1_000;
+
+async function readerMemoryArt(storyId: string, experience: LiveReaderStory["experience"]): Promise<ReaderMemoryPicture[]> {
+  // Only a selected edition ever has pictures, so no other one pays for the read.
+  if (experience?.interior !== "selected") return [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, PICTURE_WAIT_MS, null);
+  });
+  try {
+    return (await Promise.race([readMemoryArtForReader(storyDb(), storyId), late])) ?? [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function withPlacePlates(storyId: string, view: ReaderStory): Promise<LiveReaderStory> {
   const paragraphs = [...view.chapters.flatMap((chapter) => chapter.paragraphs), ...(view.ending?.epilogue ?? [])];
@@ -66,13 +105,14 @@ async function withPlacePlates(storyId: string, view: ReaderStory): Promise<Live
     });
   const chapters = view.chapters.map((chapter) => ({ ...chapter, paragraphs: withPlaces(chapter.paragraphs) }));
   const ending = view.ending ? { ...view.ending, epilogue: withPlaces(view.ending.epilogue) } : null;
-  return { ...view, chapters, ending, placePlates: plates?.places ?? {} };
+  const experience = await waitingExperience(storyId);
+  return { ...view, chapters, ending, placePlates: plates?.places ?? {}, experience, memoryArt: await readerMemoryArt(storyId, experience) };
 }
 
 /** Starts the reader's story on a copy of a live title; the title stays on the shelf. */
 export async function beginLiveStory(input: z.input<typeof BeginInput>, measure = true): Promise<BeginResult> {
   const parsed = BeginInput.safeParse(input);
-  if (!parsed.success) return { error: "The edition’s terms are incomplete." };
+  if (!parsed.success) return { error: TERMS_INCOMPLETE, edition: true };
   const begun = await begin(parsed.data.slug, {
     tone: parsed.data.tone,
     canon: parsed.data.canon,
@@ -83,8 +123,8 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   }, parsed.data.beginKey, await whoNow(storyDb(), { create: true }), await currentViewer());
   if (!begun.ok) {
     if (begun.reason === "busy") return { busy: true };
-    if (begun.reason === "bad-terms") return { error: "The edition’s terms are incomplete." };
-    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL };
+    if (begun.reason === "bad-terms") return { error: TERMS_INCOMPLETE, edition: true };
+    if (begun.reason === "age") return { error: ADULT_LEAD_REFUSAL, edition: true };
     return { error: begun.reason === "not-ready" ? NOT_READY_FOR_STORY : "This title is not on the shelf." };
   }
   // A begin key used before the world was closed still gives its story, but nothing is written or planned for a closed world.
@@ -92,6 +132,20 @@ export async function beginLiveStory(input: z.input<typeof BeginInput>, measure 
   if (measure) recordMilestoneAfter({ storyId: begun.storyId, kind: "started", chapter: 0 });
   later({ kind: "begun", storyId: begun.storyId, worldId: begun.worldId });
   return { storyId: begun.storyId };
+}
+
+/**
+ * The stored terms of an edition that this title still takes, for opening the book from its back cover (permittedTerms). Null when the
+ * title is not open to this reader or the terms are malformed: the caller then keeps none.
+ */
+export async function permittedEditionTerms(slug: string, stored: unknown): Promise<OpenTerms | null> {
+  const parsed = StoredTerms.safeParse(stored);
+  if (!Slug.safeParse(slug).success || !parsed.success) return null;
+  const viewer = await currentViewer();
+  const title = await titleBySlug(storyDb(), slug, { readerId: viewer.readerId });
+  if (!title || !worldAccess(viewer, title.world.gate)) return null;
+  const policy = await titleStartPolicy(storyDb(), slug, { readerId: viewer.readerId });
+  return policy ? permittedTerms(policy, parsed.data) : null;
 }
 
 /** The story's mark (storyStamp), for the page to ask whether there is anything new before it reads the story again. Null for no such story or a closed world: the read says which. */
@@ -215,7 +269,10 @@ export async function chooseLive(
     const chapter = story.chapters.find((part) => part.chosen?.id === action)?.number;
     if (measure && chapter !== undefined) recordMilestoneAfter({ storyId, kind: "chosen", chapter });
     later({ kind: "write", storyId });
-    if (chapter !== undefined && memoryArtLive()) later({ kind: "memory", storyId, chapter });
+    if (chapter !== undefined && memoryArtLive()) {
+      const pinned = await pinnedExperience(storyDb(), storyId);
+      if (pinned && pinned !== "damaged" && pinned.interior === "selected" && pinned.chapters.includes(chapter)) later({ kind: "memory", storyId, chapter });
+    }
     return { story: await withPlacePlates(storyId, story) };
   } catch (e) {
     if (e instanceof StoryOperationRejected) return { error: "That choice can’t be made now." };

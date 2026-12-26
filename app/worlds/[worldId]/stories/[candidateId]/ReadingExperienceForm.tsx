@@ -9,7 +9,21 @@ import "@/lib/font-faces.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Genre } from "@/lib/catalogue";
 import { directorMay, type Kit } from "@/lib/kit";
-import { ARRIVALS, CHAPTER_NUMBERS, FIRST_LINES, JUSTIFICATIONS, PARAGRAPHS, PICTURE_FREQUENCIES, REVEALS, SCENE_BREAKS, TEMPOS, TEXTURES } from "@/lib/kit-vocab";
+import {
+  ARRIVALS,
+  CHAPTER_NUMBERS,
+  FIGURES,
+  FIRST_LINES,
+  HEADING_ALIGNS,
+  HEADING_CASES,
+  JUSTIFICATIONS,
+  PARAGRAPHS,
+  PICTURE_FREQUENCIES,
+  REVEALS,
+  SCENE_BREAKS,
+  TEMPOS,
+  TEXTURES,
+} from "@/lib/kit-vocab";
 import { kitData } from "@/lib/kit-style";
 import { CLOSES, lookStyle } from "@/lib/look";
 import {
@@ -42,6 +56,7 @@ export type ReadingExperienceFormProps = {
   storyTitle: string;
   genre: Genre;
   plannedChapters: number;
+  selectedIllustrationChapters: number[];
   worldKit: Kit;
   recipes: ReadingExperienceRecipe[];
   /** Each recipe built on this world's kit by the server (buildCustomExperience). */
@@ -50,7 +65,7 @@ export type ReadingExperienceFormProps = {
   bases: ReadingBase[];
   /** The world's kit drafts: suggestions to use for this story, never changed by it. */
   worldDrafts: WorldKitDraft[];
-  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged?: boolean };
+  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged?: boolean; unavailable?: boolean };
   published: boolean;
   readOnlyReason: string | null;
   pending: boolean;
@@ -70,7 +85,17 @@ export type ReadingExperienceFormProps = {
 
 type FormContext = Pick<
   ReadingExperienceFormProps,
-  "genre" | "plannedChapters" | "worldKit" | "recipes" | "customExperiences" | "bases" | "worldDrafts" | "saved" | "published" | "readOnlyReason"
+  | "genre"
+  | "plannedChapters"
+  | "selectedIllustrationChapters"
+  | "worldKit"
+  | "recipes"
+  | "customExperiences"
+  | "bases"
+  | "worldDrafts"
+  | "saved"
+  | "published"
+  | "readOnlyReason"
 >;
 
 type Setting = Pick<ReadingExperienceV1, "interlude" | "effect" | "interior" | "allowPronouns">;
@@ -82,16 +107,17 @@ type Draft = Setting & {
   chapters: number[];
 };
 
-type Target = { kind: "world" } | { kind: "custom" } | { kind: "recipe"; id: RecipeId } | { kind: "base"; index: number } | { kind: "draft"; index: number };
+type Target = { kind: "world" } | { kind: "recipe"; id: RecipeId } | { kind: "base"; index: number } | { kind: "draft"; index: number };
 
 type FormState = {
   draft: Draft;
   /** The look and settings as the author last chose them; a switch is weighed against what has changed since. */
   chosen: Draft;
+  touched: boolean;
   /** The saved experience and published state this draft was started from. */
   startedFrom: string;
-  /** The sample last chosen, so "Customize this story" returns to it. */
-  lastRecipe: RecipeId | null;
+  /** Publication deliberately starts a fresh draft. */
+  startedPolicy: string;
   confirm: Target | null;
   errors: ReadingExperienceIssue[];
   lastValid: ReadingExperienceV1 | null;
@@ -101,9 +127,10 @@ type FormAction =
   | { type: "choose"; target: Target }
   | { type: "answer"; replace: boolean }
   | { type: "change"; patch: Partial<Setting> }
+  | { type: "toggle-chapter"; chapter: number; checked: boolean }
   | { type: "design"; path: string; value: unknown }
   | { type: "reset" } // a deliberate reload: take the saved experience again
-  | { type: "sync" }; // start again only if the saved experience or the published state has changed
+  | { type: "sync" }; // adopt a changed saved version unless a touched draft would be lost
 
 type Option<T extends string> = { value: T; label: string; hint?: string };
 
@@ -138,6 +165,11 @@ const INTERIORS: Option<InteriorMode>[] = [
   { value: "off", label: "Off", hint: "No pictures inside the book; the text stands alone." },
   { value: "existing", label: "As the design sets them", hint: "The pictures the world’s design already sets, within the spending caps." },
 ];
+const SELECTED_INTERIOR: Option<InteriorMode> = {
+  value: "selected",
+  label: "Selected chapters",
+  hint: "An illustration may follow a chapter the reader has finished and chosen to continue from.",
+};
 
 /** The kit's closed lists the fine-tuning offers, by path; each label and hint comes from the variable's own entry. */
 const KIT_CHOICES: Record<string, readonly string[]> = {
@@ -145,6 +177,9 @@ const KIT_CHOICES: Record<string, readonly string[]> = {
   "type.paragraph": PARAGRAPHS,
   "type.firstLine": FIRST_LINES,
   "type.justify": JUSTIFICATIONS,
+  "type.headingCase": HEADING_CASES,
+  "type.headingAlign": HEADING_ALIGNS,
+  "type.figures": FIGURES,
   "openings.number": CHAPTER_NUMBERS,
   "marks.close": CLOSES,
   "breaks.scene": SCENE_BREAKS,
@@ -181,6 +216,11 @@ const toExperience = (draft: Draft): ReadingExperienceV1 => ({
   allowPronouns: draft.allowPronouns,
 });
 
+const interiorSummary = (draft: Draft) => {
+  if (draft.interior !== "selected") return labelOf(INTERIORS, draft.interior);
+  return draft.chapters.length ? `Illustrations after chapters ${draft.chapters.join(", ")}` : "Illustrations after selected chapters";
+};
+
 /** The world's own experience when no story has saved one: the same default the reader gets. */
 const worldDefault = (ctx: FormContext) =>
   resolveReadingExperience(null, { worldKit: ctx.worldKit, genre: ctx.genre, plannedChapters: ctx.plannedChapters }).experience;
@@ -188,6 +228,7 @@ const worldDefault = (ctx: FormContext) =>
 const baseline = (ctx: FormContext) => ctx.saved.experience ?? worldDefault(ctx);
 
 const startKey = (ctx: FormContext) => JSON.stringify([ctx.saved, ctx.published, ctx.readOnlyReason]);
+const policyKey = (ctx: FormContext) => JSON.stringify([ctx.published]);
 
 function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
   return (
@@ -203,11 +244,6 @@ function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
 }
 
 const isDirty = (state: FormState, ctx: FormContext) => ctx.saved.damaged === true || !sameExperience(toExperience(state.draft), baseline(ctx));
-
-const settingsOf = ({ interlude, effect, interior, allowPronouns, chapters }: Draft) => JSON.stringify([interlude, effect, interior, allowPronouns, chapters]);
-
-/** Whether the draft differs from the look last chosen, in its kit or in a setting: what a whole switch would replace. */
-const changedSinceChoice = ({ draft, chosen }: FormState) => !sameKit(draft.kit, chosen.kit) || settingsOf(draft) !== settingsOf(chosen);
 
 /** A lock whose open values the edited kit no longer holds is dropped, as the recipes drop theirs: locks constrain the director, not the author. */
 function withoutStaleLocks(kit: Kit): Kit {
@@ -237,40 +273,76 @@ function replaceKit(state: FormState, kit: Kit): FormState {
 
 function chooseDesign(state: FormState, target: Target, ctx: FormContext): FormState {
   if (target.kind === "world") return adopt(state, draftOf(worldDefault(ctx)));
-  if (target.kind === "custom") return adopt(state, { ...state.draft, source: "custom", recipe: null });
-  if (target.kind === "recipe") {
-    const experience = ctx.customExperiences[target.id];
-    return experience ? { ...adopt(state, draftOf(experience)), lastRecipe: target.id } : state;
-  }
+  if (target.kind === "recipe") return ctx.customExperiences[target.id] ? adopt(state, draftOf(ctx.customExperiences[target.id]!)) : state;
   const kit = target.kind === "base" ? ctx.bases[target.index]?.kit : ctx.worldDrafts[target.index]?.kit;
   return kit ? replaceKit(state, kit) : state;
 }
 
+function losesUnsavedWork(state: FormState, target: Target, ctx: FormContext): boolean {
+  if (!isDirty(state, ctx)) return false;
+  const next = chooseDesign(state, target, ctx);
+  if (sameExperience(toExperience(state.draft), toExperience(next.draft))) return false;
+  if (target.kind === "world" || target.kind === "recipe") return true;
+
+  const saved = baseline(ctx);
+  return (
+    !sameKit(state.draft.kit, state.chosen.kit) ||
+    state.draft.source !== saved.source ||
+    state.draft.recipe !== saved.recipe
+  );
+}
+
 export function initialFormState(ctx: FormContext): FormState {
   const base = baseline(ctx);
-  return settle({ draft: draftOf(base), chosen: draftOf(base), startedFrom: startKey(ctx), lastRecipe: base.recipe ?? ctx.recipes[0]?.id ?? null, confirm: null, errors: [], lastValid: null }, ctx);
+  return settle(
+    {
+      draft: draftOf(base),
+      chosen: draftOf(base),
+      touched: false,
+      startedFrom: startKey(ctx),
+      startedPolicy: policyKey(ctx),
+      confirm: null,
+      errors: [],
+      lastValid: null,
+    },
+    ctx,
+  );
 }
 
 /** The form's state after one action. Switching look while unsaved changes exist asks first; a value that fails validation keeps the last valid experience. */
 export function reduceForm(state: FormState, action: FormAction, ctx: FormContext): FormState {
   if (action.type === "reset") return initialFormState(ctx);
-  if (action.type === "sync") return state.startedFrom === startKey(ctx) ? state : initialFormState(ctx);
+  if (action.type === "sync") {
+    if (state.startedFrom === startKey(ctx)) return state;
+    if (state.startedPolicy !== policyKey(ctx)) return initialFormState(ctx);
+    return state.touched && isDirty(state, ctx) ? state : initialFormState(ctx);
+  }
   if (action.type === "choose") {
-    // A base or a suggestion keeps the settings, so only a changed kit would be lost by it.
-    const lost = action.target.kind === "base" || action.target.kind === "draft" ? !sameKit(state.draft.kit, state.chosen.kit) : changedSinceChoice(state);
-    return lost && isDirty(state, ctx) ? { ...state, confirm: action.target } : settle(chooseDesign(state, action.target, ctx), ctx);
+    const touched = { ...state, touched: true };
+    return losesUnsavedWork(touched, action.target, ctx)
+      ? { ...touched, confirm: action.target }
+      : settle(chooseDesign(touched, action.target, ctx), ctx);
   }
   if (action.type === "answer") {
     if (!state.confirm) return state;
     const next = action.replace ? chooseDesign(state, state.confirm, ctx) : state;
-    return settle({ ...next, confirm: null }, ctx);
+    return settle({ ...next, touched: true, confirm: null }, ctx);
+  }
+  if (action.type === "toggle-chapter") {
+    if (!ctx.selectedIllustrationChapters.includes(action.chapter)) return state;
+    const chapters = action.checked
+      ? [...new Set([...state.draft.chapters, action.chapter])].sort((a, b) => a - b)
+      : state.draft.chapters.filter((chapter) => chapter !== action.chapter);
+    return settle({ ...state, touched: true, draft: { ...state.draft, chapters } }, ctx);
   }
   if (action.type === "change") {
     const patch = action.patch.interlude === "quiet" ? { effect: "still" as const, ...action.patch } : action.patch;
-    return settle({ ...state, draft: { ...state.draft, ...patch } }, ctx);
+    const draft = { ...state.draft, ...patch };
+    if (patch.interior && patch.interior !== "selected") draft.chapters = [];
+    return settle({ ...state, touched: true, draft }, ctx);
   }
   const kit = withoutStaleLocks(setAt(state.draft.kit, action.path, action.value));
-  return settle({ ...state, draft: { ...state.draft, source: "custom", kit } }, ctx);
+  return settle({ ...state, touched: true, draft: { ...state.draft, source: "custom", kit } }, ctx);
 }
 
 /** What the design is called and how it reads, in one sentence, for the look as it now stands. */
@@ -293,7 +365,6 @@ function describeLook(draft: Draft, ctx: FormContext): { name: string; sentence:
 
 function targetLabel(target: Target, ctx: FormContext): string {
   if (target.kind === "world") return "the world’s design";
-  if (target.kind === "custom") return "a custom look";
   if (target.kind === "recipe") return ctx.recipes.find(({ id }) => id === target.id)?.label ?? "a sample";
   if (target.kind === "base") return ctx.bases[target.index]?.name ?? "a base";
   return ctx.worldDrafts[target.index]?.name ?? "a suggestion";
@@ -301,7 +372,9 @@ function targetLabel(target: Target, ctx: FormContext): string {
 
 function focusIdFor(errors: ReadingExperienceIssue[]): string {
   for (const { field } of errors) {
-    const id = field === "source" || field === "recipe" ? "rx-mode" : idOf(field.replace(/^kit\./, ""));
+    let id = idOf(field.replace(/^kit\./, ""));
+    if (field === "source" || field === "recipe") id = "rx-mode";
+    else if (field === "chapters" || field.startsWith("chapters.")) id = "rx-chapters";
     if (document.getElementById(id)) return id;
   }
   return "rx-errors";
@@ -456,12 +529,14 @@ function Summary({
   published,
   saved,
   readOnlyReason,
+  keptDraft,
 }: {
   draft: Draft;
   look: { name: string; sentence: string };
   published: boolean;
   saved: ReadingExperienceFormProps["saved"];
   readOnlyReason: string | null;
+  keptDraft: boolean;
 }) {
   return (
     <>
@@ -475,18 +550,25 @@ function Summary({
         <dt>Effect</dt>
         <dd>{draft.interlude === "quiet" ? "None, for a quiet interlude" : labelOf(EFFECTS, draft.effect)}</dd>
         <dt>Pictures inside the book</dt>
-        <dd>{draft.interior === "selected" ? "Chosen pictures" : labelOf(INTERIORS, draft.interior)}</dd>
+        <dd>{interiorSummary(draft)}</dd>
         <dt>Readers may choose pronouns</dt>
         <dd>{draft.allowPronouns ? "Yes" : "No"}</dd>
       </dl>
       {published ? (
         <p className={styles.hint}>Published. The reading experience is fixed for this story.</p>
+      ) : keptDraft ? (
+        <p className={styles.hint}>
+          <strong>Unsaved changes kept.</strong> They cannot be saved while this story is read-only. {readOnlyReason}
+        </p>
       ) : (
         <p className={styles.hint}>
           <strong>{saved.damaged ? "Saved experience needs a replacement." : saved.experience ? "Saved reading experience." : "The world’s design is in use."}</strong>{" "}
           {readOnlyReason}
         </p>
       )}
+      {saved.unavailable ? (
+        <p className={styles.hint}>The saved chapter illustrations are unavailable right now. Your saved settings are kept.</p>
+      ) : null}
     </>
   );
 }
@@ -500,6 +582,8 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const [fineOpen, setFineOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const sampleGroupRef = useRef<HTMLFieldSetElement>(null);
+  const returnFocusToSample = useRef(false);
   const emit = useRef(onDraftChange);
 
   const { draft } = state;
@@ -508,9 +592,12 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const allErrors = useMemo(() => [...state.errors, ...serverErrors], [state.errors, serverErrors]);
   const valid = allErrors.length === 0;
   const look = describeLook(draft, props);
-  const summaryDraft = draftOf(baseline(props));
+  const keptReadOnlyDraft = readOnlyReason !== null && !isPublished && state.touched && dirty;
+  const summaryDraft = keptReadOnlyDraft ? draft : draftOf(baseline(props));
+  const interiorOptions = props.selectedIllustrationChapters.length ? [...INTERIORS, SELECTED_INTERIOR] : INTERIORS;
   const baseIndex = bases.findIndex(({ kit }) => sameKit(kit, draft.kit));
-  const messageFor = (path: string) => allErrors.find((e) => e.field === path || e.field === `kit.${path}`)?.message;
+  const messageFor = (path: string) =>
+    allErrors.find((e) => e.field === path || e.field === `kit.${path}` || (path === "chapters" && e.field.startsWith("chapters.")))?.message;
   const dispatch = (action: FormAction) => {
     onDraftEdit?.();
     setState((current) => reduceForm(current, action, props));
@@ -529,7 +616,14 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     if (focus) document.getElementById(focus.id)?.focus();
   }, [focus]);
   useEffect(() => {
-    if (state.confirm) confirmRef.current?.focus();
+    if (state.confirm) {
+      confirmRef.current?.focus();
+    } else if (returnFocusToSample.current) {
+      returnFocusToSample.current = false;
+      const sampleGroup = sampleGroupRef.current;
+      const selectedSample = sampleGroup?.querySelector<HTMLInputElement>('input[name="rx-sample"]:checked');
+      (selectedSample ?? sampleGroup?.querySelector<HTMLInputElement>('input[name="rx-sample"]'))?.focus();
+    }
   }, [state.confirm]);
 
   function reload() {
@@ -538,6 +632,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   }
 
   function save() {
+    if (stale) return;
     if (!valid) {
       setFocus({ id: focusIdFor(allErrors) });
       return;
@@ -549,7 +644,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     id: recipe.id,
     name: recipe.label,
     line: recipe.sentence,
-    kit: recipe.baseKit,
+    kit: props.customExperiences[recipe.id]?.kit ?? recipe.baseKit,
     target: { kind: "recipe", id: recipe.id } as Target,
     checked: draft.source === "custom" && draft.recipe === recipe.id,
   }));
@@ -558,13 +653,17 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     ? "Published."
     : readOnly
       ? "Not available to edit."
-    : pending
-      ? "Saving…"
-      : dirty
-        ? "Unsaved changes."
-        : saved.experience
-          ? "Saved."
-          : "Using the world’s design. Nothing is saved for this story yet.";
+      : stale
+        ? "Saved version changed."
+        : saved.unavailable
+          ? "Saved, but selected illustrations are unavailable."
+          : pending
+            ? "Saving…"
+            : dirty
+              ? "Unsaved changes."
+              : saved.experience
+                ? "Saved."
+                : "Using the world’s design. Nothing is saved for this story yet.";
 
   const kitChoice = (path: string) => (
     <Choice
@@ -597,31 +696,34 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
           published={isPublished}
           saved={saved}
           readOnlyReason={props.readOnlyReason}
+          keptDraft={keptReadOnlyDraft}
         />
       ) : (
         <fieldset className={styles.draft} disabled={pending}>
-          <fieldset className={styles.group}>
+          <fieldset className={styles.group} ref={sampleGroupRef}>
             <legend className={styles.legend}>The look of this story</legend>
-            <label className={styles.option}>
-              <input id="rx-mode" type="radio" name="rx-mode" checked={draft.source === "world"} onChange={() => dispatch({ type: "choose", target: { kind: "world" } })} />
-              <span>
-                <span className={styles.optionName}>Use the world’s design</span> <span className={styles.optionHint}>Default</span>
-              </span>
-            </label>
-            <label className={styles.option}>
-              <input
-                type="radio"
-                name="rx-mode"
-                checked={draft.source === "custom"}
-                onChange={() =>
-                  dispatch({
-                    type: "choose",
-                    target: state.lastRecipe ? { kind: "recipe", id: state.lastRecipe } : { kind: "custom" },
-                  })
-                }
+            <p className={styles.hint}>Each printed sample uses the same synthetic text. Choosing one changes this story only.</p>
+            <div className={styles.samples}>
+              <SampleOption
+                id="rx-mode"
+                name="Use the world’s design"
+                line={WORLD_SENTENCE}
+                kit={props.worldKit}
+                checked={draft.source === "world"}
+                onChoose={() => dispatch({ type: "choose", target: { kind: "world" } })}
               />
-              <span className={styles.optionName}>Customize this story</span>
-            </label>
+              {samples.length ? <h3 className={styles.sampleGroupLabel}>Customize this story</h3> : null}
+              {samples.map((sample) => (
+                <SampleOption
+                  key={sample.id}
+                  name={sample.name}
+                  line={sample.line}
+                  kit={sample.kit}
+                  checked={sample.checked}
+                  onChoose={() => dispatch({ type: "choose", target: sample.target })}
+                />
+              ))}
+            </div>
             <p className={styles.look}>
               <strong>{look.name}.</strong> {look.sentence}
             </p>
@@ -631,34 +733,28 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
             <div ref={confirmRef} tabIndex={-1} className={styles.confirm} role="group" aria-label="Confirm the change of look">
               <p>{`Switching to ${targetLabel(state.confirm, props)} replaces your unsaved changes to this story’s look.`}</p>
               <div className={styles.actions}>
-                <button type="button" className={styles.button} onClick={() => dispatch({ type: "answer", replace: true })}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => {
+                    returnFocusToSample.current = true;
+                    dispatch({ type: "answer", replace: true });
+                  }}
+                >
                   Replace my changes
                 </button>
-                <button type="button" className={styles.text} onClick={() => dispatch({ type: "answer", replace: false })}>
+                <button
+                  type="button"
+                  className={styles.text}
+                  onClick={() => {
+                    returnFocusToSample.current = true;
+                    dispatch({ type: "answer", replace: false });
+                  }}
+                >
                   Keep editing
                 </button>
               </div>
             </div>
-          ) : null}
-
-          {draft.source === "custom" ? (
-            <fieldset className={styles.group}>
-              <legend className={styles.legend}>A sample of the look</legend>
-              <p className={styles.hint}>Each sample sets its own paper, type and marks, with the same synthetic text. Choosing one changes this story only.</p>
-              <div className={styles.samples}>
-                {samples.map((sample, i) => (
-                  <SampleOption
-                    key={sample.id}
-                    id={i === 0 ? "rx-sample" : undefined}
-                    name={sample.name}
-                    line={sample.line}
-                    kit={sample.kit}
-                    checked={sample.checked}
-                    onChoose={() => dispatch({ type: "choose", target: sample.target })}
-                  />
-                ))}
-              </div>
-            </fieldset>
           ) : null}
 
           <details className={styles.fine} open={fineOpen || allErrors.length > 0} onToggle={(e) => setFineOpen(e.currentTarget.open)}>
@@ -687,12 +783,46 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
               <Choice
                 id="rx-interior"
                 legend="Pictures inside the book"
-                hint={draft.interior === "selected" ? "Chosen pictures are set in a later step; this story keeps them until then." : undefined}
-                options={INTERIORS}
+                options={interiorOptions}
                 value={draft.interior}
                 error={messageFor("interior")}
                 onChange={(interior) => dispatch({ type: "change", patch: { interior } })}
               />
+              {saved.unavailable && draft.interior === "selected" ? (
+                <p className={styles.hint} role="status">
+                  Selected chapter illustrations are unavailable right now. Your saved choice is kept{draft.chapters.length ? ` (after chapters ${draft.chapters.join(", ")})` : ""}; choose another picture mode and save it before publishing.
+                </p>
+              ) : null}
+              {draft.interior === "selected" ? (
+                <fieldset className={styles.group} aria-describedby={messageFor("chapters") ? "rx-chapters-error" : undefined}>
+                  <legend className={styles.legend}>Eligible chapters</legend>
+                  <p className={styles.hint}>
+                    Chapter numbers only; no story details. An illustration is considered after a reader finishes one of these chapters and chooses to continue. The final chapter is not eligible.
+                  </p>
+                  {props.selectedIllustrationChapters.map((chapter, index) => (
+                    <label key={chapter} className={styles.option}>
+                      <input
+                        id={index === 0 ? "rx-chapters" : `rx-chapter-${chapter}`}
+                        type="checkbox"
+                        checked={draft.chapters.includes(chapter)}
+                        onChange={(event) => dispatch({ type: "toggle-chapter", chapter, checked: event.target.checked })}
+                      />
+                      <span>
+                        <span className={styles.optionName}>Chapter {chapter}</span>
+                        <span className={styles.optionHint}>A picture after this chapter, if its scene is safe and eligible.</span>
+                      </span>
+                    </label>
+                  ))}
+                  {messageFor("chapters") ? (
+                    <p id="rx-chapters-error" className={styles.error}>
+                      {messageFor("chapters")}
+                    </p>
+                  ) : null}
+                  <p className={styles.hint}>
+                    <strong>Cost and permission:</strong> pictures use the site’s image budget, never a reader’s key. Each one is checked against safe material, the current budget and the world’s permissions; a missing picture will not hold up the story.
+                  </p>
+                </fieldset>
+              ) : null}
               {draft.interior === "existing" ? kitChoice("pictures.frequency") : null}
               <label className={styles.option}>
                 <input
@@ -811,19 +941,23 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
                 </ul>
               </div>
             ) : null}
-            {error ? (
+            {stale ? (
               <p role="alert" className={styles.problem}>
-                <strong>Not saved.</strong> {error}{" "}
-                {stale && onReload ? (
+                <strong>This story changed. Reload the saved version before publishing.</strong>{" "}
+                {onReload ? (
                   <button type="button" className={styles.text} onClick={reload}>
                     Reload the saved version
                   </button>
                 ) : null}
               </p>
+            ) : error ? (
+              <p role="alert" className={styles.problem}>
+                <strong>Not saved.</strong> {error}
+              </p>
             ) : null}
             <p className={styles.hint}>Saving changes only the reading experience of “{storyTitle}”. The world’s design, its other stories and the cover are not changed.</p>
             <div className={styles.actions}>
-              <button type="button" className={styles.button} disabled={!dirty || pending} onClick={save}>
+              <button type="button" className={styles.button} disabled={!dirty || pending || stale} onClick={save}>
                 {pending ? "Saving…" : "Save experience"}
               </button>
             </div>

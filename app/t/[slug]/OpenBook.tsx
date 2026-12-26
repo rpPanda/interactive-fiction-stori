@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { frontCover } from "@/lib/carry";
-import { ARRIVE_KEY, openBook as openEdition, readEdition, saveEdition, unbegunCanon, useEdition } from "@/lib/edition";
+import { ARRIVE_KEY, openBook as openEdition, openedTerms, readEdition, saveEdition, useEdition } from "@/lib/edition";
 import { openBook as playOpening } from "@/lib/open-book";
 import type { TitleCard } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { arrivalOf, openIntentChoice, takeOpenIntent } from "@/src/auth/safe-next";
-import { beginLiveStory, chooseLive } from "./read/actions";
+import { beginLiveStory, chooseLive, permittedEditionTerms } from "./read/actions";
 
 /** The longest the opening waits for a kept choice to be made; past it the reading page takes over, and shows the choice when it lands. */
 const CARRY_MS = 8000;
@@ -23,13 +23,16 @@ export async function carryChoice(slug: string, action: string): Promise<void> {
   if (!edition || edition.storyId) return;
   const beginKey = edition.beginKey ?? crypto.randomUUID();
   saveEdition(slug, { beginKey });
+  // The terms the title takes, as the reading page would send them.
+  const terms = (await permittedEditionTerms(slug, edition)) ?? {};
   const begun = await beginLiveStory({
     slug,
     beginKey,
-    tone: edition.tone,
-    canon: unbegunCanon(edition.canon),
-    narration: edition.narration,
-    protagonistPronouns: edition.protagonistPronouns,
+    tone: terms.tone,
+    canon: terms.canon ?? undefined,
+    narration: terms.narration ?? undefined,
+    protagonistPronouns: terms.protagonistPronouns ?? undefined,
+    protagonistAbout: terms.protagonistAbout ?? undefined,
     printedFor: edition.name,
   });
   if (!("storyId" in begun)) return;
@@ -62,7 +65,9 @@ export function OpenBook({ title: t, open: words = "Open the book", children }: 
     if (opening) return;
     setOpening(true);
     const figure = frontCover();
-    openEdition(t);
+    // The terms a book already begun keeps are its own; for the rest, only what this title takes is kept, as the server checks it.
+    const kept = begun ? {} : await openedTerms(permittedEditionTerms(t.slug, edition ?? {}), t.tone);
+    openEdition(t, kept);
     const carried = choice && !begun ? Promise.race([carryChoice(t.slug, choice).catch(() => {}), new Promise((done) => setTimeout(done, CARRY_MS))]) : null;
     if (begun || !figure) {
       await carried;

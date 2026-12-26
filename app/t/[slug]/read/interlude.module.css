@@ -52,13 +52,26 @@
 }
 
 .art {
-  --wait-paper: var(--leaf);
-  --wait-ink: var(--ink);
+  --wait-dark: var(--ink);
+  --wait-light: var(--leaf);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   max-width: 100%;
   margin: 1.25rem auto 0;
+}
+
+/* The page swaps its inks at night (read.module.css), so the scene's dark is the leaf and its light the ink. */
+:global([data-mode="night"]) .art {
+  --wait-dark: var(--leaf);
+  --wait-light: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global([data-mode="auto"]) .art {
+    --wait-dark: var(--leaf);
+    --wait-light: var(--ink);
+  }
 }
 
 .art img {

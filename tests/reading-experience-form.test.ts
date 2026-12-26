@@ -21,6 +21,7 @@ const base: ReadingExperienceFormProps = {
   storyTitle: "The Lamp",
   genre: "mystery",
   plannedChapters: 4,
+  selectedIllustrationChapters: [],
   worldKit,
   recipes,
   customExperiences,
@@ -45,10 +46,38 @@ describe("the candidate's reading experience", () => {
     const html = renderToStaticMarkup(createElement(ReadingExperienceForm, base));
     expect(html).toMatch(/<input id="rx-mode"[^>]*checked=""/);
     expect(html).toContain("Using the world’s design. Nothing is saved for this story yet.");
-    expect(html).not.toContain("A sample of the look");
-    expect(html).not.toContain('id="rx-sample"');
+    expect(html).toContain("The look of this story");
+    expect(html.match(/name="rx-sample"/g)).toHaveLength(8);
+    expect(html.indexOf("Use the world’s design")).toBeLessThan(html.indexOf("The Library"));
+    expect(html.indexOf("Use the world’s design")).toBeLessThan(html.indexOf("Customize this story"));
+    expect(html.indexOf("Customize this story")).toBeLessThan(html.indexOf("The Library"));
+    for (const recipe of recipes) expect(html).toContain(recipe.label);
     expect(html).not.toContain("No suggestions have been drafted");
     expect(html).toContain("Suggestions are made and chosen on the world’s design page.");
+    expect(html).not.toContain("Selected chapters");
+  });
+
+  it("shows spoiler-safe nonfinal chapter choices only when the server offers them", () => {
+    const enabled = { ...base, selectedIllustrationChapters: [1, 2, 3] };
+    const selectedExperience = { ...customExperiences["the-library"], interior: "selected" as const, chapters: [2] };
+    const html = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, { ...enabled, saved: { experience: selectedExperience, revision: 1 } }),
+    );
+    expect(html).toContain("Selected chapters");
+    expect(html).toContain("Chapter 1");
+    expect(html).toContain("Chapter 3");
+    expect(html).toContain("Cost and permission:");
+    expect(html).not.toContain("Chapter 4</span>");
+
+    const selected = reduceForm(initialFormState(enabled), { type: "change", patch: { interior: "selected" } }, enabled);
+    expect(selected.errors).toContainEqual(expect.objectContaining({ field: "chapters" }));
+    const oneSelected = reduceForm(selected, { type: "toggle-chapter", chapter: 2, checked: true }, enabled);
+    expect(oneSelected.lastValid).toMatchObject({ interior: "selected", chapters: [2] });
+    expect(reduceForm(oneSelected, { type: "toggle-chapter", chapter: 4, checked: true }, enabled)).toBe(oneSelected);
+
+    const existing = reduceForm(oneSelected, { type: "change", patch: { interior: "existing" } }, enabled);
+    expect(existing.draft.chapters).toEqual([]);
+    expect(existing.lastValid).toMatchObject({ interior: "existing", chapters: [] });
   });
 
   it("choosing a recipe emits a valid custom experience", () => {
@@ -58,8 +87,8 @@ describe("the candidate's reading experience", () => {
     expect(validateReadingExperience(next.lastValid, { plannedChapters: 4 }).success).toBe(true);
 
     const html = renderToStaticMarkup(createElement(ReadingExperienceForm, { ...base, saved: { experience: next.lastValid, revision: 1 } }));
-    expect(html).toContain("A sample of the look");
-    expect(html).toContain('id="rx-sample"');
+    expect(html).toContain("The look of this story");
+    expect(html).toContain('name="rx-sample"');
     expect(html).not.toContain("the paper, type and marks the world already uses");
   });
 
@@ -73,9 +102,12 @@ describe("the candidate's reading experience", () => {
     expect(html).not.toContain("Changed from the world’s design");
   });
 
-  it("asks before switching back to the world when fine-tuning is unsaved, and only then", () => {
+  it("asks before replacing an unsaved preset or fine-tune, and keeps or replaces it deliberately", () => {
     const custom = reduceForm(initialFormState(base), { type: "choose", target: { kind: "recipe", id: "gaslight" } }, base);
-    expect(reduceForm(custom, { type: "choose", target: { kind: "world" } }, base).confirm).toBeNull();
+    const presetAsked = reduceForm(custom, { type: "choose", target: { kind: "world" } }, base);
+    expect(presetAsked.confirm).toEqual({ kind: "world" });
+    expect(reduceForm(presetAsked, { type: "answer", replace: false }, base).draft.recipe).toBe("gaslight");
+    expect(reduceForm(presetAsked, { type: "answer", replace: true }, base).draft.source).toBe("world");
 
     const tuned = reduceForm(custom, { type: "design", path: "paper.texture", value: "laid" }, base);
     const asked = reduceForm(tuned, { type: "choose", target: { kind: "world" } }, base);
@@ -97,6 +129,28 @@ describe("the candidate's reading experience", () => {
     expect(html).not.toContain('id="rx-effect"');
   });
 
+  it("fine-tunes the full type vocabulary through the validated draft and honors its locks", () => {
+    for (const [path, value] of [
+      ["type.headingCase", "small-caps"],
+      ["type.headingAlign", "centre"],
+      ["type.figures", "lining"],
+    ] as const) {
+      const tuned = reduceForm(initialFormState(base), { type: "design", path, value }, base);
+      expect(tuned.errors).toEqual([]);
+      expect(tuned.lastValid?.kit.type[path.split(".")[1] as "headingCase" | "headingAlign" | "figures"]).toBe(value);
+    }
+
+    const lockedWorld = structuredClone(worldKit);
+    lockedWorld.locks = { ...lockedWorld.locks, "type.headingCase": { open: ["as-set", "small-caps"] } };
+    const lockedContext = { ...base, worldKit: lockedWorld };
+    const allowed = reduceForm(initialFormState(lockedContext), { type: "design", path: "type.headingCase", value: "small-caps" }, lockedContext);
+    expect(allowed.draft.kit.locks["type.headingCase"]).toEqual({ open: ["as-set", "small-caps"] });
+    const outsideLock = reduceForm(initialFormState(lockedContext), { type: "design", path: "type.headingCase", value: "capitals" }, lockedContext);
+    expect(outsideLock.draft.kit.locks).not.toHaveProperty("type.headingCase");
+    expect(outsideLock.lastValid?.kit.type.headingCase).toBe("capitals");
+    expect(outsideLock.errors).toEqual([]);
+  });
+
   it("keeps the last valid experience when a look cannot be saved, and names the field", () => {
     const before = initialFormState(base);
     const withFaint = { ...base, worldDrafts: [{ name: "Faint", kit: faintKit(worldKit), rationale: "Too faint to read." }] };
@@ -114,6 +168,28 @@ describe("the candidate's reading experience", () => {
     expect(html).toContain("Readers may choose pronouns");
     expect(html).not.toContain("<input");
     expect(html).not.toContain("Save experience");
+  });
+
+  it("shows unavailable saved chapters without calling the experience damaged, and lists frozen chapters after publication", () => {
+    const selected = { ...customExperiences["the-library"], interior: "selected" as const, chapters: [1, 3] };
+    const unavailable = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, {
+        ...base,
+        saved: { experience: selected, revision: 1, damaged: false, unavailable: true },
+      }),
+    );
+    expect(unavailable).toContain("Selected chapter illustrations are unavailable right now.");
+    expect(unavailable).not.toContain("Saved experience needs a replacement.");
+
+    const published = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, {
+        ...base,
+        saved: { experience: selected, revision: 1, damaged: false, unavailable: false },
+        published: true,
+      }),
+    );
+    expect(published).toContain("Illustrations after chapters 1, 3");
+    expect(published).not.toContain("<input");
   });
 
   it("shows the saved summary and actual block reason without calling it published", () => {
@@ -152,7 +228,7 @@ describe("the candidate's reading experience", () => {
     expect(reduceForm(edited, { type: "choose", target: { kind: "base", index: 0 } }, base).confirm).toEqual({ kind: "base", index: 0 });
   });
 
-  it("starts the draft again from the saved experience on reload or a change to published, and keeps it through pending and errors", () => {
+  it("keeps dirty values through a read-only transition, resets on publication or reload, and ignores pending and errors", () => {
     const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
     const start = initialFormState(props);
     const edited = reduceForm(start, { type: "change", patch: { allowPronouns: true } }, props);
@@ -160,8 +236,54 @@ describe("the candidate's reading experience", () => {
 
     const busy = { ...props, pending: true, error: "The save did not complete." };
     expect(reduceForm(edited, { type: "sync" }, busy)).toBe(edited);
-    expect(reduceForm(edited, { type: "sync" }, { ...props, readOnlyReason: "This world is closed." }).lastValid).toEqual(start.lastValid);
+    const readOnly = reduceForm(edited, { type: "sync" }, { ...props, readOnlyReason: "This world is closed." });
+    expect(readOnly.draft.allowPronouns).toBe(true);
+    expect(readOnly.touched).toBe(true);
+    expect(reduceForm(edited, { type: "sync" }, { ...props, published: true }).lastValid).toEqual(start.lastValid);
     expect(reduceForm(edited, { type: "reset" }, props).lastValid).toEqual(start.lastValid);
+  });
+
+  it("keeps dirty values when another revision arrives, then offers the deliberate reload", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const edited = reduceForm(start, { type: "change", patch: { allowPronouns: true } }, props);
+    const changed = { ...props, saved: { experience: customExperiences["the-library"], revision: 4 } };
+
+    const synced = reduceForm(edited, { type: "sync" }, changed);
+    expect(synced.draft.allowPronouns).toBe(true);
+    expect(synced.lastValid?.allowPronouns).toBe(true);
+    expect(reduceForm(edited, { type: "reset" }, changed).draft.allowPronouns).toBe(false);
+
+    const html = renderToStaticMarkup(
+      createElement(ReadingExperienceForm, { ...changed, stale: true, onReload: () => {}, onDraftChange: () => {}, onSave: () => {} }),
+    );
+    expect(html).toContain("This story changed. Reload the saved version before publishing.");
+    expect(html).toContain("Saved version changed.");
+    expect(html).toContain("Reload the saved version");
+  });
+
+  it("keeps a touched draft reverted to its loaded values when another tab saves a newer revision", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const changed = reduceForm(start, { type: "change", patch: { allowPronouns: true } }, props);
+    const reverted = reduceForm(changed, { type: "change", patch: { allowPronouns: false } }, props);
+    const newer = { ...props, saved: { experience: customExperiences["the-library"], revision: 4 } };
+
+    expect(reverted.touched).toBe(true);
+    expect(reverted.lastValid).toEqual(start.lastValid);
+    const synced = reduceForm(reverted, { type: "sync" }, newer);
+    expect(synced.draft.allowPronouns).toBe(false);
+    expect(synced.lastValid).toEqual(customExperiences.gaslight);
+    expect(synced.lastValid).not.toEqual(newer.saved.experience);
+    expect(synced.startedFrom).toBe(start.startedFrom);
+  });
+
+  it("starts a clean form from a newer saved revision without mistaking the old baseline for a dirty draft", () => {
+    const props = { ...base, saved: { experience: customExperiences.gaslight, revision: 3 } };
+    const start = initialFormState(props);
+    const changed = { ...props, saved: { experience: customExperiences["the-library"], revision: 4 } };
+
+    expect(reduceForm(start, { type: "sync" }, changed).lastValid).toEqual(customExperiences["the-library"]);
   });
 
   it("locks the draft while a save is pending, and leaves it editable after a failed save", () => {
@@ -189,11 +311,12 @@ describe("the candidate's reading experience", () => {
 
   it("keeps the inherited design available when no recipe can be composed", () => {
     const withoutRecipes = { ...base, recipes: [], customExperiences: {} };
-    const state = initialFormState(withoutRecipes);
-    expect(state.lastRecipe).toBeNull();
-    expect(renderToStaticMarkup(createElement(ReadingExperienceForm, withoutRecipes))).toContain("Customize this story");
+    const html = renderToStaticMarkup(createElement(ReadingExperienceForm, withoutRecipes));
+    expect(html).toContain("Use the world’s design");
+    expect(html.match(/name="rx-sample"/g)).toHaveLength(1);
+    expect(html).not.toContain("Customize this story");
 
-    const custom = reduceForm(state, { type: "choose", target: { kind: "custom" } }, withoutRecipes);
+    const custom = reduceForm(initialFormState(withoutRecipes), { type: "design", path: "paper.texture", value: "laid" }, withoutRecipes);
     expect(custom.draft.source).toBe("custom");
     expect(custom.errors).toEqual([]);
   });

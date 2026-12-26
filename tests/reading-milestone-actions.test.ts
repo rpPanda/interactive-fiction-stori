@@ -8,7 +8,10 @@ const mocked = vi.hoisted(() => ({
   read: vi.fn(),
   needsWriting: vi.fn(),
   record: vi.fn(),
+  pinned: vi.fn(),
+  later: vi.fn(),
 }));
+vi.mock("@/src/art/memory-draw", () => ({ memoryArtLive: () => true }));
 
 vi.mock("next/server", () => ({
   after: (work: () => unknown) => void mocked.after.push(work),
@@ -36,7 +39,8 @@ vi.mock("@/src/story/service", () => ({
   storyDb: () => ({}),
 }));
 vi.mock("@/src/story/view", () => ({ storyView: vi.fn() }));
-vi.mock("@/src/work", () => ({ later: vi.fn() }));
+vi.mock("@/src/story/experience", () => ({ pinnedExperience: mocked.pinned }));
+vi.mock("@/src/work", () => ({ later: mocked.later }));
 vi.mock("@/app/t/[slug]/read/record-milestone", () => ({
   recordOwnedReadingMilestone: mocked.record,
 }));
@@ -53,6 +57,21 @@ beforeEach(() => {
   mocked.read.mockReset();
   mocked.needsWriting.mockReset().mockResolvedValue(false);
   mocked.record.mockReset().mockResolvedValue(true);
+  mocked.pinned.mockReset().mockResolvedValue(null);
+  mocked.later.mockReset();
+});
+
+it("queues a chapter picture only for a chapter the edition selected", async () => {
+  const { chooseLive } = await import("@/app/t/[slug]/read/actions");
+  const queued = () => mocked.later.mock.calls.filter(([work]) => work.kind === "memory").length;
+  for (const pinned of [null, "damaged", { interior: "existing", chapters: [] }, { interior: "off", chapters: [1] }, { interior: "selected", chapters: [2] }]) {
+    mocked.pinned.mockResolvedValueOnce(pinned);
+    await chooseLive(STORY_ID, "choice-1", POSITION);
+  }
+  expect(queued()).toBe(0);
+  mocked.pinned.mockResolvedValueOnce({ interior: "selected", chapters: [1] });
+  await chooseLive(STORY_ID, "choice-1", POSITION);
+  expect(queued()).toBe(1);
 });
 
 describe("live reading measurement hooks", () => {

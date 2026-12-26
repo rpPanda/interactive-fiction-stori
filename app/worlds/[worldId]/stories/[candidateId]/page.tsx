@@ -143,6 +143,7 @@ async function Preview({ params }: Props) {
           storyTitle={story.title}
           genre={experience.genre}
           plannedChapters={experience.plannedChapters}
+          selectedIllustrationChapters={experience.selectedIllustrationChapters}
           worldKit={experience.worldKit}
           recipes={recipes}
           customExperiences={customExperiences}

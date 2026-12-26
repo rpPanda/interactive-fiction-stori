@@ -27,6 +27,7 @@ import {
   PERSON_LABEL,
   storedTerms,
   TENSE_LABEL,
+  TERMS_INCOMPLETE,
   tellerLabel,
   tellerValue,
   termsLine,
@@ -76,9 +77,11 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
   // Only a requested title's tone and closeness can be changed; a published title is told as its approved telling says.
   const changeable = policy.requested;
   const moreChoices = OFFERED_PERSONS.length > 1 || OFFERED_TENSES.length > 1 || narration.tellers.length > 1 || narration.authors.length > 1;
-  const terms = policy.locked
-    ? termsLine({ length: policy.locked.length, chapters: t.chapters, canon: policy.locked.canon, tone: policy.locked.tone, author: t.author })
-    : termsLine({ length: t.length, chapters: t.chapters, canon, tone, author: t.author });
+  // A requested title with no closeness the start would take cannot be opened: its line says so, rather than a closeness it would refuse.
+  const unavailable = !policy.locked && policy.canons.length === 0 && policy.closeness === null;
+  const terms = unavailable
+    ? TERMS_INCOMPLETE
+    : termsLine(policy.locked ? { length: policy.locked.length, chapters: t.chapters, canon: policy.locked.canon, tone: policy.locked.tone, author: t.author } : { length: t.length, chapters: t.chapters, canon: policy.closeness ?? canon, tone, author: t.author });
 
   useEffect(() => {
     if (changing) termsRef.current?.querySelector("input")?.focus();
@@ -107,7 +110,7 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
 
   async function open(event: FormEvent) {
     event.preventDefault();
-    if (locked) return;
+    if (locked || unavailable) return;
     if (policy.controls.protagonistAbout && !leadIsAdult(protagonistAbout, t.viewpoints[0]?.about)) {
       setAgeMessage(ADULT_LEAD_REFUSAL);
       ageRef.current?.focus();
@@ -282,7 +285,7 @@ function EditionPage({ title: t, edition, narration, policy }: { title: TitleCar
               Go on reading
             </Link>
           ) : (
-            <button type="submit" className="button" disabled={opening}>
+            <button type="submit" className="button" disabled={opening || unavailable}>
               Open the book
             </button>
           )}

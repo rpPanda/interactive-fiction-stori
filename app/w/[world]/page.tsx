@@ -127,7 +127,7 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
             <ol className={styles.ready}>
               {page.titles.map((t) => (
                 <li key={t.slug}>
-                  <Link href={`/t/${t.slug}`} className={styles.coverLink} aria-label={`${t.title}. ${t.hook} Read the back cover.`}>
+                  <Link href={`/t/${t.slug}`} className={styles.coverLink}>
                     <Cover title={t} picture={plates[t.slug] ?? null} heading="h3" sizes="(max-width: 700px) 62vw, 17rem" />
                   </Link>
                   {t.firstSentence ? <p className={styles.begins}>{t.firstSentence}</p> : null}

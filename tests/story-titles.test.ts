@@ -536,6 +536,16 @@ describe("titles", () => {
     });
   });
 
+  it("offers as its card closeness one the start takes, not the world's after default, for a plan that keeps", async () => {
+    const worldId = await worldWith("Card closeness world", true);
+    expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { canon: "after" } }], actor)).rejected).toEqual([]);
+    const id = await requestTitle(worldId, { ...shelved("Card closeness"), canon: undefined });
+    const slug = titleSlug("Card closeness", id);
+    const offered = (await titleBySlug(db, slug))?.defaults.canon;
+    expect(offered).toBe("keep");
+    expect(await startFromTitle(db, id, { canon: offered }, randomUUID())).toMatchObject({ fresh: true });
+  });
+
   it("refuses a non-after shelf title in an after-firmness world without creating a story", async () => {
     const worldId = await worldWith("After firmness world", true);
     expect((await applyEdits(db, worldId, [{ kind: "world.controls.set", controls: { firmness: "after" } }], actor)).rejected).toEqual([]);

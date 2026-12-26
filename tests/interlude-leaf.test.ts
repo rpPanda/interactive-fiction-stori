@@ -121,6 +121,25 @@ describe("rendering by stage, mode and effect", () => {
     expect(html).not.toContain("Read the passage");
   });
 
+  it("shows the reader's own picture of the passage's chapter from the scene stage, and none with interior off", () => {
+    const own = { chapter: 2, src: "/memory-art/story/2", alt: "The lamp in the archive.", placeName: "Chapter two", width: 1536, height: 1024 };
+    expect(render({ wait: waiting("immediate"), pictures: [own] })).not.toContain("/memory-art/");
+    expect(render({ wait: waiting("scene"), pictures: [own] })).toContain('src="/memory-art/story/2"');
+    const off = render({ wait: waiting("scene"), interior: "off", pictures: [own] });
+    expect(off).not.toContain("/memory-art/");
+    expect(off).not.toContain("<img");
+  });
+
+  it("never shows a picture for a chapter the reader has not finished", () => {
+    const next = { chapter: 3, src: "/memory-art/story/3", alt: "The quay at night.", placeName: "", width: 1536, height: 1024 };
+    expect(render({ wait: waiting("scene"), pictures: [next] })).not.toContain("/memory-art/");
+  });
+
+  it("shows no picture in quiet mode", () => {
+    const own = { chapter: 2, src: "/memory-art/story/2", alt: "The lamp in the archive.", placeName: "", width: 1536, height: 1024 };
+    expect(render({ wait: waiting("scene"), mode: "quiet", pictures: [own] })).not.toContain("/memory-art/");
+  });
+
   it("offers one activity closed at the activity stage, with the excerpt hidden until pressed", () => {
     const html = render({ wait: waiting("activity") });
     expect(html).toContain("Read the passage");

@@ -11,9 +11,11 @@ import { z } from "zod";
 import { checkText } from "@/src/agents";
 import type { Kit } from "@/lib/kit";
 import { knownGenre, WORLDS, type Genre, type WorldId } from "@/lib/catalogue";
+import { selectedIllustrationChapterNumbers } from "@/lib/experience-art";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import { resolveReadingExperience, validateReadingExperience, type ReadingExperienceIssue, type ReadingExperienceV1, type ReadingExperienceValidation } from "@/lib/reading-experience";
 import type { Db } from "@/src/db";
+import { memoryArtLive } from "@/src/art/memory-draw";
 import { loggedKitAt, NEUTRAL_KIT } from "@/src/looks/current";
 import { builderWorldFor } from "@/src/looks/world";
 import { rightsRefusal, unconfirmedSources } from "@/src/publishing/rights";
@@ -31,7 +33,8 @@ import { allowedGenres } from "./genres";
 import { DEFAULT_TONE, TONES, type Tone } from "./terms";
 import type { Settings } from "./state";
 import { plateForAuthorCandidate } from "@/src/plates";
-import { freezeTitleExperience, saveCandidateExperience } from "./experience";
+import { styleAt } from "@/src/plates/style";
+import { freezeTitleExperience, readTitleExperience, saveCandidateExperience } from "./experience";
 
 export const AUTHOR_PREMISE_MAX = 300;
 /** Tries for one candidate, planning and writing alike: a try that fails is tried again while one is left, then the candidate is failed. */
@@ -427,6 +430,12 @@ async function worldKitAt(db: Db, worldId: string, seq: number | string): Promis
   return NEUTRAL_KIT;
 }
 
+/** Selectable chapter numbers come from the candidate's pinned image style and the server-only memory-art switch. */
+async function selectedIllustrationChaptersAt(db: Db, worldId: string, seq: number | string, plannedChapters: number): Promise<number[]> {
+  const style = await styleAt(db, worldId, seq);
+  return selectedIllustrationChapterNumbers(plannedChapters, style.kinds, memoryArtLive());
+}
+
 /** A draft saved as the world's own look, which takes the world's kit at the pin. */
 function isWorldDraft(input: unknown): input is { source: "world" } {
   return typeof input === "object" && input !== null && (input as { source?: unknown }).source === "world";
@@ -439,9 +448,14 @@ function wearingWorldKit(input: unknown, worldKit: Kit): unknown {
 
 /**
  * A draft as a title may wear it: valid for the plan's chapters, built on the world's own look (its name, plate, image style and
- * cover), and in a mode this build offers (selected illustrations wait for their own card).
+ * cover), and, when the current allowed chapter list is supplied, within that list.
  */
-function checkExperience(input: unknown, plannedChapters: number, worldKit: Kit): ReadingExperienceValidation {
+function checkExperience(
+  input: unknown,
+  plannedChapters: number,
+  worldKit: Kit,
+  selectedChapters?: readonly number[],
+): ReadingExperienceValidation {
   const checked = validateReadingExperience(wearingWorldKit(input, worldKit), { plannedChapters });
   if (!checked.success) return checked;
   const { kit, interior } = checked.value;
@@ -450,40 +464,57 @@ function checkExperience(input: unknown, plannedChapters: number, worldKit: Kit)
   if (!isDeepStrictEqual(kit.plate, worldKit.plate)) errors.push({ field: "kit.plate", message: "The world's plate direction cannot change in a story." });
   if (kit.pictures.style !== worldKit.pictures.style) errors.push({ field: "kit.pictures.style", message: "The world's image style cannot change in a story." });
   if (kit.pictures.cover !== worldKit.pictures.cover) errors.push({ field: "kit.pictures.cover", message: "The world's cover treatment cannot change in a story." });
-  if (interior === "selected") errors.push({ field: "interior", message: "Selected illustrations are not available yet." });
+  if (interior === "selected" && selectedChapters !== undefined) {
+    if (selectedChapters.length === 0) {
+      errors.push({ field: "interior", message: "Selected illustrations are not available for this story." });
+    } else if (!checked.value.chapters.every((chapter) => selectedChapters.includes(chapter))) {
+      errors.push({ field: "chapters", message: "Selected chapter illustrations are not available for this story." });
+    }
+  }
   return errors.length ? { success: false, errors } : checked;
 }
 
-type Snapshot = { ok: true; experience: ReadingExperienceV1 | null } | { ok: false };
+type Snapshot =
+  | { ok: true; experience: ReadingExperienceV1 | null }
+  | { ok: false; reason: "experience-invalid" | "experience-unavailable" };
 
 /**
  * What a publication freezes, checked against the plan and the world's kit at the pin. A custom draft must check. With nothing
  * saved, or a world draft, the world's own snapshot is frozen when it checks; when it does not (an old pinned kit that fails the save
  * floor), the title publishes with no snapshot, as legacy titles do, and a world draft's own settings must still check.
  */
-function snapshotToFreeze(saved: unknown, revision: number, { worldKit, genre, plannedChapters }: { worldKit: Kit; genre: Genre; plannedChapters: number }): Snapshot {
+function snapshotToFreeze(
+  saved: unknown,
+  revision: number,
+  { worldKit, genre, plannedChapters, selectedChapters }: { worldKit: Kit; genre: Genre; plannedChapters: number; selectedChapters: readonly number[] },
+): Snapshot {
   const check = (input: unknown): Snapshot => {
-    const checked = checkExperience(input, plannedChapters, worldKit);
-    return checked.success ? { ok: true, experience: checked.value } : { ok: false };
+    const checked = checkExperience(input, plannedChapters, worldKit, selectedChapters);
+    if (checked.success) return { ok: true, experience: checked.value };
+    const structural = checkExperience(input, plannedChapters, worldKit);
+    if (structural.success && structural.value.interior === "selected") return { ok: false, reason: "experience-unavailable" };
+    return { ok: false, reason: "experience-invalid" };
   };
   if (saved !== null && !isWorldDraft(saved)) return check(saved);
-  if (saved === null && revision !== 0) return { ok: false };
+  if (saved === null && revision !== 0) return { ok: false, reason: "experience-invalid" };
   const inherited = check(resolveReadingExperience(null, { worldKit, genre, plannedChapters }).experience);
   if (!inherited.ok) return { ok: true, experience: null };
   return saved === null ? inherited : check(saved);
 }
 
-/** What an author sees of a candidate's reading experience: its title and chapters, the world's kit at its pin, and the saved draft. */
+/** What an author sees of a candidate's reading experience: its title and chapters, the world's kit at its pin, and its saved or frozen experience. */
 export interface AuthorExperienceView {
   id: string;
   title: string;
   genre: Genre;
   /** The chapters the plan has; a selected illustration may name only the nonfinal ones. */
   plannedChapters: number;
+  /** Nonfinal chapter numbers the author may select, empty unless the pinned style and server switch allow memory art. */
+  selectedIllustrationChapters: number[];
   /** The kit the world records at the candidate's pin: what the title wears unless the author customizes it. */
   worldKit: Kit;
-  /** The saved draft, or null when none was saved, or the saved one no longer checks (then `damaged`). */
-  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged: boolean };
+  /** The saved draft or frozen title experience; `unavailable` reflects current options, not corruption. */
+  saved: { experience: ReadingExperienceV1 | null; revision: number; damaged: boolean; unavailable: boolean };
   /** Why an unpublished candidate cannot be changed or published; null when it can, or is already published. */
   readOnlyReason: string | null;
 }
@@ -492,15 +523,27 @@ export interface AuthorExperienceView {
 export async function authorExperience(db: Db, worldId: string, id: string): Promise<AuthorExperienceView | null> {
   const row = await db
     .selectFrom("author_story")
-    .select(["state", "plan", "world_seq", "genre", "published_at", "experience", "experience_revision"])
+    .select(["state", "plan", "world_seq", "genre", "published_at", "pool_id", "experience", "experience_revision"])
     .where("id", "=", id)
     .where("world_id", "=", worldId)
     .executeTakeFirst();
   const plan = row ? StoryPlan.safeParse(row.plan) : null;
   if (!row || !plan?.success) return null;
   const plannedChapters = plan.data.acts.length;
-  const worldKit = await worldKitAt(db, worldId, row.world_seq);
-  const draft = row.experience === null ? null : checkExperience(row.experience, plannedChapters, worldKit);
+  const [worldKit, selectedChapters] = await Promise.all([
+    worldKitAt(db, worldId, row.world_seq),
+    row.published_at === null ? selectedIllustrationChaptersAt(db, worldId, row.world_seq, plannedChapters) : Promise.resolve<number[]>([]),
+  ]);
+  let savedInput: unknown = row.experience;
+  if (row.published_at !== null) {
+    savedInput = row.pool_id ? await db.transaction().execute((trx) => readTitleExperience(trx, row.pool_id!)) : null;
+  }
+  const draft = savedInput === null ? null : checkExperience(savedInput, plannedChapters, worldKit);
+  const unavailable =
+    row.published_at === null &&
+    draft?.success === true &&
+    draft.value.interior === "selected" &&
+    (selectedChapters.length === 0 || !draft.value.chapters.every((chapter) => selectedChapters.includes(chapter)));
   let readOnlyReason: string | null = null;
   if (row.published_at === null) {
     if (row.state !== "ready") {
@@ -521,8 +564,14 @@ export async function authorExperience(db: Db, worldId: string, id: string): Pro
     title: plan.data.title,
     genre: knownGenre(row.genre),
     plannedChapters,
+    selectedIllustrationChapters: selectedChapters,
     worldKit,
-    saved: { experience: draft?.success ? draft.value : null, revision: row.experience_revision, damaged: draft !== null && !draft.success },
+    saved: {
+      experience: draft?.success ? draft.value : null,
+      revision: row.experience_revision,
+      damaged: draft !== null && !draft.success,
+      unavailable,
+    },
     readOnlyReason,
   };
 }
@@ -555,7 +604,11 @@ export async function saveAuthorExperience(db: Db, worldId: string, id: string, 
     if ((await unconfirmedSources(trx, worldId)).length) return { ok: false as const, reason: "rights" as const };
     if (row.experience_revision !== expectedRevision) return { ok: false as const, reason: "stale" as const };
     const plannedChapters = plan.data.acts.length;
-    const checked = checkExperience(input, plannedChapters, await worldKitAt(trx, worldId, row.world_seq));
+    const [worldKit, selectedChapters] = await Promise.all([
+      worldKitAt(trx, worldId, row.world_seq),
+      selectedIllustrationChaptersAt(trx, worldId, row.world_seq, plannedChapters),
+    ]);
+    const checked = checkExperience(input, plannedChapters, worldKit, selectedChapters);
     if (!checked.success) return { ok: false as const, reason: "invalid" as const, errors: checked.errors };
     return saveCandidateExperience(trx, id, expectedRevision, checked.value, plannedChapters);
   });
@@ -563,7 +616,7 @@ export async function saveAuthorExperience(db: Db, worldId: string, id: string, 
 
 type PublishResult =
   | { ok: true; poolId: string }
-  | { ok: false; reason: "missing" | "not-ready" | "world-closed" | "rights" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" | "experience-stale" | "experience-invalid" };
+  | { ok: false; reason: "missing" | "not-ready" | "world-closed" | "rights" | "stale" | "published" | "cover-missing" | "cover-conflict" | "draw-in-progress" | "experience-stale" | "experience-invalid" | "experience-unavailable" };
 
 /**
  * Puts a ready candidate on the shelf, the author's explicit act: one story_plan_pool row, free and counted like any title, with
@@ -584,9 +637,17 @@ export async function publishCandidate(db: Db, worldId: string, id: string, incl
     if (!(await lockReadyWorld(trx, worldId))) return { ok: false as const, reason: "world-closed" as const };
     if (row.experience_revision !== expectedExperienceRevision) return { ok: false as const, reason: "experience-stale" as const };
     const plannedChapters = plan.data.acts.length;
-    const worldKit = await worldKitAt(trx, worldId, row.world_seq);
-    const snapshot = snapshotToFreeze(row.experience, row.experience_revision, { worldKit, genre: knownGenre(row.genre), plannedChapters });
-    if (!snapshot.ok) return { ok: false as const, reason: "experience-invalid" as const };
+    const [worldKit, selectedChapters] = await Promise.all([
+      worldKitAt(trx, worldId, row.world_seq),
+      selectedIllustrationChaptersAt(trx, worldId, row.world_seq, plannedChapters),
+    ]);
+    const snapshot = snapshotToFreeze(row.experience, row.experience_revision, {
+      worldKit,
+      genre: knownGenre(row.genre),
+      plannedChapters,
+      selectedChapters,
+    });
+    if (!snapshot.ok) return { ok: false as const, reason: snapshot.reason };
     if (!(await planFitsPublication(trx, worldId, row.world_seq))) {
       await trx.updateTable("author_story").set({ state: "failed", problems: JSON.stringify([STALE_PIN]), updated_at: sql`now()` }).where("id", "=", id).execute();
       return { ok: false as const, reason: "stale" as const };

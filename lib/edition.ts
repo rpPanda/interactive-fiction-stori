@@ -340,20 +340,43 @@ export function splitKey(key: string): { slug: string; copy: number | null } {
  * their terms, takes the next number, and starts again from chapter one. The edition it
  * replaces is kept beside it, as it was, under its own key (copyKey), so it stays in Your
  * books and can still be read. The record is replaced only once that copy is kept: if the browser will not keep it,
- * nothing changes and this returns null, so the story id of the finished edition is never lost.
+ * nothing changes and this returns null, so the story id of the finished edition is never lost. The new edition keeps only the terms
+ * the title takes, as the server gives them (`permitted`, from permittedEditionTerms): none where it is not open to the reader. Left out,
+ * the check having failed or not been made, it keeps the terms the edition it replaces held.
  */
-export function beginNewEdition(slug: string): number | null {
+export function beginNewEdition(slug: string, permitted?: OpenTerms | null): number | null {
   const earlier = readEdition(slug);
   if (earlier?.storyId) {
     const key = PREFIX + copyKey(slug, earlier.number ?? earlier.begunAt ?? Date.now());
     const copy = JSON.stringify(earlier);
     if (!write(key, copy) || read(key) !== copy) return null;
   }
-  const { name, background, want, flaw, tone, length, canon, protagonistPronouns, narration, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
+  const { name, background, want, flaw, length, number: old, title, hook, question, world, telling, genre } = earlier ?? {};
   const number = Math.max(Number(read(COUNTER)) || FIRST_NUMBER, (old ?? 0) + 1);
   write(COUNTER, String(number + 1));
   const now = Date.now();
-  const kept = { name, background, want, flaw, tone, length, canon: unbegunCanon(canon), protagonistPronouns, narration, title, hook, question, world, telling, genre };
+  const terms: OpenTerms =
+    permitted === undefined
+      ? { tone: earlier?.tone, canon: earlier?.canon, narration: earlier?.narration, protagonistPronouns: earlier?.protagonistPronouns, protagonistAbout: earlier?.protagonistAbout }
+      : (permitted ?? {});
+  const kept = {
+    name,
+    background,
+    want,
+    flaw,
+    length,
+    title,
+    hook,
+    question,
+    world,
+    telling,
+    genre,
+    tone: terms.tone,
+    canon: unbegunCanon(terms.canon ?? undefined),
+    protagonistPronouns: terms.protagonistPronouns ?? undefined,
+    narration: terms.narration ?? undefined,
+    protagonistAbout: terms.protagonistAbout ?? undefined,
+  };
   write(PREFIX + slug, JSON.stringify({ ...kept, number, set: true, begunAt: now, readAt: now }));
   return number;
 }
@@ -382,7 +405,7 @@ type Opening = {
 };
 
 /** The terms a reader sets on Your edition; left out, they are the title's own defaults, and null clears what an earlier copy held. */
-type OpenTerms = {
+export type OpenTerms = {
   name?: string;
   tone?: Tone;
   canon?: Canon | null;
@@ -425,6 +448,18 @@ export function openBook(t: Opening, terms: OpenTerms = {}) {
   });
   issueNumber(t.slug);
   return readEdition(t.slug) ?? next;
+}
+
+/**
+ * The terms opening a book records, from the server's answer for the title (permittedEditionTerms): a refusal (null) clears what the title
+ * does not take; a failed check clears nothing the reader stored, and the server decides when the book is begun.
+ */
+export async function openedTerms(check: Promise<OpenTerms | null>, tone: Tone): Promise<OpenTerms> {
+  try {
+    return (await check) ?? { tone, canon: null, narration: null, protagonistPronouns: null, protagonistAbout: null };
+  } catch {
+    return {};
+  }
 }
 
 /**

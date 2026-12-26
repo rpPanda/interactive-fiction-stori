@@ -4,18 +4,19 @@
 // only in the opening, handed in by the parent.
 
 import { waitJourney, type WaitStep } from "@/app/samples/[slug]/read/wait-fixture";
-import type { InterludeWait } from "@/app/t/[slug]/read/InterludeLeaf";
+import type { InterludePicture, InterludeWait } from "@/app/t/[slug]/read/InterludeLeaf";
 import { selectInterludeMaterial, shownInterludePlates, type InterludeMaterial } from "@/app/t/[slug]/read/interlude-material";
 import type { Genre } from "@/lib/catalogue";
 import type { Kit } from "@/lib/kit";
 import type { Groups } from "@/lib/kit-vocab";
 import { getStory } from "@/lib/reading";
-import { resolveReadingExperience, type ReadingExperienceV1 } from "@/lib/reading-experience";
+import { resolveReadingExperience, type Interlude, type InteriorMode, type ReadingExperienceV1 } from "@/lib/reading-experience";
 import { fill, PLACES } from "@/lib/reading-text";
 import type { ChapterView, SampleChoice } from "@/lib/story";
 import { classifyWaitState } from "@/lib/waiting-scene-state";
+import { recapOf } from "@/app/t/[slug]/read/kit-marks";
 
-export const SURFACES = ["opening", "chapter", "choice", "waiting", "ending"] as const;
+export const SURFACES = ["opening", "chapter", "choice", "waiting", "part-end", "ending"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 /** Seconds of waiting, or the content arriving at once. */
@@ -46,6 +47,16 @@ export function shownExperience(experience: ReadingExperienceV1 | null, worldKit
 /** The sample chapter the chapter, choice and ending pages are set from. */
 export function sampleChapter(): ChapterView | undefined {
   return sampleStep("completed-chapter")?.input.chapters.at(-1);
+}
+
+/** The part break from the same synthetic route the reader's interlude preview uses. */
+export function samplePartEnd() {
+  const input = sampleStep("part-break")?.input;
+  return {
+    recap: recapOf(input?.chapters ?? []),
+    people: Object.keys(input?.people ?? {}).map((name) => ({ name, entry: false })),
+    stage: input?.actBreak?.stage,
+  };
 }
 
 /** The choice a fresh preview has picked: the first the sample's choice page offers. */
@@ -84,6 +95,18 @@ export function waitFor(choice: WaitChoice): InterludeWait {
   return state.phase === "waiting" ? state : { phase: "ready", destination: "passage" };
 }
 
+/** The scene's identity: remount its stateful leaf when an author changes any input that chooses the scene. */
+export function previewInterludeKey(input: {
+  wait: WaitChoice;
+  picture: boolean;
+  interlude: Interlude;
+  interior: InteriorMode;
+  frequency: Groups["pictures"]["frequency"];
+  choiceId: string;
+}): string {
+  return JSON.stringify([input.wait, input.picture, input.interlude, input.interior, input.frequency, input.choiceId]);
+}
+
 /**
  * The interlude the leaf shows: the sample's two chapters, the second taken with the choice picked, so its places are named
  * and, when the picture is shown, drawn as the reader's own picture rule gives them.
@@ -101,4 +124,18 @@ export function previewMaterial(picture: boolean, frequency: Groups["pictures"][
     shownPlates: picture ? shownInterludePlates(chapters, PLACES.holmes, frequency) : [],
     readEnding: null,
   });
+}
+
+/** Only the fields present on the live reader's memory picture cross into the shared interlude. */
+export function previewPictures(material: InterludeMaterial): InterludePicture[] {
+  if (!material.plate || !material.passage) return [];
+  return [
+    {
+      src: material.plate.src,
+      alt: material.plate.alt,
+      width: material.plate.width,
+      height: material.plate.height,
+      chapter: material.passage.chapter,
+    },
+  ];
 }

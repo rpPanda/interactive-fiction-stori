@@ -170,6 +170,11 @@ describe("the kit the reading page wears", () => {
     expect(later.locks).toEqual({});
     expect(applyMood(later, mood)).toBe(later);
     expect(await moodFor(db, worldId, seqs.later, { tone: "dark", genre: "mystery" })).toBeNull();
+
+    // The first paint and the hydrated page read the same kit: a story begun with its mood is read in the kit with it moved on top.
+    const { readStoryKit } = await import("@/app/t/[slug]/read/actions");
+    const moody = await createStoryIn(db, worldId, { kind: "story.start", plan: PLAN, settings: { ...SETTINGS, mood: mood! } }, actor, seqs.lock);
+    expect(await readStoryKit(moody)).toEqual(worn);
   });
 
   it("keeps a pinned kit in its font after that family is retired from new saves", async () => {

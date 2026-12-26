@@ -8,6 +8,7 @@ import { readiness, readyWorlds } from "@/src/world/ready";
 import { fitsRating, plateRating, plateSrc, plateVersion } from "./files";
 import { matchPlace, worldPlaces, type WorldPlace } from "./resolve";
 import { styleAt, styleRef } from "./style";
+import { interiorOff } from "@/src/story/experience";
 
 export interface Plate {
   src: string;
@@ -23,6 +24,7 @@ export interface ReadingPlace {
 
 /** Place IDs named in the story's current text, and any plates that fit its pinned style and the world's current rating. */
 export async function readingPlaces(db: Db, storyId: string, text: string[], dir?: string): Promise<{ placeIds: (string | null)[]; places: Record<string, ReadingPlace> }> {
+  if (await interiorOff(db, storyId)) return { placeIds: text.map(() => null), places: {} };
   const empty: { placeIds: (string | null)[]; places: Record<string, ReadingPlace> } = { placeIds: text.map(() => null), places: {} };
   const story = await db.selectFrom("story").select(["world_id", "world_seq"]).where("id", "=", storyId).executeTakeFirst();
   if (!story) return empty;

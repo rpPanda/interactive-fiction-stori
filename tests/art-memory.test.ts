@@ -35,6 +35,9 @@ const world = (places: WorldPlace[] = [place()], sheets: PlateWorld["sheets"] = 
   era: { period: "1890s", setting: "London" },
 });
 
+const hall = place({ id: "550e8400-e29b-41d4-a716-446655440002", name: "Hall", description: "A plain hall with a stone floor.", names: ["Hall"] });
+const greatHall = place({ id: "550e8400-e29b-41d4-a716-446655440003", name: "Great Hall", description: "A great hall of dark oak.", names: ["Great Hall"] });
+
 const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
   experience: experience(),
   plannedChapters: 4,
@@ -43,7 +46,7 @@ const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
     complete: true,
     error: null,
     gate: "released",
-    paragraphs: [{ place: "Baker Street" }],
+    paragraphs: ["The lamp went out on Baker Street."],
   },
   preChapterPrefix: { committed: true, actions: ["keep-the-letter"] },
   edition: { id: "private-edition-id", snapshot: 12 },
@@ -99,7 +102,7 @@ describe("selectMemoryArt", () => {
             complete: true,
             error: null,
             gate: "released",
-            paragraphs: [{ plate: "Baker Street" }],
+            paragraphs: ["The cab was slow.", "It drew up in Baker Street at last."],
           },
           world: world([
             place({
@@ -160,9 +163,9 @@ describe("selectMemoryArt", () => {
     ["chapter not selected", { experience: experience({ chapters: [3] }) }, "chapter-not-selected"],
     ["final chapter", { chapter: { number: 4, complete: true, error: null, gate: "released", paragraphs: [] } }, "final-chapter"],
     ["out-of-range chapter", { chapter: { number: 5, complete: true, error: null, gate: "released", paragraphs: [] } }, "chapter-out-of-range"],
-    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
-    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
-    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: [{ place: "Baker Street" }] } }, "chapter-not-verified"],
+    ["incomplete chapter", { chapter: { number: 2, complete: false, error: null, gate: "released", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
+    ["unverified chapter", { chapter: { number: 2, complete: true, error: null, gate: "held", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
+    ["chapter with an error", { chapter: { number: 2, complete: true, error: "failed check", gate: "released", paragraphs: ["The lamp went out on Baker Street."] } }, "chapter-not-verified"],
     ["uncommitted prefix", { preChapterPrefix: { committed: false, actions: ["keep-the-letter"] } }, "route-not-committed"],
     ["mismatched prefix", { preChapterPrefix: { committed: true, actions: [] } }, "route-not-committed"],
     ["disabled interior art", { interiorArtEnabled: false }, "interior-art-disabled"],
@@ -171,7 +174,40 @@ describe("selectMemoryArt", () => {
     [
       "no place matched from the chapter",
       {
-        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: [{ place: "Oxford" }] },
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["The lamp went out in Oxford."] },
+      },
+      "no-safe-material",
+    ],
+    [
+      "two different places named in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["It drew up in Baker Street beside The Quay."] },
+        world: world([place(), place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] })]),
+      },
+      "no-safe-material",
+    ],
+    [
+      "a shorter place name standing alone beside a longer one in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall, and the Hall was cold."] },
+        world: world([hall, greatHall]),
+      },
+      "no-safe-material",
+    ],
+    [
+      "two different places named in separate paragraphs",
+      {
+        chapter: {
+          number: 2,
+          complete: true,
+          error: null,
+          gate: "released",
+          paragraphs: ["It drew up in Baker Street at last.", "The Quay was grey."],
+        },
+        world: world([
+          place(),
+          place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] }),
+        ]),
       },
       "no-safe-material",
     ],
@@ -179,5 +215,37 @@ describe("selectMemoryArt", () => {
 
   it.each(ineligibleCases)("rejects %s", (_label, over, reason) => {
     expect(selectMemoryArt(input(over))).toEqual({ eligible: false, reason });
+  });
+
+  it("selects the one place a chapter names in several paragraphs", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: {
+            number: 2,
+            complete: true,
+            error: null,
+            gate: "released",
+            paragraphs: ["It drew up in Baker Street at last.", "Baker Street was empty."],
+          },
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A quiet station with pale stone walls.");
+  });
+
+  it("counts a place whose name sits inside another's as one place when only the longer name is written", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall at dusk."] },
+          world: world([hall, greatHall]),
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A great hall of dark oak.");
+    expect(selected.brief.instruction).not.toContain("A plain hall with a stone floor.");
   });
 });

@@ -18,7 +18,8 @@ import {
   type Book,
   type StoryGlance,
 } from "@/lib/books";
-import { askSlug, beginNewEdition, keepAskedTitle, readLocal, ownName, readProgress, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
+import { askSlug, beginNewEdition, keepAskedTitle, readEdition, readLocal, ownName, readProgress, removeEdition, splitKey, unsaveTitle, useEditions, useSaved, writeLocal, type Edition, type SavedTitle } from "@/lib/edition";
+import { permittedEditionTerms } from "@/app/t/[slug]/read/actions";
 import { coverOf, lengthKind } from "@/lib/titles";
 import { authClient } from "@/src/auth/client";
 import { readLiveProgress } from "@/app/t/[slug]/read/actions";
@@ -265,8 +266,9 @@ export function Books({ tonight }: { tonight: ReactNode }) {
                     story={stories[b.storyId ?? ""] ?? null}
                     closed={Boolean(closed[b.storyId ?? ""])}
                     now={now}
-                    onNewEdition={() => {
-                      if (beginNewEdition(b.slug) === null) return setNotStarted(true);
+                    onNewEdition={async () => {
+                      const permitted = await permittedEditionTerms(b.slug, readEdition(b.slug)).catch(() => undefined);
+                      if (beginNewEdition(b.slug, permitted) === null) return setNotStarted(true);
                       router.push(b.href);
                     }}
                   />

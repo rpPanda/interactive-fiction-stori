@@ -754,7 +754,8 @@ describe("the front page's first title for a visitor with no account", () => {
     } finally {
       query.mockRestore();
     }
-    expect(asked.filter((q) => /"plan".* from "story_plan_pool" where "world_id" in/.test(q))).toHaveLength(1);
+    expect(asked.filter((q) => /md5\(plan::text\).* from "story_plan_pool" where "world_id" in/.test(q))).toHaveLength(1);
+    expect(asked.filter((q) => /"plan".* from "story_plan_pool" where "id" in/.test(q)).length).toBeLessThanOrEqual(1);
     expect(asked.filter((q) => /"state" from "world_snapshot"/.test(q))).toEqual([]);
     expect(asked.filter((q) => /"paragraphs".* from "story_chapter" where "story_id" in/.test(q))).toEqual([]);
   });

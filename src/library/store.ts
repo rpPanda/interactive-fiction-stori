@@ -11,14 +11,52 @@ export const OVER_CAP_MESSAGE = "Your library on the server is full. Remove some
 const NEWER_WINS = sql<SqlBool>`coalesce(excluded.read_at, 0) > coalesce(reader_store.read_at, 0)`;
 const GREATER_WINS = sql<SqlBool>`excluded.value::integer > reader_store.value::integer`;
 
+/** A stored row that does not read as a record names no story: it is replaced as before, and never refuses the push. */
+const recordOf = (value: string): { storyId?: string; begunAt?: number } => {
+  try {
+    return (JSON.parse(value) ?? {}) as { storyId?: string; begunAt?: number };
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Only the newer record of an edition key is kept, so an older one naming another story would drop that book from Your
+ * books. Unless another record of the title already holds that story, it is added as an earlier edition (lib/edition.ts
+ * copyKey), under the time it was begun: an edition number could be taken again by the next new edition.
+ */
+async function withKeptStories(trx: Db, userId: string, entries: CheckedEntry[]): Promise<CheckedEntry[]> {
+  const editions = entries.filter((entry) => entry.kind === "edition");
+  if (editions.length === 0) return entries;
+  const stored = await trx.selectFrom("reader_store").select(["key", "value", "read_at"]).where("user_id", "=", userId).where("key", "like", "eoo:edition:%").execute();
+  const kept: CheckedEntry[] = [];
+  for (const entry of editions) {
+    const old = stored.find((row) => row.key === entry.key);
+    if (!old) continue;
+    const newer = (entry.readAt ?? 0) > Number(old.read_at ?? 0);
+    const [winner, loser] = newer ? [entry, old] : [old, entry];
+    const { storyId, begunAt } = recordOf(loser.value);
+    if (!storyId || storyId === recordOf(winner.value).storyId) continue;
+    const readAt = newer ? Number(old.read_at ?? 0) : (entry.readAt ?? 0);
+    const title = entry.key.split("#")[0];
+    const all = [...stored, ...editions, ...kept];
+    if (all.some((row) => row.key !== entry.key && row.key.split("#")[0] === title && recordOf(row.value).storyId === storyId)) continue;
+    let slot = begunAt ?? readAt;
+    while (all.some((row) => row.key === `${title}#${slot}`)) slot++;
+    kept.push({ key: `${title}#${slot}`, kind: "edition", value: loser.value, readAt });
+  }
+  return [...entries, ...kept];
+}
+
 /** Merges a push into the user's rows in one transaction; over a cap, writes nothing. */
-export async function pushEntries(db: Db, userId: string, entries: CheckedEntry[]): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (entries.length === 0) return { ok: true };
+export async function pushEntries(db: Db, userId: string, pushed: CheckedEntry[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (pushed.length === 0) return { ok: true };
   return db.transaction().execute(async (trx) => {
     // Serializes this user's pushes so the caps below cannot be passed by two at once.
     const owner = await trx.selectFrom("auth_user").select("id").where("id", "=", userId).forNoKeyUpdate().executeTakeFirst();
     if (!owner) return { ok: false as const, error: "Sign in to keep a library." };
 
+    const entries = await withKeptStories(trx, userId, pushed);
     const keys = entries.map((entry) => entry.key);
     const other = await trx
       .selectFrom("reader_store")

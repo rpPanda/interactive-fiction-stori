@@ -194,6 +194,20 @@ describe("pushing a library", () => {
     expect(JSON.parse(row.value).readAt).toBe(readAt);
   });
 
+  it("keeps the story of an edition that loses to a newer record, as an earlier edition, once", async () => {
+    const [first, second] = [randomUUID(), randomUUID()];
+    const older = edition(1000, { storyId: first, begunAt: 900 });
+    const newer = edition(2000, { storyId: second, begunAt: 1900 });
+    const key = "eoo:edition:the-fall";
+
+    await push([{ key, value: older }]);
+    await push([{ key, value: newer }]); // replaces the older story
+    await push([{ key, value: older }]); // a stale browser sends it again: still refused, and not kept twice
+
+    const held = Object.entries(await stored("user-a")).map(([k, v]) => [k, JSON.parse(v).storyId]);
+    expect(Object.fromEntries(held)).toEqual({ [key]: second, [`${key}#900`]: first });
+  });
+
   it("never writes another user's rows and keeps each user's library apart", async () => {
     await push([{ key: "eoo:edition:mine", value: edition(1) }]);
     signInAs("user-b");

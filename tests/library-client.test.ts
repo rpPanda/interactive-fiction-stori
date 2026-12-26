@@ -37,16 +37,14 @@ const dirty = () => JSON.parse(store[DIRTY_KEY] ?? "[]") as string[];
 
 beforeEach(() => {
   store = fakeStorage();
-  const listeners = new Set<() => void>();
+  const target = new EventTarget();
   vi.stubGlobal("window", {
     localStorage: store,
-    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
-    dispatchEvent: () => {
-      listeners.forEach((fn) => fn());
-      return true;
-    },
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
   });
+  vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} });
   server.pull.mockReset().mockResolvedValue({ ok: true, entries: [] });
   server.push.mockReset().mockResolvedValue({ ok: true });
   server.signOut.mockReset().mockResolvedValue({ error: null });
@@ -103,6 +101,20 @@ describe("applying a pull", () => {
     expect(store["eoo:whole-chapter"]).toBe("1");
     expect(dirty()).toContain("eoo:whole-chapter");
     expect(store["eoo:current"]).toBe("new");
+  });
+});
+
+describe("coming back to a tab", () => {
+  it("takes what another device saved meanwhile", async () => {
+    stop = startLibrarySync("u1");
+    await settle();
+    server.pull.mockResolvedValue({ ok: true, entries: [{ key: "eoo:whole-chapter", value: "1" }] });
+
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+
+    expect(store["eoo:whole-chapter"]).toBe("1");
+    expect(server.push).not.toHaveBeenCalled();
   });
 });
 

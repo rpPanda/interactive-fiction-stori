@@ -1,4 +1,4 @@
-/* The first screen: a name as wide as the window on its book's cloth, and under it that book open on a shelf of others. */
+/* The first screen: who you are and in whose world, as wide as the window on a book's cloth, and under it that book open on a shelf of others. */
 .hero {
   display: flex;
   flex-direction: column;
@@ -22,16 +22,22 @@
   line-height: 1.1;
 }
 
-.name {
-  --est: calc((100vw - 2 * var(--pad)) / (var(--line) * 0.56));
-  display: inline-block;
-  font-size: min(var(--fit, var(--est)), calc(29svh / var(--lines)), 17rem);
+.line {
+  --est: calc((100vw - 2 * var(--pad)) / (var(--letters) * 0.54));
+  display: block;
+  font-size: min(var(--fit, var(--est)), 14.5svh, 9.5rem);
   line-height: 0.98;
+}
+
+.line > span {
+  display: block;
+  width: max-content;
   white-space: nowrap;
 }
 
-.line {
-  display: block;
+/* The famous half, in the colour its books are stamped in. */
+.where {
+  color: var(--type-ground);
 }
 
 .how {
@@ -122,6 +128,7 @@
   min-height: 0;
   padding-block: 0.875rem;
   writing-mode: vertical-rl;
+  text-orientation: sideways;
   text-align: left;
   white-space: nowrap;
 }
@@ -132,7 +139,12 @@
   text-overflow: ellipsis;
 }
 
+.spine b::first-letter {
+  text-transform: uppercase;
+}
+
 .spine b {
+  display: block;
   font-family: var(--face, inherit);
   font-size: clamp(1.125rem, 1.75vw, 1.5rem);
   font-weight: var(--face-weight, 800);
@@ -171,24 +183,21 @@
   padding: 1.5rem clamp(1.25rem, 2.2vw, 2.25rem);
 }
 
-.who {
+.name {
   font-family: var(--face, inherit);
-  font-size: clamp(1.5rem, 2.3vw, 2.25rem);
+  font-size: clamp(1.25rem, 1.7vw, 1.625rem);
   font-weight: var(--face-weight, 800);
   letter-spacing: var(--face-tracking, -0.02em);
   line-height: 1.08;
   text-wrap: balance;
 }
 
-.who::first-letter {
-  text-transform: uppercase;
-}
-
 .now {
-  margin-top: 0.875rem;
-  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
-  font-weight: 500;
-  line-height: 1.4;
+  margin-top: 0.75rem;
+  font-size: clamp(1.25rem, 1.95vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
 }
 
 .acts {
@@ -200,8 +209,9 @@
 }
 
 .acts :global(.button) {
-  min-height: 3.5rem;
-  font-size: 1.125rem;
+  min-height: 3.75rem;
+  padding-inline: 2rem;
+  font-size: 1.25rem;
 }
 
 .from {
@@ -234,15 +244,15 @@
     text-align: left;
   }
 
-  /* Every word of the name has its own line. */
-  .name {
-    --est: calc((100vw - 2 * var(--pad)) / (var(--word) * 0.6));
-    font-size: min(var(--fit, var(--est)), calc(24svh / var(--words)), 8rem);
-    line-height: 0.92;
+  .line {
+    font-size: min(calc((100vw - 2 * var(--pad)) / (var(--word) * 0.57)), 3.875rem);
+    line-height: 0.96;
   }
 
   .line > span {
-    display: block;
+    width: auto;
+    white-space: normal;
+    text-wrap: balance;
   }
 
   /* The open book first, then the others lying in a pile. */
@@ -309,7 +319,7 @@
   }
 
   .spine b {
-    font-size: 1.1875rem;
+    font-size: 1.25rem;
   }
 }
 

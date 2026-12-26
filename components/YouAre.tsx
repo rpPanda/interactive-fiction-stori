@@ -5,37 +5,23 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { OpenBook } from "@/app/t/[slug]/OpenBook";
 import { bindingOf } from "@/lib/cloth";
 import { calm } from "@/lib/motion";
-import type { Person } from "@/lib/titles";
+import { lengthNote, type Person } from "@/lib/titles";
 import { Board } from "./Board";
 import { bandStyle } from "./Cover";
 import { CoverPicture } from "./CoverPicture";
 import styles from "./YouAre.module.css";
 
 const TURN = { duration: 700, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
-/** The longest name set on one line; a longer one takes two. */
-const ONE_LINE = 20;
-
-/** The name in lines, each a list of words: one line, or two of about the same length. On a narrow screen every word has its own. */
-function linesOf(name: string): string[][] {
-  const words = name.split(/\s+/);
-  if (name.length <= ONE_LINE || words.length < 2) return [words];
-  const length = (from: string[]) => from.join(" ").length;
-  const at = words.slice(1).reduce((best, _, i) => (Math.max(length(words.slice(0, i + 1)), length(words.slice(i + 1))) < Math.max(length(words.slice(0, best)), length(words.slice(best))) ? i + 1 : best), 1);
-  return [words.slice(0, at), words.slice(at)];
-}
-
-/** A name as wide as the window. The server sets it by its length; its real width is measured once its face has loaded. */
-function BigName({ name }: { name: string }) {
+/** The great line, in two: as wide as the window. The server sets it by its length; its real width is measured once its face has loaded. */
+function Line({ who, where }: { who: string; where: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const lines = linesOf(name);
-  const longest = (parts: string[]) => Math.max(...parts.map((p) => p.length));
   useLayoutEffect(() => {
     const el = ref.current;
     const box = el?.parentElement;
     if (!el || !box) return;
     const fit = () => {
       el.style.setProperty("--fit", "100px");
-      const width = el.getBoundingClientRect().width;
+      const width = Math.max(...[...el.children].map((line) => line.getBoundingClientRect().width));
       if (width) el.style.setProperty("--fit", `${((box.clientWidth / width) * 99).toFixed(2)}px`);
     };
     fit();
@@ -43,25 +29,20 @@ function BigName({ name }: { name: string }) {
     const watch = new ResizeObserver(fit);
     watch.observe(box);
     return () => watch.disconnect();
-  }, [name]);
+  }, [who, where]);
+  // An article never ends a line alone, so it counts as part of the word it is held to.
+  const held = who.replace(/^(an?) /, "$1\u00a0");
   return (
-    <span ref={ref} className={styles.name} style={{ "--line": longest(lines.map((l) => l.join(" "))), "--word": longest(lines.flat()), "--lines": lines.length, "--words": lines.flat().length } as CSSProperties}>
-      {lines.map((words, i) => (
-        <span key={i} className={styles.line}>
-          {words.map((word, j) => (
-            <span key={j}>{word} </span>
-          ))}
-        </span>
-      ))}
+    <span ref={ref} className={styles.line} style={{ "--letters": Math.max(who.length, where.length), "--word": Math.max(...`${held} ${where}`.split(" ").map((w) => w.length)) } as CSSProperties}>
+      <span>{held} </span>
+      <span className={styles.where}>{where}.</span>
     </span>
   );
 }
 
-const calledBy = (p: Person) => p.name ?? p.title;
-
 /**
- * The first screen: who the reader could be tonight. One book stands open on a shelf of others, and the whole window is its cloth, with
- * its character's name across it; pulling another off the shelf turns the window into that one. `people` has the one to open on first.
+ * The first screen: who the reader could be tonight, and in whose world. One book stands open on a shelf of others, and the whole window is
+ * its cloth; pulling another off the shelf turns the window into that one. `people` has the one to open on first.
  * It holds the page's masthead, which wears the same cloth, and its `main`, in which `children` follow the shelf.
  */
 export function YouAre({ people, masthead, children }: { people: [Person, ...Person[]]; masthead: ReactNode; children?: ReactNode }) {
@@ -98,8 +79,8 @@ export function YouAre({ people, masthead, children }: { people: [Person, ...Per
           <Board of={now} deep className={styles.hero}>
             <div className={styles.head}>
               <h1 className={styles.you}>
-                <span className={styles.say}>{now.name ? "Tonight, you are" : "Tonight, you open"} </span>
-                <BigName key={now.slug} name={calledBy(now)} />
+                <span className={styles.say}>{now.opens ? "Tonight, you open" : "Tonight, you are"} </span>
+                <Line key={now.slug} who={now.who} where={now.where} />
               </h1>
               <p className={styles.how}>Read a chapter. Choose what you do. The next chapter is written for you.</p>
             </div>
@@ -107,25 +88,26 @@ export function YouAre({ people, masthead, children }: { people: [Person, ...Per
               {shelf.map((p) => (
                 <li key={p.slug} data-open={p === now || undefined} style={{ ...bandStyle(p, p === now), "--short": bindingOf(p.slug, p.cloth)?.short ?? 0 } as CSSProperties}>
                   {p === now ? (
-                    <div className={styles.open} ref={opened} tabIndex={-1} role="group" aria-label={`${calledBy(p)}: ${p.title}`}>
+                    <div className={styles.open} ref={opened} tabIndex={-1} role="group" aria-label={`${p.who} ${p.where}: ${p.title}`}>
                       <div className={styles.words}>
-                        {p.who ? <p className={styles.who}>{p.who}.</p> : null}
+                        {p.name && p.who !== p.name ? <p className={styles.name}>{p.name}</p> : null}
                         <p className={styles.now}>{p.now}</p>
                         <div className={styles.acts}>
                           {p.card ? (
-                            <OpenBook title={p.card} open={begin(p)}>
+                            <OpenBook title={p.card} open={p.act}>
                               <Link href={`/t/${p.slug}`} className="textlink">
                                 See the back cover
                               </Link>
                             </OpenBook>
                           ) : (
                             <Link href={p.href} className="button">
-                              {begin(p)}
+                              {p.act}
                             </Link>
                           )}
                         </div>
                         <p className={styles.from}>
-                          <b>{p.title}</b>, a story in the world of {p.world}.
+                          <b>{p.title}</b>
+                          {p.card ? `, ${lengthNote(p.card.length, p.card.chapters)}` : ". Chapter one needs no account"}.
                         </p>
                       </div>
                       <div className={styles.picture} data-stamped={bindingOf(p.slug, p.cloth)?.border ? "" : undefined}>
@@ -133,9 +115,9 @@ export function YouAre({ people, masthead, children }: { people: [Person, ...Per
                       </div>
                     </div>
                   ) : (
-                    <button type="button" className={styles.spine} onClick={() => pull(p)} aria-label={`${p.name ? "Be" : "Open"} ${calledBy(p)}, in the world of ${p.world}`}>
+                    <button type="button" className={styles.spine} onClick={() => pull(p)} aria-label={`${p.opens ? "Open" : "Be"} ${p.who} ${p.where}: ${p.title}`}>
                       <span>
-                        <b>{calledBy(p)}</b>
+                        <b>{p.who}</b>
                         <small>{p.world}</small>
                       </span>
                     </button>
@@ -150,5 +132,3 @@ export function YouAre({ people, masthead, children }: { people: [Person, ...Per
     </div>
   );
 }
-
-const begin = (p: Person) => (p.name ? `Begin as ${p.name}` : "Begin the story");

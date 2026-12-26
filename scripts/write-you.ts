@@ -17,7 +17,7 @@ async function main() {
       (await listedTitles(db)).map(async (t) => {
         if (t.you && !values.again) return;
         const you = await writeYou(db, t.planId, values.again);
-        console.log(you ? `${t.title}: ${you.who}. ${you.now}` : `${t.title}: none written`);
+        console.log(you ? `${t.title}: ${you.who} ${you.where}. ${you.now} [${you.act}]` : `${t.title}: none written`);
       }),
     );
   } finally {

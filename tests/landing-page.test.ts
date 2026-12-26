@@ -12,8 +12,11 @@ const person = (n: number, more: Partial<Person> = {}): Person => ({
   slug: `a-title-${n}`,
   title: `Title ${n}`,
   name: `Ada Finch ${n}`,
-  who: "a lamplighter in a harbour town",
+  opens: false,
+  who: "a lamplighter",
+  where: "in the harbour of The Lamps",
   now: "The lamp you lit an hour ago is out.",
+  act: "Climb the tower",
   world: "The Harbour",
   genre: "mystery",
   cloth: { color: "#336699", motif: "scales" },
@@ -22,36 +25,36 @@ const person = (n: number, more: Partial<Person> = {}): Person => ({
   ...more,
 });
 const choices = [
-  { id: "go-up", label: "Climb the tower", told: "You climb the tower." },
+  { id: "go-up", label: "Wake the harbour master", told: "You wake the harbour master." },
   { id: "go-home", label: "Go home and say nothing", told: "You go home." },
 ];
 const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) => renderToStaticMarkup(createElement(Landing, { people: [person(1), person(2), person(3)], choices, signUpOpen: true, ...props }));
-const words = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+const words = (html: string) => html.replace(/<[^>]+>/g, "").replaceAll("\u00a0", " ").replace(/\s+/g, " ");
 
 describe("the signed-out front page", () => {
-  it("says who the reader is, what has happened and how it works, and begins that chapter with no account asked for", () => {
+  it("says who the reader is and in whose world, what is happening and how it works, and begins that chapter with no account asked for", () => {
     const html = page();
-    expect(words(html)).toContain("Tonight, you are Ada Finch 1");
-    expect(words(html)).toContain("a lamplighter in a harbour town.The lamp you lit an hour ago is out.");
+    expect(words(html)).toContain("Tonight, you are a lamplighter in the harbour of The Lamps.");
+    expect(words(html)).toContain("Ada Finch 1The lamp you lit an hour ago is out.");
     expect(words(html)).toContain("Read a chapter. Choose what you do. The next chapter is written for you.");
-    expect(html).toMatch(/<a class="button" href="\/t\/a-title-1\/first">Begin as Ada Finch 1<\/a>/);
+    expect(html).toMatch(/<a class="button" href="\/t\/a-title-1\/first">Climb the tower<\/a>/);
+    expect(words(html)).toContain("Chapter one needs no account.");
     expect(html.match(/<h1/g)).toHaveLength(1);
   });
 
   it("stands every other title on the shelf as a button named by who it makes the reader", () => {
     const html = page();
     expect(html.match(/<button/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Be Ada Finch 2, in the world of The Harbour"');
+    expect(html).toContain('aria-label="Be a lamplighter in the harbour of The Lamps: Title 2"');
   });
 
   it("opens the title itself where the story leaves its character unnamed", () => {
-    const html = page({ people: [person(1, { name: null })] });
-    expect(words(html)).toContain("Tonight, you open Title 1");
-    expect(html).toContain(">Begin the story</a>");
+    const html = page({ people: [person(1, { name: null, opens: true, who: "Title 1", where: "in the world of The Harbour" })] });
+    expect(words(html)).toContain("Tonight, you open Title 1 in the world of The Harbour.");
   });
 
   it("carries a first choice into the chapter it ends, and shows none when there are none", () => {
-    expect(page()).toContain('href="/t/a-title-1/first?choice=go-up">Climb the tower</a>');
+    expect(page()).toContain('href="/t/a-title-1/first?choice=go-up">Wake the harbour master</a>');
     expect(page({ choices: [] })).not.toContain("Chapter one ends.");
   });
 

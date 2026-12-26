@@ -241,10 +241,10 @@ export const StoryPlanV3 = StoryPlanBase.refine((plan) => plan.spine !== undefin
 export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform((old) => fromV2(old))]);
 export type StoryPlan = z.infer<typeof StoryPlanV3>;
 
-export const YOU_WHO_MAX = 90;
-export const YOU_NOW_MAX = 240;
-const YouSchema = z.object({ who: z.string().trim().min(1).max(YOU_WHO_MAX), now: z.string().trim().min(1).max(YOU_NOW_MAX) });
-/** Who the reader is in a title and what has just happened to them (you.ts). */
+/** The longest each may be, in characters: they are set very large, so a long one is not printed. */
+export const YOU_MAX = { who: 32, where: 44, now: 200, act: 26 } as const;
+const YouSchema = z.object({ who: z.string().trim().min(1).max(YOU_MAX.who), where: z.string().trim().min(1).max(YOU_MAX.where), now: z.string().trim().min(1).max(YOU_MAX.now), act: z.string().trim().min(1).max(YOU_MAX.act) });
+/** Who the reader is in a title, in whose world, what is happening to them and the first thing they do about it (you.ts). */
 export type You = z.infer<typeof YouSchema>;
 /** The `you` kept beside a stored plan, whichever form the plan is in; none until its first chapter is written. */
 export const youOf = (stored: unknown): You | undefined => YouSchema.safeParse((stored as { you?: unknown } | null)?.you).data;

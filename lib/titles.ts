@@ -39,16 +39,20 @@ export type TitleCard = {
 };
 
 /**
- * A title as somebody to be, for the front page's shelf: its character, who they are and what has just happened to them, and the cloth,
- * face and picture its window wears. `name` is null when the story leaves the character unnamed. `href` is where a visitor with no account
+ * A title as somebody to be, for the front page's shelf: who the reader is and in whose world (`who` and `where`, the page's great
+ * line), what is happening to them, the first thing they do, and the cloth, face and picture its window wears. `name` is null when the
+ * story leaves the character unnamed; `opens` says `who` is the title itself, as it is when nothing says who the reader would be. `href` is where a visitor with no account
  * begins; a signed-in reader's has the `card` the book is opened with.
  */
 export type Person = {
   slug: string;
   title: string;
   name: string | null;
-  who: string | null;
+  opens: boolean;
+  who: string;
+  where: string;
   now: string;
+  act: string;
   world: string;
   genre: Genre;
   cloth: Cloth;

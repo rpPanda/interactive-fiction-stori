@@ -292,7 +292,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     cloth: world.cloth,
     rating: world.rating,
     ...(tags ? { tags } : {}),
-    ...(you ? { you: { who: displayCopy(you.who), now: displayCopy(you.now) } } : {}),
+    ...(you ? { you } : {}),
     length: plan.length ?? "short",
     chapters: plan.acts.length,
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.

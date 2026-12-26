@@ -43,8 +43,16 @@ const OPTIONAL_RECORDS = ["brief", "checked", "situations", "seeds", "standings"
 
 /** The seq of the world's latest published version, or null if it never was published. A rollback (`of`) names the earlier version's seq. */
 export async function publishedPin(db: Db, worldId: string): Promise<number | null> {
-  const published = await db.selectFrom("operation").select(["seq", "payload"]).where("world_id", "=", worldId).where("kind", "=", "version.publish").orderBy("seq", "desc").limit(1).executeTakeFirst();
-  return published ? ((published.payload as { of?: number }).of ?? Number(published.seq)) : null;
+  return (await publishedPins(db, [worldId])).get(worldId) ?? null;
+}
+
+/** publishedPin for many worlds at once, from one query: each world's pin, or null where it was never published. */
+export async function publishedPins(db: Db, worldIds: string[]): Promise<Map<string, number | null>> {
+  const pins = new Map<string, number | null>(worldIds.map((id) => [id, null]));
+  if (!worldIds.length) return pins;
+  const published = await db.selectFrom("operation").select(["world_id", "seq", "payload"]).distinctOn("world_id").where("world_id", "in", worldIds).where("kind", "=", "version.publish").orderBy("world_id").orderBy("seq", "desc").execute();
+  for (const row of published) pins.set(row.world_id, (row.payload as { of?: number }).of ?? Number(row.seq));
+  return pins;
 }
 
 /** The seq a new story pins: the world's latest published version, or its current seq if it never was published. */

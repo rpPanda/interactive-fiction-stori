@@ -7,12 +7,12 @@ import { sql } from "kysely";
 import type { Db } from "@/src/db";
 import { worldListed, type WorldGate } from "@/src/publishing/visibility";
 import { allowedCanons, defaultCanon, onShelf } from "@/src/world/controls";
-import { controlsFor, deskOf } from "@/src/world/controls-read";
+import { controlsAtMany, desksOf } from "@/src/world/controls-read";
 import { slugWords, WORLD_ADDRESS_LOCK } from "@/src/world/address";
 import { withAdvisoryLock } from "@/src/db/lock";
 import type { Rating, TitleDesk, WorldControls } from "@/src/world/operations";
 import { assignAddressesInTransaction, readyWorlds } from "@/src/world/ready";
-import { publishedPin, snapshotPart, snapshotProfile, topEntities, type WorldSnapshot } from "@/src/world/snapshot";
+import { publishedPin, publishedPins, snapshotPart, snapshotProfile, topEntities, type WorldSnapshot } from "@/src/world/snapshot";
 import { clothOf, type Cloth } from "@/lib/cloth";
 import type { Genre } from "@/lib/catalogue";
 import type { ShelfSlot } from "./genres";
@@ -109,15 +109,11 @@ export interface ShelfWorld {
   id: string;
   name: string;
   slug: string;
-  book: string | null;
   author: string | null;
   cloth: Cloth;
   /** Titles ready to open. */
   titles: number;
   rating: Rating;
-  /** Two lines from the world's profile, either may be null. */
-  summary: string | null;
-  setting: string | null;
 }
 
 export const titleSlug = (title: string, planId: string) => `${slugWords(title) || "story"}-${planId.replace(/-/g, "").slice(0, 8)}`;
@@ -313,9 +309,15 @@ function openingCanon(planned: Canon | undefined, controls: WorldControls): Cano
   return author && takes(author) ? author : (allowed.find(takes) ?? DEFAULT_CANON);
 }
 
-/** The controls and the desk of each of these worlds. */
-async function deskContexts(db: Db, worldIds: string[]): Promise<Map<string, DeskContext>> {
-  return new Map(await Promise.all(worldIds.map(async (id) => [id, { controls: await controlsFor(db, id), desk: await deskOf(db, id) }] as const)));
+/**
+ * The controls and the desk of each of these worlds, read from a fixed number of queries: the controls each has at its pin
+ * (controlsFor; a world never published is read whole, which holds the same operations as its latest seq) and its desk.
+ */
+async function deskContexts(db: Db, worldIds: string[], pins?: Map<string, number | null>): Promise<Map<string, DeskContext>> {
+  const published = pins ?? (await publishedPins(db, worldIds));
+  const controls = await controlsAtMany(db, new Map(worldIds.map((id) => [id, published.get(id) ?? null] as const)));
+  const desks = await desksOf(db, worldIds);
+  return new Map(worldIds.map((id) => [id, { controls: controls.get(id)!, desk: desks.get(id)! }] as const));
 }
 
 /**
@@ -324,6 +326,7 @@ async function deskContexts(db: Db, worldIds: string[]): Promise<Map<string, Des
  */
 async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders = true): Promise<Title[]> {
   if (!worlds.length) return [];
+  const pins = await publishedPins(db, worlds.map((w) => w.id));
   const all = await db
     .selectFrom("story_plan_pool")
     .select(["id", "world_id", "world_seq", "plan", "created_at", "story_id"])
@@ -336,12 +339,12 @@ async function shelf(db: Db, worlds: ReadyWorld[], slot?: ShelfSlot, asReaders =
     .orderBy("id")
     .execute();
   // A title planned against another version than the one new stories read is not on the shelf, even before it is retired.
-  const fits = publicationCheck(db);
+  const fits = publicationCheck(db, pins);
   const rows = (await Promise.all(all.map(async (r) => ((await fits(r.world_id, r.world_seq)) ? [r] : [])))).flat();
   const byId = new Map(worlds.map((w) => [w.id, w]));
   const from = await sources(db, worlds.map((w) => w.id));
   const opening = await openings(db, rows);
-  const ctx = await deskContexts(db, worlds.map((w) => w.id));
+  const ctx = await deskContexts(db, worlds.map((w) => w.id), pins);
   return rows.flatMap((r) => {
     const here = ctx.get(r.world_id)!;
     if (asReaders && !onShelf(here.controls, here.desk[r.id])) return [];
@@ -558,31 +561,22 @@ export async function listedTitles(db: Db): Promise<Title[]> {
   return shelf(db, (await readySlugged(db)).filter(worldListed));
 }
 
-/** The listed (public) ready worlds, oldest ready first, the same for every viewer, each with how many titles wait on its shelf (possibly none) and two lines of its profile. */
+/** The listed (public) ready worlds, oldest ready first, the same for every viewer, each with how many titles wait on its shelf (possibly none) and its author. */
 export async function readyWorldsWithTitles(db: Db, listed?: Title[]): Promise<ShelfWorld[]> {
   const worlds = (await readySlugged(db)).filter(worldListed);
   if (!worlds.length) return [];
-  const ids = worlds.map((w) => w.id);
   const counts = new Map<string, number>();
   for (const t of listed ?? (await shelf(db, worlds))) counts.set(t.world.id, (counts.get(t.world.id) ?? 0) + 1);
-  const from = await sources(db, ids);
-  const profiles = new Map(await Promise.all(ids.map(async (id) => [id, await profileOf(db, id)] as const)));
-  const line = (profile: Lines | undefined, field: string) => profile?.[field]?.text?.trim() || null;
-  return worlds.map((w) => {
-    const profile = profiles.get(w.id);
-    return {
-      id: w.id,
-      name: w.name,
-      slug: w.slug,
-      book: from.get(w.id)?.book ?? null,
-      author: from.get(w.id)?.author ?? null,
-      cloth: w.cloth,
-      titles: counts.get(w.id) ?? 0,
-      rating: w.rating,
-      summary: line(profile, "summary"),
-      setting: line(profile, "setting"),
-    };
-  });
+  const from = await sources(db, worlds.map((w) => w.id));
+  return worlds.map((w) => ({
+    id: w.id,
+    name: w.name,
+    slug: w.slug,
+    author: from.get(w.id)?.author ?? null,
+    cloth: w.cloth,
+    titles: counts.get(w.id) ?? 0,
+    rating: w.rating,
+  }));
 }
 
 const hash = (...parts: string[]) => createHash("sha256").update(parts.join("|")).digest("hex");

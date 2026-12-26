@@ -101,6 +101,9 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
   const chapter = sampleChapter();
   const partEnd = samplePartEnd();
   const textStep: TextStep = larger ? "large" : "standard";
+  const material = previewMaterial(picture, groups.pictures.frequency, choiceId);
+  const pictures =
+    material.plate && material.passage ? [{ ...material.plate, chapter: material.passage.chapter }] : [];
 
   function showSurface(next: Surface) {
     setSurface(next);
@@ -217,7 +220,8 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
               mode={shown.interlude}
               effect={shown.effect}
               interior={shown.interior}
-              material={previewMaterial(picture, groups.pictures.frequency, choiceId)}
+              material={material}
+              pictures={pictures}
               reducedMotion={reduced}
               onOpenPerson={() => setNote("In the book, a name opens its entry in the journal.")}
               onRecap={() => setNote("In the book, this opens the story so far.")}
@@ -330,6 +334,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
           className={`${page.page} ${styles.book}`}
           data-ready
           data-mode={night ? "night" : "day"}
+          data-frame={kit.marks.plateFrame}
           style={{ ...lookStyle(kit), ...nightStyle(kit), ...textStyle(kit, textStep), ...bandStyle({ genre }) }}
           {...lookData(kit)}
         >

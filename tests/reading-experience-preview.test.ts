@@ -20,7 +20,7 @@ import {
   SURFACES,
   waitFor,
 } from "@/app/worlds/[worldId]/stories/[candidateId]/reading-preview-state";
-import { groupsOf } from "@/lib/kit-style";
+import { groupsOf, kitData } from "@/lib/kit-style";
 import { PUBLISHED_KITS } from "@/lib/published-looks";
 import { buildCustomExperience } from "@/lib/reading-recipes";
 
@@ -88,6 +88,60 @@ describe("the preview page", () => {
   it("says so when the draft is invalid, and says when the opening is not written", () => {
     expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [OPENING], stale: true }))).toContain("your last valid settings");
     expect(renderToStaticMarkup(createElement(ReadingPreview, { ...props, openingText: [] }))).toContain("The opening is not written yet.");
+  });
+
+  it("sets the book root's frame from the effective kit and carries the same kit data as the reader", () => {
+    const library = buildCustomExperience("the-library", worldKit);
+    const plateFrame: "bare" | "ruled" = library.kit.marks.plateFrame === "ruled" ? "bare" : "ruled";
+    const kit = { ...library.kit, marks: { ...library.kit.marks, plateFrame } };
+    const experience = { ...library, kit };
+    const html = renderToStaticMarkup(createElement(ReadingPreview, { ...props, experience }));
+
+    expect(html).toContain(`data-frame="${plateFrame}"`);
+    for (const [name, value] of Object.entries(kitData(kit))) {
+      expect(html).toContain(`${name}="${value}"`);
+    }
+  });
+
+  it("shows a chapter picture for picture-bearing recipes, but none when the author marks it missing", () => {
+    for (const recipeId of ["the-library", "gaslight"] as const) {
+      const experience = buildCustomExperience(recipeId, worldKit);
+      const material = previewMaterial(true, groupsOf(experience.kit).pictures.frequency, DEFAULT_CHOICE_ID);
+      expect(material.plate).not.toBeNull();
+      expect(material.passage).not.toBeNull();
+      const picture = { ...material.plate!, chapter: material.passage!.chapter };
+      const html = renderToStaticMarkup(
+        createElement(InterludeLeaf, {
+          wait: waitFor(5),
+          mode: experience.interlude,
+          effect: experience.effect,
+          interior: experience.interior,
+          material,
+          pictures: [picture],
+          onOpenPerson: () => {},
+          onRecap: () => {},
+          onReturn: () => {},
+        }),
+      );
+
+      expect(html).toContain(`src="${picture.src}"`);
+    }
+
+    const missingMaterial = previewMaterial(false, frequency, DEFAULT_CHOICE_ID);
+    const missingHtml = renderToStaticMarkup(
+      createElement(InterludeLeaf, {
+        wait: waitFor(5),
+        mode: "memory",
+        effect: "still",
+        interior: "existing",
+        material: missingMaterial,
+        pictures: [],
+        onOpenPerson: () => {},
+        onRecap: () => {},
+        onReturn: () => {},
+      }),
+    );
+    expect(missingHtml).not.toContain("/story-art/v1/");
   });
 
   it("offers a labeled part transition from the synthetic route using the reader's part-end markup", () => {

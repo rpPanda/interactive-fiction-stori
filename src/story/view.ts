@@ -6,6 +6,7 @@ import type { Db } from "@/src/db";
 import { FORMS } from "./plan-telling";
 import { displayCopy } from "./display-copy";
 import { partFields, typeParagraphs, type ActBreak, type PartSpan, type ChapterView, type EndingTone, type EndingView, type Paragraph, type SectionView, type StoryView } from "@/lib/story";
+import type { StoryGlance } from "@/lib/books";
 import type { Mood } from "@/lib/kit-mood";
 import { nameIn } from "@/lib/reading-text";
 import { frontispieceFor, type Frontispiece } from "@/src/art/frontispiece";
@@ -220,6 +221,27 @@ export function setParagraphs(stored: string[], number: number, forms: SectionVi
   return typeParagraphs(stored.map((text, i): Paragraph => ({ id: `${number}.${prefix}${i + 1}`, text })), forms);
 }
 
+/** What the view reads of a story's log: under the old rules as it was accepted, otherwise as it is replayed. */
+const shapeOf = (ops: StoredOperation[]): Shape => (isClosed(ops) ? legacy(ops) : current(ops));
+
+/**
+ * The chapters the reader has come to, in order, from the chapter rows written so far: each on the branch the reader took into
+ * it, stopping at the first chapter with no row. Each says whether it is the last of an ended story and which choice the reader
+ * made after it. storyView and storyGlance both read the story this way.
+ */
+function reachedChapters<R extends { number: number; branch: string }>(state: Shape, rows: R[]) {
+  const branches = ["", ...state.chosen.map((c) => c.action)];
+  const reached = [];
+  for (let number = 1; number <= state.chapter; number++) {
+    const row = rows.find((r) => r.number === number && r.branch === branches[number - 1]);
+    if (!row) break;
+    const offered = state.offered[number] ?? [];
+    const made = state.chosen.find((c) => c.after === number);
+    reached.push({ number, row, last: number === state.chapter && state.ending !== null, madeChoice: made ? offered.find((c) => c.action === made.action) : undefined });
+  }
+  return reached;
+}
+
 /**
  * The story as its reader may see it, or null if there is no such story. With `world`, the people met also carry what the
  * world adds to them (peopleWorld, src/story/whos-who.ts): asked for by the who's who alone, since the poll does not need it.
@@ -229,14 +251,13 @@ export async function storyView(db: Db, storyId: string, { world = false, passiv
   if (!story) return null;
   const ops = await loadStoryOperations(db, storyId);
   const closed = isClosed(ops);
-  const state = closed ? legacy(ops) : current(ops);
+  const state = shapeOf(ops);
   const rows = await db
     .selectFrom("story_chapter")
     .select(["number", "branch", "title", "paragraphs", "complete", "error", "brief"])
     .where("story_id", "=", storyId)
     .where("number", "<=", state.chapter)
     .execute();
-  const branches = ["", ...state.chosen.map((c) => c.action)];
   const planned = new Set(
     (await db.selectFrom("story_chapter").select(["number", "branch"]).where("story_id", "=", storyId).execute()).map((r) => `${r.number}/${r.branch}`),
   );
@@ -246,11 +267,8 @@ export async function storyView(db: Db, storyId: string, { world = false, passiv
   let failed = false;
   let actBreak: ActBreak | null = null;
   const chapters: ChapterView[] = [];
-  for (let number = 1; number <= state.chapter; number++) {
-    const row = rows.find((r) => r.number === number && r.branch === branches[number - 1]);
-    if (!row) break;
+  for (const { number, row, last, madeChoice } of reachedChapters(state, rows)) {
     failed ||= Boolean(row.error);
-    const last = number === state.chapter && state.ending !== null;
     let texts = row.paragraphs as string[];
     let epilogue: string[] = [];
     // A closed story's unfinished last chapter is shown whole, epilogue and all: it will never be completed.
@@ -263,8 +281,6 @@ export async function storyView(db: Db, storyId: string, { world = false, passiv
     const body = setParagraphs(texts, number, brief.success ? (brief.data.sections ?? []).map((s) => s.telling.form) : []);
     const after = setParagraphs(epilogue, number, [], "e");
     const offered = state.offered[number] ?? [];
-    const made = state.chosen.find((c) => c.after === number);
-    const madeChoice = made ? offered.find((c) => c.action === made.action) : undefined;
     chapters.push({
       number,
       title: row.title,
@@ -340,6 +356,25 @@ export async function storyView(db: Db, storyId: string, { world = false, passiv
     ...(bound?.pending ? { frontispiecePending: true } : {}),
     ...(art.pending ? { headpiecePending: true } : {}),
     ...(actBreak ? { actBreak } : {}),
+  });
+}
+
+/**
+ * What Your books reads of a story: the same target, chapters (complete, and the choice made after each) and ending line as
+ * storyView gives, and none of the text, pictures or world. Writes nothing.
+ */
+export async function storyGlance(db: Db, storyId: string): Promise<StoryGlance | null> {
+  const story = await db.selectFrom("story").select("id").where("id", "=", storyId).executeTakeFirst();
+  if (!story) return null;
+  const ops = await loadStoryOperations(db, storyId);
+  const state = shapeOf(ops);
+  const rows = await db.selectFrom("story_chapter").select(["number", "branch", "complete"]).where("story_id", "=", storyId).where("number", "<=", state.chapter).execute();
+  const reached = reachedChapters(state, rows);
+  const ended = reached.find((c) => c.last && c.row.complete);
+  return displayStory({
+    target: state.target,
+    chapters: reached.map(({ number, row, madeChoice }) => ({ number, complete: row.complete, chosen: madeChoice ? { id: madeChoice.action } : null })),
+    ending: ended ? { line: firstSentence(state.ending!.line) } : null,
   });
 }
 

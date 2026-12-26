@@ -13,7 +13,7 @@ import { repeatNames, repeatProblems, summarise, surname } from "@/src/story/rec
 import { emptyStory, legalActions, reckoning, replayStory, STORY_OPERATION_SCHEMA_VERSION, StoryClosed, StoryOperationRejected, takeAction, type StoryOperation, type StoryOperationBody, type StoryState } from "@/src/story/state";
 import { fallbackPick, offerProblem } from "@/src/story/telling/choices";
 import { appendStoryOperations, createStory, loadStory } from "@/src/story/store";
-import { storyView } from "@/src/story/view";
+import { storyGlance, storyView, type ReaderStory } from "@/src/story/view";
 import { PROTAGONIST } from "@/src/story/terms";
 import { createTestDb } from "./test-db";
 
@@ -438,11 +438,15 @@ describe("story store", () => {
     expect(view.chapters[0].chosen).toEqual({ id: "search-room", told: "Hester did search-room." });
     // It reached the old rules' early ending: shown as it was written, as the tone it amounts to.
     expect(view.ending).toEqual({ tone: "dark", line: "Hester is caught.", epilogue: [{ id: "2.e1", text: "After." }] });
+    // Your books reads the same progress as the reading view, and none of the text: the target, each chapter's completeness and choice, and the ending line.
+    const shown = (story: ReaderStory) => ({ target: story.target, chapters: story.chapters.map((c) => ({ number: c.number, complete: c.complete, chosen: c.chosen && { id: c.chosen.id } })), ending: story.ending && { line: story.ending.line } });
+    expect(await storyGlance(db, id)).toEqual(shown(view));
     // Had its last chapter been left unfinished, everything stored is still there to read, and no ending is claimed.
     await db.updateTable("story_chapter").set({ complete: false }).where("story_id", "=", id).where("number", "=", 2).execute();
     const unfinished = (await storyView(db, id))!;
     expect(unfinished.chapters[1].paragraphs.map((p) => p.text)).toEqual(["The second.", "* * *", "After."]);
     expect(unfinished.ending).toBeNull();
+    expect(await storyGlance(db, id)).toEqual(shown(unfinished));
   });
 });
 

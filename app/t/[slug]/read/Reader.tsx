@@ -685,6 +685,7 @@ function Book({
   const [localNight, setLocalNight] = useState<NightChoice | null>(null);
   const [localStep, setLocalStep] = useState<TextStep | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [journalUsed, setJournalUsed] = useState(false); // opened at least once on this page
   const [settingsAsk, setSettingsAsk] = useState(0); // bumped by the reading settings control: the journal opens at its type and lighting
   const [sofarAsk, setSofarAsk] = useState(0); // bumped by Read the story so far: the journal opens at its story-so-far section
   const [live, setLive] = useState(false); // the reader has turned a page here
@@ -823,9 +824,10 @@ function Book({
   useEffect(() => {
     if (persist && storyId && ek === t.slug) writeStoryCookie(t.slug, storyId);
   }, [persist, storyId, ek, t.slug]);
-  // What the world adds to the people met (the who's who): read when a chapter has been finished or someone new has been named,
-  // never at each poll. The server cuts it to the story's place in the book and to what the viewpoint character knows.
-  const whoKey = liveView && !liveView.closed && liveView.chapters.length > 1 ? `${liveView.chapters.length}|${Object.keys(liveView.people).join("|")}` : null;
+  // What the world adds to the people met (the who's who): read once the journal has been opened, then when a chapter has been
+  // finished or someone new has been named, never at each poll. It is read through the whole world, so not before it is wanted.
+  // The server cuts it to the story's place in the book and to what the viewpoint character knows.
+  const whoKey = journalUsed && liveView && !liveView.closed && liveView.chapters.length > 1 ? `${liveView.chapters.length}|${Object.keys(liveView.people).join("|")}` : null;
   useEffect(() => {
     if (!storyId || !whoKey) return;
     let stop = false;
@@ -1927,6 +1929,7 @@ function Book({
     if (waitingAtLiveEdge) engageWaitRef.current();
     openerRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setJournalOpen(true);
+    setJournalUsed(true);
   }, [waitingAtLiveEdge]);
 
   // The reading settings open the journal at its type and lighting controls, or move an open journal to them.

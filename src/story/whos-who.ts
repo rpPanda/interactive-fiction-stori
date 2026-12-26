@@ -53,6 +53,8 @@ const sentence = (text: string) => (/[.!?…”’"')]$/u.test(text) ? text : `$
 
 /** What the world adds to each met person's entry, by cast name; a person with nothing to add is left out. */
 export async function worldWho(db: Db, input: WhoInput): Promise<Record<string, WhoLine[]>> {
+  // Only a character of the world has anything to add, and finding it means reading the whole world and book.
+  if (!input.cast.some((c) => c.worldName && input.met.includes(c.name))) return {};
   const view: WorldView = {
     worldId: input.worldId,
     seq: input.seq,

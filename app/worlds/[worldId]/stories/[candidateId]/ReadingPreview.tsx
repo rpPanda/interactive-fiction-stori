@@ -15,7 +15,7 @@ import { nightStyle, textStyle, type TextStep } from "@/lib/reading-kit";
 import type { ReadingExperienceV1 } from "@/lib/reading-experience";
 import { fill } from "@/lib/reading-text";
 import { InterludeLeaf } from "@/app/t/[slug]/read/InterludeLeaf";
-import { ChapterNumber, ChoiceMark, CloseMark, Headpiece } from "@/app/t/[slug]/read/KitParts";
+import { ChapterNumber, ChoiceMark, CloseMark, Headpiece, PartEnd } from "@/app/t/[slug]/read/KitParts";
 import page from "@/app/t/[slug]/read/read.module.css";
 import styles from "./reading-preview.module.css";
 import {
@@ -25,6 +25,7 @@ import {
   SAMPLE_READER,
   sampleChapter,
   sampleChoices,
+  samplePartEnd,
   sampleParagraphs,
   shownExperience,
   SURFACES,
@@ -35,7 +36,14 @@ import {
   type WaitChoice,
 } from "./reading-preview-state";
 
-const SURFACE_NAMES: Record<Surface, string> = { opening: "Opening", chapter: "Chapter", choice: "Choice", waiting: "Waiting", ending: "Ending" };
+const SURFACE_NAMES: Record<Surface, string> = {
+  opening: "Opening",
+  chapter: "Chapter",
+  choice: "Choice",
+  waiting: "Waiting",
+  "part-end": "Part end",
+  ending: "Ending",
+};
 const WAIT_NAMES: Record<WaitChoice, string> = { 0: "0 s", 5: "5 s", 20: "20 s", 45: "45 s", 75: "75 s", 120: "120 s", ready: "Ready" };
 
 export type ReadingPreviewProps = {
@@ -91,6 +99,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
   const kit = shown.kit;
   const groups = groupsOf(kit);
   const chapter = sampleChapter();
+  const partEnd = samplePartEnd();
   const textStep: TextStep = larger ? "large" : "standard";
 
   function showSurface(next: Surface) {
@@ -215,6 +224,14 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
               onBooks={() => setNote("In the book, this opens Your books.")}
               onReturn={() => showSurface("chapter")}
             />
+          </>
+        );
+      case "part-end":
+        return (
+          <>
+            {sampleLabel}
+            {told ? <p className={page.told}>{told}</p> : null}
+            <PartEnd {...partEnd} onWho={() => {}} blankRef={() => {}} />
           </>
         );
       case "ending":

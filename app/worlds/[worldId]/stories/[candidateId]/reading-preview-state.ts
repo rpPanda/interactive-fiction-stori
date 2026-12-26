@@ -14,8 +14,9 @@ import { resolveReadingExperience, type ReadingExperienceV1 } from "@/lib/readin
 import { fill, PLACES } from "@/lib/reading-text";
 import type { ChapterView, SampleChoice } from "@/lib/story";
 import { classifyWaitState } from "@/lib/waiting-scene-state";
+import { recapOf } from "@/app/t/[slug]/read/kit-marks";
 
-export const SURFACES = ["opening", "chapter", "choice", "waiting", "ending"] as const;
+export const SURFACES = ["opening", "chapter", "choice", "waiting", "part-end", "ending"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 /** Seconds of waiting, or the content arriving at once. */
@@ -46,6 +47,16 @@ export function shownExperience(experience: ReadingExperienceV1 | null, worldKit
 /** The sample chapter the chapter, choice and ending pages are set from. */
 export function sampleChapter(): ChapterView | undefined {
   return sampleStep("completed-chapter")?.input.chapters.at(-1);
+}
+
+/** The part break from the same synthetic route the reader's interlude preview uses. */
+export function samplePartEnd() {
+  const input = sampleStep("part-break")?.input;
+  return {
+    recap: recapOf(input?.chapters ?? []),
+    people: Object.keys(input?.people ?? {}).map((name) => ({ name, entry: false })),
+    stage: input?.actBreak?.stage,
+  };
 }
 
 /** The choice a fresh preview has picked: the first the sample's choice page offers. */

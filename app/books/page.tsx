@@ -65,6 +65,9 @@ async function Worlds() {
   );
 }
 
+/** Tonight's titles on this page, the most it shows before the rest are a search away. */
+const SHOWN = 30;
+
 /** Tonight's titles, for a reader with no books yet: the shelf they can start from. */
 async function Tonight() {
   await connection();
@@ -77,19 +80,27 @@ async function Tonight() {
       </Link>
     );
   }
-  const plates = await platesFor(db, titles);
+  const shown = titles.slice(0, SHOWN);
+  const plates = await platesFor(db, shown);
   return (
-    <ul className={styles.tonight} aria-label="Tonight’s titles">
-      {titles.map((t) => {
-        const card = cardOf(t, plates[t.slug]);
-        return (
-          <li key={card.slug}>
-            <Link href={`/t/${card.slug}`} className={styles.coverLink} aria-label={`${card.title}. ${card.question} ${card.hook} Read the back cover.`}>
-              <Cover title={coverOf(card)} heading="p" sizes="(max-width: 700px) 80vw, 12rem" />
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className={styles.tonight} aria-label="Tonight’s titles">
+        {shown.map((t) => {
+          const card = cardOf(t, plates[t.slug]);
+          return (
+            <li key={card.slug}>
+              <Link href={`/t/${card.slug}`} className={styles.coverLink} aria-label={`${card.title}. ${card.question} ${card.hook} Read the back cover.`}>
+                <Cover title={coverOf(card)} heading="p" sizes="(max-width: 700px) 80vw, 12rem" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {titles.length > SHOWN ? (
+        <Link href="/?find=1" className="textlink">
+          All of tonight’s titles
+        </Link>
+      ) : null}
+    </>
   );
 }

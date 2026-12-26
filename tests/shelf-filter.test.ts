@@ -9,6 +9,7 @@ import {
   lengthFilterOptions,
   shelfFilterState,
   shelfTagOptions,
+  shownCount,
   tagsForRating,
   type ShelfFilterTitle,
 } from "@/lib/shelf-filter";
@@ -37,6 +38,8 @@ const tags = (overrides: Partial<StoryTags> = {}): StoryTags => ({
 const titles: ShelfFilterTitle[] = [
   {
     title: "The Lamplighter’s Ledger",
+    author: "Arthur Conan Doyle",
+    book: "The Adventures of Sherlock Holmes",
     genre: "mystery",
     length: "short",
     world: { name: "Sherlock Holmes’s London", slug: "holmes-london" },
@@ -45,13 +48,15 @@ const titles: ShelfFilterTitle[] = [
   },
   {
     title: "A Winter Engagement",
+    author: "Jane Austen",
+    book: "Pride and Prejudice",
     genre: "romance",
     length: "medium",
     world: { name: "Pride and Prejudice", slug: "pride-prejudice" },
     rating: "everyone",
     tags: tags({ kind: ["Slow burn"], moods: ["Cosy", "Tense"], themes: ["Loyalty"], notices: ["Sexual content (not explicit)"] }),
   },
-  { title: "The Missing Map", genre: "adventure", length: "novel", world: { name: "Sherlock Holmes’s London", slug: "holmes-london" } },
+  { title: "The Missing Map", author: null, book: null, genre: "adventure", length: "novel", world: { name: "Sherlock Holmes’s London", slug: "holmes-london" } },
 ];
 
 describe("shelf filters", () => {
@@ -74,6 +79,20 @@ describe("shelf filters", () => {
   it("gives no titles for a combination no title has", () => {
     const filters = shelfFilterState(titles, { genre: "romance", length: "short", world: "pride-prejudice" });
     expect(filterShelfTitles(titles, filters)).toEqual([]);
+  });
+
+  it("also matches the author and the source book, word by word and without accents", () => {
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "CONAN doyle" }))).toEqual([titles[0]]);
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "austén prejudice" }))).toEqual([titles[1]]);
+    // Each word must be in the same title: an author here and a title word there match nothing; a title with no author still matches on its title.
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "austen missing" }))).toEqual([]);
+    expect(filterShelfTitles(titles, shelfFilterState(titles, { q: "missing map" }))).toEqual([titles[2]]);
+  });
+
+  it("reads how many titles or worlds an address asks for, and falls back to the first page", () => {
+    expect(shownCount("60", 30)).toBe(60);
+    expect(shownCount("24", 12)).toBe(24);
+    for (const junk of [undefined, "", "junk", "-30", "0", "2.5", "12", "99999", "1e99", ["60"]]) expect(shownCount(junk, 30)).toBe(30);
   });
 
   it("keeps valid genre and length options even when tonight has no matching titles", () => {

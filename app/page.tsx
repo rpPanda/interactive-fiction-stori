@@ -13,7 +13,7 @@ import { WorldPicture } from "@/components/WorldPicture";
 import { YouAre } from "@/components/YouAre";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
-import { activeFilterCount, filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState, shelfTagOptions, tagsForRating } from "@/lib/shelf-filter";
+import { activeFilterCount, filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterHref, shelfFilterState, shelfTagOptions, shownCount, tagsForRating } from "@/lib/shelf-filter";
 import { coverOf, FOR, lengthNote, type Person } from "@/lib/titles";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
@@ -40,6 +40,9 @@ export default function TonightsTitles({ searchParams = Promise.resolve({}) }: {
 
 /** The most worlds the front page shows; the rest are a search away. */
 const WORLDS = 6;
+/** A search shows this many titles and worlds at first; "Show more" adds that many again. */
+const TITLES_PAGE = 30;
+const WORLDS_PAGE = 12;
 
 /**
  * Where a visitor starts. When the site needs an account to read (SITE_SIGNIN_REQUIRED), someone not signed in is shown what
@@ -58,12 +61,21 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   const [tonight, worlds, query, mine] = await Promise.all([tonightsTitles(db, now, listed), readyWorldsWithTitles(db, listed), searchParams, user ? openedBooks(db, user.id) : null]);
   const filters = shelfFilterState(tonight, query);
   const finding = "find" in query || activeFilterCount(filters) > 0;
-  const plates = await platesFor(db, tonight);
+  const matching = filterShelfTitles(tonight, filters);
+  const titleCount = finding ? shownCount(query.show, TITLES_PAGE) : matching.length;
+  const shownTitles = matching.slice(0, titleCount);
+  const worldCount = shownCount(query.showWorlds, WORLDS_PAGE);
+  // Tonight's titles take turns by world, so the worlds whose turn comes first are tonight's worlds.
+  const turn = new Map([...new Set(tonight.map((t) => t.world.id))].map((id, i) => [id, i]));
+  const open = worlds.toSorted((a, b) => (turn.get(a.id) ?? Infinity) - (turn.get(b.id) ?? Infinity) || 0).slice(0, finding ? worldCount : WORLDS);
+  // The front page sorts its titles by picture, so it reads them all; a search reads only the covers and worlds it draws.
+  const toPlate = finding ? tonight.filter((t) => shownTitles.includes(t) || open.some((w) => w.id === t.world.id)) : tonight;
+  const plates = await platesFor(db, toPlate);
   const unread = tonight.filter((t) => !mine?.slugs.has(t.slug));
   // The window opens as somebody with a picture.
   const pictured = finding ? [] : unread.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
   const [first, ...others] = [...pictured.slice(0, 1), ...unread.filter((t) => t !== pictured[0])].slice(0, finding ? 0 : PEOPLE).map((t): Person => ({ ...personOf(t, plates[t.slug]), card: cardOf(t, plates[t.slug]) }));
-  const titles: ShelfTitle[] = filterShelfTitles(tonight, filters)
+  const titles: ShelfTitle[] = shownTitles
     .map((t) => {
       const card = cardOf(t, plates[t.slug]);
       return {
@@ -76,9 +88,6 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         note: card.world.name,
       };
     });
-  // Tonight's titles take turns by world, so the worlds whose turn comes first are tonight's worlds.
-  const turn = new Map([...new Set(tonight.map((t) => t.world.id))].map((id, i) => [id, i]));
-  const open = worlds.toSorted((a, b) => (turn.get(a.id) ?? Infinity) - (turn.get(b.id) ?? Infinity) || 0).slice(0, finding ? undefined : WORLDS);
   const cards = await Promise.all(
     open.map(async (w) => {
       const own = tonight.filter((t) => t.world.id === w.id);
@@ -104,12 +113,25 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
       <KeptPlace kept={mine?.reading ?? null} />
     </Masthead>
   );
+  // "Show more" keeps the filters and the other count; a changed filter starts again from the first page.
+  const showHref = (show: number, showWorlds: number) => `${shelfFilterHref(filters)}&show=${show}&showWorlds=${showWorlds}`;
+  const moreTitles =
+    shownTitles.length < matching.length ? (
+      <Link href={showHref(titleCount + TITLES_PAGE, worldCount)} scroll={false} className="textlink">
+        Show more titles
+      </Link>
+    ) : undefined;
   const walk = cards.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
             <h2 id="worlds">Or walk into a world</h2>
-            {open.length < worlds.length ? (
+            {open.length < worlds.length && !finding ? (
               <Link href="/?find=1#worlds" className="textlink">
                 All {worlds.length} worlds
+              </Link>
+            ) : null}
+            {open.length < worlds.length && finding ? (
+              <Link href={showHref(titleCount, worldCount + WORLDS_PAGE)} scroll={false} className="textlink">
+                Show more worlds
               </Link>
             ) : null}
             <ul className={styles.list}>
@@ -168,6 +190,8 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
           inProgress={finding ? null : "browser"}
           save={Boolean(user)}
           small
+          more={moreTitles}
+          extended={finding && titleCount > TITLES_PAGE}
           welcome={<Welcome />}
           emptyState={tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined}
           filters={
@@ -178,7 +202,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
                 lengths={lengthFilterOptions}
                 worlds={Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }))}
                 tagOptions={shelfTagOptions(tonight, filters)}
-                resultCount={titles.length}
+                resultCount={matching.length}
               />
             ) : null
           }

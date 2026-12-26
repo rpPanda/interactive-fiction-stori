@@ -47,6 +47,8 @@ type Props = {
   emptyState?: ReactNode; // shown when no fresh covers remain
   save?: boolean; // offer save-for-later controls on this live shelf
   small?: boolean; // five to a row, under something larger that has already said where the reader is
+  more?: ReactNode; // a link to the rest of the list, under the covers
+  extended?: boolean; // more of this list was asked for, so the row keeps the place the reader has reached
 };
 
 const TITLE_STEP = 450;
@@ -96,17 +98,17 @@ function statusLine(stages: CoverStage[]) {
   return `The titles are ready to read. Covers developing: ${ready} of ${stages.length} done.`;
 }
 
-export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState, save = false, small = false }: Props) {
+export function Shelf({ titles, emerge = false, inProgress = null, label, welcome, filters, emptyState, save = false, small = false, more, extended = false }: Props) {
   const mine = useInProgress(inProgress);
   // A book being read is not also offered as a fresh title on the same shelf.
   const shown = emerge ? titles : titles.filter((t) => t.slug !== mine?.slug);
   const { stages, live } = useEmergence(shown.length, emerge);
-  // A new search starts from its first cover, however far along the last one's row the reader was.
+  // A new search starts from its first cover, however far along the last one's row the reader was; "Show more" only adds covers at the end.
   const row = useRef<HTMLOListElement>(null);
   const standing = shown.map((t) => t.slug).join(" ");
   useEffect(() => {
-    row.current?.scrollTo({ left: 0, behavior: "instant" });
-  }, [standing]);
+    if (!extended) row.current?.scrollTo({ left: 0, behavior: "instant" });
+  }, [standing, extended]);
 
   return (
     <section className={styles.shelf} aria-label={label} data-small={small || undefined}>
@@ -157,6 +159,7 @@ export function Shelf({ titles, emerge = false, inProgress = null, label, welcom
           </div>
         ) : null}
       </div>
+      {more ? <p className={styles.more}>{more}</p> : null}
     </section>
   );
 }

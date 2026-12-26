@@ -37,11 +37,20 @@ const NO_ISSUES: ReadingExperienceIssue[] = [];
 const STALE_EXPERIENCE = "This story changed. Reload the saved version before publishing.";
 const CLEAN_DRAFT_STATUS: ReadingExperienceDraftStatus = { dirty: false, valid: true, errors: NO_ISSUES };
 type DraftSnapshot = { revision: number; experience: ReadingExperienceV1 | null; status: ReadingExperienceDraftStatus; policy: string; stale: boolean };
-const draftPolicy = (published: boolean, readOnlyReason: string | null) => JSON.stringify([published, readOnlyReason]);
+const draftPolicy = (published: boolean) => JSON.stringify([published]);
+
+export function draftRevisionIsStale(revision: number, latestRevision: number, dirty: boolean, alreadyStale = false): boolean {
+  return alreadyStale || (revision !== latestRevision && dirty);
+}
 
 /** A never-saved inherited design may fail today's save floor; publication still follows the existing fallback. */
-export function readingExperiencePublishBlockReason(status: ReadingExperienceDraftStatus, saved: SavedExperience, stale = false): string | null {
-  if (stale) return STALE_EXPERIENCE;
+export function readingExperiencePublishBlockReason(
+  status: ReadingExperienceDraftStatus,
+  saved: SavedExperience,
+  staleDraft = false,
+  saveWasStale = false,
+): string | null {
+  if (staleDraft || saveWasStale) return STALE_EXPERIENCE;
   if (saved.damaged) return "Save a replacement reading experience before publishing.";
   if (saved.unavailable && !status.dirty) return "Selected chapter illustrations are unavailable. Choose another picture mode and save it before publishing.";
   if (status.dirty) return "Save this story’s reading experience before publishing.";
@@ -75,11 +84,11 @@ export function CandidateReadingExperience({
     revision: initialSaved.revision,
     experience: initialSaved.experience,
     status: CLEAN_DRAFT_STATUS,
-    policy: draftPolicy(published, readOnlyReason),
+    policy: draftPolicy(published),
     stale: false,
   }));
-  const samePolicy = draftSnapshot.policy === draftPolicy(published, readOnlyReason);
-  const staleDraft = samePolicy && (draftSnapshot.stale || (draftSnapshot.revision !== stored.revision && draftSnapshot.status.dirty));
+  const samePolicy = draftSnapshot.policy === draftPolicy(published);
+  const staleDraft = samePolicy && draftRevisionIsStale(draftSnapshot.revision, stored.revision, draftSnapshot.status.dirty, draftSnapshot.stale);
   const isDraftCurrent = draftSnapshot.revision === stored.revision || staleDraft;
   const experience = isDraftCurrent ? draftSnapshot.experience : stored.experience;
   const draftStatus = isDraftCurrent ? draftSnapshot.status : CLEAN_DRAFT_STATUS;
@@ -89,7 +98,7 @@ export function CandidateReadingExperience({
   const serverErrors = saveResult?.ok === false ? (saveResult.errors ?? NO_ISSUES) : NO_ISSUES;
   const saveError = saveResult?.ok === false ? saveResult.error : null;
   const saveWasStale = saveError === STALE_EXPERIENCE;
-  const blockReason = readOnlyReason ?? readingExperiencePublishBlockReason(draftStatus, stored, staleDraft);
+  const blockReason = readOnlyReason ?? readingExperiencePublishBlockReason(draftStatus, stored, staleDraft, saveWasStale);
   const canPublish = !pending && !published && blockReason === null;
   const inheritedFallback =
     !draftStatus.valid &&
@@ -100,8 +109,8 @@ export function CandidateReadingExperience({
 
   function onDraftChange(next: ReadingExperienceV1 | null, status: ReadingExperienceDraftStatus) {
     setDraftSnapshot((current) => {
-      const policy = draftPolicy(published, readOnlyReason);
-      const stale = current.policy === policy && (current.stale || (current.revision !== stored.revision && current.status.dirty));
+      const policy = draftPolicy(published);
+      const stale = current.policy === policy && draftRevisionIsStale(current.revision, stored.revision, status.dirty, current.stale);
       return { revision: stale ? current.revision : stored.revision, experience: next, status, policy, stale };
     });
   }
@@ -123,7 +132,7 @@ export function CandidateReadingExperience({
             revision: result.revision,
             experience: next,
             status: CLEAN_DRAFT_STATUS,
-            policy: draftPolicy(published, readOnlyReason),
+            policy: draftPolicy(published),
             stale: false,
           });
         }
@@ -197,7 +206,7 @@ export function CandidateReadingExperience({
                 hasCover={hasCover}
                 experienceRevision={stored.revision}
                 canPublish={canPublish}
-                blockedReason={blockReason}
+                blockedReason={blockReason === STALE_EXPERIENCE ? null : blockReason}
                 onReload={reloadSavedVersion}
               />
             </div>

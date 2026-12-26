@@ -113,12 +113,11 @@ type FormState = {
   draft: Draft;
   /** The look and settings as the author last chose them; a switch is weighed against what has changed since. */
   chosen: Draft;
+  touched: boolean;
   /** The saved experience and published state this draft was started from. */
   startedFrom: string;
-  /** Changes to publication or editability deliberately start a fresh draft. */
+  /** Publication deliberately starts a fresh draft. */
   startedPolicy: string;
-  startedExperience: ReadingExperienceV1;
-  startedDamaged: boolean;
   confirm: Target | null;
   errors: ReadingExperienceIssue[];
   lastValid: ReadingExperienceV1 | null;
@@ -131,7 +130,7 @@ type FormAction =
   | { type: "toggle-chapter"; chapter: number; checked: boolean }
   | { type: "design"; path: string; value: unknown }
   | { type: "reset" } // a deliberate reload: take the saved experience again
-  | { type: "sync" }; // start again only if the saved experience or the published state has changed
+  | { type: "sync" }; // adopt a changed saved version unless a touched draft would be lost
 
 type Option<T extends string> = { value: T; label: string; hint?: string };
 
@@ -229,7 +228,7 @@ const worldDefault = (ctx: FormContext) =>
 const baseline = (ctx: FormContext) => ctx.saved.experience ?? worldDefault(ctx);
 
 const startKey = (ctx: FormContext) => JSON.stringify([ctx.saved, ctx.published, ctx.readOnlyReason]);
-const policyKey = (ctx: FormContext) => JSON.stringify([ctx.published, ctx.readOnlyReason]);
+const policyKey = (ctx: FormContext) => JSON.stringify([ctx.published]);
 
 function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
   return (
@@ -245,12 +244,6 @@ function sameExperience(a: ReadingExperienceV1, b: ReadingExperienceV1) {
 }
 
 const isDirty = (state: FormState, ctx: FormContext) => ctx.saved.damaged === true || !sameExperience(toExperience(state.draft), baseline(ctx));
-const wasDirtyAtStart = (state: FormState) => state.startedDamaged || !sameExperience(toExperience(state.draft), state.startedExperience);
-
-const settingsOf = ({ interlude, effect, interior, allowPronouns, chapters }: Draft) => JSON.stringify([interlude, effect, interior, allowPronouns, chapters]);
-
-/** Whether the draft differs from the look last chosen, in its kit or in a setting: what a whole switch would replace. */
-const changedSinceChoice = ({ draft, chosen }: FormState) => !sameKit(draft.kit, chosen.kit) || settingsOf(draft) !== settingsOf(chosen);
 
 /** A lock whose open values the edited kit no longer holds is dropped, as the recipes drop theirs: locks constrain the director, not the author. */
 function withoutStaleLocks(kit: Kit): Kit {
@@ -285,16 +278,29 @@ function chooseDesign(state: FormState, target: Target, ctx: FormContext): FormS
   return kit ? replaceKit(state, kit) : state;
 }
 
+function losesUnsavedWork(state: FormState, target: Target, ctx: FormContext): boolean {
+  if (!isDirty(state, ctx)) return false;
+  const next = chooseDesign(state, target, ctx);
+  if (sameExperience(toExperience(state.draft), toExperience(next.draft))) return false;
+  if (target.kind === "world" || target.kind === "recipe") return true;
+
+  const saved = baseline(ctx);
+  return (
+    !sameKit(state.draft.kit, state.chosen.kit) ||
+    state.draft.source !== saved.source ||
+    state.draft.recipe !== saved.recipe
+  );
+}
+
 export function initialFormState(ctx: FormContext): FormState {
   const base = baseline(ctx);
   return settle(
     {
       draft: draftOf(base),
       chosen: draftOf(base),
+      touched: false,
       startedFrom: startKey(ctx),
       startedPolicy: policyKey(ctx),
-      startedExperience: structuredClone(base),
-      startedDamaged: ctx.saved.damaged === true,
       confirm: null,
       errors: [],
       lastValid: null,
@@ -309,33 +315,34 @@ export function reduceForm(state: FormState, action: FormAction, ctx: FormContex
   if (action.type === "sync") {
     if (state.startedFrom === startKey(ctx)) return state;
     if (state.startedPolicy !== policyKey(ctx)) return initialFormState(ctx);
-    return wasDirtyAtStart(state) && isDirty(state, ctx) ? state : initialFormState(ctx);
+    return state.touched && isDirty(state, ctx) ? state : initialFormState(ctx);
   }
   if (action.type === "choose") {
-    // A base or a suggestion keeps the settings, so only a changed kit would be lost by it.
-    const lost = action.target.kind === "base" || action.target.kind === "draft" ? !sameKit(state.draft.kit, state.chosen.kit) : changedSinceChoice(state);
-    return lost && isDirty(state, ctx) ? { ...state, confirm: action.target } : settle(chooseDesign(state, action.target, ctx), ctx);
+    const touched = { ...state, touched: true };
+    return losesUnsavedWork(touched, action.target, ctx)
+      ? { ...touched, confirm: action.target }
+      : settle(chooseDesign(touched, action.target, ctx), ctx);
   }
   if (action.type === "answer") {
     if (!state.confirm) return state;
     const next = action.replace ? chooseDesign(state, state.confirm, ctx) : state;
-    return settle({ ...next, confirm: null }, ctx);
+    return settle({ ...next, touched: true, confirm: null }, ctx);
   }
   if (action.type === "toggle-chapter") {
     if (!ctx.selectedIllustrationChapters.includes(action.chapter)) return state;
     const chapters = action.checked
       ? [...new Set([...state.draft.chapters, action.chapter])].sort((a, b) => a - b)
       : state.draft.chapters.filter((chapter) => chapter !== action.chapter);
-    return settle({ ...state, draft: { ...state.draft, chapters } }, ctx);
+    return settle({ ...state, touched: true, draft: { ...state.draft, chapters } }, ctx);
   }
   if (action.type === "change") {
     const patch = action.patch.interlude === "quiet" ? { effect: "still" as const, ...action.patch } : action.patch;
     const draft = { ...state.draft, ...patch };
     if (patch.interior && patch.interior !== "selected") draft.chapters = [];
-    return settle({ ...state, draft }, ctx);
+    return settle({ ...state, touched: true, draft }, ctx);
   }
   const kit = withoutStaleLocks(setAt(state.draft.kit, action.path, action.value));
-  return settle({ ...state, draft: { ...state.draft, source: "custom", kit } }, ctx);
+  return settle({ ...state, touched: true, draft: { ...state.draft, source: "custom", kit } }, ctx);
 }
 
 /** What the design is called and how it reads, in one sentence, for the look as it now stands. */
@@ -522,12 +529,14 @@ function Summary({
   published,
   saved,
   readOnlyReason,
+  keptDraft,
 }: {
   draft: Draft;
   look: { name: string; sentence: string };
   published: boolean;
   saved: ReadingExperienceFormProps["saved"];
   readOnlyReason: string | null;
+  keptDraft: boolean;
 }) {
   return (
     <>
@@ -547,6 +556,10 @@ function Summary({
       </dl>
       {published ? (
         <p className={styles.hint}>Published. The reading experience is fixed for this story.</p>
+      ) : keptDraft ? (
+        <p className={styles.hint}>
+          <strong>Unsaved changes kept.</strong> They cannot be saved while this story is read-only. {readOnlyReason}
+        </p>
       ) : (
         <p className={styles.hint}>
           <strong>{saved.damaged ? "Saved experience needs a replacement." : saved.experience ? "Saved reading experience." : "The world’s design is in use."}</strong>{" "}
@@ -569,6 +582,8 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const [fineOpen, setFineOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const sampleGroupRef = useRef<HTMLFieldSetElement>(null);
+  const returnFocusToSample = useRef(false);
   const emit = useRef(onDraftChange);
 
   const { draft } = state;
@@ -577,7 +592,8 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
   const allErrors = useMemo(() => [...state.errors, ...serverErrors], [state.errors, serverErrors]);
   const valid = allErrors.length === 0;
   const look = describeLook(draft, props);
-  const summaryDraft = draftOf(baseline(props));
+  const keptReadOnlyDraft = readOnlyReason !== null && !isPublished && state.touched && dirty;
+  const summaryDraft = keptReadOnlyDraft ? draft : draftOf(baseline(props));
   const interiorOptions = props.selectedIllustrationChapters.length ? [...INTERIORS, SELECTED_INTERIOR] : INTERIORS;
   const baseIndex = bases.findIndex(({ kit }) => sameKit(kit, draft.kit));
   const messageFor = (path: string) =>
@@ -600,7 +616,12 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     if (focus) document.getElementById(focus.id)?.focus();
   }, [focus]);
   useEffect(() => {
-    if (state.confirm) confirmRef.current?.focus();
+    if (state.confirm) {
+      confirmRef.current?.focus();
+    } else if (returnFocusToSample.current) {
+      returnFocusToSample.current = false;
+      sampleGroupRef.current?.querySelector<HTMLInputElement>('input[name="rx-sample"]:checked')?.focus();
+    }
   }, [state.confirm]);
 
   function reload() {
@@ -630,15 +651,17 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
     ? "Published."
     : readOnly
       ? "Not available to edit."
-      : saved.unavailable
-        ? "Saved, but selected illustrations are unavailable."
-      : pending
-        ? "Saving…"
-      : dirty
-        ? "Unsaved changes."
-        : saved.experience
-          ? "Saved."
-          : "Using the world’s design. Nothing is saved for this story yet.";
+      : stale
+        ? "Saved version changed."
+        : saved.unavailable
+          ? "Saved, but selected illustrations are unavailable."
+          : pending
+            ? "Saving…"
+            : dirty
+              ? "Unsaved changes."
+              : saved.experience
+                ? "Saved."
+                : "Using the world’s design. Nothing is saved for this story yet.";
 
   const kitChoice = (path: string) => (
     <Choice
@@ -671,10 +694,11 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
           published={isPublished}
           saved={saved}
           readOnlyReason={props.readOnlyReason}
+          keptDraft={keptReadOnlyDraft}
         />
       ) : (
         <fieldset className={styles.draft} disabled={pending}>
-          <fieldset className={styles.group}>
+          <fieldset className={styles.group} ref={sampleGroupRef}>
             <legend className={styles.legend}>The look of this story</legend>
             <p className={styles.hint}>Each printed sample uses the same synthetic text. Choosing one changes this story only.</p>
             <div className={styles.samples}>
@@ -686,6 +710,7 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
                 checked={draft.source === "world"}
                 onChoose={() => dispatch({ type: "choose", target: { kind: "world" } })}
               />
+              {samples.length ? <h3 className={styles.sampleGroupLabel}>Customize this story</h3> : null}
               {samples.map((sample) => (
                 <SampleOption
                   key={sample.id}
@@ -706,10 +731,24 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
             <div ref={confirmRef} tabIndex={-1} className={styles.confirm} role="group" aria-label="Confirm the change of look">
               <p>{`Switching to ${targetLabel(state.confirm, props)} replaces your unsaved changes to this story’s look.`}</p>
               <div className={styles.actions}>
-                <button type="button" className={styles.button} onClick={() => dispatch({ type: "answer", replace: true })}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => {
+                    returnFocusToSample.current = true;
+                    dispatch({ type: "answer", replace: true });
+                  }}
+                >
                   Replace my changes
                 </button>
-                <button type="button" className={styles.text} onClick={() => dispatch({ type: "answer", replace: false })}>
+                <button
+                  type="button"
+                  className={styles.text}
+                  onClick={() => {
+                    returnFocusToSample.current = true;
+                    dispatch({ type: "answer", replace: false });
+                  }}
+                >
                   Keep editing
                 </button>
               </div>

@@ -1,7 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CandidateReadingExperience, readingExperiencePublishBlockReason } from "@/app/worlds/[worldId]/stories/[candidateId]/CandidateReadingExperience";
+import {
+  CandidateReadingExperience,
+  draftRevisionIsStale,
+  readingExperiencePublishBlockReason,
+} from "@/app/worlds/[worldId]/stories/[candidateId]/CandidateReadingExperience";
 import type { ReadingExperienceDraftStatus } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingExperienceForm";
 import { houseKits, PUBLISHED_KITS } from "@/lib/published-looks";
 import { buildCustomExperience, composeCustomKit, readingRecipes } from "@/lib/reading-recipes";
@@ -71,6 +75,18 @@ describe("candidate reading experience and publication", () => {
     expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: true, unavailable: false })).toContain("replacement");
     expect(readingExperiencePublishBlockReason(status(), { experience: null, revision: 2, damaged: false, unavailable: true })).toContain("unavailable");
     expect(readingExperiencePublishBlockReason(status({ dirty: true }), props.saved, true)).toBe("This story changed. Reload the saved version before publishing.");
+  });
+
+  it("keeps publishing blocked after a stale save is refused, even when the draft is clean again", () => {
+    expect(readingExperiencePublishBlockReason(status(), props.saved, false, true)).toBe(
+      "This story changed. Reload the saved version before publishing.",
+    );
+  });
+
+  it("marks a reverted local draft stale when a newer saved revision arrives", () => {
+    expect(draftRevisionIsStale(3, 4, true)).toBe(true);
+    expect(draftRevisionIsStale(3, 4, false)).toBe(false);
+    expect(draftRevisionIsStale(3, 4, false, true)).toBe(true);
   });
 
   it("blocks publishing with the real unavailable reason and reserves the fixed summary for published stories", () => {

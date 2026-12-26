@@ -620,7 +620,9 @@ export function ReadingExperienceForm(props: ReadingExperienceFormProps) {
       confirmRef.current?.focus();
     } else if (returnFocusToSample.current) {
       returnFocusToSample.current = false;
-      sampleGroupRef.current?.querySelector<HTMLInputElement>('input[name="rx-sample"]:checked')?.focus();
+      const sampleGroup = sampleGroupRef.current;
+      const selectedSample = sampleGroup?.querySelector<HTMLInputElement>('input[name="rx-sample"]:checked');
+      (selectedSample ?? sampleGroup?.querySelector<HTMLInputElement>('input[name="rx-sample"]'))?.focus();
     }
   }, [state.confirm]);
 

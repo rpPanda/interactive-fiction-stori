@@ -3,7 +3,8 @@ import { placeText, plateInstruction, type PlateSubject } from "@/lib/plate-prom
 import { validateReadingExperience } from "@/lib/reading-experience";
 import { FACE, LOOSENESS } from "@/src/art/brief";
 import { subjectOf, type PlateWorld } from "@/src/plates/context";
-import { matchPlace, type WorldPlace } from "@/src/plates/resolve";
+import { fold, MIN_NAME, type WorldPlace } from "@/src/plates/resolve";
+import { PROTAGONIST } from "@/src/story/pool";
 import { RATINGS, type Rating } from "@/src/world/operations";
 
 const STYLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -107,18 +108,23 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   }
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
-  // matchPlace returns only the longest name in a line, so each name is tested alone. A shorter name written inside another
-  // place's name in the same paragraph is part of that name, not a second place.
+  const carriers = new Map<string, WorldPlace[]>();
+  for (const candidate of input.world.places) {
+    for (const name of candidate.names) {
+      const folded = fold(name);
+      if (folded.length >= MIN_NAME) carriers.set(folded, [...(carriers.get(folded) ?? []), candidate]);
+    }
+  }
+  const longestFirst = [...carriers].sort(([a], [b]) => b.length - a.length);
+  // Each name found is blanked out, so a shorter name inside it cannot match there; a shorter name on its own still does.
   const named = new Map<string, WorldPlace>();
   for (const line of input.chapter.paragraphs) {
-    const written = input.world.places.flatMap((candidate) =>
-      candidate.names.filter((name) => matchPlace([{ ...candidate, names: [name] }], line) !== null).map((name) => ({ place: candidate, name })),
-    );
-    for (const mention of written) {
-      const insideOther = written.some(
-        (other) => other.place.id !== mention.place.id && matchPlace([{ ...mention.place, names: [mention.name] }], other.name) !== null,
-      );
-      if (!insideOther) named.set(mention.place.id, mention.place);
+    let text = ` ${fold(line.split(PROTAGONIST).join(" "))} `;
+    for (const [name, places] of longestFirst) {
+      while (text.includes(` ${name} `)) {
+        for (const candidate of places) named.set(candidate.id, candidate);
+        text = text.replace(` ${name} `, " ");
+      }
     }
   }
   // A chapter that names more than one place has no one place to picture, so it is omitted rather than guessed.

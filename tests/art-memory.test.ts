@@ -35,6 +35,9 @@ const world = (places: WorldPlace[] = [place()], sheets: PlateWorld["sheets"] = 
   era: { period: "1890s", setting: "London" },
 });
 
+const hall = place({ id: "550e8400-e29b-41d4-a716-446655440002", name: "Hall", description: "A plain hall with a stone floor.", names: ["Hall"] });
+const greatHall = place({ id: "550e8400-e29b-41d4-a716-446655440003", name: "Great Hall", description: "A great hall of dark oak.", names: ["Great Hall"] });
+
 const input = (over: Partial<MemoryArtInput> = {}): MemoryArtInput => ({
   experience: experience(),
   plannedChapters: 4,
@@ -184,6 +187,14 @@ describe("selectMemoryArt", () => {
       "no-safe-material",
     ],
     [
+      "a shorter place name standing alone beside a longer one in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall, and the Hall was cold."] },
+        world: world([hall, greatHall]),
+      },
+      "no-safe-material",
+    ],
+    [
       "two different places named in separate paragraphs",
       {
         chapter: {
@@ -229,10 +240,7 @@ describe("selectMemoryArt", () => {
       selectMemoryArt(
         input({
           chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall at dusk."] },
-          world: world([
-            place({ id: "550e8400-e29b-41d4-a716-446655440002", name: "Hall", description: "A plain hall with a stone floor.", names: ["Hall"] }),
-            place({ id: "550e8400-e29b-41d4-a716-446655440003", name: "Great Hall", description: "A great hall of dark oak.", names: ["Great Hall"] }),
-          ]),
+          world: world([hall, greatHall]),
         }),
       ),
     );

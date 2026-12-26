@@ -221,7 +221,8 @@ HttpOnly cookie, never from a parameter.
 Merge (server, one transaction per push, `insert ... on conflict (user_id, key) do update ... where`):
 `eoo:edition:*` and `eoo:place:*` (where the reader last was in an edition: `{storyId, at, readAt}`) newer `readAt` wins (ties: keep server); `eoo:next-number` = `greatest`; `eoo:current`,
 `eoo:whole-chapter` last write wins. Server clamps incoming `readAt` to `now() + 5 min` so a forged future time cannot pin
-an edition. Deletion: `removeEdition` (`lib/edition.ts:121`) also calls `forgetLibraryKey(key)`; without it a removed book
+an edition. When the losing edition names a story no other record of the title holds, it is kept as an earlier edition
+(`eoo:edition:<slug>#<begunAt>`). A signed-in tab the reader comes back to (focus or visibility) pushes and pulls again. Deletion: `removeEdition` (`lib/edition.ts:121`) also calls `forgetLibraryKey(key)`; without it a removed book
 returns from another device.
 Failure: a failed push or pull leaves localStorage untouched and the marker unset (case 3) or unchanged; the next load
 retries; the merge rules make a repeated push harmless.

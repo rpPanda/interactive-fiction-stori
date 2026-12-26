@@ -212,7 +212,19 @@ export function startLibrarySync(userId: string): () => void {
     timer = setTimeout(() => void save(), DEBOUNCE_MS);
   };
 
+  /** Another device may have written since: a tab the reader comes back to pushes its changes and pulls again. */
+  const refresh = async () => {
+    if (document.visibilityState !== "visible") return;
+    // A push still running would read what the pass is about to forget, and send old copies as changes.
+    await flushing;
+    if (stopped) return;
+    ready = false;
+    void save();
+  };
+
   window.addEventListener(CHANGE_EVENT, onChange);
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", refresh);
   void save();
   flushNow = save;
   return () => {
@@ -220,6 +232,8 @@ export function startLibrarySync(userId: string): () => void {
     generation++;
     clearTimeout(timer);
     window.removeEventListener(CHANGE_EVENT, onChange);
+    window.removeEventListener("focus", refresh);
+    document.removeEventListener("visibilitychange", refresh);
     if (flushNow === save) flushNow = null;
   };
 }

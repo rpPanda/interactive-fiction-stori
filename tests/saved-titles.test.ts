@@ -86,6 +86,7 @@ function stubLocalStorage() {
     addEventListener: () => {},
     removeEventListener: () => {},
   });
+  vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} });
   return items;
 }
 

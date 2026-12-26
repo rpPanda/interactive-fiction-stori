@@ -1,7 +1,7 @@
 // A choice made at the end of the free first chapter, carried through sign-up into the book (app/t/[slug]/OpenBook.tsx).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const actions = vi.hoisted(() => ({ beginLiveStory: vi.fn(), chooseLive: vi.fn() }));
+const actions = vi.hoisted(() => ({ beginLiveStory: vi.fn(), chooseLive: vi.fn(), permittedEditionTerms: vi.fn() }));
 vi.mock("@/app/t/[slug]/read/actions", () => actions);
 vi.mock("@/src/auth/client", () => ({ authClient: {} }));
 
@@ -19,6 +19,7 @@ describe("a choice carried into the book", () => {
   beforeEach(() => {
     store.clear();
     store.set(KEY, JSON.stringify({ set: true, title: "The Lamp Room", tone: "tense", name: "a reader" }));
+    actions.permittedEditionTerms.mockReset().mockResolvedValue({ tone: "calm", canon: null });
     actions.beginLiveStory.mockReset().mockResolvedValue({ storyId: "story-1" });
     actions.chooseLive.mockReset().mockResolvedValue({ story: {} });
   });
@@ -27,6 +28,8 @@ describe("a choice carried into the book", () => {
     await carryChoice("the-lamp-room", "keep-the-letter");
     expect(actions.chooseLive).toHaveBeenCalledWith("story-1", "keep-the-letter", { chapter: 1, branch: "" });
     expect(edition()).toMatchObject({ storyId: "story-1", made: ["keep-the-letter"], chapter: 2, beat: 0 });
+    // The terms are the ones the title takes, not whatever this browser kept.
+    expect(actions.beginLiveStory.mock.calls[0][0]).toMatchObject({ tone: "calm", canon: undefined });
     expect(actions.beginLiveStory.mock.calls[0][0].beginKey).toBe(edition().beginKey);
   });
 

@@ -275,11 +275,11 @@ describe("the world page", () => {
     await shelvePlan(db, world.unlisted.id, plan("A second unlisted tale"));
     as("holder of the link");
     const { elements } = await render(load, pageProps({ world: world.unlisted.slug }));
-    // The covers sit inside the ready list, which the walk above does not render.
-    const list = elements.find((e) => typeof e.type === "function" && e.props.plates);
-    const html = renderToStaticMarkup(list!);
+    const link = elements.find((e) => typeof e.props.href === "string" && e.props.href.startsWith("/t/"));
+    const html = renderToStaticMarkup(link!);
     expect(html).toContain('href="/t/');
-    expect(html).not.toContain("Read the back cover.");
+    expect(html).toContain("A second unlisted tale");
+    expect(html).not.toContain("aria-label");
   });
 
   it("is not found for a world that is not ready, even to its link", async () => {

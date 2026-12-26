@@ -107,10 +107,19 @@ export function selectMemoryArt(input: MemoryArtInput): MemoryArtSelection {
   }
   if (!input.edition.id.trim() || !Number.isInteger(input.edition.snapshot) || input.edition.snapshot < 1) return ineligible("identity-incomplete");
 
+  // matchPlace returns only the longest name in a line, so each name is tested alone. A shorter name written inside another
+  // place's name in the same paragraph is part of that name, not a second place.
   const named = new Map<string, WorldPlace>();
   for (const line of input.chapter.paragraphs) {
-    const match = matchPlace(input.world.places, line);
-    if (match) named.set(match.id, match);
+    const written = input.world.places.flatMap((candidate) =>
+      candidate.names.filter((name) => matchPlace([{ ...candidate, names: [name] }], line) !== null).map((name) => ({ place: candidate, name })),
+    );
+    for (const mention of written) {
+      const insideOther = written.some(
+        (other) => other.place.id !== mention.place.id && matchPlace([{ ...mention.place, names: [mention.name] }], other.name) !== null,
+      );
+      if (!insideOther) named.set(mention.place.id, mention.place);
+    }
   }
   // A chapter that names more than one place has no one place to picture, so it is omitted rather than guessed.
   if (named.size !== 1) return ineligible("no-safe-material");

@@ -176,6 +176,14 @@ describe("selectMemoryArt", () => {
       "no-safe-material",
     ],
     [
+      "two different places named in one paragraph",
+      {
+        chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["It drew up in Baker Street beside The Quay."] },
+        world: world([place(), place({ id: "a7a7c4f2-eaba-4f6a-a13d-83ff9c034405", name: "The Quay", description: "A grey quay by the river.", names: ["The Quay"] })]),
+      },
+      "no-safe-material",
+    ],
+    [
       "two different places named in separate paragraphs",
       {
         chapter: {
@@ -214,5 +222,22 @@ describe("selectMemoryArt", () => {
     );
 
     expect(selected.brief.instruction).toContain("A quiet station with pale stone walls.");
+  });
+
+  it("counts a place whose name sits inside another's as one place when only the longer name is written", () => {
+    const selected = eligible(
+      selectMemoryArt(
+        input({
+          chapter: { number: 2, complete: true, error: null, gate: "released", paragraphs: ["They crossed the Great Hall at dusk."] },
+          world: world([
+            place({ id: "550e8400-e29b-41d4-a716-446655440002", name: "Hall", description: "A plain hall with a stone floor.", names: ["Hall"] }),
+            place({ id: "550e8400-e29b-41d4-a716-446655440003", name: "Great Hall", description: "A great hall of dark oak.", names: ["Great Hall"] }),
+          ]),
+        }),
+      ),
+    );
+
+    expect(selected.brief.instruction).toContain("A great hall of dark oak.");
+    expect(selected.brief.instruction).not.toContain("A plain hall with a stone floor.");
   });
 });

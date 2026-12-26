@@ -1,0 +1,323 @@
+/* The first screen: a name as wide as the window on its book's cloth, and under it that book open on a shelf of others. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  min-height: min(calc(100svh - 4.5rem), 62rem);
+}
+
+.head {
+  position: relative;
+  padding: clamp(0rem, 1.5vh, 1rem) var(--pad) clamp(1.25rem, 3.5vh, 2.25rem);
+}
+
+.you {
+  font-family: var(--face, inherit);
+  font-weight: var(--face-weight, 800);
+  letter-spacing: var(--face-tracking, -0.035em);
+}
+
+.say {
+  display: block;
+  font-size: clamp(1.625rem, 3vw, 2.625rem);
+  line-height: 1.1;
+}
+
+.name {
+  --est: calc((100vw - 2 * var(--pad)) / (var(--line) * 0.56));
+  display: inline-block;
+  font-size: min(var(--fit, var(--est)), calc(29svh / var(--lines)), 17rem);
+  line-height: 0.98;
+  white-space: nowrap;
+}
+
+.line {
+  display: block;
+}
+
+.how {
+  position: absolute;
+  top: clamp(0.25rem, 1.75vh, 1.25rem);
+  right: var(--pad);
+  max-width: 24rem;
+  font-size: clamp(1.0625rem, 1.45vw, 1.3125rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: right;
+  text-wrap: balance;
+}
+
+.shelf {
+  --open: clamp(36rem, 64vw, 70rem);
+  flex: 1;
+  display: flex;
+  gap: 3px;
+  min-height: 27rem;
+  padding: 0 var(--pad);
+  border-bottom: 0.875rem solid var(--band-ink);
+}
+
+.shelf > li {
+  flex: 1 1 3rem;
+  min-width: 2.75rem;
+  max-width: 5.5rem;
+  margin-top: calc(1rem + var(--short) * 2.25rem);
+  overflow: hidden;
+  background: var(--band);
+  color: var(--band-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--band-ink) 28%, transparent);
+  transition:
+    flex-basis 700ms var(--ease-out),
+    max-width 700ms var(--ease-out),
+    margin-top 700ms var(--ease-out),
+    transform 300ms var(--ease-out);
+}
+
+.shelf > li[data-open] {
+  flex: 0 0 var(--open);
+  max-width: var(--open);
+  margin-top: 0;
+  box-shadow: none;
+}
+
+.shelf > li:not([data-open]):hover {
+  transform: translateY(-0.875rem);
+}
+
+.spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.spine:focus-visible {
+  outline: 3px solid var(--band-ink);
+  outline-offset: -6px;
+}
+
+.spine::before,
+.spine::after {
+  content: "";
+  flex: none;
+  align-self: stretch;
+  height: 3rem;
+  background: var(--cloth) center / calc(var(--cloth-repeat, 1) * 1.35px);
+}
+
+.spine > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: 0;
+  padding-block: 0.875rem;
+  writing-mode: vertical-rl;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.spine b,
+.spine small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spine b {
+  font-family: var(--face, inherit);
+  font-size: clamp(1.125rem, 1.75vw, 1.5rem);
+  font-weight: var(--face-weight, 800);
+  letter-spacing: var(--face-tracking, -0.015em);
+  line-height: 1.1;
+}
+
+.spine small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* The open book: its words on the cloth turned over, facing its picture. The width is set, so the words never reflow as it opens. */
+.open {
+  --ink: var(--type-line);
+  --ink-2: var(--type-line);
+  --ink-hover: var(--type-line);
+  --greyboard-lift: var(--type-ground);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: var(--open);
+  height: 100%;
+  background: var(--type-ground);
+  color: var(--type-line);
+}
+
+.open:focus {
+  outline: none;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.5rem clamp(1.25rem, 2.2vw, 2.25rem);
+}
+
+.who {
+  font-family: var(--face, inherit);
+  font-size: clamp(1.5rem, 2.3vw, 2.25rem);
+  font-weight: var(--face-weight, 800);
+  letter-spacing: var(--face-tracking, -0.02em);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.who::first-letter {
+  text-transform: uppercase;
+}
+
+.now {
+  margin-top: 0.875rem;
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1.5rem;
+  margin-top: 1.375rem;
+}
+
+.acts :global(.button) {
+  min-height: 3.5rem;
+  font-size: 1.125rem;
+}
+
+.from {
+  margin-top: 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.picture {
+  position: relative;
+  min-height: 0;
+  background: var(--band) var(--cloth) center / calc(var(--cloth-repeat, 1) * 2.5px);
+}
+
+@media (max-width: 760px) {
+  .hero {
+    min-height: 0;
+  }
+
+  .head {
+    padding-top: 0.25rem;
+    padding-bottom: 1rem;
+  }
+
+  .how {
+    position: static;
+    max-width: none;
+    margin-top: 0.625rem;
+    font-size: 1.0625rem;
+    text-align: left;
+  }
+
+  /* Every word of the name has its own line. */
+  .name {
+    --est: calc((100vw - 2 * var(--pad)) / (var(--word) * 0.6));
+    font-size: min(var(--fit, var(--est)), calc(24svh / var(--words)), 8rem);
+    line-height: 0.92;
+  }
+
+  .line > span {
+    display: block;
+  }
+
+  /* The open book first, then the others lying in a pile. */
+  .shelf {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .shelf > li,
+  .shelf > li[data-open] {
+    flex: none;
+    width: calc(100% - var(--short) * 2.5rem);
+    max-width: none;
+    height: 3.75rem;
+    margin-top: 0;
+    transition: none;
+  }
+
+  .shelf > li[data-open] {
+    order: -1;
+    width: 100%;
+    height: auto;
+  }
+
+  .shelf > li:not([data-open]):hover {
+    transform: none;
+  }
+
+  .open {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .picture {
+    order: -1;
+    height: 19svh;
+    min-height: 8rem;
+  }
+
+  .words {
+    padding: 1.125rem var(--pad) 1.5rem;
+  }
+
+  .acts :global(.button) {
+    width: 100%;
+  }
+
+  .spine {
+    flex-direction: row;
+  }
+
+  .spine::before,
+  .spine::after {
+    width: 3rem;
+    height: auto;
+  }
+
+  .spine > span {
+    writing-mode: horizontal-tb;
+    min-width: 0;
+    padding: 0 0.875rem;
+  }
+
+  .spine b {
+    font-size: 1.1875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf > li {
+    transition: none;
+  }
+
+  .shelf > li:not([data-open]):hover {
+    transform: none;
+  }
+}

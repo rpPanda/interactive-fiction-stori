@@ -5,8 +5,8 @@ export function Colophon() {
   return (
     <footer className={styles.colophon}>
       <p className={styles.note}>
-        Each story is printed once, for one reader. Three titles are ready each night, the same three for
-        everyone; any world will make you another.
+        Each story is printed once, for one reader. Open one from tonight’s shelf, or ask any world for one of
+        your own.
       </p>
       <nav aria-label="More">
         <Link href="/books">Your books</Link>

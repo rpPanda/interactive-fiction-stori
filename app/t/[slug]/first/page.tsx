@@ -3,8 +3,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { preload } from "react-dom";
+import { worldLook } from "@/app/w/[world]/look";
+import { Board } from "@/components/Board";
 import { Masthead } from "@/components/Masthead";
+import { Paper } from "@/components/Paper";
 import { YourBooksLink } from "@/components/YourBooksLink";
+import type { Kit } from "@/lib/kit";
+import { lookFontFiles } from "@/lib/look";
 import { currentViewer } from "@/src/auth/access";
 import { getSessionUser } from "@/src/auth/session";
 import { signupOpen, siteSigninRequired } from "@/src/auth/site";
@@ -32,7 +38,7 @@ export async function generateMetadata({ params }: PageProps<"/t/[slug]/first">)
  * visitor with no account may read it; the rest of the book needs one, and the page says so where the next chapter would be.
  * A visitor with no account who is not shown the chapter is sent to sign in, whatever the reason (missing, private, not theirs).
  */
-export default async function FirstChapter({ params }: PageProps<"/t/[slug]/first">) {
+export default async function FirstChapter({ params, searchParams }: PageProps<"/t/[slug]/first">) {
   await connection();
   const slug = (await params).slug;
   const signedOut = siteSigninRequired() && !(await getSessionUser());
@@ -42,24 +48,31 @@ export default async function FirstChapter({ params }: PageProps<"/t/[slug]/firs
     notFound();
   }
   const choices = signedOut ? await preparedFirstChoices(storyDb(), preview.title.planId) : [];
+  // A choice pressed on the front page waits, made, at the end of the chapter.
+  const brought = choices.length ? (await searchParams)?.choice : undefined;
+  const made = choices.find((c) => c.id === brought) ?? null;
+  const look = await worldLook(storyDb(), preview.title.world.id);
+  if (look) for (const href of lookFontFiles(look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
     <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
-      <Chapter slug={slug} preview={preview} choices={choices} signedOut={signedOut} />
+      <Chapter slug={slug} look={look} preview={preview} choices={choices} made={made} signedOut={signedOut} />
     </Suspense>
   );
 }
 
-function Chapter({ slug, preview: { title, paragraphs }, choices, signedOut }: { slug: string; preview: Preview; choices: Choice[]; signedOut: boolean }) {
+function Chapter({ slug, look, preview: { title, paragraphs }, choices, made, signedOut }: { slug: string; look: Kit | null; preview: Preview; choices: Choice[]; made: Choice | null; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
   const opening = `${backCover}?open=1`;
   const open = signupOpen();
   const signUp = `/sign-up?next=${encodeURIComponent(opening)}`;
   const signIn = `/sign-in?next=${encodeURIComponent(opening)}`;
   return (
-    <>
-      <Masthead aside={<YourBooksLink />}>
-        <span>Chapter one</span>
-      </Masthead>
+    <Paper look={look} className={styles.paper}>
+      <Board of={title} deep strip>
+        <Masthead aside={<YourBooksLink />}>
+          <span>{title.world.name}</span>
+        </Masthead>
+      </Board>
       <main id="main" className={styles.page}>
         <article className={styles.chapter} aria-label={`${title.title}, chapter one`}>
           <h1 className={styles.title}>{title.title}</h1>
@@ -71,7 +84,7 @@ function Chapter({ slug, preview: { title, paragraphs }, choices, signedOut }: {
         <div className={styles.after}>
           {signedOut && choices.length ? (
             <>
-              <FirstChoice slug={slug} choices={choices} signUp={open ? signUp : null} signIn={signIn} />
+              <FirstChoice slug={slug} choices={choices} brought={made} signUp={open ? signUp : null} signIn={signIn} />
               <Link href={backCover} className="textlink">
                 Back to the back cover
               </Link>
@@ -102,6 +115,6 @@ function Chapter({ slug, preview: { title, paragraphs }, choices, signedOut }: {
           )}
         </div>
       </main>
-    </>
+    </Paper>
   );
 }

@@ -59,6 +59,7 @@ import { ACT_LIMITS, planAct, type ActPlanResult } from "./showrunner/acts";
 import { actRow, awaitedAct, claimAct, dueAct, failAct, gaveUp, heartbeat, reconcileActs, releaseAct, retryAct, settleAct } from "./showrunner/work";
 import { OFFER_MAX, StoryClosed, type StoryState } from "./state";
 import { storyView, type ReaderStory } from "./view";
+import { writeYou } from "./you";
 
 const globalForDb = globalThis as unknown as { storyDb?: Db; storyWork?: Map<string, symbol> };
 export const storyDb = () => (globalForDb.storyDb ??= createDb());
@@ -466,6 +467,7 @@ export const writeAhead = async (worldId: string, slots?: ShelfSlot[]) => {
       if (!release) return;
       try {
         await writeFirstChapter(db, planId, { prepared: true });
+        await writeYou(db, planId);
       } finally {
         await release();
       }

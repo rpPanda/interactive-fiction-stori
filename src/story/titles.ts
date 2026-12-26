@@ -20,7 +20,7 @@ import { titleLeadProblem } from "./casting";
 import { inSlot, openable, personalise, protagonistOf, publicationCheck, resolveTitleStartPolicy, titled } from "./pool";
 import { visibleTo, type TitleAccess } from "./title-access";
 import { DEFAULT_CANON, DEFAULT_TONE, type Canon, type Length, type Tone } from "./terms";
-import { StoryPlan, tellingLine, type Telling } from "./plan";
+import { StoryPlan, tellingLine, youOf, type Telling, type You } from "./plan";
 import type { StoryTags } from "./tags";
 import { publicFields, publicTextProblems } from "./headless";
 import { titlesAwaitingFirstChapter } from "./shelf";
@@ -61,6 +61,8 @@ export interface Title {
   rating: Rating;
   /** The author's title-desk set, when present, otherwise the plan's tags. */
   tags?: StoryTags;
+  /** Who the reader is in it and what has just happened to them, once written (you.ts). */
+  you?: You;
   /** The length the plan was made for, and its chapters. */
   length: Length;
   chapters: number;
@@ -267,6 +269,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
   const desk = ctx.desk[row.id];
   const own = desk?.copy;
   const tags = desk?.tags ?? plan.tags;
+  const you = youOf(row.plan);
   const telling = { ...plan.telling!, viewpoints: plan.telling!.viewpoints.map((v) => ({ name: displayCopy(v.name), about: displayCopy(v.about) })) };
   const line = displayCopy(tellingLine(plan.telling!));
   return {
@@ -289,6 +292,7 @@ function toTitle(row: Row, world: ReadyWorld, source: { book: string; author: st
     cloth: world.cloth,
     rating: world.rating,
     ...(tags ? { tags } : {}),
+    ...(you ? { you: { who: displayCopy(you.who), now: displayCopy(you.now) } } : {}),
     length: plan.length ?? "short",
     chapters: plan.acts.length,
     // Listed from the later of: the plan, its world being ready, and its first chapter and offer being written.

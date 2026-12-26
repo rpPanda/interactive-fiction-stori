@@ -241,6 +241,14 @@ export const StoryPlanV3 = StoryPlanBase.refine((plan) => plan.spine !== undefin
 export const StoryPlan = z.union([StoryPlanV3, StoryPlanV2.transform((old) => fromV2(old))]);
 export type StoryPlan = z.infer<typeof StoryPlanV3>;
 
+export const YOU_WHO_MAX = 90;
+export const YOU_NOW_MAX = 240;
+const YouSchema = z.object({ who: z.string().trim().min(1).max(YOU_WHO_MAX), now: z.string().trim().min(1).max(YOU_NOW_MAX) });
+/** Who the reader is in a title and what has just happened to them (you.ts). */
+export type You = z.infer<typeof YouSchema>;
+/** The `you` kept beside a stored plan, whichever form the plan is in; none until its first chapter is written. */
+export const youOf = (stored: unknown): You | undefined => YouSchema.safeParse((stored as { you?: unknown } | null)?.you).data;
+
 /** The pack a plan names, or undefined when this build does not have it (a story that records a pack it cannot find cannot be replayed). */
 export const packOf = (plan: Pick<StoryPlan, "genre">): LoadedPack<"genre"> | undefined => getPack("genre", plan.genre.id, plan.genre.version);
 

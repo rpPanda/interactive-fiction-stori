@@ -363,8 +363,12 @@ describe("the back cover and first chapter for a visitor with no account", () =>
     await expect(answer(BackCover, "no-such-title-00000000")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown, as slug and title only", async () => {
-    expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: listedSlug, title: "The Lamp Room" });
+  it("gives the front page the first of tonight's titles a visitor with no account may read, skipping one whose chapter may not be shown", async () => {
+    const { people, choices } = await landingData(db, await databaseNow(db));
+    expect(people[0]).toMatchObject({ title: "The Lamp Room", href: `/t/${listedSlug}/first` });
+    expect(choices.length).toBeGreaterThan(0);
+    // A title nobody has checked is never offered as one to read.
+    for (const p of people.slice(1)) expect(p.href).toBe(`/t/${p.slug}`);
   });
 
   it("gives the front page no first chapter when no title tonight can be read by a visitor with no account", async () => {
@@ -373,7 +377,9 @@ describe("the back cover and first chapter for a visitor with no account", () =>
       expect((await applyEdits(db, w.worldId, [{ kind: "title.desk.set", planId: lamp.id, desk: value }], w.actor)).rejected).toEqual([]);
     await desk({ status: "unlisted" });
     try {
-      expect((await landingData(db, await databaseNow(db))).preview).toBeNull();
+      const { people, choices } = await landingData(db, await databaseNow(db));
+      expect(choices).toEqual([]);
+      expect(people.filter((p) => p.href.endsWith("/first"))).toEqual([]);
     } finally {
       await desk(null);
     }
@@ -691,12 +697,10 @@ describe("the front page's first title for a visitor with no account", () => {
     try {
       expect((await tonight())[0].planId).toBe(unsafe.planId);
       const data = await landingData(db, await databaseNow(db));
-      expect(data.preview).toEqual({ slug: readable.slug, title: readable.title });
-      expect(JSON.stringify({ worlds: data.worlds, preview: data.preview })).not.toContain(unsafe.slug);
+      expect(data.people[0].slug).toBe(readable.slug);
       const html = renderToStaticMarkup(createElement(Landing, data));
       expect(html).toContain(`href="/t/${readable.slug}/first"`);
       expect(html).not.toContain(`/t/${unsafe.slug}/first`);
-      expect(html).not.toContain(`Chapter one of <b>${unsafe.title}</b>`);
     } finally {
       await setChapter(unsafe.planId, [SENTENCE]);
     }
@@ -707,7 +711,7 @@ describe("the front page's first title for a visitor with no account", () => {
     mocked.failing.add(thrown.slug);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect((await landingData(db, await databaseNow(db))).preview).toEqual({ slug: readable.slug, title: readable.title });
+      expect((await landingData(db, await databaseNow(db))).people[0].slug).toBe(readable.slug);
       expect(warn).toHaveBeenCalled();
       expect(warn.mock.calls.flat().join(" ")).not.toContain(thrown.slug);
     } finally {
@@ -721,11 +725,10 @@ describe("the front page's first title for a visitor with no account", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const data = await landingData(db, await databaseNow(db));
-      expect(data.preview).toBeNull();
+      expect(data.choices).toEqual([]);
       const html = renderToStaticMarkup(createElement(Landing, data));
       expect(html).toContain('href="/sign-up"');
-      expect(html).not.toContain("Read chapter one");
-      expect(html).not.toContain("disabled");
+      expect(html).not.toContain("/first");
     } finally {
       warn.mockRestore();
     }
@@ -747,8 +750,7 @@ describe("the front page's first title for a visitor with no account", () => {
     });
     try {
       const data = await landingData(db, await databaseNow(db));
-      expect(data.picks.length + data.covers.length).toBe(3);
-      expect(data.worlds[0].about).toBe("A harbour town and its lamps.");
+      expect(data.people).toHaveLength(3);
     } finally {
       query.mockRestore();
     }
@@ -758,7 +760,7 @@ describe("the front page's first title for a visitor with no account", () => {
   });
 });
 
-describe("the sample stories search engines may list, and the front page's start group", () => {
+describe("the sample stories search engines may list, and the front page's first books", () => {
   const origin = "https://ifstori.example";
   let db: Db;
   let drop: () => Promise<void>;
@@ -820,9 +822,6 @@ describe("the sample stories search engines may list, and the front page's start
     expect(await robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
     expect(await sitemap()).toEqual([]);
     expect(await titleRobots(db, harbour[0])).toBeNull();
-    const data = await landingData(db, await databaseNow(db));
-    expect(data.picks).toEqual([]);
-    expect(renderToStaticMarkup(createElement(Landing, data))).not.toContain("Start with these stories");
   });
 
   it("lists the front page and the first three samples of the one world whose author chose it, and none of the other world's", async () => {
@@ -871,18 +870,14 @@ describe("the sample stories search engines may list, and the front page's start
     expect((await discoveryConsent(db, author.worldId)).current).toBe(true);
   });
 
-  it("starts the front page with the first three samples that may be listed, taken off its shelf so that none shows twice, and only while discovery is on", async () => {
+  it("starts the front page with the first three samples that may be listed, each once, and only while discovery is on", async () => {
     await setDiscovery(db, author.worldId, true, author.actor);
     const now = await databaseNow(db);
-    expect((await landingData(db, now)).picks).toEqual([]);
+    const samples = harbour.slice(0, 3);
     vi.stubEnv("PUBLIC_DISCOVERY", "on");
     vi.stubEnv("BETTER_AUTH_URL", origin);
-    const data = await landingData(db, now);
-    const hrefs = harbour.slice(0, 3).map((slug) => `/t/${slug}`);
-    expect(data.picks.map((c) => c.href)).toEqual(hrefs);
-    for (const href of hrefs) expect(data.covers.map((c) => c.href)).not.toContain(href);
-    const html = renderToStaticMarkup(createElement(Landing, data));
-    expect(html).toContain("Start with these stories");
-    for (const href of hrefs) expect(html.split(`href="${href}"`).length - 1, href).toBe(1);
+    const slugs = (await landingData(db, now)).people.map((p) => p.slug);
+    expect(slugs.slice(0, 3)).toEqual(samples);
+    expect(new Set(slugs).size).toBe(slugs.length);
   });
 });

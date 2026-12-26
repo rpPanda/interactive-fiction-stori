@@ -36,6 +36,7 @@ import * as developmental from "@/src/story/telling/developmental";
 import * as nextRead from "@/src/story/chronicler/next-read";
 import * as reflect from "@/src/story/chronicler/reflect";
 import { coverPromptFor } from "@/src/story/cover";
+import { youPrompt } from "@/src/story/you";
 import * as grade from "@/src/story/grade";
 import * as leaks from "@/src/story/leaks";
 import * as narrow from "@/src/story/memory/narrow";
@@ -77,6 +78,7 @@ function allPrompts(): Map<string, PromptModule<unknown, unknown>> {
   }
   for (const form of [undefined, "letter", "diary", "case-notes", "testimony", "document"] as const) for (const naming of [true, false]) add(`choices.${form}.${naming}`, choicesPromptFor("mystery", naming, form));
   add("title", titlePrompt("mystery"));
+  add("you", youPrompt);
   for (const pack of listPacks("genre")) {
     add(`cover.${pack.id}`, coverPromptFor(pack));
     leaks.leakPromptsFor(pack).forEach((p, i) => add(`leaks.${pack.id}.${i}`, p));
@@ -173,7 +175,7 @@ describe("the schema every prompt sends", () => {
       "src/story/checks/invariants.ts", "src/story/checks/output.ts", "src/story/chronicler/chronicle.ts", "src/story/chronicler/next-read.ts",
       "src/story/chronicler/reflect.ts", "src/story/cover.ts", "src/story/grade.ts", "src/story/leaks.ts", "src/story/memory/narrow.ts",
       "src/story/memory/record.ts", "src/story/memory/repair.ts", "src/story/planner-generic.ts", "src/story/planner-fill.ts", "src/story/planner-long.ts", "src/story/planner.ts",
-       "scripts/backfill-tags.ts", "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/gate.ts", "src/story/telling/prompt.ts",
+       "scripts/backfill-tags.ts", "src/story/review.ts", "src/story/telling/choices.ts", "src/story/telling/developmental.ts", "src/story/telling/edit.ts", "src/story/telling/gate.ts", "src/story/telling/prompt.ts", "src/story/you.ts",
       // Not prompts: they send and store a prompt's request.
       "src/llm/call.ts", "src/builder/extract/common.ts",
       // The prompt a reader's key is tested with: a "use server" file can export only actions, and its schema is { ok: boolean }.

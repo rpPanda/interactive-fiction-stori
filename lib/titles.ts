@@ -39,6 +39,25 @@ export type TitleCard = {
 };
 
 /**
+ * A title as somebody to be, for the front page's shelf: its character, who they are and what has just happened to them, and the cloth,
+ * face and picture its window wears. `name` is null when the story leaves the character unnamed. `href` is where a visitor with no account
+ * begins; a signed-in reader's has the `card` the book is opened with.
+ */
+export type Person = {
+  slug: string;
+  title: string;
+  name: string | null;
+  who: string | null;
+  now: string;
+  world: string;
+  genre: Genre;
+  cloth: Cloth;
+  picture: TitleCard["picture"];
+  href: string;
+  card?: TitleCard;
+};
+
+/**
  * The one place a title's cover is made: its drawn picture when it has one, else the type-only cover (the question set
  * large on ink). Every cover in the app takes what this returns.
  */

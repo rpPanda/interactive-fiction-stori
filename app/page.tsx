@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
-import { preload } from "react-dom";
-import { Board } from "@/components/Board";
+import { Suspense } from "react";
 import { Colophon } from "@/components/Colophon";
 import { KeptPlace } from "@/components/KeptPlace";
 import { Landing } from "@/components/Landing";
@@ -12,26 +10,20 @@ import { ShelfFilters } from "@/components/ShelfFilters";
 import { Shelf, type ShelfTitle } from "@/components/Shelf";
 import { Welcome } from "@/components/Welcome";
 import { WorldPicture } from "@/components/WorldPicture";
+import { YouAre } from "@/components/YouAre";
 import { YourBooksLink } from "@/components/YourBooksLink";
 import { GENRES } from "@/lib/catalogue";
-import type { Kit } from "@/lib/kit";
-import { lookFontFiles } from "@/lib/look";
 import { activeFilterCount, filterShelfTitles, genreFilterOptions, lengthFilterOptions, shelfFilterState, shelfTagOptions, tagsForRating } from "@/lib/shelf-filter";
-import { coverOf, FOR, lengthNote, type TitleCard } from "@/lib/titles";
-import { currentViewer } from "@/src/auth/access";
+import { coverOf, FOR, lengthNote, type Person } from "@/lib/titles";
 import { getSessionUser } from "@/src/auth/session";
 import { siteSigninRequired } from "@/src/auth/site";
-import type { Db } from "@/src/db";
 import { openedBooks } from "@/src/library/store";
-import { platesFor, type Plate } from "@/src/plates";
-import { cardOf } from "@/src/story/card";
-import { landingData } from "@/src/story/front";
-import { previewOf } from "@/src/story/prepared";
+import { platesFor } from "@/src/plates";
+import { cardOf, personOf } from "@/src/story/card";
+import { landingData, PEOPLE } from "@/src/story/front";
 import { storyDb } from "@/src/story/service";
-import { listedTitles, nightOf, readyWorldsWithTitles, tonightsTitles, type Title } from "@/src/story/titles";
-import { Lead } from "./Lead";
+import { listedTitles, nightOf, readyWorldsWithTitles, tonightsTitles } from "@/src/story/titles";
 import { worldLook } from "./w/[world]/look";
-import { openingWords } from "./w/[world]/rules";
 import styles from "./front.module.css";
 
 const NIGHT = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
@@ -46,39 +38,14 @@ export default function TonightsTitles({ searchParams = Promise.resolve({}) }: {
   );
 }
 
-/** The masthead's ground: the open book's top band, or with no book open the greyboard. */
-function Top({ lead, children }: { lead: TitleCard | null; children: ReactNode }) {
-  if (!lead) return children;
-  return (
-    <Board of={lead} strip={Boolean(coverOf(lead).cover?.src)}>
-      {children}
-    </Board>
-  );
-}
-
-/** The most covers and worlds the front page shows; the rest are a search away. */
-const COVERS = 10;
+/** The most worlds the front page shows; the rest are a search away. */
 const WORLDS = 6;
-
-/** How many of tonight's titles are tried for the open book before the page goes without one. */
-const LEADS = 4;
-
-/** The book the page opens at: the first of these whose opening the reader may read, one with a picture before one without. */
-async function leadOf(db: Db, unread: Title[], plates: Record<string, Plate | null>): Promise<{ title: TitleCard; look: Kit | null; chapter: string | null; opening: string[] } | null> {
-  const viewer = await currentViewer();
-  const pictured = unread.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
-  for (const t of pictured.slice(0, LEADS)) {
-    const preview = await previewOf(db, t.slug, viewer, t);
-    if (preview) return { title: cardOf(t, plates[t.slug]), look: await worldLook(db, t.world.id), chapter: preview.chapter, opening: openingWords(preview.paragraphs) };
-  }
-  return null;
-}
 
 /**
  * Where a visitor starts. When the site needs an account to read (SITE_SIGNIN_REQUIRED), someone not signed in is shown what
  * ifstori is (the proxy lets this one page through for them, and only the cookie's signature is checked there, so the real
- * session is read here); everyone else, and every visitor when reading is open, gets a new book open at its first page, the rest of
- * tonight's under it and the worlds. Searching (`?find=1`, or any filter) is the same page with the search in the open book's place.
+ * session is read here); everyone else, and every visitor when reading is open, gets tonight's books
+ * as people to be (YouAre) and the worlds. Searching (`?find=1`, or any filter), and a night with nothing new left, is the covers instead.
  * All of it is read per request: the titles change with the night and with what has been made.
  */
 async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -93,12 +60,10 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
   const finding = "find" in query || activeFilterCount(filters) > 0;
   const plates = await platesFor(db, tonight);
   const unread = tonight.filter((t) => !mine?.slugs.has(t.slug));
-  const lead = finding ? null : await leadOf(db, unread, plates);
-  if (lead?.look) for (const href of lookFontFiles(lead.look)) preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
-  // A search looks through everything; otherwise the shelf is what they have not begun, unless that leaves nothing on it.
-  const titles: ShelfTitle[] = filterShelfTitles(finding || unread.length < 2 ? tonight : unread, filters)
-    .filter((t) => t.slug !== lead?.title.slug)
-    .slice(0, finding ? undefined : COVERS)
+  // The window opens as somebody with a picture.
+  const pictured = finding ? [] : unread.toSorted((a, b) => Number(Boolean(plates[b.slug])) - Number(Boolean(plates[a.slug])));
+  const [first, ...others] = [...pictured.slice(0, 1), ...unread.filter((t) => t !== pictured[0])].slice(0, finding ? 0 : PEOPLE).map((t): Person => ({ ...personOf(t, plates[t.slug]), card: cardOf(t, plates[t.slug]) }));
+  const titles: ShelfTitle[] = filterShelfTitles(tonight, filters)
     .map((t) => {
       const card = cardOf(t, plates[t.slug]);
       return {
@@ -118,68 +83,28 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
     open.map(async (w) => {
       const own = tonight.filter((t) => t.world.id === w.id);
       // The open book's picture is already on the page.
-      const pictured = own.filter((t) => plates[t.slug]);
-      const shown = pictured.find((t) => t.slug !== lead?.title.slug) ?? pictured[0];
+      const drawn = own.filter((t) => plates[t.slug]);
+      const shown = drawn.find((t) => t.slug !== first?.slug) ?? drawn[0];
       return { ...w, look: await worldLook(db, w.id), picture: shown ? plates[shown.slug] : null, line: own[0]?.firstSentence ?? null };
     }),
   );
   const night = NIGHT.format(new Date(`${nightOf(now).date}T12:00:00Z`));
 
-  return (
-    <>
-      <Top lead={lead?.title ?? null}>
-        <Masthead
-          aside={
-            <>
-              <Link href="/?find=1" className={`textlink ${styles.find}`}>
-                Find a story
-              </Link>
-              <YourBooksLink />
-            </>
-          }
-        >
-          <KeptPlace kept={mine?.reading ?? null} />
-        </Masthead>
-      </Top>
-      <main id="main">
-        {lead ? (
-          <Paper look={lead.look}>
-            <h1 className="visually-hidden">Tonight’s titles</h1>
-            <Lead {...lead} />
-          </Paper>
-        ) : null}
-        <div className={styles.head}>
-          {lead ? <h2>Also tonight</h2> : <h1>{finding ? "Find a story" : "Tonight’s titles"}</h1>}
-          <p>{night}</p>
-          {finding ? null : (
-            <Link href="/?find=1" className={`textlink ${styles.findHere}`}>
-              Find a story
-            </Link>
-          )}
-        </div>
-        <Shelf
-          titles={titles}
-          label={lead ? "More of tonight’s titles" : "Tonight’s titles"}
-          inProgress={finding ? null : "browser"}
-          save={Boolean(user)}
-          small
-          welcome={<Welcome />}
-          emptyState={tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined}
-          filters={
-            finding && tonight.length ? (
-              <ShelfFilters
-                filters={filters}
-                genres={genreFilterOptions}
-                lengths={lengthFilterOptions}
-                worlds={Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }))}
-                tagOptions={shelfTagOptions(tonight, filters)}
-                resultCount={titles.length}
-              />
-            ) : null
-          }
-        />
-
-        {cards.length ? (
+  const masthead = (
+    <Masthead
+      aside={
+        <>
+          <Link href="/?find=1" className={`textlink ${styles.find}`}>
+            Find a story
+          </Link>
+          <YourBooksLink />
+        </>
+      }
+    >
+      <KeptPlace kept={mine?.reading ?? null} />
+    </Masthead>
+  );
+  const walk = cards.length ? (
           <section className={styles.worlds} aria-labelledby="worlds">
             <h2 id="worlds">Or walk into a world</h2>
             {open.length < worlds.length ? (
@@ -208,7 +133,57 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
               ))}
             </ul>
           </section>
-        ) : null}
+        ) : null;
+
+  if (first)
+    return (
+      <>
+        <YouAre people={[first, ...others]} masthead={masthead}>
+          <p className={styles.all}>
+            <Link href="/?find=1" className="textlink">
+              All of tonight’s stories
+            </Link>
+          </p>
+          {walk}
+        </YouAre>
+        <Colophon />
+      </>
+    );
+  return (
+    <>
+      {masthead}
+      <main id="main">
+        <div className={styles.head}>
+          <h1>{finding ? "Find a story" : "Tonight’s titles"}</h1>
+          <p>{night}</p>
+          {finding ? null : (
+            <Link href="/?find=1" className={`textlink ${styles.findHere}`}>
+              Find a story
+            </Link>
+          )}
+        </div>
+        <Shelf
+          titles={titles}
+          label="Tonight’s titles"
+          inProgress={finding ? null : "browser"}
+          save={Boolean(user)}
+          small
+          welcome={<Welcome />}
+          emptyState={tonight.length === 0 ? <p>No stories are ready tonight. Come back soon.</p> : undefined}
+          filters={
+            finding && tonight.length ? (
+              <ShelfFilters
+                filters={filters}
+                genres={genreFilterOptions}
+                lengths={lengthFilterOptions}
+                worlds={Array.from(new Map(tonight.map(({ world }) => [world.slug, world.name] as const)), ([value, label]) => ({ value, label }))}
+                tagOptions={shelfTagOptions(tonight, filters)}
+                resultCount={titles.length}
+              />
+            ) : null
+          }
+        />
+        {walk}
       </main>
       <Colophon />
     </>

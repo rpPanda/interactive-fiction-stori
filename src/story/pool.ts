@@ -124,8 +124,8 @@ export async function freePlans(db: Db, worldId: string, slot?: ShelfSlot): Prom
  * version was published, with nothing edited since, is still that version's); a plan with no pin was made against an
  * unknown state and does not fit.
  */
-export async function planFitsPublication(db: Db, worldId: string, seq: number | string | null): Promise<boolean> {
-  const published = await publishedPin(db, worldId);
+export async function planFitsPublication(db: Db, worldId: string, seq: number | string | null, known?: number | null): Promise<boolean> {
+  const published = known === undefined ? await publishedPin(db, worldId) : known;
   if (published === null) return true;
   if (seq === null) return false;
   const [from, to] = [Math.min(Number(seq), published), Math.max(Number(seq), published)];
@@ -134,12 +134,12 @@ export async function planFitsPublication(db: Db, worldId: string, seq: number |
   return !changed;
 }
 
-/** planFitsPublication for many rows at once: one answer per world and pin. */
-export function publicationCheck(db: Db) {
+/** planFitsPublication for many rows at once: one answer per world and pin. `pins` holds the worlds' published pins when the caller has them already. */
+export function publicationCheck(db: Db, pins?: Map<string, number | null>) {
   const answers = new Map<string, Promise<boolean>>();
   return (worldId: string, seq: number | string | null): Promise<boolean> => {
     const key = `${worldId}:${seq}`;
-    if (!answers.has(key)) answers.set(key, planFitsPublication(db, worldId, seq));
+    if (!answers.has(key)) answers.set(key, planFitsPublication(db, worldId, seq, pins?.get(worldId)));
     return answers.get(key)!;
   };
 }

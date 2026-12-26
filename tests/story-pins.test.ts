@@ -133,7 +133,7 @@ describe("a world as its pin has it", () => {
 
   it("shows a world's page and card as its published version, and as it stands while it was never published", async () => {
     const harrowLine = async () => (await worldPage(db, world.worldId))?.people.find((p) => p.name === "Captain Harrow")?.line;
-    const card = async () => (await readyWorldsWithTitles(db)).find((w) => w.id === world.worldId)?.summary;
+    const card = async () => (await worldPage(db, world.worldId))?.summary;
     // Never published: no version to hold back, so an edit shows at once.
     await edit({ kind: "sheet.set", entityId: world.id.harrow, field: "summary", text: "A captain home from the sea, by now.", passages: [] });
     expect(await harrowLine()).toBe("A captain home from the sea, by now.");

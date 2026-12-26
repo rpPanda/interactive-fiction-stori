@@ -15,7 +15,7 @@ import { chapterContext } from "@/src/story/telling/context";
 import { storyView } from "@/src/story/view";
 import { castSheetProblems } from "@/src/story/headless";
 import { askForTitle } from "@/src/story/ask";
-import { assignAddresses, eligibleTitles, findTitle, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleByPlanId, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
+import { assignAddresses, eligibleTitles, findTitle, listedTitles, worldBySlug, worldPage, worldSlug, nextEndingTitle, nextTitle, nightOf, readyWorldsWithTitles, titleByPlanId, titleBySlug, titleSlug, titlesInWorld, tonightsTitles } from "@/src/story/titles";
 import { applyEdits } from "@/src/world/edits";
 import { appendInTransaction } from "@/src/world/log";
 import { markReady, setRating, unmarkReady } from "@/src/world/ready";
@@ -287,6 +287,22 @@ describe("titles", () => {
     const unreadyWorld = await worldWith("Saved title unready world", false);
     const unready = await shelve(unreadyWorld, shelved("Not ready"));
     expect(await titleByPlanId(db, unready)).toBeNull();
+  });
+
+  it("reads each world's publish, controls and desk together: controls stay at the pin, the desk moves at once", async () => {
+    const published = await worldWith("Pinned shelf world", true);
+    const unpublished = await worldWith("Unpublished shelf world", true);
+    await shelve(published, shelved("Pinned Open"));
+    const taken = await shelve(published, shelved("Pinned Taken"));
+    const approved = await shelve(unpublished, shelved("Unpublished Approved"));
+    await shelve(unpublished, shelved("Unpublished Waiting"));
+    await db.updateTable("story_plan_pool").set({ world_seq: await pinFor(db, published) }).where("world_id", "=", published).execute();
+    const edit = async (worldId: string, ...bodies: Parameters<typeof applyEdits>[2]) => expect((await applyEdits(db, worldId, bodies, actor)).rejected).toEqual([]);
+    await edit(published, { kind: "version.publish", label: "v1" });
+    await edit(published, { kind: "world.controls.set", controls: { approval: true } }, { kind: "title.desk.set", planId: taken, desk: { status: "unlisted" } });
+    await edit(unpublished, { kind: "world.controls.set", controls: { approval: true } }, { kind: "title.desk.set", planId: approved, desk: { status: "approved" } });
+    const listed = (await listedTitles(db)).filter((t) => t.world.id === published || t.world.id === unpublished);
+    expect(listed.map((t) => t.title).sort()).toEqual(["Pinned Open", "Unpublished Approved"]);
   });
 
   it("gives every title in a stable nightly order, spread over the ready worlds", async () => {

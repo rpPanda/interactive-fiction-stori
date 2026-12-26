@@ -1,26 +1,61 @@
-/* The open book: its cover beside the first words of its first chapter, on its world's paper. */
+/* The open book is the first screen: its cover out to the window's edge, facing the first words of its first chapter on its world's
+   paper. The masthead above is the cover's own top band (components/Board), so the cover here leaves its top band out. */
 .lead {
   display: grid;
-  grid-template-columns: clamp(15rem, 25vw, 20.5rem) minmax(0, 34rem);
-  grid-template-rows: auto auto 1fr;
-  justify-content: center;
-  gap: 0 clamp(2.5rem, 7vw, 6rem);
-  padding: clamp(0.5rem, 2vh, 1.25rem) var(--pad) clamp(2.5rem, 6vh, 3.75rem);
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  min-height: min(calc(91svh - 6.5rem), 60rem);
 }
 
 .leadCover {
-  grid-row: 1 / -1;
-  align-self: start;
+  display: block;
   text-decoration: none;
-  transition: transform 420ms var(--ease-out);
 }
 
-.leadCover:hover {
-  transform: translateY(-0.375rem);
+.leadCover > figure {
+  height: 100%;
+  aspect-ratio: auto;
+  box-shadow: none;
+}
+
+.leadCover :is([data-part="top"], [data-part="cloth"]) {
+  display: none;
+}
+
+.leadCover [data-part="picture"] {
+  min-height: 16rem;
+}
+
+.leadCover figcaption {
+  padding: clamp(1.25rem, 3vh, 2rem) var(--pad) clamp(1.5rem, 4vh, 2.25rem);
+}
+
+.leadCover figcaption > :first-child {
+  font-size: min(12.5cqw, 5.5rem);
+  line-height: 0.95;
+}
+
+.leadCover figcaption > :last-child {
+  max-width: 30rem;
+  margin-top: 0.75rem;
+  font-size: clamp(1rem, 3.4cqw, 1.3125rem);
+}
+
+.leadCover:hover figcaption > :first-child {
+  text-decoration: underline;
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.12em;
 }
 
 .leadCover:focus-visible {
-  outline-offset: 6px;
+  outline-offset: -0.75rem;
+}
+
+.leadPage {
+  align-self: center;
+  width: 100%;
+  max-width: calc(35rem + 2 * var(--pad));
+  margin-inline: auto;
+  padding: clamp(1.75rem, 5vh, 3.5rem) var(--pad);
 }
 
 .chapter {
@@ -158,25 +193,17 @@
 
 @media (max-width: 760px) {
   .lead {
-    grid-template-columns: 42vw minmax(0, 1fr);
-    grid-template-rows: none;
-    gap: 1.25rem 1.125rem;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
   }
 
-  .leadCover {
-    grid-row: 1;
+  .leadCover > figure {
+    height: auto;
   }
 
-  .chapter {
-    align-self: end;
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .opening,
-  .leadOn {
-    grid-column: 1 / -1;
-    margin: 0;
+  .leadCover [data-part="picture"] {
+    height: 27svh;
+    min-height: 13rem;
   }
 
   .opening p + p {
@@ -192,11 +219,5 @@
 
   .findHere {
     display: inline-flex;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .leadCover:hover {
-    transform: none;
   }
 }

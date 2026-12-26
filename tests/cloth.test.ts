@@ -27,6 +27,8 @@ describe("a book's binding", () => {
     expect(new Set(looks.map((b) => b.band)).size).toBeGreaterThan(4);
     // On a light page and on a dark one, one of its two colours shows.
     for (const b of looks) expect(contrast(b.dark, b.light)).toBeGreaterThan(2);
+    // A world's own cloth is always a dark one, printed in white.
+    for (let i = 0; i < 20; i++) expect(bindingOf(`world-${i}`, cloth, true)!.ink).toBe("#ffffff");
     expect(new Set(looks.map((b) => `${b.image}${b.repeat}${b.spine}`)).size).toBeGreaterThan(15);
   });
 

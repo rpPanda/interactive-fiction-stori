@@ -11,5 +11,5 @@ export function WorldPicture({ picture, line, cloth, slug, sizes, priority }: { 
         <Image src={picture.src} alt={picture.alt} fill sizes={sizes} priority={priority} unoptimized />
       </div>
     );
-  return <div className={styles.cloth} style={bandStyle({ slug, genre: "mystery", cloth })}>{line ? <blockquote>{line}</blockquote> : null}</div>;
+  return <div className={styles.cloth} style={bandStyle({ slug, genre: "mystery", cloth }, true)}>{line ? <blockquote>{line}</blockquote> : null}</div>;
 }

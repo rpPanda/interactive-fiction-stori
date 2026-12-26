@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { preload } from "react-dom";
+import { Board } from "@/components/Board";
 import { Colophon } from "@/components/Colophon";
 import { KeptPlace } from "@/components/KeptPlace";
 import { Landing } from "@/components/Landing";
@@ -42,6 +43,16 @@ export default function TonightsTitles({ searchParams = Promise.resolve({}) }: {
     <Suspense fallback={<Masthead account={false} />}>
       <Tonight searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+/** The masthead's ground: the open book's top band, or with no book open the greyboard. */
+function Top({ lead, children }: { lead: TitleCard | null; children: ReactNode }) {
+  if (!lead) return children;
+  return (
+    <Board of={lead} strip={Boolean(coverOf(lead).cover?.src)}>
+      {children}
+    </Board>
   );
 }
 
@@ -108,7 +119,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
 
   return (
     <>
-      <Paper look={lead?.look ?? null}>
+      <Top lead={lead?.title ?? null}>
         <Masthead
           aside={
             <>
@@ -121,7 +132,7 @@ async function Tonight({ searchParams }: { searchParams: Promise<SearchParams> }
         >
           <KeptPlace kept={mine?.reading ?? null} />
         </Masthead>
-      </Paper>
+      </Top>
       <main id="main">
         {lead ? (
           <Paper look={lead.look}>

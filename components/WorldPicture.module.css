@@ -26,7 +26,8 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
-  background: var(--band);
+  background: var(--quote-ground, var(--band));
+  color: var(--quote-ink, inherit);
   font-family: var(--body);
   font-size: var(--quote-size, 1.25rem);
   font-style: italic;

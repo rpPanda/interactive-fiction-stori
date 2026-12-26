@@ -37,10 +37,10 @@ type Props = {
 
 /**
  * A title's colours for whatever wears them: its own binding in its world's cloth, or, with no cloth (a sample, a blank cover, a page
- * about a genre), the genre's band.
+ * about a genre), the genre's band. `deep` is for a world's own cloth, at the size of a screen.
  */
-export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: string; cloth?: Cloth | null }): CSSProperties {
-  const binding = t.slug ? bindingOf(t.slug, t.cloth) : null;
+export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: string; cloth?: Cloth | null }, deep = false): CSSProperties {
+  const binding = t.slug ? bindingOf(t.slug, t.cloth, deep) : null;
   if (binding) {
     const face = BookClothSchema.safeParse(t.cloth).data?.face;
     return {
@@ -67,7 +67,7 @@ export function bandStyle(t: Pick<CoverTitle, "genre" | "thread"> & { slug?: str
 }
 
 /** Whether the ink on the title's band is light, for a drawing that has to be printed in it. */
-export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">) => (bindingOf(t.slug, t.cloth)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
+export const lightInk = (t: Pick<CoverTitle, "slug" | "genre" | "cloth">, deep = false) => (bindingOf(t.slug, t.cloth, deep)?.ink ?? (t.genre === "mystery" ? "" : "#ffffff")) === "#ffffff";
 
 /** The size of a type-only cover's line, in hundredths of the cover's width: a longer line is set smaller, to stay inside its panel. */
 const lineSize = (line: string) => Math.min(12.5, 84 / Math.sqrt(line.length)).toFixed(2);
@@ -113,7 +113,7 @@ export function Cover({
           )}
         </span>
       </div>
-      {t.thread ? <div className={styles.thread} data-part="thread" /> : t.cloth && picture ? <div className={styles.cloth} /> : null}
+      {t.thread ? <div className={styles.thread} data-part="thread" /> : t.cloth && picture ? <div className={styles.cloth} data-part="cloth" /> : null}
       <div className={styles.picture} data-part="picture">
         {showPicture && picture ? (
           <CoverPicture src={picture.src} alt={picture.alt} unoptimized={picture.unoptimized} sizes={sizes} priority={priority} fallback={typeCover} />

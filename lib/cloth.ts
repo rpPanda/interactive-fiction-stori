@@ -122,6 +122,9 @@ const WAYS: [(cloth: Lch) => Lch, (cloth: Lch) => Lch][] = [
   [shade(0.68, 0.55, 6), shade(0.27, 0.5, 0)],
 ];
 
+/** The pairs whose cloth is dark enough to stand for the world itself, at the size of a screen, against its own paper. */
+const DEEP = [WAYS[0], WAYS[2], WAYS[3]];
+
 const f = (n: number) => String(Math.round(n * 100) / 100);
 
 /** One repeat of each motif, `w` line weight, `full` whether its shapes are filled. Every tile is seamless. */
@@ -172,14 +175,15 @@ const DRAW: Record<Motif, (fig: string, ground: string, w: number, full: boolean
   },
 };
 
-/** The binding of the book at this address, in its world's cloth. Null when the cloth is not one (an old or damaged record). */
-export function bindingOf(slug: string, worn: Cloth | null | undefined): Binding | null {
+/** The binding of the book at this address, in its world's cloth; `deep` for the world's own. Null when the cloth is not one (an old or damaged record). */
+export function bindingOf(slug: string, worn: Cloth | null | undefined, deep = false): Binding | null {
   if (!ClothSchema.safeParse(worn).success) return null;
   const { color, motif } = worn!;
   const seed = hash(slug);
   const base = toLch(color);
   const cloth = { ...base, c: Math.min(base.c, 0.17) };
-  const [bandOf, figureOf] = WAYS[seed % WAYS.length];
+  const ways = deep ? DEEP : WAYS;
+  const [bandOf, figureOf] = ways[seed % ways.length];
   const band = toHex(bandOf(cloth));
   const figure = toHex(figureOf(cloth));
   const [dark, light] = bandOf(cloth).l < figureOf(cloth).l ? [band, figure] : [figure, band];

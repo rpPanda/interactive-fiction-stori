@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { preload } from "react-dom";
-import { Cover } from "@/components/Cover";
+import { Board } from "@/components/Board";
+import { Cover, type CoverTitle } from "@/components/Cover";
 import { Masthead } from "@/components/Masthead";
 import { Paper } from "@/components/Paper";
 import { WorldPicture } from "@/components/WorldPicture";
@@ -30,26 +31,43 @@ const NAMES = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 export default function WorldRoute({ params, searchParams }: PageProps<"/w/[world]">) {
   return (
-    <Suspense fallback={<Frame>{null}</Frame>}>
+    <Suspense fallback={<Frame />}>
       <World params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-function Frame({ look = null, children }: { look?: Kit | null; children: ReactNode }) {
+/** A world's page: its first screen is a cover in the world's cloth, masthead and all, and the rest is on its paper. */
+function Frame({ look = null, cover, children }: { look?: Kit | null; cover?: { of: Pick<CoverTitle, "slug" | "genre" | "cloth">; pictured: boolean; print: ReactNode }; children?: ReactNode }) {
+  const masthead = (
+    <Masthead
+      aside={
+        <>
+          <Link href="/" className={`textlink ${styles.home}`}>
+            Tonight’s titles
+          </Link>
+          <YourBooksLink />
+        </>
+      }
+    />
+  );
   return (
     <Paper look={look} className={styles.world}>
-      <Masthead
-        aside={
-          <>
-            <Link href="/" className={`textlink ${styles.home}`}>
-              Tonight’s titles
-            </Link>
-            <YourBooksLink />
-          </>
-        }
-      />
-      <main id="main">{children}</main>
+      {cover ? (
+        <Board of={cover.of} deep strip={cover.pictured}>
+          {masthead}
+        </Board>
+      ) : (
+        masthead
+      )}
+      <main id="main">
+        {cover ? (
+          <Board of={cover.of} deep className={styles.front}>
+            {cover.print}
+          </Board>
+        ) : null}
+        {children}
+      </main>
     </Paper>
   );
 }
@@ -76,22 +94,32 @@ async function World({ params, searchParams }: { params: PageProps<"/w/[world]">
   const about = page.setting ?? page.summary;
 
   return (
-    <Frame look={look}>
+    <Frame
+      look={look}
+      cover={{
+        of: { slug: page.slug, genre: "mystery", cloth: page.cloth },
+        pictured: Boolean(picture),
+        print: (
+          <>
+            <div className={styles.view}>
+              <WorldPicture picture={picture} line={line} cloth={page.cloth} slug={page.slug} sizes="100vw" priority />
+            </div>
+            <header className={styles.name}>
+              <h1>{page.name}</h1>
+              <div>
+                {about ? <p className={styles.about}>{firstSentence(about)}</p> : null}
+                <p className={styles.source}>
+                  {source ? `${source}${facts.publicDomain ? "" : ", shared by its author"}. ` : ""}
+                  {FOR[page.rating]}.
+                </p>
+              </div>
+            </header>
+          </>
+        ),
+      }}
+    >
       {worldListed(page.gate) ? null : <meta name="robots" content="noindex" />}
-      <div className={styles.view}>
-        <WorldPicture picture={picture} line={line} cloth={page.cloth} slug={page.slug} sizes="100vw" priority />
-      </div>
       <div className={styles.page}>
-        <header className={styles.name}>
-          <h1>{page.name}</h1>
-          <div>
-            {about ? <p className={styles.about}>{firstSentence(about)}</p> : null}
-            <p className={styles.source}>
-              {source ? `${source}${facts.publicDomain ? "" : ", shared by its author"}. ` : ""}
-              {FOR[page.rating]}.
-            </p>
-          </div>
-        </header>
         {page.titles.length ? (
           <section aria-labelledby="ready">
             <h2 id="ready">Ready to read</h2>

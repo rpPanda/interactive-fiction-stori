@@ -1,0 +1,24 @@
+/* The interface's own colours become the band's, so a masthead or a link on it needs no rule of its own. */
+.board {
+  --ink: var(--band-ink);
+  --ink-2: var(--band-ink);
+  --ink-hover: var(--band-ink);
+  --greyboard: var(--band);
+  --greyboard-lift: var(--band);
+  --greyboard-deep: var(--band);
+  background: var(--band);
+  color: var(--band-ink);
+}
+
+.board header img {
+  filter: brightness(0);
+}
+
+.board[data-ink] header img {
+  filter: brightness(0) invert(1);
+}
+
+.strip {
+  height: clamp(1.25rem, 2.6vw, 2.25rem);
+  background: var(--cloth) center top / calc(var(--cloth-repeat, 1) * 1.75px);
+}

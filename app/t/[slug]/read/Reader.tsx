@@ -731,6 +731,8 @@ function Book({
   const [beginStuck, setBeginStuck] = useState(false); // the begin did not give a story: the page offers Try again
   const [beginAtEdition, setBeginAtEdition] = useState(false); // the refusal is one the reader can change on their edition
   const [beginTry, setBeginTry] = useState(0); // bumped by Try again, to begin once more
+  const beginRetryButton = useRef<HTMLButtonElement | null>(null);
+  const beginRetryFocus = useRef<"pending" | "anchor" | "button" | null>(null);
   const followRef = useRef<HTMLElement | null>(null); // whatever comes after the newest paragraph
   const atLiveEdge = useRef(false);
   const [presses, setPresses] = useState(0); // the reader's explicit continuations, counted, so the render each one causes is the one decided on
@@ -1315,6 +1317,9 @@ function Book({
       if (gone) return;
       // The answer belongs to this edition only: if the reader began a new one meanwhile, it is dropped.
       if (readEdition(ek)?.beginKey !== beginKey) return;
+      if (beginRetryFocus.current === "pending") {
+        beginRetryFocus.current = "storyId" in result ? "anchor" : "button";
+      }
       if ("storyId" in result) {
         if (
           readingEligible &&
@@ -1346,6 +1351,19 @@ function Book({
       beginning.current = false;
     };
   }, [isLive, ready, edition, storyId, beginKey, t.slug, ek, policy, t.retired, beginTry, readingEligible]);
+
+  useLayoutEffect(() => {
+    const target = beginRetryFocus.current;
+    if (target === null || target === "pending") return;
+    if (document.activeElement !== document.body) {
+      beginRetryFocus.current = null;
+      return;
+    }
+    const element = target === "anchor" ? document.getElementById("reading-anchor") : beginRetryButton.current;
+    if (!element) return;
+    beginRetryFocus.current = null;
+    element.focus({ preventScroll: true });
+  }, [beginStuck, journalOpen, liveView, storyId]);
 
   // A live story is read often while a chapter is being set, and now and then once it is settled, so a choice made
   // in another tab shows here too. A change in the stored choices (another tab) reads it again at once.
@@ -2340,9 +2358,14 @@ function Book({
                   <button
                     type="button"
                     className={styles.textControl}
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      const button = e.currentTarget;
+                      const heldFocus = document.activeElement === button;
                       pendingReading.current = null;
                       const again = storyId ? await retryLiveChapter(storyId).catch(() => false) : false;
+                      if (again && heldFocus && document.activeElement === button) {
+                        document.getElementById("reading-anchor")?.focus({ preventScroll: true });
+                      }
                       setLiveNote(again ? null : "The chapter could not be restarted just now. Your place is kept; come back later.");
                       setRefresh((n) => n + 1);
                     }}
@@ -2567,8 +2590,10 @@ function Book({
                     ) : null}
                     <button
                       type="button"
+                      ref={beginRetryButton}
                       className={styles.textControl}
-                      onClick={() => {
+                      onClick={(e) => {
+                        beginRetryFocus.current = document.activeElement === e.currentTarget ? "pending" : null;
                         setLiveNote(null);
                         setBeginStuck(false);
                         setBeginAtEdition(false);

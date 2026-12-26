@@ -20,7 +20,9 @@ import page from "@/app/t/[slug]/read/read.module.css";
 import styles from "./reading-preview.module.css";
 import {
   DEFAULT_CHOICE_ID,
+  previewInterludeKey,
   previewMaterial,
+  previewPictures,
   SAMPLE_LABEL,
   SAMPLE_READER,
   sampleChapter,
@@ -102,8 +104,7 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
   const partEnd = samplePartEnd();
   const textStep: TextStep = larger ? "large" : "standard";
   const material = previewMaterial(picture, groups.pictures.frequency, choiceId);
-  const pictures =
-    material.plate && material.passage ? [{ ...material.plate, chapter: material.passage.chapter }] : [];
+  const pictures = previewPictures(material);
 
   function showSurface(next: Surface) {
     setSurface(next);
@@ -215,7 +216,14 @@ export function ReadingPreview({ storyTitle, genre, worldKit, experience, openin
             {sampleLabel}
             {told ? <p className={page.told}>{told}</p> : null}
             <InterludeLeaf
-              key={String(wait)}
+              key={previewInterludeKey({
+                wait,
+                picture,
+                interlude: shown.interlude,
+                interior: shown.interior,
+                frequency: groups.pictures.frequency,
+                choiceId,
+              })}
               wait={waitFor(wait)}
               mode={shown.interlude}
               effect={shown.effect}

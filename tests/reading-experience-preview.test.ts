@@ -9,7 +9,9 @@ import { PartEnd } from "@/app/t/[slug]/read/KitParts";
 import { ReadingPreview } from "@/app/worlds/[worldId]/stories/[candidateId]/ReadingPreview";
 import {
   DEFAULT_CHOICE_ID,
+  previewInterludeKey,
   previewMaterial,
+  previewPictures,
   SAMPLE_LABEL,
   samplePartEnd,
   sampleChapter,
@@ -66,6 +68,28 @@ describe("what the preview draws from", () => {
     expect(sampleText).not.toContain(WAIT_EXCLUSIONS.futureParagraph);
   });
 
+  it("changes the interlude identity with each scene-defining author control", () => {
+    const base = {
+      wait: 20 as const,
+      picture: true,
+      interlude: "memory" as const,
+      interior: "existing" as const,
+      frequency: "chapter" as const,
+      choiceId: DEFAULT_CHOICE_ID,
+    };
+    const key = previewInterludeKey(base);
+    const changed = [
+      { ...base, wait: 5 as const },
+      { ...base, picture: false },
+      { ...base, interlude: "casebook" as const },
+      { ...base, interior: "off" as const },
+      { ...base, frequency: "place" as const },
+      { ...base, choiceId: "trap" },
+    ];
+
+    for (const input of changed) expect(previewInterludeKey(input)).not.toBe(key);
+  });
+
   it("names the sample's places, so a journey shows its stops, and a stop's line is the choice the author picked", () => {
     const { stops } = previewMaterial(true, frequency, "trap");
     expect(stops.map((stop) => stop.placeName)).toEqual(["Brook Street, Mayfair", "Hanway Street"]);
@@ -109,7 +133,18 @@ describe("the preview page", () => {
       const material = previewMaterial(true, groupsOf(experience.kit).pictures.frequency, DEFAULT_CHOICE_ID);
       expect(material.plate).not.toBeNull();
       expect(material.passage).not.toBeNull();
-      const picture = { ...material.plate!, chapter: material.passage!.chapter };
+      const pictures = previewPictures(material);
+      expect(pictures).toEqual([
+        {
+          src: material.plate!.src,
+          alt: material.plate!.alt,
+          width: material.plate!.width,
+          height: material.plate!.height,
+          chapter: material.passage!.chapter,
+        },
+      ]);
+      const [picture] = pictures;
+      expect(picture).toBeDefined();
       const html = renderToStaticMarkup(
         createElement(InterludeLeaf, {
           wait: waitFor(5),
@@ -125,9 +160,11 @@ describe("the preview page", () => {
       );
 
       expect(html).toContain(`src="${picture.src}"`);
+      expect(html).not.toContain("<figcaption");
     }
 
     const missingMaterial = previewMaterial(false, frequency, DEFAULT_CHOICE_ID);
+    const missingPictures = previewPictures(missingMaterial);
     const missingHtml = renderToStaticMarkup(
       createElement(InterludeLeaf, {
         wait: waitFor(5),
@@ -135,12 +172,13 @@ describe("the preview page", () => {
         effect: "still",
         interior: "existing",
         material: missingMaterial,
-        pictures: [],
+        pictures: missingPictures,
         onOpenPerson: () => {},
         onRecap: () => {},
         onReturn: () => {},
       }),
     );
+    expect(missingPictures).toEqual([]);
     expect(missingHtml).not.toContain("/story-art/v1/");
   });
 

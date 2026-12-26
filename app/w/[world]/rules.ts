@@ -45,6 +45,14 @@ export function askPhase(status: "planning" | "ready" | "failed" | undefined, st
   return now - startedAt > SLOW_AFTER_BY_LENGTH[length] ? "slow" : "planning";
 }
 
+/** The first words of a chapter for a page that opens a book at them: whole sentences of its first two paragraphs, and the second only when some of it fits. */
+export function openingWords([first = "", second = ""]: string[], maxWords = 95): string[] {
+  const one = excerpt(first, maxWords);
+  const left = maxWords - one.split(/\s+/).length;
+  const two = one === first.trim() && second && left >= 20 ? excerpt(second, left) : "";
+  return two && !two.endsWith("…") ? [one, two] : [one];
+}
+
 /** The page's own first lines, set in the world's look: whole sentences up to a word limit, never cut mid-sentence unless one sentence alone is longer. */
 export function excerpt(text: string, maxWords = 70): string {
   const words = text.trim().split(/\s+/);

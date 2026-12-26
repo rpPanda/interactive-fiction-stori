@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Another, Developing } from "@/app/w/[world]/Another";
-import { askPhase, excerpt, SLOW_AFTER_MS, startAskOf } from "@/app/w/[world]/rules";
+import { askPhase, excerpt, openingWords, SLOW_AFTER_MS, startAskOf } from "@/app/w/[world]/rules";
 import { stateWord } from "@/app/worlds/[worldId]/stories/page";
 import { STATE_WORD } from "@/app/worlds/[worldId]/titles/page";
 
@@ -70,6 +70,14 @@ describe("the page set in the world's look", () => {
     expect(cut.endsWith(".")).toBe(true);
     expect(cut.split(/\s+/).length).toBeLessThanOrEqual(30);
     expect(long.startsWith(cut)).toBe(true);
+  });
+
+  it("opens a book at whole sentences of its first two paragraphs, and leaves the second out when it does not fit", () => {
+    expect(openingWords(["One. Two.", "Three."])).toEqual(["One. Two.", "Three."]);
+    const long = Array.from({ length: 9 }, (_, i) => sentence(i)).join(" ");
+    expect(openingWords([long, "Three."])).toEqual([long]);
+    expect(openingWords([sentence(1), Array.from({ length: 120 }, (_, i) => `w${i}`).join(" ")])).toEqual([sentence(1)]);
+    expect(openingWords([])).toEqual([""]);
   });
 
   it("cuts inside a sentence only when one sentence is longer than the limit", () => {

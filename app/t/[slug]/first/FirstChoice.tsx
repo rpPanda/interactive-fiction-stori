@@ -7,18 +7,17 @@ import { OpenIntentLink } from "./OpenIntentLink";
 
 /**
  * The choice at the end of the free first chapter, made before there is an account. It settles into the page as it does in a book,
- * and goes with the reader's click on the account link (`brought` is one already made on the front page); the book makes it when it opens (OpenBook).
+ * and goes with the reader's click on the account link; the book makes it when it opens (OpenBook).
  */
-export function FirstChoice({ slug, choices, brought = null, signUp, signIn }: { slug: string; choices: Choice[]; brought?: Choice | null; signUp: string | null; signIn: string }) {
-  const [made, setMade] = useState<Choice | null>(brought);
+export function FirstChoice({ slug, choices, signUp, signIn }: { slug: string; choices: Choice[]; signUp: string | null; signIn: string }) {
+  const [made, setMade] = useState<Choice | null>(null);
   const first = useRef<HTMLButtonElement>(null);
   const told = useRef<HTMLParagraphElement>(null);
   const again = useRef(false);
-  const pressed = useRef(false);
 
   useEffect(() => {
-    if (made && pressed.current) told.current?.focus({ preventScroll: true });
-    else if (!made && again.current) first.current?.focus();
+    if (made) told.current?.focus({ preventScroll: true });
+    else if (again.current) first.current?.focus();
     again.current = false;
   }, [made]);
 
@@ -28,10 +27,7 @@ export function FirstChoice({ slug, choices, brought = null, signUp, signIn }: {
         <fieldset className={styles.choices}>
           <legend>What happens next?</legend>
           {choices.map((choice, i) => (
-            <button type="button" key={choice.id} ref={i === 0 ? first : undefined} onClick={() => {
-                pressed.current = true;
-                setMade(choice);
-              }}>
+            <button type="button" key={choice.id} ref={i === 0 ? first : undefined} onClick={() => setMade(choice)}>
               {choice.label}
             </button>
           ))}

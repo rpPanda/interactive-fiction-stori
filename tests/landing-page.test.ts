@@ -3,18 +3,35 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Landing, type LandingCover } from "@/components/Landing";
+import { CHOOSE, ENDINGS_CAPTION } from "@/lib/landing";
 
 // The masthead holds the client-side account menu; this test is about the page's own words and links.
 vi.mock("@/components/Masthead", () => ({ Masthead: () => null }));
 
 const cover: LandingCover = { title: { slug: "a-title-1234abcd", title: "A Title", hook: "A hook.", question: "A question?", genre: "mystery" }, href: "/t/a-title-1234abcd", kind: "Mystery · A World", note: "3 chapters" };
 const page = (props: Partial<Parameters<typeof Landing>[0]> = {}) =>
-  renderToStaticMarkup(createElement(Landing, { covers: [cover], preview: null, signUpOpen: true, ...props }));
+  renderToStaticMarkup(createElement(Landing, { covers: [cover], worlds: [], preview: null, signUpOpen: true, ...props }));
 
 const html = page();
 
 describe("the signed-out front page", () => {
-  it("sends the account link to sign-up, and a cover to its back cover, where it can be read before an account", () => {
+  it("prints the three unselected choices and labels the sample continuation", () => {
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => !button.includes("disabled"))).toBe(true);
+    for (const choice of CHOOSE.choices) expect(html).toContain(choice.option);
+    expect(html).toContain(CHOOSE.page.text.replaceAll("&", "&amp;"));
+    expect(html).not.toContain("the choice made in this example");
+  });
+
+  it("gives each choice its own continuation", () => {
+    const continuations = CHOOSE.choices.map((choice) => choice.continuation);
+
+    expect(new Set(continuations).size).toBe(3);
+  });
+
+  it("sends Start reading to sign-up, and a cover to its back cover, where it can be read before an account", () => {
     expect(html).toContain('href="/sign-up"');
     expect(html).toContain('href="/t/a-title-1234abcd"');
     expect(html).not.toContain("sign-up?next=%2Ft%2Fa-title-1234abcd");
@@ -51,33 +68,27 @@ describe("the signed-out front page", () => {
     expect(typed).toContain(">A question?</p>");
     expect(page({ covers: [] })).not.toContain("data-lead");
   });
+
+  it("captions the endings as sample text", () => {
+    expect(html).toContain(ENDINGS_CAPTION);
+  });
 });
 
 describe("the signed-out front page's first action", () => {
   const preview = { slug: "a-title-1234abcd", title: "A Title" };
-  const lead = { ...cover.title, world: "A World" };
-  const choices = ["Open the letter", "Follow the clerk", "Go home"].map((label, i) => ({ id: `c${i}`, label, told: `${label}, told.` }));
 
-  it("offers the story's own first choices to press, under what ifstori is and the story's hook", () => {
-    const html = page({ lead, preview, choices });
-    expect(html).toContain("<span>Choose what happens next.</span>");
-    expect(html).toContain("A hook.");
-    expect((html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).map((b) => b.replace(/<[^>]+>/g, ""))).toEqual(choices.map((c) => c.label));
-    expect(html).toContain("<b>A Title</b>, a story in the world of A World. Chapter one needs no account.");
-    // Only what is pressed is told, and the choices are the whole of the first screen's asking.
-    expect(html).not.toContain("told.");
-    expect(html).not.toContain(">Read chapter one");
-  });
-
-  it("reads chapter one of the title when it ends on no choices", () => {
-    const html = page({ lead, preview });
+  it("reads chapter one of the title it is given, with the title beside the link and an account action", () => {
+    const html = page({ preview });
     expect(html).toContain('href="/t/a-title-1234abcd/first"');
     expect(html).toContain(">Read chapter one of A Title</a>");
-    expect(html).not.toContain("<button");
+    expect(html).toContain("A sample of how a choice reads. The passage and the first continuation come from a story our engine wrote in a test; the other two are written by hand. Yours is written for you.");
+    expect(html).toContain("Chapter one of <b>A Title</b> needs no account.");
+    expect(html).toContain('href="/sign-up"');
   });
 
   it("offers sign-in in place of sign-up when registration is closed, and links to sign-up nowhere", () => {
-    const html = page({ lead, preview, choices, signUpOpen: false });
+    const html = page({ preview, signUpOpen: false });
+    expect(html).toContain('href="/t/a-title-1234abcd/first"');
     expect(html).toContain('href="/sign-in"');
     expect(html).not.toContain("/sign-up");
     expect(html).not.toContain("Make an account");
@@ -94,5 +105,17 @@ describe("the signed-out front page's first action", () => {
     const html = page({ covers: [], preview: null, signUpOpen: false });
     expect(html).toContain("Sign-up is closed for now. Sign in to begin.");
     expect(html).not.toContain("/sign-up");
+  });
+
+  it("keeps one ink button and one text link in the hero when a title can be read: chapter one and the account", () => {
+    const html = page({ preview });
+    expect(html.match(/class="textlink"/g)).toHaveLength(1);
+    expect(html.match(/href="#authors"/g)).toHaveLength(1);
+  });
+
+  it("keeps the account button and the author link in the hero when nothing can be read", () => {
+    const html = page({ preview: null });
+    expect(html.match(/class="textlink"/g)).toHaveLength(1);
+    expect(html.match(/href="#authors"/g)).toHaveLength(2);
   });
 });

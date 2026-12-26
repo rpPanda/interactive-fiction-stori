@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<"/t/[slug]/first">)
  * visitor with no account may read it; the rest of the book needs one, and the page says so where the next chapter would be.
  * A visitor with no account who is not shown the chapter is sent to sign in, whatever the reason (missing, private, not theirs).
  */
-export default async function FirstChapter({ params, searchParams }: PageProps<"/t/[slug]/first">) {
+export default async function FirstChapter({ params }: PageProps<"/t/[slug]/first">) {
   await connection();
   const slug = (await params).slug;
   const signedOut = siteSigninRequired() && !(await getSessionUser());
@@ -42,17 +42,14 @@ export default async function FirstChapter({ params, searchParams }: PageProps<"
     notFound();
   }
   const choices = signedOut ? await preparedFirstChoices(storyDb(), preview.title.planId) : [];
-  // A choice pressed on the front page waits, made, at the end of the chapter.
-  const brought = choices.length ? (await searchParams)?.choice : undefined;
-  const made = choices.find((c) => c.id === brought) ?? null;
   return (
     <Suspense fallback={<Masthead aside={<YourBooksLink />} />}>
-      <Chapter slug={slug} preview={preview} choices={choices} made={made} signedOut={signedOut} />
+      <Chapter slug={slug} preview={preview} choices={choices} signedOut={signedOut} />
     </Suspense>
   );
 }
 
-function Chapter({ slug, preview: { title, paragraphs }, choices, made, signedOut }: { slug: string; preview: Preview; choices: Choice[]; made: Choice | null; signedOut: boolean }) {
+function Chapter({ slug, preview: { title, paragraphs }, choices, signedOut }: { slug: string; preview: Preview; choices: Choice[]; signedOut: boolean }) {
   const backCover = `/t/${slug}`;
   const opening = `${backCover}?open=1`;
   const open = signupOpen();
@@ -74,7 +71,7 @@ function Chapter({ slug, preview: { title, paragraphs }, choices, made, signedOu
         <div className={styles.after}>
           {signedOut && choices.length ? (
             <>
-              <FirstChoice slug={slug} choices={choices} brought={made} signUp={open ? signUp : null} signIn={signIn} />
+              <FirstChoice slug={slug} choices={choices} signUp={open ? signUp : null} signIn={signIn} />
               <Link href={backCover} className="textlink">
                 Back to the back cover
               </Link>
